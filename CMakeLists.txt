@@ -143,6 +143,7 @@ add_library(mvr_game STATIC
     game/levels/ServerList.cpp
     game/states/ServerScreen.cpp
     game/update/UpdateCheck.cpp
+    game/packs/ThemePack.cpp
     game/states/UpdateScreen.cpp
     game/editor/EditorCostumes.cpp
     game/editor/PixelArtEditor.cpp
@@ -671,6 +672,12 @@ add_executable(mvr_clear_condition_tests tests/clear_condition_test.cpp)
 target_link_libraries(mvr_clear_condition_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_clear_condition_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Theme packs, Beta 7 step 1 (pack.json + ThemePacks folder scan): build/mvr_theme_pack_tests
+add_executable(mvr_theme_pack_tests tests/theme_pack_test.cpp)
+target_link_libraries(mvr_theme_pack_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_theme_pack_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Atomic saves (tmp + flush + rename): config + level files never left empty: build/mvr_atomic_save_tests
 add_executable(mvr_atomic_save_tests tests/atomic_save_test.cpp)

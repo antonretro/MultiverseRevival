@@ -1,0 +1,489 @@
+#include "game/packs/ThemePack.h"
+
+#include <miniz.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <nlohmann/json.hpp>
+
+#include "game/update/UpdateCheck.h"
+
+namespace fs = std::filesystem;
+
+namespace mvr::packs {
+
+namespace {
+
+constexpr char kMagic[8] = {'M', 'V', 'R', 'P', 'A', 'C', 'K', '1'};
+constexpr int kFooter = 32;                        // u64 pack start, u64 index offset, u64 index size, magic (Vfs.cpp)
+constexpr uint64_t kMaxIndex = 64ull << 20;        // a theme pack's index is a few hundred KB; refuse silly sizes
+constexpr size_t kMaxManifest = 1u << 20;          // pack.json is a few KB
+constexpr const char* kManifestName = "pack.json";
+
+std::string lower(std::string_view s) {
+    std::string out(s);
+    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+bool iequals(std::string_view a, std::string_view b) { return lower(a) == lower(b); }
+
+uint64_t le(const uint8_t* p, int n) {
+    uint64_t v = 0;
+    for (int i = n - 1; i >= 0; --i) v = (v << 8) | p[i];
+    return v;
+}
+
+// A relative path that stays inside the pack: no root, no drive, no "..", no backslash tricks.
+bool safeRel(std::string_view rel) {
+    if (rel.empty() || rel.front() == '/' || rel.front() == '\\') return false;
+    if (rel.find(':') != std::string_view::npos) return false;
+    size_t start = 0;
+    while (start <= rel.size()) {
+        size_t end = rel.find_first_of("/\\", start);
+        if (end == std::string_view::npos) end = rel.size();
+        const std::string_view part = rel.substr(start, end - start);
+        if (part == "..") return false;
+        start = end + 1;
+    }
+    return true;
+}
+
+struct PakEntry {
+    std::string path;
+    uint64_t off = 0, stored = 0, raw = 0;
+    uint8_t method = 0;
+};
+
+// Reads a .pak's footer and index (the MVRPACK1 layout of tools/make_pack.py / Vfs.cpp) without mounting it.
+bool readIndex(std::ifstream& f, std::vector<PakEntry>& out) {
+    f.seekg(0, std::ios::end);
+    const std::streamoff size = f.tellg();
+    if (size < kFooter) return false;
+    uint8_t foot[kFooter];
+    f.seekg(size - kFooter);
+    if (!f.read(reinterpret_cast<char*>(foot), kFooter) || std::memcmp(foot + 24, kMagic, 8) != 0) return false;
+    const uint64_t start = le(foot, 8), indexOff = le(foot + 8, 8), indexSize = le(foot + 16, 8);
+    const uint64_t fileSize = static_cast<uint64_t>(size);
+    if (indexSize < 4 || indexSize > kMaxIndex || indexOff > fileSize || indexSize > fileSize - indexOff || start > fileSize)
+        return false;
+    std::vector<uint8_t> index(static_cast<size_t>(indexSize));
+    f.seekg(static_cast<std::streamoff>(indexOff));
+    if (!f.read(reinterpret_cast<char*>(index.data()), static_cast<std::streamsize>(index.size()))) return false;
+    const uint8_t* p = index.data();
+    const uint8_t* end = p + index.size();
+    const uint32_t count = static_cast<uint32_t>(le(p, 4));
+    p += 4;
+    out.clear();
+    out.reserve(std::min<uint32_t>(count, 1u << 16));
+    for (uint32_t i = 0; i < count; ++i) {
+        if (end - p < 2) return false;
+        const uint16_t len = static_cast<uint16_t>(le(p, 2));
+        p += 2;
+        if (end - p < static_cast<std::ptrdiff_t>(len) + 25) return false;  // path + 3 x u64 + u8
+        PakEntry e;
+        e.path.assign(reinterpret_cast<const char*>(p), len);
+        p += len;
+        e.off = start + le(p, 8);
+        e.stored = le(p + 8, 8);
+        e.raw = le(p + 16, 8);
+        e.method = p[24];
+        p += 25;
+        if (e.off > fileSize || e.stored > fileSize - e.off) return false;
+        out.push_back(std::move(e));
+    }
+    return true;
+}
+
+bool readEntry(std::ifstream& f, const PakEntry& e, std::vector<uint8_t>& out, size_t maxBytes) {
+    if (e.raw > maxBytes || e.stored > maxBytes * 2 + 1024) return false;
+    std::vector<uint8_t> blob(static_cast<size_t>(e.stored));
+    f.clear();
+    f.seekg(static_cast<std::streamoff>(e.off));
+    if (!blob.empty() && !f.read(reinterpret_cast<char*>(blob.data()), static_cast<std::streamsize>(blob.size()))) return false;
+    if (e.method == 0) {
+        if (e.stored != e.raw) return false;
+        out = std::move(blob);
+        return true;
+    }
+    if (e.method != 1) return false;
+    out.assign(static_cast<size_t>(e.raw), 0);
+    mz_ulong n = static_cast<mz_ulong>(e.raw);
+    if (mz_uncompress(out.data(), &n, blob.data(), static_cast<mz_ulong>(blob.size())) != MZ_OK || n != e.raw) return false;
+    return true;
+}
+
+// "ThemePacks/<id>/pack.json" (any case): the folder part, else "".
+std::string manifestFolderOf(const std::string& path) {
+    const std::string l = lower(path);
+    const std::string head = "themepacks/";
+    if (l.rfind(head, 0) != 0) return "";
+    const std::string rest = path.substr(head.size());
+    const size_t slash = rest.find('/');
+    if (slash == std::string::npos || slash == 0) return "";
+    if (!iequals(rest.substr(slash + 1), kManifestName)) return "";
+    return rest.substr(0, slash);
+}
+
+std::vector<std::string> stringList(const nlohmann::json& j, const char* key) {
+    std::vector<std::string> out;
+    auto it = j.find(key);
+    if (it == j.end()) return out;
+    if (it->is_string()) {
+        out.push_back(it->get<std::string>());
+    } else if (it->is_array()) {
+        for (const auto& v : *it)
+            if (v.is_string() && !v.get<std::string>().empty()) out.push_back(v.get<std::string>());
+    }
+    return out;
+}
+
+std::string str(const nlohmann::json& j, const char* key) {
+    auto it = j.find(key);
+    return it != j.end() && it->is_string() ? it->get<std::string>() : std::string();
+}
+
+bool parseKind(const std::string& s, Kind& k) {
+    const std::string l = lower(s);
+    if (l.empty() || l == "style") k = Kind::Style;
+    else if (l == "core") k = Kind::Core;
+    else if (l == "music") k = Kind::Music;
+    else if (l == "language") k = Kind::Language;
+    else return false;
+    return true;
+}
+
+bool hasThemeSettings(const fs::path& dir) {
+    std::error_code ec;
+    return fs::is_regular_file(dir / "ThemeSettings.sfmb_theme", ec) || fs::is_regular_file(dir / "ThemeSettings.json", ec);
+}
+
+bool readSmallFile(const fs::path& p, std::string& out, size_t maxBytes) {
+    std::error_code ec;
+    const auto size = fs::file_size(p, ec);
+    if (ec || size > maxBytes) return false;
+    std::ifstream f(p, std::ios::binary);
+    if (!f) return false;
+    out.assign(static_cast<size_t>(size), '\0');
+    return size == 0 || static_cast<bool>(f.read(out.data(), static_cast<std::streamsize>(size)));
+}
+
+int64_t folderBytes(const fs::path& dir) {
+    int64_t total = 0;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end;
+         it.increment(ec)) {
+        std::error_code ec2;
+        if (it->is_regular_file(ec2)) {
+            const auto n = it->file_size(ec2);
+            if (!ec2) total += static_cast<int64_t>(n);
+        }
+    }
+    return total;
+}
+
+void markBroken(Installed& p, std::string why) {
+    p.status = Status::Broken;
+    p.problem = std::move(why);
+}
+
+// The checks that need only the pack itself: format, game version, features.
+void checkAlone(Installed& p, const ScanOptions& opt) {
+    if (p.status != Status::Ok) return;
+    const Manifest& m = p.manifest;
+    if (m.format > kManifestFormat) {
+        p.status = Status::NeedsNewerGame;
+        p.problem = "Needs a newer version of the game (pack format " + std::to_string(m.format) + ")";
+        return;
+    }
+    if (!opt.gameVersion.empty() && !m.gameVersion.empty() && update::compareVersions(m.gameVersion, opt.gameVersion) > 0) {
+        p.status = Status::NeedsNewerGame;
+        p.problem = "Needs game version " + m.gameVersion + " or newer";
+        return;
+    }
+    const std::vector<std::string>& known = opt.features.empty() ? knownFeatures() : opt.features;
+    for (const std::string& f : m.features) {
+        const bool have = std::any_of(known.begin(), known.end(), [&](const std::string& k) { return iequals(k, f); });
+        if (!have) p.missingFeatures.push_back(f);
+    }
+    if (!p.missingFeatures.empty()) {
+        p.status = Status::NeedsNewerGame;
+        std::string list;
+        for (const std::string& f : p.missingFeatures) list += (list.empty() ? "" : ", ") + f;
+        p.problem = "Needs a newer version of the game (" + list + ")";
+    }
+}
+
+Installed scanPak(const fs::path& file) {
+    Installed p;
+    p.path = file;
+    p.isPak = true;
+    std::error_code ec;
+    p.bytes = static_cast<int64_t>(fs::file_size(file, ec));
+    std::ifstream f(file, std::ios::binary);
+    std::vector<PakEntry> entries;
+    if (!f || !readIndex(f, entries)) {
+        markBroken(p, "Not a theme pack file (damaged or unfinished download?)");
+        p.manifest.id = file.stem().string();
+        return p;
+    }
+    const PakEntry* found = nullptr;
+    std::string folder;
+    for (const PakEntry& e : entries) {
+        const std::string mf = manifestFolderOf(e.path);
+        if (mf.empty()) continue;
+        if (found) {
+            markBroken(p, "More than one pack.json inside");
+            p.manifest.id = file.stem().string();
+            return p;
+        }
+        found = &e;
+        folder = mf;
+    }
+    if (!found) {
+        markBroken(p, "No ThemePacks/<id>/pack.json inside");
+        p.manifest.id = file.stem().string();
+        return p;
+    }
+    p.manifestPath = found->path;
+    std::vector<uint8_t> bytes;
+    if (!readEntry(f, *found, bytes, kMaxManifest)) {
+        markBroken(p, "pack.json could not be read");
+        p.manifest.id = folder;
+        return p;
+    }
+    std::string error;
+    if (!parseManifest(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), p.manifest, error)) {
+        markBroken(p, "pack.json: " + error);
+        if (p.manifest.id.empty()) p.manifest.id = folder;
+        return p;
+    }
+    // Mounted, the pack's files sit under ThemePacks/<folder>/: the id must be that folder, or two packs could share one.
+    if (!iequals(p.manifest.id, folder)) markBroken(p, "pack.json id \"" + p.manifest.id + "\" is not its folder \"" + folder + "\"");
+    return p;
+}
+
+Installed scanFolder(const fs::path& dir, bool measure) {
+    Installed p;
+    p.path = dir;
+    p.manifestPath = kManifestName;
+    std::error_code ec;
+    const fs::path mf = dir / kManifestName;
+    const bool haveManifest = fs::is_regular_file(mf, ec);
+    std::string text;
+    if (haveManifest && !readSmallFile(mf, text, kMaxManifest)) {
+        markBroken(p, "pack.json could not be read");
+        p.manifest.id = dir.filename().string();
+        return p;
+    }
+    if (measure) p.bytes = folderBytes(dir);
+    std::string error;
+    if (haveManifest) {
+        nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+        const bool legacy = j.is_object() && !j.contains("format") && hasThemeSettings(dir);
+        if (legacy) {  // an old Data/Styles pack.json (docs/style_packs.md): id defaults to the folder name
+            if (!j.contains("id") || !j["id"].is_string() || !validId(j["id"].get<std::string>())) j["id"] = dir.filename().string();
+            text = j.dump();
+        }
+        if (!parseManifest(text, p.manifest, error)) {
+            markBroken(p, "pack.json: " + error);
+            if (p.manifest.id.empty()) p.manifest.id = dir.filename().string();
+            return p;
+        }
+        if (legacy) {
+            p.manifest.kind = Kind::Legacy;
+            if (p.manifest.styles.empty()) {
+                const std::string style = str(j, "style");
+                p.manifest.styles.push_back(style.empty() ? dir.filename().string() : style);
+            }
+        }
+        return p;
+    }
+    // No pack.json: only an old style pack (ThemeSettings in the folder) counts.
+    p.manifest.kind = Kind::Legacy;
+    p.manifest.id = dir.filename().string();
+    p.manifest.name = p.manifest.id;
+    p.manifest.styles.push_back(p.manifest.id);
+    if (!validId(p.manifest.id)) markBroken(p, "Folder name is not a usable pack id");
+    return p;
+}
+
+}  // namespace
+
+const char* kindName(Kind k) {
+    switch (k) {
+        case Kind::Style: return "style";
+        case Kind::Core: return "core";
+        case Kind::Music: return "music";
+        case Kind::Language: return "language";
+        case Kind::Legacy: return "legacy";
+    }
+    return "style";
+}
+
+const char* statusName(Status s) {
+    switch (s) {
+        case Status::Ok: return "ok";
+        case Status::NeedsNewerGame: return "needs-newer-game";
+        case Status::MissingRequirement: return "missing-requirement";
+        case Status::Duplicate: return "duplicate";
+        case Status::Broken: return "broken";
+    }
+    return "broken";
+}
+
+bool validId(std::string_view id) {
+    if (id.empty() || id.size() > 48 || id == "." || id == "..") return false;
+    if (id.front() == ' ' || id.back() == ' ' || id.back() == '.') return false;  // Windows drops trailing dots / spaces
+    for (char c : id) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        if (!(std::isalnum(u) || c == ' ' || c == '.' || c == '_' || c == '-' || c == '+')) return false;
+    }
+    return true;
+}
+
+const std::vector<std::string>& knownFeatures() {
+    // What a pack may switch on in this build: data the engine already reads from a style (docs/BETA7_MODULAR_PLAN.md
+    // "Features"). A new engine feature adds its name here in the same change that adds the feature.
+    static const std::vector<std::string> features{
+        "ThemeSettings", "Sprites", "Sounds", "Music", "Soundfont", "Backgrounds", "Hud", "HdUi",
+        "PhysicsMode", "PowerUps", "Characters", "Abilities", "Endings", "Levels",
+    };
+    return features;
+}
+
+bool parseManifest(std::string_view json, Manifest& out, std::string& error) {
+    out = Manifest{};
+    if (json.size() >= 3 && static_cast<unsigned char>(json[0]) == 0xEF && static_cast<unsigned char>(json[1]) == 0xBB &&
+        static_cast<unsigned char>(json[2]) == 0xBF)
+        json.remove_prefix(3);  // a UTF-8 BOM from Notepad
+    const nlohmann::json j = nlohmann::json::parse(json.begin(), json.end(), nullptr, false);
+    if (!j.is_object()) { error = "not valid JSON"; return false; }
+    if (auto it = j.find("format"); it != j.end()) {
+        if (!it->is_number_integer() || it->get<int64_t>() < 1 || it->get<int64_t>() > 1000) { error = "bad format"; return false; }
+        out.format = static_cast<int>(it->get<int64_t>());
+    }
+    out.id = str(j, "id");
+    if (!validId(out.id)) { error = out.id.empty() ? "no id" : "bad id \"" + out.id + "\""; return false; }
+    if (!parseKind(str(j, "kind"), out.kind)) { error = "unknown kind \"" + str(j, "kind") + "\""; return false; }
+    out.name = str(j, "name");
+    if (out.name.empty()) out.name = out.id;
+    out.version = str(j, "version");
+    out.gameVersion = str(j, "gameVersion");
+    out.styles = stringList(j, "styles");
+    out.needs = stringList(j, "requires");
+    for (const std::string& r : out.needs)
+        if (!validId(r)) { error = "bad requires id \"" + r + "\""; return false; }
+    out.features = stringList(j, "features");
+    out.description = str(j, "description");
+    out.author = str(j, "author");
+    out.icon = str(j, "icon");
+    if (!out.icon.empty() && !safeRel(out.icon)) { error = "icon path leaves the pack"; return false; }
+    if (auto it = j.find("size"); it != j.end() && it->is_number_integer() && it->get<int64_t>() >= 0) out.size = it->get<int64_t>();
+    if (auto it = j.find("credits"); it != j.end() && it->is_array()) {
+        for (const auto& c : *it) {
+            if (c.is_string() && !c.get<std::string>().empty()) out.credits.push_back({c.get<std::string>(), ""});
+            else if (c.is_object() && !str(c, "name").empty()) out.credits.push_back({str(c, "name"), str(c, "role")});
+        }
+    }
+    if (!out.author.empty() && out.credits.empty()) out.credits.push_back({out.author, ""});
+    return true;
+}
+
+bool pakEntries(const fs::path& pak, std::vector<std::string>& out) {
+    std::ifstream f(pak, std::ios::binary);
+    std::vector<PakEntry> entries;
+    if (!f || !readIndex(f, entries)) return false;
+    out.clear();
+    for (PakEntry& e : entries) out.push_back(std::move(e.path));
+    return true;
+}
+
+bool readPackFile(const Installed& pack, std::string_view rel, std::vector<uint8_t>& out, size_t maxBytes) {
+    if (!safeRel(rel)) return false;
+    if (!pack.isPak) {
+        std::string text;
+        const std::u8string u8(reinterpret_cast<const char8_t*>(rel.data()), rel.size());  // pack paths are UTF-8
+        if (!readSmallFile(pack.path / fs::path(u8), text, maxBytes)) return false;
+        out.assign(text.begin(), text.end());
+        return true;
+    }
+    // In a pak the manifest folder is "ThemePacks/<id>/": the file is that folder + rel.
+    const size_t slash = pack.manifestPath.rfind('/');
+    if (slash == std::string::npos) return false;
+    std::string want = pack.manifestPath.substr(0, slash + 1) + std::string(rel);
+    std::replace(want.begin(), want.end(), '\\', '/');
+    std::ifstream f(pack.path, std::ios::binary);
+    std::vector<PakEntry> entries;
+    if (!f || !readIndex(f, entries)) return false;
+    for (const PakEntry& e : entries)
+        if (iequals(e.path, want)) return readEntry(f, e, out, maxBytes);
+    return false;
+}
+
+std::vector<Installed> scan(const fs::path& dir, const ScanOptions& opt) {
+    std::vector<Installed> out;
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec)) return out;
+    std::vector<fs::directory_entry> entries;
+    for (fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
+        entries.push_back(*it);
+    std::sort(entries.begin(), entries.end(), [](const fs::directory_entry& a, const fs::directory_entry& b) {
+        return lower(a.path().filename().string()) < lower(b.path().filename().string());
+    });
+    for (const fs::directory_entry& e : entries) {
+        const std::string name = e.path().filename().string();
+        if (name.empty() || name.front() == '.') continue;  // .DS_Store, .part downloads are hidden files elsewhere
+        std::error_code ec2;
+        if (e.is_directory(ec2)) {
+            std::error_code ec3;
+            if (!fs::is_regular_file(e.path() / kManifestName, ec3) && !hasThemeSettings(e.path())) continue;  // not a pack
+            out.push_back(scanFolder(e.path(), opt.measureFolders));
+        } else if (e.is_regular_file(ec2) && iequals(e.path().extension().string(), ".pak")) {
+            out.push_back(scanPak(e.path()));
+        }
+    }
+    for (Installed& p : out) checkAlone(p, opt);
+
+    // Same id twice: the higher version wins (compareVersions), else the first by file name. The others are Duplicate.
+    std::map<std::string, size_t> winner;  // lower-case id -> index in out
+    for (size_t i = 0; i < out.size(); ++i) {
+        if (out[i].status == Status::Broken) continue;
+        const std::string key = lower(out[i].manifest.id);
+        auto it = winner.find(key);
+        if (it == winner.end()) { winner[key] = i; continue; }
+        Installed& a = out[it->second];
+        Installed& b = out[i];
+        const bool bNewer = update::compareVersions(b.manifest.version, a.manifest.version) > 0;
+        Installed& loser = bNewer ? a : b;
+        const Installed& kept = bNewer ? b : a;
+        if (bNewer) it->second = i;
+        loser.status = Status::Duplicate;
+        loser.problem = "Same pack as " + kept.path.filename().string() + ", which is used instead";
+    }
+
+    // Requirements, repeated until nothing changes (a pack whose requirement is itself missing one is missing too).
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (Installed& p : out) {
+            if (p.status != Status::Ok) continue;
+            for (const std::string& need : p.manifest.needs) {
+                auto it = winner.find(lower(need));
+                if (it == winner.end() || !out[it->second].usable()) p.missingPacks.push_back(need);
+            }
+            if (!p.missingPacks.empty()) {
+                p.status = Status::MissingRequirement;
+                std::string list;
+                for (const std::string& n : p.missingPacks) list += (list.empty() ? "" : ", ") + n;
+                p.problem = "Needs the " + list + " pack";
+                changed = true;
+            }
+        }
+    }
+    return out;
+}
+
+}  // namespace mvr::packs

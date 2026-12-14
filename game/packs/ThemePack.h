@@ -1,0 +1,95 @@
+#pragma once
+// Theme packs (Beta 7, docs/BETA7_MODULAR_PLAN.md): every Mario style is its own add-on pack, downloaded in game or dropped
+// into the ThemePacks folder by hand (like a Minecraft resource pack). This file is step 1 of that: the pack manifest
+// (pack.json) and a scan of the ThemePacks folder that lists what is installed and whether each pack can be used.
+// Mounting, the download screen and packs.json come in later steps; nothing here touches the mounted game data.
+//
+// A pack is one of:
+//   <ThemePacks>/<anything>.pak     one file in the MVRPACK1 format (tools/make_pack.py). Its paths are relative to the game
+//                                   folder, like MultiverseRevival.Wonder.pak; its manifest is "ThemePacks/<id>/pack.json".
+//   <ThemePacks>/<folder>/pack.json an unpacked pack: the same files, with the folder as their root.
+//   <ThemePacks>/<folder>/ThemeSettings.sfmb_theme (or .json), no format in pack.json: an old Data/Styles community pack
+//                                   (docs/style_packs.md), listed as Kind::Legacy so a dropped-in fan pack still shows up.
+// Packs carry data only, never code: a pack's "features" switch on things the engine already has. A feature this build does
+// not know means the pack needs a newer game (Status::NeedsNewerGame), never "run it anyway".
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mvr::packs {
+
+constexpr int kManifestFormat = 1;  // the newest pack.json "format" this build reads
+
+enum class Kind { Style, Core, Music, Language, Legacy };
+enum class Status {
+    Ok,                  // can be used
+    NeedsNewerGame,      // format, gameVersion or a feature is newer than this build
+    MissingRequirement,  // a pack named in "requires" is not installed (or not usable)
+    Duplicate,           // another installed pack has the same id and wins (the higher version, then the first by name)
+    Broken,              // unreadable: bad JSON, bad id, not a real .pak, no manifest ...
+};
+const char* kindName(Kind k);      // "style", "core", "music", "language", "legacy"
+const char* statusName(Status s);  // "ok", "needs-newer-game", "missing-requirement", "duplicate", "broken"
+
+struct Credit {
+    std::string name, role;  // role may be empty
+};
+
+struct Manifest {
+    int format = 0;           // 0 = no "format" key (a legacy pack.json)
+    std::string id;           // [A-Za-z0-9 ._+-], 1..48 chars, not "." / ".."; unique among installed packs
+    Kind kind = Kind::Style;
+    std::string name;         // shown name; defaults to id
+    std::string version;      // the pack's own version ("1.0", "2026-12-14" ...)
+    std::string gameVersion;  // the oldest game that can use it ("1.0 Beta 7"); empty = any
+    std::vector<std::string> styles;    // style ids it adds (GameTheme names levels store), e.g. ["SMB3"]
+    std::vector<std::string> needs;     // "requires": pack ids it needs, e.g. ["MarioCore"]
+    std::vector<std::string> features;  // engine features it switches on (knownFeatures())
+    std::vector<Credit> credits;        // "credits": ["name", ...] or [{"name": "", "role": ""}, ...]
+    std::string author;                 // legacy pack.json "author" (also added to credits)
+    std::string description;
+    std::string icon;                   // picture inside the pack, relative to its manifest folder; "" = generated icon
+    int64_t size = 0;                   // bytes, as the manifest says (informational; the scan measures the real size)
+};
+
+// Parses a pack.json. False with `error` set when it is not usable at all (bad JSON, no / bad id, a path that leaves the
+// pack). A newer "format" still parses (the scan marks it NeedsNewerGame). Unknown keys are ignored.
+bool parseManifest(std::string_view json, Manifest& out, std::string& error);
+bool validId(std::string_view id);
+
+// Engine features a pack may ask for in this build. A pack asking for anything else needs a newer game.
+const std::vector<std::string>& knownFeatures();
+
+struct Installed {
+    Manifest manifest;
+    std::filesystem::path path;  // the .pak file or the pack folder
+    bool isPak = false;
+    std::string manifestPath;    // pak: the index path of pack.json ("ThemePacks/SMB3/pack.json"); folder: "pack.json"
+    int64_t bytes = 0;           // the .pak's size, or every file in the folder
+    Status status = Status::Ok;
+    std::string problem;         // why it is not Ok, one short line for the Theme Packs screen
+    std::vector<std::string> missingFeatures;  // NeedsNewerGame because of these features
+    std::vector<std::string> missingPacks;     // MissingRequirement because of these pack ids
+    bool usable() const { return status == Status::Ok; }
+};
+
+struct ScanOptions {
+    std::string gameVersion;              // this build (MVR_VERSION); empty = skip the gameVersion check
+    std::vector<std::string> features;    // empty = knownFeatures()
+    bool measureFolders = true;           // add up folder packs' file sizes (off on SD-card consoles: one stat per file)
+};
+
+// Lists every pack in `dir` (not recursive past one folder level), sorted by file name, each with its status. A missing
+// folder is an empty list. Anything that is not a pack (a stray .txt, an empty folder) is left out.
+std::vector<Installed> scan(const std::filesystem::path& dir, const ScanOptions& opt = {});
+
+// Reads one file of an installed pack, by its path relative to the manifest's folder (e.g. the icon "icon.png").
+// False when it is missing, unreadable or the path tries to leave the pack. Caps at `maxBytes`.
+bool readPackFile(const Installed& pack, std::string_view rel, std::vector<uint8_t>& out, size_t maxBytes = 8u << 20);
+
+// The entries of a .pak file (its index paths, as stored), without mounting it. False when it is not a valid MVRPACK1 file.
+bool pakEntries(const std::filesystem::path& pak, std::vector<std::string>& out);
+
+}  // namespace mvr::packs
