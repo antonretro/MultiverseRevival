@@ -269,6 +269,41 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
     updateFormProjectiles();
 }
 
+// Mega Mushroom (Beta 6.5 row 175, Anthony: "Mega Mario must reliably smash through bricks and blocks"): every block his
+// box touches on the sides and above (grown 1 px, as the crate rule in LevelViewerBatch3.cpp) is hit as a shell hits it:
+// a brick / ? block with contents gives them, an empty brick and a Weak custom brick break, and what is left after that
+// (a used block, a Flip block) is smashed too, so he walks straight through. Ground, pipes and hard blocks stay (the NSMB
+// rule). The floor under his feet is never smashed (he would sink). Demo 2.1 sends attack 0x10 to the objects he touches
+// (FUN_005cfa00 [C]); the tile side is ours [I]. Returns the number of tiles hit (tests).
+int LevelViewer::megaSmash() {
+    if (form_ != powerup::Form::Giant || !player_.giant() || dyingTicks_ > 0) return 0;
+    const float hw = player_.halfWidth(), px = player_.x(), py = player_.y();
+    const int x0 = static_cast<int>(std::floor((px - hw - 1.0f) / T)), x1 = static_cast<int>(std::floor((px + hw + 1.0f) / T));
+    const int y0 = static_cast<int>(std::floor((py - player_.height() - 1.0f) / T)), y1 = static_cast<int>(std::floor((py - 1.0f) / T));
+    int hit = 0;
+    for (int ty = y0; ty <= y1; ++ty)
+        for (int tx = x0; tx <= x1; ++tx) {
+            if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles || solidCovers(tx, ty)) continue;
+            const uint16_t id = level_.tileAt(tx, ty);
+            const CustomBlockDef* cb = custom_.def(id);
+            if (id == 1 || id == 2 || (cb && cb->strength == 1)) {
+                hitBlock(tx, ty, true);  // contents out / the brick breaks (byShell: at any size)
+                ++hit;
+            }
+            const uint16_t now = level_.tileAt(tx, ty);
+            if (now == 5 || now == 152) {  // used block / Flip block: smashed like a brick
+                setTile(tx, ty, 0);
+                playSE("BreakBlock");
+                for (int k = 0; k < 4; ++k)
+                    debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
+                knockEnemiesOnBlock(tx, ty);
+                collectCoinsOnBlock(tx, ty);
+                ++hit;
+            }
+        }
+    return hit;
+}
+
 void LevelViewer::updateFormProjectiles() {
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     const float right = camX_ + screenLayout().worldW, bottom = level_.heightTiles * static_cast<float>(T);

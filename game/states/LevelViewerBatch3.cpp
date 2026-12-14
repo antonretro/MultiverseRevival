@@ -2248,14 +2248,13 @@ void LevelViewer::updateBatch3() {
             playSE("Thwomp");
         }
         // Crates: the Skewer (FUN_00498050 from vf146) asks the stage for every object in its spike's box (FUN_0058e170) and
-        // sends attack kind 0xd [C]: class 0xf, 3 damage, not Metal. Box: the shaft from its base to the tip, 16 px wide [I].
-        {
-            const float ext = std::max(16.0f, sk.extension());
-            const int d = sk.direction();
-            const float dx = d == 0 ? 1.0f : d == 2 ? -1.0f : 0.0f, dy = d == 1 ? 1.0f : d == 3 ? -1.0f : 0.0f;
-            const float tx = sk.x() + dx * (ext + 8.0f), ty = sk.y() + dy * (ext + 8.0f);
-            attackCrates(std::min(sk.x(), tx) - (dx == 0.0f ? 8.0f : 0.0f), std::min(sk.y(), ty) - (dy == 0.0f ? 8.0f : 0.0f),
-                         std::max(sk.x(), tx) + (dx == 0.0f ? 8.0f : 0.0f), std::max(sk.y(), ty) + (dy == 0.0f ? 8.0f : 0.0f), 0xd);
+        // sends attack kind 0xd [C]: class 0xf, 3 damage, not Metal. Box: the pillar's own box (Skewer::getBounds, the same one
+        // that hurts Mario). Beta 6.5 (#39): this used the old direction table (0 right, 1 down ...), so a Down / Up skewer hit
+        // crates beside it and never the one under its tip.
+        if (sk.extension() > 4.0f) {
+            float l = 0, t = 0, r = 0, b = 0;
+            sk.getBounds(l, t, r, b);
+            attackCrates(l, t, r, b, 0xd);
         }
         if (sk.checkMario(px, py, player_.halfWidth() * 2.0f, ph)) {
             hurtPlayer();

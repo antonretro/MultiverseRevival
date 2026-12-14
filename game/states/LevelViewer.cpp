@@ -4044,11 +4044,26 @@ void LevelViewer::updateEnemies() {
         // on / off blocks trigger. Plain ground just bounces.
         if (e.takeWallBump()) {
             const int tx = e.wallTx(), ty = e.wallTy();
-            const uint16_t id = level_.tileAt(tx, ty);
-            const bool block = !solidCovers(tx, ty) &&  // under a Solid 1027: ground (hitBlock)
-                               (id == 1 || id == 2 || id == 0xB0 || id == 152 || noteKind(id) != NoteKind::None || custom_.def(id) != nullptr);
-            if (block && tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) hitBlock(tx, ty, true);
-            else playSE("HitBlock");
+            auto isBlock = [&](int bx, int by) {
+                if (bx < 0 || by < 0 || bx >= level_.widthTiles || by >= level_.heightTiles) return false;
+                const uint16_t id = level_.tileAt(bx, by);
+                return !solidCovers(bx, by) &&  // under a Solid 1027: ground (hitBlock)
+                       (id == 1 || id == 2 || id == 0xB0 || id == 152 || noteKind(id) != NoteKind::None || custom_.def(id) != nullptr);
+            };
+            // A big shell (Big Koopa / Size 2: 32 px tall) meets the wall along its whole height: every block in that column
+            // within its box is hit, not just the first one (Beta 6.5 row 174, Anthony: "big shells should plow through").
+            // A head bump (tx / ty from moveY, wallTx = the shell's own column) stays one tile. Ours, like the rule above.
+            int hit = 0;
+            if (e.sizeScale() > 1.0f && ty >= 0 && tx != static_cast<int>(std::floor(e.x() / T))) {
+                const int r0 = static_cast<int>(std::floor((e.y() - e.height() + 1.0f) / T));
+                const int r1 = static_cast<int>(std::floor((e.y() - 1.0f) / T));
+                for (int by = r0; by <= r1; ++by)
+                    if (isBlock(tx, by)) { hitBlock(tx, by, true); ++hit; }
+            } else if (isBlock(tx, ty)) {
+                hitBlock(tx, ty, true);
+                ++hit;
+            }
+            if (hit == 0) playSE("HitBlock");
         }
         // A thrown ice block that hit a wall breaks: "FrozenBlockBreak", the enemy inside is defeated (Enemy.h freeze).
         if (e.takeIceBreak()) {
@@ -5112,6 +5127,7 @@ void LevelViewer::tick() {
         if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
         if (hitFlashTicks_ > 0) --hitFlashTicks_;
         for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
+        megaSmash();  // Mega Mushroom: the blocks he touches break (row 175)
         ++playClock_;  // Options > Show realtime timer: the stage's play time in ticks
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
@@ -5181,7 +5197,12 @@ void LevelViewer::updateMusic() {
 std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dyingTicks_ > 0) return "DieFreeze";
     // Sliding down the goal pole: "Climb" (Demo 2.1 picker FUN_00659f00, state 0x30); sheets without it keep the air pose.
-    if (goal_ == Goal::Slide && look.animation("Climb")) return "Climb";
+    // Beta 6.5 row 171: many style sheets (v7.8 SMW Luigi, SMB2 Toads, ...) have "ClimbIdle" but no "Climb"; they slid in the
+    // jump pose. The still climb pose holds the pole there instead [I: a sheet the Demo picker finds nothing in].
+    if (goal_ == Goal::Slide) {
+        if (look.animation("Climb")) return "Climb";
+        if (look.animation("ClimbIdle")) return "ClimbIdle";
+    }
     if (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0) {
         if (pipeAnimHorz_) return "Walk";
         // A costume may have its own "PipeIn" / "PipeOut" (Hotel Mario faces the camera in pipes); others keep Crouch / Idle (ours).

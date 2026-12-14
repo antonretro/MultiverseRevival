@@ -102,7 +102,9 @@ int main() {
     {
         Enemy buzzy(Enemy::Kind::Buzzy, 160, 160);
         buzzy.activate();
-        CHECK(!buzzy.fireproof(), "Walking Buzzy Beetle can be burned");
+        CHECK(buzzy.fireproof(), "Walking Buzzy Beetle ignores fireballs too (classic rule, Beta 6.5 row 172)");
+        Enemy spinyF(Enemy::Kind::Spiny, 200, 160);
+        CHECK(!spinyF.fireproof(), "Spiny burns (classic rule)");
         buzzy.stomp(150);
         CHECK(buzzy.state() == Enemy::State::Shell && buzzy.fireproof(), "Buzzy shell ignores fireballs");
     }

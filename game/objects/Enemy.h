@@ -19,7 +19,7 @@ namespace mvr {
 //   Bullet Bill ±1.5           BulletBill @ 0x0056fd10                                                  (confirmed)
 //   Piranha cycle 180 ticks    timer switch points 0x5b (91) and 0xb4 (180) @ 0x004f35d0; moves 0.5     (confirmed)
 //   Spiny/Piranha can't be stomped ("YoshiStompImmune" path; stomping hurts)                          (inferred)
-//   Buzzy shells / Bullet Bills ignore fireballs                                                        (inferred, classic rule)
+//   Buzzy Beetles (walking or shell) / Bullet Bills ignore fireballs                                     (inferred, classic rule)
 //   gravity/hitboxes/timers    inferred until the movement base class (GameObjectBase) is rebuilt
 class Enemy {
 public:
@@ -215,7 +215,10 @@ public:
     int layer() const { return layer_; }
     bool harmful() const;
     bool stompable() const { return kind_ != Kind::SpikeTop && kind_ != Kind::Spiny && kind_ != Kind::Piranha; }
-    bool fireproof() const { return kind_ == Kind::SpikeTop || kind_ == Kind::BulletBill || (kind_ == Kind::Buzzy && isShell()); }
+    // Fireballs fizzle on these (a "HitBlock" pop, no kill). Buzzy Beetle in EVERY state, walking too (Beta 6.5 row 172: the
+    // classic SMB1 / SMB3 rule; before, only its shell was safe, so a walking Buzzy burned) [I, classic rule]. Spiny is not
+    // fireproof (SMB1 / SMB3: fire kills it). Dry Bones is its own class (LevelViewerBatch1.cpp: 2.1 vf45 0x38 kills it [C]).
+    bool fireproof() const { return kind_ == Kind::SpikeTop || kind_ == Kind::BulletBill || kind_ == Kind::Buzzy; }
     bool isShell() const { return state_ == State::Shell || state_ == State::ShellSliding; }
     // Piranha Plants (FUN_0046d530 [C]): 32, behind the tiles and pipes, while moving in or out (or hidden); 46, in front of the
     // tiles, once fully out (sink 0). Every direction.
