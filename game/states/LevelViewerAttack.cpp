@@ -64,6 +64,7 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
         if (!e.active() || e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway ||
             e.state() == Enemy::State::Squashed || e.held() || e.frozen())
             continue;
+        if (e.piranhaSink() >= e.height() - 1.0f) continue;  // a plant all the way down its pipe is out of reach
         if (!touch(e.x(), e.y(), e.halfWidth(), e.height())) continue;
         hit::Target tg;
         tg.winged = e.winged();
