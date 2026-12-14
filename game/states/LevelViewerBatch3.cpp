@@ -462,7 +462,9 @@ void LevelViewer::spawnBatch3() {
                                             num(o, "BallMaxCount", 3), num(o, "BallFrequency", 2));
                     break;
                 case 3076: b3_.rugbyBalls.emplace_back(x, y); break;
-                case 3075: b3_.boulders.emplace_back(x, y); break;
+                case 3075:  // properties: Demo 2.1 FUN_004a2440 (PowerUp, InitialDirection); speed FUN_004a2690 [C]
+                    b3_.boulders.emplace_back(x, y, BoulderEnemy::initialSpeed(num(o, "InitialDirection", 0)));
+                    break;
                 case 3080: b3_.pokeys.emplace_back(x, y, num(o, "Length", PokeyEnemy::kDefaultSegments)); break;
                 case 3069: b3_.banzaiBills.emplace_back(x, y); break;
                 case 3060:
@@ -1895,8 +1897,7 @@ void LevelViewer::updateBatch3() {
     for (EerieEnemy& ee : b3_.eeries) ee.tick();
     for (FishBone& fb : b3_.fishBones) fb.tick(px, py);
     // Chargin' Chuck: ticked with the walkers below (it needs solidCheck: gravity and walls).
-    for (RugbyBallEnemy& rb : b3_.rugbyBalls) rb.tick();
-    for (BoulderEnemy& bl : b3_.boulders) bl.tick();
+    // Rugby Ball / Boulder: ticked further down, next to the Chucks (they need solidCheck: gravity, landing, walls).
     for (PokeyEnemy& pk : b3_.pokeys) pk.tick();
     b3_.rugbyBalls.erase(std::remove_if(b3_.rugbyBalls.begin(), b3_.rugbyBalls.end(),
                                         [](const RugbyBallEnemy& rb) { return rb.gone(); }), b3_.rugbyBalls.end());
@@ -2167,13 +2168,18 @@ void LevelViewer::updateBatch3() {
     }
     // Chargin' Chuck (3031): the Demo 2.1 state machine (ExtendedEnemies.h). Only a Passin' Chuck (SubType 2) kicks footballs
     // (Rugby Ball 0xc04) and only a Diggin' Chuck (SubType 1) throws rocks (Boulder 0xc03), each capped by BallMaxCount over
-    // every ball of that type out in the stage (FUN_0058e290 counts by type) [C]. Ball speed and start point [guess].
+    // every ball of that type out in the stage (FUN_0058e290 counts by type) [C].
+    // Rugby Balls and Boulders (Demo 2.1 states, ExtendedEnemies.h) tick first, so a ball thrown this tick starts next tick.
+    for (RugbyBallEnemy& rb : b3_.rugbyBalls) rb.tick(solidCheck, stageGravity_, stageH);
+    for (BoulderEnemy& bl : b3_.boulders) bl.tick(solidCheck, stageGravity_, stageH);
     for (ChargingChuck& cc : b3_.chucks) {
         const ChargingChuck::Throw th =
             cc.tick(solidCheck, stageH, px, py, static_cast<int>(b3_.rugbyBalls.size()), static_cast<int>(b3_.boulders.size()));
         const float dir = cc.faceLeft() ? -1.0f : 1.0f;
-        if (th == ChargingChuck::Throw::Football) b3_.rugbyBalls.emplace_back(cc.x() + dir * 14.0f, cc.y() - 12.0f, dir * 2.5f);
-        else if (th == ChargingChuck::Throw::Rock) b3_.boulders.emplace_back(cc.x() + dir * 14.0f, cc.y() - 2.0f, dir * 1.5f);
+        // Football: the pass FUN_004a0120 spawns 0xc04 at his x +-14 and his y [C]; the ball's facing = his [I]; it then
+        // rolls and bounces on its own rules. Rock: start point [guess]; speed 0.25 by facing from set-state 4 [I].
+        if (th == ChargingChuck::Throw::Football) b3_.rugbyBalls.emplace_back(cc.x() + dir * 14.0f, cc.y(), dir < 0.0f);
+        else if (th == ChargingChuck::Throw::Rock) b3_.boulders.emplace_back(cc.x() + dir * 14.0f, cc.y() - 2.0f, dir * BoulderEnemy::kLandSpeed);
         if (cc.takeRunSound()) playSE("ChargingChuckRun");
         if (cc.takeClapSound()) playSE("ChargingChuckClap");
     }
@@ -2756,7 +2762,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         else if (playing_) noteFallback("MISSING_ART", "Enemy 3076 Rugby Ball: no E_CharginChuck 'PassinBall' animation in the style or the data");
     }
     for (const BoulderEnemy& bl : band(b3_.boulders, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.boulders, bl);
-        enemyFrame(3075, "Idle", 0xb5, bl.x(), bl.y(), false, std::fmod(tick_ * 6.0, 360.0));
+        // Spin from its own roll (|vx| x 10 a tick, FUN_004a2b30 [C]), mirrored when it faces left [I]: a still boulder no longer spins.
+        enemyFrame(3075, "Idle", 0xb5, bl.x(), bl.y(), bl.faceLeft(), bl.spin());
     }
     for (const PokeyEnemy& pk : band(b3_.pokeys, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.pokeys, pk);
         if (pk.defeated()) continue;

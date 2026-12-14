@@ -1139,16 +1139,72 @@ private:
     int thrown_ = 0;
 };
 
-// 3076 Rugby Ball: a placed ball or one Chargin' Chuck throws. It rolls on its own and hurts on any touch; never stomped [guess].
-// Original: RugbyBall (Enemy case 3076 / 0xc04, size 0x15c). Its motion code is not decompiled yet, so speed and lifetime are [guess].
+// Shared by the Rugby Ball and the Boulder: true when the feet at (x, y) are inside a solid tile or at the stage floor.
+template <typename SolidFn>
+inline bool ballFeetInGround(float x, float y, const SolidFn& solid, float floorY) {
+    if (y >= floorY) return true;
+    return solid(static_cast<int>(std::floor(x / 16.0f)), static_cast<int>(std::floor(y / 16.0f)));
+}
+// The tile top under feet that are inside ground (or the stage floor).
+inline float ballGroundTop(float y, float floorY) { return std::min(std::floor(y / 16.0f) * 16.0f, floorY); }
+
+// 3076 Rugby Ball: a placed ball or one Chargin' Chuck throws. It bounces along and hurts on any touch; never stomped [guess].
+// Demo 2.1 RugbyBall (vtable 0xbcc414, size 0x15c; states via tools/accuracy/vstate21.py) [C]:
+//   spawn  state 0 FUN_005abc90: on the ground -> roll (state 4), else it falls
+//   roll   set-state FUN_004a3cc0: state 4 gives vx 0.25 by facing (+0xf0: left -0.25); the roll FUN_004a40b0 gives a ball on
+//          the ground with vy 0 a hop vy = (rand % 150) / 100 - 4.0 (-4.0 .. -2.51)
+//   fall   state 9 FUN_004a4150: ApplyGravity(0.5, 4.0) = stage gravity x 0.5, cap 4.0; feet in the ground -> land
+//   land   FUN_004a4300: snap to the ground; vx 0 -> sits (state 2, flag +0x154 [I: taken as 0]); else state 4 (vx 0.25 by
+//          facing again), half the time vx = (rand % 62) / 100 + 0.125 (sign kept), and a new hop vy as above
+//   The state is committed at the end of the frame (the tick after a landing is a roll tick: no gravity) and the move
+//   (pos += vel) runs after the state code, so a landing moves up the same tick. rand is a seeded LCG here [I].
+//   In water the fall picks 0.35 / 0.45 / 0.5 by PhysicsMode (P6, ObjectWater.h); not wired for the ball yet.
+//   Lifetime stays [guess] (Chuck passes clamp(BallAliveTime, 3, 60) to his ball [C]; its unit is not traced).
 class RugbyBallEnemy {
 public:
-    static constexpr int kLifetime = 240;  // [guess] ticks before it rolls away
-    RugbyBallEnemy(float x, float y, float vx = -2.0f) : x_(x), y_(y), vx_(vx) {}
+    static constexpr int kLifetime = 240;           // [guess] ticks before it rolls away
+    static constexpr float kRollSpeed = 0.25f;      // [C] DAT_00c325b8 / DAT_00c329ac
+    static constexpr float kGravityScale = 0.5f;    // [C] ApplyGravity(0x3f000000, ...)
+    static constexpr float kMaxFall = 4.0f;         // [C] 0x40800000
+    RugbyBallEnemy(float x, float y, bool faceLeft = true)
+        : x_(x), y_(y), faceLeft_(faceLeft), rng_(0x2545f491u ^ static_cast<uint32_t>(x * 16.0f) ^ (static_cast<uint32_t>(y * 16.0f) << 9)) {}
     float x() const { return x_; }
     float y() const { return y_; }
+    float vx() const { return vx_; }
+    float vy() const { return vy_; }
     bool gone() const { return age_ >= kLifetime; }
-    void tick() { x_ += vx_; ++age_; }
+    // Tests: the hop speed comes from this roll; a fixed seed makes the bounce repeatable.
+    void seed(uint32_t s) { rng_ = s; }
+
+    template <typename SolidFn>
+    void tick(const SolidFn& solid, float stageGravity, float floorY) {
+        ++age_;
+        switch (st_) {
+            case St::Spawn:
+                if (ballFeetInGround(x_, y_ + 0.5f, solid, floorY)) { setRoll(); st_ = St::Roll; }
+                else st_ = St::Fall;
+                break;
+            case St::Roll:
+                if (!ballFeetInGround(x_, y_ + 0.5f, solid, floorY)) st_ = St::Fall;  // ground follow FUN_005636e0
+                else if (vy_ == 0.0f) vy_ = hopVy();
+                break;
+            case St::Sit:
+                if (!ballFeetInGround(x_, y_ + 0.5f, solid, floorY)) st_ = St::Fall;
+                break;
+            case St::Fall:
+                if (vy_ >= 0.0f && ballFeetInGround(x_, y_, solid, floorY)) land(floorY);
+                else vy_ = std::min(vy_ + stageGravity * kGravityScale, kMaxFall);
+                break;
+        }
+        // A wall turns it (vfunc 0x498 -> 0x11c in the fall state) [I: the turn's exact test].
+        if (vx_ != 0.0f && solid(static_cast<int>(std::floor((x_ + vx_ + (vx_ < 0 ? -6.0f : 6.0f)) / 16.0f)),
+                                 static_cast<int>(std::floor((y_ - 4.0f) / 16.0f)))) {
+            vx_ = -vx_;
+            faceLeft_ = !faceLeft_;
+        }
+        x_ += vx_;
+        y_ += vy_;
+    }
 
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         stompBounce = hurtMario = false;
@@ -1159,21 +1215,85 @@ public:
         return true;
     }
 private:
-    float x_ = 0, y_ = 0, vx_ = -2.0f;
+    enum class St { Spawn, Roll, Sit, Fall };
+    uint32_t roll() {
+        rng_ = rng_ * 1664525u + 1013904223u;
+        return rng_ >> 8;
+    }
+    float hopVy() { return static_cast<float>(roll() % 150u) / 100.0f - 4.0f; }  // [C] FUN_004a40b0 / FUN_004a4300
+    void setRoll() { vx_ = faceLeft_ ? -kRollSpeed : kRollSpeed; }             // [C] set-state 4
+    void land(float floorY) {
+        y_ = ballGroundTop(y_, floorY);
+        if (vx_ == 0.0f) { vy_ = 0.0f; st_ = St::Sit; return; }
+        setRoll();
+        if ((roll() & 1u) == 0) {  // [C] half the time a new speed 0.125 .. 0.735, same direction
+            const float sp = static_cast<float>(roll() % 62u) / 100.0f + 0.125f;
+            vx_ = vx_ < 0.0f ? -sp : sp;
+        }
+        vy_ = hopVy();
+        st_ = St::Roll;
+    }
+    float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0;
+    bool faceLeft_ = true;  // [I] a placed ball's facing (+0xf0) is not traced; left as before
+    St st_ = St::Spawn;
+    uint32_t rng_ = 1;
     int age_ = 0;
 };
 
-// 3075 Boulder: rolling stone sphere hazard.
-// Original: Boulder (v7.8 class name; Enemy case 3075 / 0xc03, size 0x160; factory field [0x56] = 1 [I]).
-// It rolls left and hurts on any touch. A stomp does nothing [guess]. Lifetime is [guess].
+// 3075 Boulder: rolling stone sphere hazard. Hurts on any touch; a stomp does nothing [guess]. Lifetime is [guess].
+// Demo 2.1 Boulder (vtable 0xbcbdd4, Enemy case 0xc03, size 0x160) [C]:
+//   factory: starts in the roll state (4) with vx 0 and flag +0x158 = 1; InitialDirection (+0x15c, default 0, FUN_004a2690):
+//            0 = vx 0 (it sits until something moves it), 1 = -0.5 (left), 2 = +0.5, other = 0.5 by facing
+//   roll   FUN_004a2b30: follows the ground, no gravity; ground lost -> fall (9); spin += |vx| x 10 a tick (x 0.5 when big)
+//   fall   FUN_004a2c00: ApplyGravity(0.75, 5.0) = stage gravity x 0.75, cap 5.0; feet in the ground -> land
+//   land   FUN_004a2e60 (read from the machine code): snap; set-state 4 (vx 0 -> 0.25 by facing, FUN_004a26f0); then
+//          |vy| < 0.2 -> vy 0, else vy -> -vy: a full-speed bounce, no loss
+//   A thrown rock (Diggin' Chuck) enters state 4 with vx 0, so set-state 4 gives it (thrower vx + 0.25) by facing [I: that
+//   the throw passes the Chuck, standing still while he throws, as the set-state argument].
 class BoulderEnemy {
 public:
-    static constexpr int kLifetime = 480;  // [guess] ticks before it rolls away
-    BoulderEnemy(float x, float y, float vx = -1.5f) : x_(x), y_(y), vx_(vx) {}
+    static constexpr int kLifetime = 480;          // [guess] ticks before it rolls away
+    static constexpr float kDirSpeed = 0.5f;       // [C] InitialDirection 1 / 2
+    static constexpr float kLandSpeed = 0.25f;     // [C] set-state 4 with vx 0
+    static constexpr float kGravityScale = 0.75f;  // [C] 0x3f400000
+    static constexpr float kMaxFall = 5.0f;        // [C] 0x40a00000
+    static constexpr float kBounceMin = 0.2f;      // [C] DAT_00c325b0
+    // vx: the start speed (InitialDirection, or a thrown rock's); faceLeft: its facing (+0xf0).
+    BoulderEnemy(float x, float y, float vx = 0.0f) : x_(x), y_(y), vx_(vx), faceLeft_(vx < 0.0f) {}
+    // InitialDirection -> start speed (FUN_004a2690) [C]; faceLeft is the facing used by "other" values.
+    static float initialSpeed(int initialDirection, bool faceLeft = false) {
+        if (initialDirection == 0) return 0.0f;
+        if (initialDirection == 1) return -kDirSpeed;
+        if (initialDirection == 2) return kDirSpeed;
+        return faceLeft ? -kDirSpeed : kDirSpeed;
+    }
     float x() const { return x_; }
     float y() const { return y_; }
+    float vx() const { return vx_; }
+    float vy() const { return vy_; }
+    float spin() const { return spin_; }
+    bool faceLeft() const { return faceLeft_; }
     bool gone() const { return age_ >= kLifetime; }
-    void tick() { x_ += vx_; ++age_; }
+
+    template <typename SolidFn>
+    void tick(const SolidFn& solid, float stageGravity, float floorY) {
+        ++age_;
+        if (!air_) {
+            if (!ballFeetInGround(x_, y_ + 0.5f, solid, floorY)) air_ = true;  // state 9 from the next tick
+        } else if (vy_ >= 0.0f && ballFeetInGround(x_, y_, solid, floorY)) {
+            land(floorY);
+        } else {
+            vy_ = std::min(vy_ + stageGravity * kGravityScale, kMaxFall);
+        }
+        if (vx_ != 0.0f && solid(static_cast<int>(std::floor((x_ + vx_ + (vx_ < 0 ? -8.0f : 8.0f)) / 16.0f)),
+                                 static_cast<int>(std::floor((y_ - 8.0f) / 16.0f)))) {  // [I] wall turn
+            vx_ = -vx_;
+            faceLeft_ = !faceLeft_;
+        }
+        spin_ = std::fmod(spin_ + std::fabs(vx_) * 10.0f, 360.0f);  // [C] FUN_004a2b30: |vx| x 10 x scale (1.0)
+        x_ += vx_;
+        y_ += vy_;
+    }
 
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         stompBounce = hurtMario = false;
@@ -1184,7 +1304,18 @@ public:
         return true;
     }
 private:
-    float x_ = 0, y_ = 0, vx_ = -1.5f;
+    void land(float floorY) {
+        y_ = ballGroundTop(y_, floorY);
+        air_ = false;
+        if (vx_ == 0.0f) vx_ = faceLeft_ ? -kLandSpeed : kLandSpeed;  // set-state 4 (flag +0x158 is 1, so never sits)
+        if (std::fabs(vy_) < kBounceMin) vy_ = 0.0f;
+        else if (vy_ > 0.0f) vy_ = -vy_;
+        // A bounce moves it up this tick; the next tick is a roll tick (the state is committed at the frame end) that finds
+        // no ground and hands over to the fall: one tick without gravity, as in 2.1.
+    }
+    float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0, spin_ = 0;
+    bool faceLeft_ = false;
+    bool air_ = false;  // the factory starts it in the roll state
     int age_ = 0;
 };
 

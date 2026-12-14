@@ -2524,23 +2524,62 @@ static void chuckGroup() {
         }
     CHECK(firstThrow == 61 + 20 && passThrows == 3, "Chuck SubType 2: first football 20 ticks into the pass, capped at BallMaxCount 3 [C]");
 
-    // Rugby Ball: rolls on its own, hurts on any touch, never stomped; gone after its lifetime.
-    RugbyBallEnemy rb(100, 208, -2.0f);
-    rb.tick();
-    CHECK(nearf(rb.x(), 98.0f), "Rugby Ball: rolls at its speed");
-    CHECK(rb.checkMario(98.0f, 204.0f, 12, 16, true, s, h) && h && !s, "Rugby Ball: a falling stomp still hurts");
-    CHECK(rb.checkMario(98.0f, 208.0f, 12, 16, false, s, h) && h, "Rugby Ball: side touch hurts");
-    for (int i = 0; i < RugbyBallEnemy::kLifetime; ++i) rb.tick();
-    CHECK(rb.gone() && !rb.checkMario(98.0f, 208.0f, 12, 16, false, s, h), "Rugby Ball: gone after its lifetime, no contact");
+    // Rugby Ball (Demo 2.1 RugbyBall states, B1 2026-12-14 [C]): on the ground it starts rolling at 0.25 by facing, then hops
+    // (vy -4.0 .. -2.51), falls with stage gravity x 0.5 (cap 4.0) and on each landing rolls 0.25 or a new 0.125 .. 0.735
+    // the same way and hops again. Hurts on any touch, never stomped; gone after its lifetime [guess].
+    {
+        auto none = [](int, int) { return false; };
+        RugbyBallEnemy rb(100, 208, true);
+        rb.tick(none, 0.33f, 208.0f);
+        CHECK(nearf(rb.vx(), -0.25f) && nearf(rb.x(), 99.75f) && nearf(rb.y(), 208.0f), "Rugby Ball: starts rolling left at 0.25 (set-state 4)");
+        CHECK(rb.checkMario(99.75f, 204.0f, 12, 16, true, s, h) && h && !s, "Rugby Ball: a falling stomp still hurts");
+        CHECK(rb.checkMario(99.75f, 208.0f, 12, 16, false, s, h) && h, "Rugby Ball: side touch hurts");
+        rb.tick(none, 0.33f, 208.0f);
+        CHECK(rb.vy() >= -4.0f && rb.vy() <= -2.5f && rb.y() < 208.0f, "Rugby Ball: then hops with vy -4.0 .. -2.51 (FUN_004a40b0)");
+        const float hop = rb.vy();
+        rb.tick(none, 0.33f, 208.0f);  // the roll tick finds no ground: no gravity yet
+        CHECK(nearf(rb.vy(), hop), "Rugby Ball: no gravity on the tick it leaves the ground (state 9 starts next tick)");
+        rb.tick(none, 0.33f, 208.0f);
+        CHECK(nearf(rb.vy(), hop + 0.165f), "Rugby Ball: falls with stage gravity x 0.5 (ApplyGravity 0.5, FUN_004a4150)");
+        int landedAt = -1;
+        for (int i = 0; i < 80 && landedAt < 0; ++i) {
+            const float before = rb.vy();
+            rb.tick(none, 0.33f, 208.0f);
+            if (before > 0.0f && rb.vy() < 0.0f) landedAt = i;
+        }
+        const float sp = std::fabs(rb.vx());
+        CHECK(landedAt > 0 && rb.vx() < 0.0f && (nearf(sp, 0.25f) || (sp >= 0.125f && sp <= 0.736f)) && rb.vy() >= -4.0f && rb.vy() <= -2.5f,
+              "Rugby Ball: lands, keeps rolling left (0.25 or 0.125 .. 0.735) and hops again (FUN_004a4300)");
+        for (int i = 0; i < RugbyBallEnemy::kLifetime; ++i) rb.tick(none, 0.33f, 208.0f);
+        CHECK(rb.gone() && !rb.checkMario(rb.x(), rb.y(), 12, 16, false, s, h), "Rugby Ball: gone after its lifetime, no contact");
+    }
 
-    // Boulder: rolls left, hurts on any touch, a stomp does nothing [guess].
-    BoulderEnemy bl(100, 208);
-    bl.tick();
-    CHECK(nearf(bl.x(), 98.5f), "Boulder: rolls left at 1.5 px a tick");
-    CHECK(bl.checkMario(98.5f, 196.0f, 12, 16, true, s, h) && h && !s, "Boulder: a falling stomp hurts, never stomped");
-    CHECK(bl.checkMario(98.5f, 208.0f, 12, 16, false, s, h) && h, "Boulder: side touch hurts");
-    for (int i = 0; i < BoulderEnemy::kLifetime; ++i) bl.tick();
-    CHECK(bl.gone() && !bl.checkMario(98.5f, 208.0f, 12, 16, false, s, h), "Boulder: gone after its lifetime, no contact");
+    // Boulder (Demo 2.1 Boulder states [C]): InitialDirection 0 (default) = still, 1 = left 0.5, 2 = right 0.5; falls with stage
+    // gravity x 0.75 (cap 5.0) and bounces back at full speed; a still boulder that lands starts rolling 0.25 by facing.
+    {
+        auto none = [](int, int) { return false; };
+        CHECK(nearf(BoulderEnemy::initialSpeed(0), 0.0f) && nearf(BoulderEnemy::initialSpeed(1), -0.5f) &&
+                  nearf(BoulderEnemy::initialSpeed(2), 0.5f),
+              "Boulder: InitialDirection 0 / 1 / 2 = 0 / -0.5 / +0.5 (FUN_004a2690)");
+        BoulderEnemy still(100, 208, BoulderEnemy::initialSpeed(0));
+        for (int i = 0; i < 30; ++i) still.tick(none, 0.33f, 208.0f);
+        CHECK(nearf(still.x(), 100.0f) && nearf(still.y(), 208.0f) && nearf(still.spin(), 0.0f), "Boulder: the default one sits still");
+        BoulderEnemy bl(100, 208, BoulderEnemy::initialSpeed(1));
+        bl.tick(none, 0.33f, 208.0f);
+        CHECK(nearf(bl.x(), 99.5f) && nearf(bl.spin(), 5.0f), "Boulder: InitialDirection 1 rolls left at 0.5, spinning |vx| x 10");
+        CHECK(bl.checkMario(99.5f, 196.0f, 12, 16, true, s, h) && h && !s, "Boulder: a falling stomp hurts, never stomped");
+        CHECK(bl.checkMario(99.5f, 208.0f, 12, 16, false, s, h) && h, "Boulder: side touch hurts");
+        BoulderEnemy drop(100, 176, 0.0f);
+        int bounceAt = -1;
+        for (int i = 1; i < 40 && bounceAt < 0; ++i) {
+            drop.tick(none, 0.33f, 208.0f);
+            if (drop.vy() < 0.0f) bounceAt = i;
+        }
+        CHECK(bounceAt == 18 && nearf(drop.vy(), -3.96f) && nearf(drop.vx(), 0.25f),
+              "Boulder: dropped 32 px (first tick: the roll state finds no ground), it lands on tick 18, bounces at full speed (vy 3.96 -> -3.96) and rolls right 0.25 (FUN_004a2e60)");
+        for (int i = 0; i < BoulderEnemy::kLifetime; ++i) bl.tick(none, 0.33f, 208.0f);
+        CHECK(bl.gone() && !bl.checkMario(bl.x(), 208.0f, 12, 16, false, s, h), "Boulder: gone after its lifetime, no contact");
+    }
 
     // Pokey: 4 segments (16 px each, feet at the ground); a side touch hurts; a falling stomp on the top removes one segment.
     PokeyEnemy pk(100, 208, 4);
