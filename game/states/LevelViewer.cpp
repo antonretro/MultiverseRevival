@@ -407,6 +407,30 @@ void LevelViewer::setupLevel() {
     marioSameSpeedAnim_ = tj.value("MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
     marioMinRun_ = tj.value("MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
     styleRules_ = StyleRules::from(tj);
+    // Roster rule (Anthony): Mario, Luigi, Blue Toad and Yellow Toad play in every style whose own folders (the style or its
+    // BaseTheme, not the shared SMB sheets) carry their REAL art. The style's SupportedCharacters (the original's, e.g. NSMBU
+    // "Mario,Costume", NSMBWii "Mario,Luigi,Costume") no longer turns them away (#10 "picking Toad plays as Mario": 12 styles
+    // with a real Toad sheet refused him). Never a hero built from Mario: no own sheet, no entry. A lifted hero also gets the
+    // style's listed suits he has his own sheet for ("Luigi:Ice" when LuigiIce exists). Yellow Toad follows Toad. A pack's own
+    // hero list (SMB1 Reimagined = Mario only) still narrows the roster below.
+    if (!styleRules_.allCharacters) {
+        const auto ownArt = [&](const std::string& sheet) {
+            for (const std::string& st : {style, base})
+                if (!st.empty())
+                    for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
+                        if (vfs::exists(f / "Sprite" / (sheet + ".sprite"))) return true;
+            return false;
+        };
+        std::vector<std::string> marioSuits;
+        for (const std::string& p : styleRules_.powerUps)
+            if (p.find(':') == std::string::npos) marioSuits.push_back(p);
+        for (const char* who : {"Luigi", "Toad"}) {
+            if (styleRules_.characters.count(who) || !ownArt(std::string(who) + "Small")) continue;
+            styleRules_.characters.insert(who);
+            for (const std::string& p : marioSuits)
+                if (ownArt(who + p)) styleRules_.powerUps.insert(who + (":" + p));
+        }
+    }
     // A pack's own hero list (pack.json "Characters", StyleCatalog::PackInfo::characters; SMB1 Reimagined = Mario only) narrows the
     // roster of the style that draws the level. Every roster check goes through characterAllowed, so the intro card, the editor's
     // character list and stageCharacter (a stage or save asking for Luigi plays as Mario) all follow it. Ours.
