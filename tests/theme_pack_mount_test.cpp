@@ -32,15 +32,18 @@ static void put(std::string& s, uint64_t v, int n) {
 static void writePak(const fs::path& p, const std::vector<std::pair<std::string, std::string>>& files) {
     std::string out, index;
     put(index, files.size(), 4);
-    for (const auto& [path, data] : files) {
+    for (const auto& [path, content] : files) {
+        // "@link:<path>" = a link entry (method 2): the bytes are the target path in an earlier pack.
+        const bool link = content.rfind("@link:", 0) == 0;
+        const std::string data = link ? content.substr(6) : content;
         const uint64_t off = out.size();
         out += data;
         put(index, path.size(), 2);
         index += path;
         put(index, off, 8);
         put(index, data.size(), 8);
-        put(index, data.size(), 8);
-        index.push_back(0);
+        put(index, link ? 0 : data.size(), 8);
+        index.push_back(static_cast<char>(link ? 2 : 0));
     }
     const uint64_t indexOff = out.size();
     out += index;
@@ -65,7 +68,9 @@ int main() {
     // "Aaa" requires "Zcore" (a core pack) and sorts first by id: it must still mount after it, so its a.txt wins.
     writePak(packsDir / "Aaa.mvrpack", {{"ThemePacks/Aaa/pack.json", manifest("Aaa", ",\"requires\":[\"Zcore\"]")},
                                         {"Data/Shared/a.txt", "from Aaa"},
-                                        {"Data/StyleA/Resources/GameThemes/StyleA/ThemeSettings.json", "{}"}});
+                                        {"Data/StyleA/Resources/GameThemes/StyleA/ThemeSettings.json", "{}"},
+                                        {"Data/StyleA/Resources/GameThemes/StyleA/Sound/Coin.wav", "@link:Data/Shared/core.txt"},
+                                        {"Data/StyleA/Resources/GameThemes/StyleA/Sound/Gone.wav", "@link:Data/Shared/nothing.txt"}});
     writePak(packsDir / "Zcore.pak", {{"ThemePacks/Zcore/pack.json", manifest("Zcore", ",\"kind\":\"core\"")},
                                       {"Data/Shared/a.txt", "from Zcore"},
                                       {"Data/Shared/core.txt", "core only"}});
@@ -111,6 +116,11 @@ int main() {
     CHECK(mvr::vfs::readText(base / "Data" / "Shared" / "a.txt", text) && text == "from Aaa", "later pack's file wins");
     CHECK(mvr::vfs::readText(base / "Data" / "Shared" / "core.txt", text) && text == "core only", "core file readable");
     CHECK(mvr::vfs::isDir(base / "Data" / "StyleA" / "Resources" / "GameThemes"), "pack folders listed through vfs");
+    const fs::path snd = base / "Data" / "StyleA" / "Resources" / "GameThemes" / "StyleA" / "Sound";
+    CHECK(mvr::vfs::readText(snd / "Coin.wav", text) && text == "core only", "link entry reads the core file's bytes");
+    CHECK(mvr::vfs::isDir(snd) && mvr::vfs::fileSize(snd / "Coin.wav") == 9, "link: folder exists, real size");
+    CHECK(mvr::vfs::list(snd).size() == 1, "link listed in its folder; the dangling link is not");
+    CHECK(!mvr::vfs::exists(snd / "Gone.wav") && mvr::vfs::missingLinks() == 1, "dangling link left out and counted");
     CHECK(!mvr::vfs::exists(base / "Data" / "Shared" / "future.txt"), "newer-game pack not mounted");
     CHECK(!mvr::vfs::exists(base / "Data" / "Shared" / "orphan.txt"), "pack with a missing requirement not mounted");
     CHECK(mvr::vfs::addonCount() == 1, "two packs mounted (the first counts as the main one)");

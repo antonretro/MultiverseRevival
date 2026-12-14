@@ -58,6 +58,7 @@ struct Pack {
     std::unordered_map<std::string, File> files;  // lower-case relative path -> blob
     std::unordered_map<std::string, std::vector<Child>> dirs;  // lower-case relative folder ("" = base) -> children
     std::unordered_set<std::string> knownDirs{""};  // folders already listed in their parent (across all packs)
+    int missingLinks = 0;  // link entries (method 2) whose target no earlier pack had
     std::unordered_map<std::string, size_t> childAt;  // file key -> its entry in dirs[parent] (an add-on replacing it: O(1))
     // The index is read without a lock once loader threads run, so packs are mounted only on the thread that called
     // mountSelf (the main thread, before any loader starts); mount() from another thread is refused.
@@ -188,6 +189,19 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
         fl.raw = rd<uint64_t>(p);
         fl.method = rd<uint8_t>(p);
         fl.src = src;
+        if (fl.method == 2) {
+            // A link (Beta 7 theme packs, tools/make_theme_packs.py): the blob is the UTF-8 path of a file an EARLIER mounted
+            // pack has (MarioCore), with the same bytes. It becomes that file's entry under this path, so folders, listings
+            // and sizes work exactly as for a real file and no bytes are stored twice. A missing target leaves the path out.
+            std::string target(static_cast<size_t>(std::min<uint64_t>(fl.stored, 1024)), '\0');
+            if (fl.stored == 0 || fl.stored > 1024 || !readAt(fl.off, target.data(), target.size())) continue;
+            auto to = pk.files.find(lower(target));
+            if (to == pk.files.end()) {
+                ++pk.missingLinks;
+                continue;
+            }
+            fl = to->second;
+        }
         const std::string key = lower(rel);
         size_t slash = rel.rfind('/');
         std::string parent = slash == std::string::npos ? "" : key.substr(0, slash);
@@ -264,6 +278,8 @@ int mountAddons(const fs::path& dir, const fs::path& base) {
         if (mount(dir / ("MultiverseRevival." + name + ".pak"), base)) ++mounted;
     return mounted;
 }
+
+int missingLinks() { return pack().missingLinks; }
 
 int addonCount() { return pack().sources.size() > 1 ? static_cast<int>(pack().sources.size()) - 1 : 0; }
 

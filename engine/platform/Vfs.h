@@ -28,6 +28,9 @@ bool mountSelf();
 // "MultiverseRevival.<Name>.pak" next to it (Android: the assets named in mvr_addons.txt); a missing add-on is silent.
 bool mount(const std::filesystem::path& file, const std::filesystem::path& base);
 int addonCount();  // packs mounted after the first
+// Link entries (index method 2, Beta 7 theme packs): the entry's bytes are the path of a file an earlier mounted pack has
+// (MarioCore); it mounts as that file under its own path. How many links found no target (their path is left out).
+int missingLinks();
 // Mounts "MultiverseRevival.<Name>.pak" from `dir` for each known add-on name (addonNames(), in that order) over what
 // is mounted, paths relative to `base`. Other .pak files (a stray MultiverseRevival.old.pak) are never mounted. Returns
 // how many mounted. mountSelf() calls it on each platform; a new platform branch only needs this call.
