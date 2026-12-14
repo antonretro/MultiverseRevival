@@ -395,6 +395,55 @@ class UploadTests(ApiCase):
             pass
 
 
+class StagePackTests(ApiCase):
+    """Beta 7 (Anthony, Dec 14): stage packs on the levels server, "Find a stage pack" in the game, players upload their own."""
+
+    def test_upload_list_install(self):
+        made = []
+        for t in ("Pack One", "Pack Two"):
+            s, j, _ = self.upload(t)
+            self.assertEqual(s, 201, j)
+            made.append({"code": j["code"], "edit_key": j["edit_key"], "id": j["id"]})
+        body = {"name": "My Pack", "player_name": "Tester", "levels": [{"code": m["code"], "edit_key": m["edit_key"]} for m in made]}
+        s, j, _ = self.req("POST", "/api/stagepacks", body)
+        self.assertEqual((s, j["levels"]), (201, 2), j)
+        self.assertEqual(j["status"], "approved")  # same rule as levels: the default server shows uploads at once
+        packs = self.req("GET", "/api/stagepacks")[1]["stagepacks"]
+        self.assertEqual([(p["name"], p["levels"], p["official"]) for p in packs], [("My Pack", 2, False)])
+        s, one, _ = self.req("GET", f"/api/stagepacks/{j['id']}?install=1")
+        self.assertEqual([x["title"] for x in one["stages"]], ["Pack One", "Pack Two"])  # play order
+        self.assertEqual(self.req("GET", f"/api/stagepacks/{j['id']}")[1]["downloads"], 1)
+        # a hidden level drops out of the pack; a pack with no public level is gone
+        for m in made:
+            self.store.set_status(m["id"], dbm.HIDDEN)
+        self.assertEqual(self.req("GET", "/api/stagepacks")[1]["stagepacks"], [])
+        self.assertEqual(self.req("GET", f"/api/stagepacks/{j['id']}")[0], 404)
+
+    def test_only_your_own_levels_and_filtered_names(self):
+        s, j, _ = self.upload("Mine")
+        good = {"code": j["code"], "edit_key": j["edit_key"]}
+        s, j2, _ = self.req("POST", "/api/stagepacks", {"name": "Stolen", "levels": [{"code": j["code"], "edit_key": "x" * 20}]})
+        self.assertEqual(s, 403, j2)
+        s, j2, _ = self.req("POST", "/api/stagepacks", {"name": "Twice", "levels": [good, good]})
+        self.assertEqual(s, 400, j2)
+        s, j2, _ = self.req("POST", "/api/stagepacks", {"name": "", "levels": [good]})
+        self.assertEqual(s, 400, j2)
+        s, j2, _ = self.req("POST", "/api/stagepacks", {"name": "ok", "levels": []})
+        self.assertEqual(s, 400, j2)
+
+    def test_moderated_server_holds_packs(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.start(auto_approve=False)
+        s, j, _ = self.upload("Held")
+        self.store.set_status(j["id"], dbm.APPROVED)
+        s, p, _ = self.req("POST", "/api/stagepacks", {"name": "Held Pack", "levels": [{"code": j["code"], "edit_key": j["edit_key"]}]})
+        self.assertEqual((s, p["status"]), (201, "pending"))
+        self.assertEqual(self.req("GET", "/api/stagepacks")[1]["stagepacks"], [])
+        self.store.set_stagepack_status(p["id"], dbm.APPROVED)
+        self.assertEqual(len(self.req("GET", "/api/stagepacks")[1]["stagepacks"]), 1)
+
+
 class AutoApproveTests(ApiCase):
     def setUp(self):
         self.start(auto_approve=True)

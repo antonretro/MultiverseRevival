@@ -52,8 +52,11 @@ class AdminCli(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("added 1, already here 1, unreadable 1", out)  # the second row is the same level: skipped
         self.assertIn("added 0, already here 2", self.run_admin("import-official", path)[1])  # safe to repeat
+        self.assertIn("added 0, already here 0, unreadable 0", self.run_admin("import-official", path, "--skip", "Classic")[1])
         s = dbm.Store(self.db)
         self.assertEqual(s.collections(), [{"collection": "Classic", "count": 1, "source": "Demo 2.1,v7.8"}])
+        packs = s.stagepacks()
+        self.assertEqual([(p["name"], p["levels"], p["official"]) for p in packs], [("Classic", 1, True)])
         listed = s.list(collection="Classic")
         self.assertEqual(len(listed), 1)
         self.assertEqual((listed[0]["collection"], listed[0]["collection_order"]), ("Classic", 1))

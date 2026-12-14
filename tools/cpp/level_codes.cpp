@@ -13,6 +13,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "engine/assets/Level.h"
 #include "engine/platform/Vfs.h"
 #include "game/levels/LevelCode.h"
 
@@ -47,6 +48,13 @@ int main(int argc, char** argv) {
             out["pages_w"] = d.info.pagesW;
             out["pages_h"] = d.info.pagesH;
             out["sub_stages"] = d.info.subStages;
+            // The stage after this one in its pack ("" = the pack ends here): the play order on the levels server.
+            try {
+                const mvr::Level lv = mvr::loadLevel(p);
+                out["next"] = lv.raw.is_object() ? lv.raw.value("NextStageName", std::string()) : std::string();
+            } catch (...) {
+                out["next"] = "";
+            }
             if (!d.ok) {
                 out["error"] = "code does not decode back: " + d.error;
                 ++bad;

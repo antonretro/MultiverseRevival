@@ -44,6 +44,12 @@ CREATE INDEX IF NOT EXISTS events_idx ON events(kind, ip, at);
 CREATE TABLE IF NOT EXISTS thumbs(level_id INTEGER PRIMARY KEY, png BLOB);   -- validated preview PNG (mvr_server/thumb.py)
 CREATE TABLE IF NOT EXISTS creator_icons(level_id INTEGER PRIMARY KEY, data TEXT, bg INTEGER);  -- the uploader's 16x16 profile icon (avatar.py)
 CREATE TABLE IF NOT EXISTS bans(kind TEXT, value TEXT, at REAL, PRIMARY KEY(kind, value));
+CREATE TABLE IF NOT EXISTS stagepacks(            -- Beta 7: stage packs on the levels server (Anthony, Dec 14)
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, creator TEXT, description TEXT DEFAULT '',
+  collection TEXT UNIQUE,          -- set for the game's own stages (admin.py import-official), NULL for player packs
+  edit_key_hash TEXT, status TEXT DEFAULT 'pending', downloads INTEGER DEFAULT 0,
+  created REAL, updated REAL, uploader_ip TEXT, uploader_id TEXT);
+CREATE TABLE IF NOT EXISTS stagepack_levels(pack_id INTEGER, level_id INTEGER, ord INTEGER, PRIMARY KEY(pack_id, level_id));
 CREATE TABLE IF NOT EXISTS reserved_owners(name_key TEXT PRIMARY KEY, name TEXT, uploader_id TEXT, at REAL);  -- admin.py reserve-owner
 """
 
@@ -256,6 +262,93 @@ class Store:
                 f"SELECT collection, COUNT(*) AS count, MIN(source) AS source FROM levels WHERE status IN {self._vis((APPROVED,))} "
                 "AND collection IS NOT NULL GROUP BY collection ORDER BY collection COLLATE NOCASE").fetchall()
         return [dict(r) for r in rows]
+
+    # ---- stage packs (Beta 7) ----
+    def add_stagepack(self, name, creator, description, level_ids, status, ip=None, uploader_id=None, collection=None):
+        """A stage pack over levels already on the server, in play order (the first is where it starts).
+        Returns (id, edit_key); the key is shown once, like a level's."""
+        key = secrets.token_urlsafe(24)
+        now = time.time()
+        with self.lock:
+            cur = self.db.execute(
+                "INSERT INTO stagepacks(name,creator,description,collection,edit_key_hash,status,created,updated,uploader_ip,uploader_id) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)", (name, creator, description, collection, key_hash(key), status, now, now, ip, uploader_id))
+            pid = cur.lastrowid
+            self.db.executemany("INSERT OR IGNORE INTO stagepack_levels VALUES(?,?,?)", [(pid, lid, i) for i, lid in enumerate(level_ids)])
+            self.db.commit()
+            return pid, key
+
+    def stagepack_by_collection(self, collection):
+        with self.lock:
+            r = self.db.execute("SELECT id FROM stagepacks WHERE collection=?", (collection,)).fetchone()
+        return r["id"] if r else None
+
+    def add_to_stagepack(self, pid, lid):
+        with self.lock:
+            n = self.db.execute("SELECT COALESCE(MAX(ord), -1) + 1 FROM stagepack_levels WHERE pack_id=?", (pid,)).fetchone()[0]
+            self.db.execute("INSERT OR IGNORE INTO stagepack_levels VALUES(?,?,?)", (pid, lid, n))
+            self.db.commit()
+
+    def _pack_out(self, r):
+        """A pack row for the game: only its public levels count (a pack never shows a hidden or pending level)."""
+        d = {k: r[k] for k in ("id", "name", "creator", "description", "downloads", "created", "updated")}
+        d["official"] = r["collection"] is not None
+        levels = self.db.execute(
+            f"SELECT l.id, l.game_theme, EXISTS(SELECT 1 FROM thumbs t WHERE t.level_id=l.id) AS has_thumb FROM stagepack_levels s "
+            f"JOIN levels l ON l.id=s.level_id WHERE s.pack_id=? AND l.status IN {self._vis((APPROVED,))} ORDER BY s.ord", (r["id"],)).fetchall()
+        d["levels"] = len(levels)
+        styles = []
+        for lv in levels:
+            if lv["game_theme"] and lv["game_theme"] not in styles:
+                styles.append(lv["game_theme"])
+        d["styles"] = styles
+        d["thumb_level"] = next((lv["id"] for lv in levels if lv["has_thumb"]), None)  # its picture: /levels/<id>/thumb.png
+        return d
+
+    def stagepacks(self, q="", limit=50, offset=0, sort="new"):
+        """Approved packs with at least one public level, newest first (or "popular": most downloads)."""
+        order = "downloads DESC, id DESC" if sort == "popular" else ("name COLLATE NOCASE, id" if sort == "name" else "created DESC, id DESC")
+        like = f"%{q}%"
+        with self.lock:
+            rows = self.db.execute(
+                f"SELECT * FROM stagepacks WHERE status=? AND (name LIKE ? OR creator LIKE ?) ORDER BY {order}",
+                (APPROVED, like, like)).fetchall()
+            out = [p for p in (self._pack_out(r) for r in rows) if p["levels"] > 0]
+        return out[offset:offset + limit]
+
+    def stagepack(self, pid, count_download=False):
+        """One approved pack and its public levels in play order (level metadata, as /levels/<id> gives it), or None."""
+        with self.lock:
+            r = self.db.execute("SELECT * FROM stagepacks WHERE id=? AND status=?", (pid, APPROVED)).fetchone()
+            if not r:
+                return None
+            d = self._pack_out(r)
+            if d["levels"] == 0:
+                return None
+            ids = [x["level_id"] for x in self.db.execute(
+                f"SELECT s.level_id FROM stagepack_levels s JOIN levels l ON l.id=s.level_id WHERE s.pack_id=? "
+                f"AND l.status IN {self._vis((APPROVED,))} ORDER BY s.ord", (pid,))]
+            d["stages"] = [self._out(self.db.execute(f"SELECT {META} FROM levels WHERE id=?", (i,)).fetchone()) for i in ids]
+            if count_download:
+                self.db.execute("UPDATE stagepacks SET downloads=downloads+1 WHERE id=?", (pid,))
+                self.db.commit()
+        return d
+
+    def stagepack_admin(self, status=None):
+        with self.lock:
+            q = "SELECT id,name,creator,status,collection,created FROM stagepacks" + (" WHERE status=?" if status else "") + " ORDER BY id DESC"
+            return [dict(r) for r in self.db.execute(q, (status,) if status else ())]
+
+    def set_stagepack_status(self, pid, status):
+        with self.lock:
+            c = self.db.execute("UPDATE stagepacks SET status=?, updated=? WHERE id=?", (status, time.time(), pid)).rowcount
+            self.db.commit()
+        return c > 0
+
+    def level_id_by_code(self, code9):
+        with self.lock:
+            r = self.db.execute("SELECT id FROM levels WHERE public_code=? AND status!=?", (code9, REMOVED)).fetchone()
+        return r["id"] if r else None
 
     def list(self, q="", limit=50, offset=0, sort="new", include_pending=False, style="", icons=False, collection=""):
         order = {"new": "created DESC, id DESC", "updated": "updated DESC, id DESC", "likes": "likes DESC, id DESC",

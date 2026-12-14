@@ -19,8 +19,10 @@
   ban-ip IP / unban-ip IP / ban-creator NAME / unban-creator NAME
   export FILE.json[.gz] [--with-keys] [--all]    dump every approved level (+ preview, icon, proof) for another server
   import FILE.json[.gz] [--pending] [--with-keys] [--keep-stats]    load such a dump here (validated again, safe to repeat)
-  import-official LEVELS.jsonl [--dry-run]   the game's own stages (tools/make_level_upload.py): approved, credited to
-                          each file's creator, tagged with collection + source version; a level already here is skipped
+  import-official LEVELS.jsonl [--dry-run] [--skip NAME,NAME]   the game's own stages (tools/make_level_upload.py): approved,
+                          credited to each file's creator, tagged with collection + source version, and one stage pack per
+                          collection (name/creator from collections.json beside it); a level already here is not added twice
+  stagepacks [pending]    stage packs (Beta 7);  stagepack-approve ID / stagepack-hide ID
   version show | clear | import FILE.json | set --version "1.0 Beta 4" [--build N] [--date D] [--title T] [--page URL]
           [--download windows=URL ...] [--change "line" ...]   the update notice at /version.json (no game files live on the server)
 """
@@ -167,15 +169,28 @@ elif cmd in ("ban-ip", "unban-ip", "ban-creator", "unban-creator"):
 elif cmd == "import-official":
     import json
     from mvr_server import levelcode
+    skip_cols = set()
+    if "--skip" in rest:
+        i = rest.index("--skip")
+        skip_cols = set((rest[i + 1] if i + 1 < len(rest) else "").split(","))
+        rest = rest[:i] + rest[i + 2:]
     files = [a for a in rest if not a.startswith("--")]
     if len(files) != 1:
-        print("usage: admin.py import-official LEVELS.jsonl [--dry-run]"); sys.exit(2)
+        print("usage: admin.py import-official LEVELS.jsonl [--dry-run] [--skip NAME,NAME]"); sys.exit(2)
+    cols = {}
+    try:
+        cols = {c["id"]: c for c in json.load(open(os.path.join(os.path.dirname(os.path.abspath(files[0])), "collections.json"), encoding="utf-8"))}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    packs = {}
     added = skipped = bad = 0
     seen = set()  # the same level twice in the file (2.1 and 7.8 copies) counts once, also in a dry run
     for line in open(files[0], encoding="utf-8"):
         if not line.strip():
             continue
         r = json.loads(line)
+        if r.get("collection") in skip_cols:
+            continue
         if not r.get("code"):
             bad += 1
             continue
@@ -185,8 +200,11 @@ elif cmd == "import-official":
             print(f"  bad {r.get('collection')}/{r.get('file')}: {e}")
             bad += 1
             continue
-        if info.content_hash in seen or s.find_duplicate(info.content_hash):
+        dup = s.find_duplicate(info.content_hash)
+        if info.content_hash in seen or dup:
             skipped += 1
+            if dup and "--dry-run" not in rest and r.get("collection"):  # already here: still part of its stage pack
+                packs.setdefault(r["collection"], []).append(dup["id"])
             continue
         seen.add(info.content_hash)
         info.title = (info.title or os.path.splitext(r.get("file", ""))[0])[:80]
@@ -196,8 +214,28 @@ elif cmd == "import-official":
             continue
         lid, code, _ = s.import_level(info, "", {"clear_ms": 0, "official": True}, dbm.APPROVED)
         s.set_collection(lid, r.get("collection"), ",".join(r.get("sources") or []), int(r.get("order") or 0))
+        if r.get("collection"):
+            packs.setdefault(r["collection"], []).append(lid)
         added += 1
-    print(f"{'would add' if '--dry-run' in rest else 'added'} {added}, already here {skipped}, unreadable {bad}")
+    made = 0
+    for col, ids in packs.items():  # one stage pack per collection, in the file's order; repeating adds what is new
+        c = cols.get(col, {})
+        pid = s.stagepack_by_collection(col)
+        if pid is None:
+            pid, _ = s.add_stagepack((c.get("name") or col)[:40], (c.get("creator") or "neoarc")[:40], "", [], dbm.APPROVED,
+                                     "import", None, col)
+            made += 1
+        for lid in ids:
+            s.add_to_stagepack(pid, lid)
+    print(f"{'would add' if '--dry-run' in rest else 'added'} {added}, already here {skipped}, unreadable {bad}"
+          + ("" if "--dry-run" in rest else f"; stage packs: {made} new, {len(packs)} filled"))
+elif cmd == "stagepacks":
+    for p in s.stagepack_admin(dbm.PENDING if rest[:1] == ["pending"] else None):
+        print(f"{p['id']:5d}  {p['status']:9s} {p['name']!r} by {p['creator']!r}" + (f"  [official: {p['collection']}]" if p["collection"] else ""))
+elif cmd in ("stagepack-approve", "stagepack-hide"):
+    if not rest or not rest[0].isdigit():
+        print(f"usage: admin.py {cmd} ID"); sys.exit(2)
+    print("done" if s.set_stagepack_status(int(rest[0]), dbm.APPROVED if cmd.endswith("approve") else dbm.HIDDEN) else "no such stage pack")
 elif cmd in ("export", "import"):
     from mvr_server import transfer
     flags = {a for a in rest if a.startswith("--")}

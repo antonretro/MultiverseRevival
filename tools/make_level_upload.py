@@ -106,9 +106,24 @@ def main():
         for r in rows:
             j = by_path.get(r['path'], {'ok': False, 'error': 'no answer from the tool'})
             r['ok'] = bool(j.get('ok'))
-            for k in ('code', 'title', 'creator', 'style', 'theme', 'error'):
+            for k in ('code', 'title', 'creator', 'style', 'theme', 'error', 'next'):
                 if k in j:
                     r[k] = j[k]
+        # Play order (the stage pack's order on the server): from InitialStage along each stage's NextStageName, the way the
+        # game plays a pack (PlayModes.cpp nextStage); stages off the chain follow in file-name order.
+        by_col = {}
+        for r in rows:
+            by_col.setdefault(r['collection'], []).append(r)
+        for cid, rs in by_col.items():
+            stem = {os.path.splitext(r['file'])[0]: r for r in rs}
+            first = collections.get(cid, {}).get('first_stage') or ''
+            chain, cur = [], stem.get(first) or (rs[0] if rs else None)
+            while cur is not None and cur not in chain:
+                chain.append(cur)
+                cur = stem.get(cur.get('next') or '')
+            for i, r in enumerate(chain + [r for r in rs if r not in chain], 1):
+                r['order'] = i
+        rows.sort(key=lambda r: (r['collection'].lower(), r['order']))
     with open(os.path.join(a.out, 'levels.jsonl'), 'w', encoding='utf-8', newline='\n') as fh:
         for r in rows:
             fh.write(json.dumps(r, ensure_ascii=False) + '\n')
