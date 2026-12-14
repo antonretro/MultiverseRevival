@@ -754,6 +754,9 @@ public:
         if (stompBounce) phase_ = Phase::Gone;  // [guess] no fall-out animation
         return true;
     }
+    // Knocked away by an attack (tail, hammer, Giant Mario: LevelViewer::attackEnemies). Its picture falls as a death ghost;
+    // it goes the way a stomp does, so its own list drops it and "Defeat N enemies" counts it.
+    void knockOut() { phase_ = Phase::Gone; }
 
     // solid(tx, ty): collision test.
     template <typename SolidFn>

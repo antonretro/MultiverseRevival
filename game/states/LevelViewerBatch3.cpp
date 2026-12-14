@@ -12,6 +12,7 @@
 //   NPCs: NonPlayerCharacter (6032), NPC PixelArt (6052).
 #include "game/editor/Palette.h"
 #include "game/states/LevelViewer.h"
+#include "game/objects/HitRules.h"
 #include "game/ui/LevelText.h"
 #include "game/ui/MessageBox.h"
 #include <SDL.h>
@@ -2272,6 +2273,9 @@ void LevelViewer::updateBatch3() {
             float l = 0, t = 0, r = 0, b = 0;
             sk.getBounds(l, t, r, b);
             attackCrates(l, t, r, b, 0xd);
+            // Enemies too: FUN_00498050 sends kind 0xd to every type 3000-3999 in the box that says yes [C] (Boo, Thwomp, Banzai
+            // Bill, a Chain Chomp on its stake ... refuse it: HitRules.h). It used to pass through every enemy.
+            attackEnemies(l, t, r, b, hit::Skewer, sk.x());
         }
         if (sk.checkMario(px, py, player_.halfWidth() * 2.0f, ph)) {
             hurtPlayer();

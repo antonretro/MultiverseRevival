@@ -65,34 +65,34 @@ Y = takes it. - = refuses. Rules for stateful classes are in `HitRules.h`.
 
 | Object (type) | bump | 1 | 2 | 4 | 5 | 7 | 0xc | 0xd | 0x10 | Revival |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Goomba, Galoomba, Goombrat, Goombud (3001/3043/3060/3074) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant, tail on Goombrat/Goombud. Skewer: after b65-play |
-| Koopa, Red Koopa, Spiny (3002/3004/3018) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant. Skewer: after b65-play |
-| Buzzy Beetle (3017) | Y | Y* | - | Y | Y | Y | - | Y | Y | ok (fireproof); fixed: Giant. Skewer: after b65-play. *not a fresh spinning shell |
-| Piranha Plant (3003/3026) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant. Skewer: after b65-play |
-| Muncher (3020) | Y | - | - | - | - | - | - | Y | - | fixed: tail bounces off. Fireball: after b65-play (one fire rule) |
+| Goomba, Galoomba, Goombrat, Goombud (3001/3043/3060/3074) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant, tail on Goombrat/Goombud. fixed: Skewer |
+| Koopa, Red Koopa, Spiny (3002/3004/3018) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant. fixed: Skewer |
+| Buzzy Beetle (3017) | Y | Y* | - | Y | Y | Y | - | Y | Y | ok (fireproof); fixed: Giant. fixed: Skewer. *not a fresh spinning shell |
+| Piranha Plant (3003/3026) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant. fixed: Skewer |
+| Muncher (3020) | Y | - | - | - | - | - | - | Y | - | fixed: tail bounces off; fireballs refused (one fire rule) |
 | Bullet Bill / Cannon Ball (3019/3037) | Y | Y | - | Y | Y | Y | - | - | Y | ok |
-| Hammer / Fire / Boomerang / Sledge / Ice / Heavy Bros | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
-| Blooper, Cheep Cheeps | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
-| Lakitu (3016) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
-| Rex, Chargin' Chuck, Pokey, Monty Mole, Magikoopa | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play. gap: fireball |
-| Rocky Wrench (3036) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play. gap: fireball |
-| Dry Bones (3025) | Y | Y | - | Y | Y | Y | - | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play. gap: fireball still hits (row 172, play worker) |
+| Hammer / Fire / Boomerang / Sledge / Ice / Heavy Bros | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer |
+| Blooper, Cheep Cheeps | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer |
+| Lakitu (3016) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer |
+| Rex, Chargin' Chuck, Pokey, Monty Mole, Magikoopa | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant, Skewer, fireball |
+| Rocky Wrench (3036) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant, Skewer, fireball |
+| Dry Bones (3025) | Y | Y | - | Y | Y | Y | - | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer. fireballs refused (row 172) |
 | Chain Chomp (3021) | Y | Y | - | - | Y | Y | Y | off stake | Y | fixed: tail, hammer, Giant |
-| Bob-omb (3022) | Y | Y | Y | Y | Y | Y | Y | Y | Y | lit: only kind 6. fixed: tail, hammer, Giant. Skewer: after b65-play |
+| Bob-omb (3022) | Y | Y | Y | Y | Y | Y | Y | Y | Y | lit: only kind 6. fixed: tail, hammer, Giant. fixed: Skewer |
 | Boo (3033) | no | - | - | - | Y | Y | - | - | Y | fixed: hammer, Giant |
-| Fish Bone (3034) | Y | Y | - | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
-| Wiggler (3039) | Y | Y | - | - | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
-| Thwomp (3024) | no | - | - | - | - | Y | - | - | Y | gap: hammer, Giant (no knock-away code yet) |
-| Podoboo (3007) | Y | - | - | - | Y | Y | Y | - | Y | gap: shell, hammer, blast, Giant |
-| Stretch (3044) | Y | Y | - | - | Y | Y | Y | Y | Y | gap: not hit by anything |
-| Boulder (3075) | Y | Y | - | Y | Y | Y | - | - | Y | gap |
-| Rugby Ball (3076) | Y | Y | Y | Y | Y | Y | - | - | Y | gap |
-| Banzai Bill (3069) | Y | - | - | - | - | Y | - | - | Y | gap: hammer, Giant |
-| Roto Disc (3064), Ball 'n' Chain (3056) | no | - | - | - | - | Y/- | - | - | Y | gap: Giant (Roto Disc also hammer) |
-| Bowser (3008) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball (damage). gap: other kinds |
-| Bowser Jr. (3032) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball. gap: other kinds |
-| Dry Bowser (3082) | Y | Y | - | Y | Y | Y | - | Y | Y | fixed: fireballs bounce off. gap: other kinds |
-| Boom Boom (3042) | Y | - | Y | Y | Y | Y | - | Y | Y | gap |
+| Fish Bone (3034) | Y | Y | - | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer |
+| Wiggler (3039) | Y | Y | - | - | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer |
+| Thwomp (3024) | no | - | - | - | - | Y | - | - | Y | fixed: hammer, Giant (base 0x4a knock-away via FUN_004801b0) |
+| Podoboo (3007) | Y | - | - | - | Y | Y | Y | - | Y | fixed: hammer, Giant. gap: shell, blast |
+| Stretch (3044) | Y | Y | - | - | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant (while out of the ground). gap: shell, blast, Skewer |
+| Boulder (3075) | Y | Y | - | Y | Y | Y | - | - | Y | fixed: tail, hammer, Giant. gap: shell |
+| Rugby Ball (3076) | Y | Y | Y | Y | Y | Y | - | - | Y | fixed: tail, hammer, Giant (own knock-away, vy -5). gap: fireball, shell |
+| Banzai Bill (3069) | Y | - | - | - | - | Y | - | - | Y | gap: hammer, Giant (its 4x picture needs a scaled death ghost) |
+| Roto Disc (3064), Ball 'n' Chain (3056) | no | - | - | - | - | Y/- | - | - | Y | fixed: Roto Disc hammer, Giant. gap: Ball 'n' Chain Giant |
+| Bowser (3008) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball (damage). fixed: Giant defeats him (HP zeroed). needs decomp: tail / hammer damage on 2.1's HP scale |
+| Bowser Jr. (3032) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball. fixed: Giant. needs decomp: tail / hammer damage |
+| Dry Bowser (3082) | Y | Y | - | Y | Y | Y | - | Y | Y | fixed: fireballs bounce off; Giant. needs decomp: tail / hammer damage |
+| Boom Boom (3042) | Y | - | Y | Y | Y | Y | - | Y | Y | fixed: Giant. needs decomp: hammer / fireball damage |
 | Custom Enemy / Eerie (3068/3085) | Y | Y | Y* | Y | Y | Y | Y | Y | Y | partly: Custom Enemy has its own hit kinds. *fire setting 3 refuses |
 | Spike Top (3049) | Y | Y | - | Y | Y | Y | - | Y | Y | not in Demo 2.1: played as a fireproof Buzzy [I] |
 
@@ -140,10 +140,13 @@ landing hit: 4 ticks with no landing hit and no bump.
 
 ## Still to do
 
-0. After b65-play merges: the Skewer calls `attackEnemies` (kind 0xd), and the fireball loop asks `hit::canBeHit`
-   (Muncher, Dry Bones), so one table rules every source.
-1. Fireball against the Batch 3 enemies (Rex, Chuck, Pokey, Monty Mole, Magikoopa, Rocky Wrench): Demo 2.1 lets it hit them.
-2. Thwomp, Podoboo, Stretch, Boulder, Rugby Ball, Banzai Bill, Roto Disc: no knock-away code in Revival yet.
-3. Bosses against kinds other than the fireball (damage rules per boss).
+0. Done: the Skewer calls `attackEnemies` (kind 0xd); the main fireball loop asks `hit::canBeHit` (Muncher refuses);
+   fireballs take Rex, Chuck, Pokey, Monty Mole, Magikoopa and Rocky Wrench (`attackBatch3Walkers`).
+1. Fireballs on the other lists still use each list's own fire code (Bros, Ice Bros, bosses, variants): one shared call later.
+2. Banzai Bill (needs a scaled death ghost) and Ball 'n' Chain against Giant Mario. (Thwomp, Podoboo, Stretch, Boulder,
+   Rugby Ball and Roto Disc are done.)
+3. Boss damage from the tail and hammer: 2.1's damage function FUN_005acda0 gives 17 (5 in Mario state 0x23; 8 for type 4001,
+   6 for 4009; half for a Big boss), but on 2.1's boss HP scale. Revival's boss HP uses v7.8 numbers (Bowser 10000, fireball
+   1700), so 2.1's boss HP has to be read first. Giant Mario is done (kind 0x10 zeroes the HP).
 4. The Bob-omb blast against enemies (sender not read yet).
-5. Items hopping on a bump; Star Mario on Batch 3 enemies; lava and spikes for objects.
+5. Star Mario on Batch 3 enemies; lava and spikes for objects. (Items hopping on a bump: fixed, vy -4.0.)
