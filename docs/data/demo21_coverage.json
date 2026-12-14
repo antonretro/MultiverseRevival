@@ -1,0 +1,1225 @@
+{
+ "total": 1308,
+ "have": 1114,
+ "categories": [
+  {
+   "title": "1. Placeable object type ids (factory switches)",
+   "total": 196,
+   "have": 188,
+   "missing": [
+    [
+     "3013",
+     "enemy; palette no; 0 of 94 maps",
+     "CheepCheepFly",
+     "FUN_00461130 case 3013"
+    ],
+    [
+     "3014",
+     "enemy; palette no; 0 of 94 maps",
+     "RedCheepCheepFly",
+     "FUN_00461130 case 3014"
+    ],
+    [
+     "2020",
+     "item; palette no; 0 of 94 maps",
+     "CloudItem",
+     "FUN_004b8b60 case 2020"
+    ],
+    [
+     "2035",
+     "item; palette no; 0 of 94 maps",
+     "FollowingCloud",
+     "FUN_004b8b60 case 2035"
+    ],
+    [
+     "6011",
+     "event; palette no; 0 of 94 maps",
+     "Vortex",
+     "FUN_004cdfc0 case 6011"
+    ],
+    [
+     "6027",
+     "event; palette no; 0 of 94 maps",
+     "ShoeSmoke",
+     "FUN_004cdfc0 case 6027"
+    ],
+    [
+     "6037",
+     "event; palette no; 0 of 94 maps",
+     "CraftedCloud",
+     "FUN_004cdfc0 case 6037"
+    ],
+    [
+     "6064",
+     "event; palette no; 0 of 94 maps",
+     "Crate",
+     "FUN_004cdfc0 case 6064"
+    ]
+   ]
+  },
+  {
+   "title": "2. Gameplay classes (RTTI)",
+   "total": 292,
+   "have": 214,
+   "missing": [
+    [
+     "BgLava",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "CheepCheepFly",
+     "3013",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "ClawShot",
+     "4021",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "CloudItem",
+     "2020",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "ControllableObject",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "CostumeCharacter",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "CraftedCloud",
+     "6037",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "DryBowserBone",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "DryBowserFire",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectAbilityFlagCard",
+     "5043",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectAirBubble",
+     "5006",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectAirSpinSplash",
+     "5045",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectBrickDebris",
+     "5003",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectChainDebris",
+     "5029",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectCoin",
+     "5002",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectCrateDebris",
+     "5071",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectDeathPosition",
+     "5034",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectDryBoneDebris",
+     "5014",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectDryBowserBones",
+     "5070",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectDust",
+     "5009",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectEggDebris",
+     "5007",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectFireDust",
+     "5040",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectFireSplash",
+     "5041",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectHit",
+     "5011",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectIceDebris",
+     "5057",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectLeaf",
+     "5046",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectMagicBubble",
+     "5036",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectMagicTeleport",
+     "5038",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectMegaTransformRing",
+     "5068",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectMegaTransformStar",
+     "5067",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectParalyze",
+     "5028",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectPipeDebris",
+     "5069",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectPop",
+     "5008,5030",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectSnow",
+     "5063",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectSpin",
+     "5031",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectWingDebris",
+     "5027",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "FloatingPowBlock",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MapObjectLava",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MapObjectWall",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MapObjectWallV1",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MysteryMushroom",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "PixelArtAnimation",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "PixelArtMetaEnemy",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "PixelArtNPC",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "PlayTime",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "PokeyBody",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "RaccoonTail",
+     "4007",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "RedCheepCheepFly",
+     "3014",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "ShoeSmoke",
+     "6027",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "SoundEffectSpookyBoos",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "StageIntroVisualizerV3",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "StageIntroVisualizerV4",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "ThemeSetting",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "ThemeSettingForTestMode",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "ThrowingHammer",
+     "4003,4018",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIAbilityFlagImage",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIAreaText",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UICheckBox",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIContainer",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UICustomGameButton",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIDemoWorldStageButton",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIEdit",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIImageButton",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIList",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIPanel",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIPopup",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIRectangle",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIScrollForm",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UISingleStageButton",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UISpin",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UITooltip",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UIVirtualList",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "UserProfile",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "Vortex",
+     "6011",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "WeaponOwner",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "YoshiBlue",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "YoshiRed",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "YoshiYellow",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ]
+   ]
+  },
+  {
+   "title": "3. Editor palette entries",
+   "total": 210,
+   "have": 210,
+   "missing": []
+  },
+  {
+   "title": "4. Sprite sheets",
+   "total": 123,
+   "have": 115,
+   "missing": [
+    [
+     "ChallengeMode",
+     "",
+     "Resources/**/ChallengeMode.sprite",
+     "None"
+    ],
+    [
+     "EtcBigCircle",
+     "",
+     "Resources/**/EtcBigCircle.sprite",
+     "None"
+    ],
+    [
+     "LuigiGiant",
+     "",
+     "Resources/**/LuigiGiant.sprite",
+     "None"
+    ],
+    [
+     "MarioGiant",
+     "",
+     "Resources/**/MarioGiant.sprite",
+     "None"
+    ],
+    [
+     "MiniGame1",
+     "",
+     "Resources/**/MiniGame1.sprite",
+     "None"
+    ],
+    [
+     "ThemeIcon",
+     "",
+     "Resources/**/ThemeIcon.sprite",
+     "None"
+    ],
+    [
+     "ToadGiant",
+     "",
+     "Resources/**/ToadGiant.sprite",
+     "None"
+    ],
+    [
+     "Transition",
+     "",
+     "Resources/**/Transition.sprite",
+     "None"
+    ]
+   ]
+  },
+  {
+   "title": "5. Sounds and music",
+   "total": 180,
+   "have": 149,
+   "missing": [
+    [
+     "CircleOut",
+     "Sound",
+     "Resources/Sound/CircleOut",
+     "None"
+    ],
+    [
+     "Combo4",
+     "Sound",
+     "Resources/Sound/Combo4",
+     "None"
+    ],
+    [
+     "Combo5",
+     "Sound",
+     "Resources/Sound/Combo5",
+     "None"
+    ],
+    [
+     "Combo6",
+     "Sound",
+     "Resources/Sound/Combo6",
+     "None"
+    ],
+    [
+     "Combo7",
+     "Sound",
+     "Resources/Sound/Combo7",
+     "None"
+    ],
+    [
+     "CutScene",
+     "Sound",
+     "Resources/Sound/CutScene",
+     "None"
+    ],
+    [
+     "DoorKeyAppear",
+     "Sound",
+     "Resources/Sound/DoorKeyAppear",
+     "None"
+    ],
+    [
+     "DoorKeyCoin",
+     "Sound",
+     "Resources/Sound/DoorKeyCoin",
+     "None"
+    ],
+    [
+     "FadeOut",
+     "Sound",
+     "Resources/Sound/FadeOut",
+     "None"
+    ],
+    [
+     "HelmetGuard2",
+     "Sound",
+     "Resources/Sound/HelmetGuard2",
+     "None"
+    ],
+    [
+     "HelmetGuard3",
+     "Sound",
+     "Resources/Sound/HelmetGuard3",
+     "None"
+    ],
+    [
+     "HelmetWear",
+     "Sound",
+     "Resources/Sound/HelmetWear",
+     "None"
+    ],
+    [
+     "HelmetWearSpike",
+     "Sound",
+     "Resources/Sound/HelmetWearSpike",
+     "None"
+    ],
+    [
+     "JumpBumperLong",
+     "Sound",
+     "Resources/Sound/JumpBumperLong",
+     "None"
+    ],
+    [
+     "JumpWeirdTop",
+     "Sound",
+     "Resources/Sound/JumpWeirdTop",
+     "None"
+    ],
+    [
+     "LineUpStop",
+     "Sound",
+     "Resources/Sound/LineUpStop",
+     "None"
+    ],
+    [
+     "MarioLetsGo",
+     "Sound",
+     "Resources/Sound/MarioLetsGo",
+     "None"
+    ],
+    [
+     "PassGate",
+     "Sound",
+     "Resources/Sound/PassGate",
+     "None"
+    ],
+    [
+     "PowerDownMega",
+     "Sound",
+     "Resources/Sound/PowerDownMega",
+     "None"
+    ],
+    [
+     "PropellerSpin",
+     "Sound",
+     "Resources/Sound/PropellerSpin",
+     "None"
+    ],
+    [
+     "ReadyToFly",
+     "Sound",
+     "Resources/Sound/ReadyToFly",
+     "None"
+    ],
+    [
+     "SceneCut",
+     "Sound",
+     "Resources/Sound/SceneCut",
+     "None"
+    ],
+    [
+     "ShoeStep",
+     "Sound",
+     "Resources/Sound/ShoeStep",
+     "None"
+    ],
+    [
+     "ShoeStiletto1",
+     "Sound",
+     "Resources/Sound/ShoeStiletto1",
+     "None"
+    ],
+    [
+     "ShoeStiletto2",
+     "Sound",
+     "Resources/Sound/ShoeStiletto2",
+     "None"
+    ],
+    [
+     "ShoeStiletto3",
+     "Sound",
+     "Resources/Sound/ShoeStiletto3",
+     "None"
+    ],
+    [
+     "StageIntroCurtainOpen",
+     "Sound",
+     "Resources/Sound/StageIntroCurtainOpen",
+     "None"
+    ],
+    [
+     "StageIntroTitle",
+     "Sound",
+     "Resources/Sound/StageIntroTitle",
+     "None"
+    ],
+    [
+     "YoshiEggBreak",
+     "Sound",
+     "Resources/Sound/YoshiEggBreak",
+     "None"
+    ],
+    [
+     "CharacterSelect",
+     "BGM",
+     "Resources/BGM/CharacterSelect",
+     "None"
+    ],
+    [
+     "FinalBoss",
+     "BGM",
+     "Resources/BGM/FinalBoss",
+     "None"
+    ]
+   ]
+  },
+  {
+   "title": "6. Game states and screens",
+   "total": 43,
+   "have": 35,
+   "missing": [
+    [
+     "GameStateErrorMessage",
+     "partial",
+     "Mario.exe RTTI",
+     "game/ui/MessageBox.cpp (generic box)"
+    ],
+    [
+     "GameStateLogo",
+     "partial",
+     "Mario.exe RTTI",
+     "game/ui/TitleLogos.h (logo art, no separate boot logo state)"
+    ],
+    [
+     "GameStateMiniGame",
+     "devonly",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "GameStatePageScroll",
+     "missing",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "GameStateSelfSpeech",
+     "devonly",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "GameStateSystemAlert",
+     "partial",
+     "Mario.exe RTTI",
+     "game/ui/MessageBox.cpp (generic box)"
+    ],
+    [
+     "GameStateTest",
+     "devonly",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "GameStateUIDesign",
+     "devonly",
+     "Mario.exe RTTI",
+     "None"
+    ]
+   ]
+  },
+  {
+   "title": "7. Level JSON keys",
+   "total": 198,
+   "have": 184,
+   "missing": [
+    [
+     "ActionAfterEvent",
+     "7 maps",
+     "EventObject[].ActionAfterEvent, SubStage[].EventObject[].ActionAfterEvent",
+     "None"
+    ],
+    [
+     "AxeVersion",
+     "1 maps",
+     "SubStage[].EventObject[].AxeVersion",
+     "None"
+    ],
+    [
+     "BallAliveTime",
+     "1 maps",
+     "SubStage[].Enemy[].BallAliveTime",
+     "None"
+    ],
+    [
+     "BetterProjectile",
+     "1 maps",
+     "SubStage[].MapObject[].BetterProjectile",
+     "None"
+    ],
+    [
+     "BonusType",
+     "7 maps",
+     "EventObject[].BonusType, SubStage[].EventObject[].BonusType",
+     "None"
+    ],
+    [
+     "FasterProjectile",
+     "1 maps",
+     "EventObject[].FasterProjectile, SubStage[].EventObject[].FasterProjectile",
+     "None"
+    ],
+    [
+     "GateIndex",
+     "1 maps",
+     "EventObject[].GateIndex",
+     "None"
+    ],
+    [
+     "InitialDirection",
+     "1 maps",
+     "Enemy[].InitialDirection",
+     "None"
+    ],
+    [
+     "IsHomingMode",
+     "1 maps",
+     "SubStage[].Enemy[].IsHomingMode",
+     "None"
+    ],
+    [
+     "MaxFireCount",
+     "1 maps",
+     "SubStage[].MapObject[].MaxFireCount",
+     "None"
+    ],
+    [
+     "ShinyColor",
+     "1 maps",
+     "EventObject[].ShinyColor, SubStage[].EventObject[].ShinyColor",
+     "None"
+    ],
+    [
+     "ThrowType",
+     "5 maps",
+     "Enemy[].ThrowType",
+     "None"
+    ],
+    [
+     "VoiceOctave",
+     "2 maps",
+     "EventObject[].VoiceOctave, SubStage[].EventObject[].VoiceOctave",
+     "None"
+    ],
+    [
+     "VoiceType",
+     "2 maps",
+     "EventObject[].VoiceType, SubStage[].EventObject[].VoiceType",
+     "None"
+    ]
+   ]
+  },
+  {
+   "title": "8. Options and settings",
+   "total": 66,
+   "have": 19,
+   "missing": [
+    [
+     "AirSpinKeyType",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "ChallengeExcludeHDGameTheme",
+     "Discord / system",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "ContinueBGMIfDifficultLevel",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "DiscordStatus",
+     "Discord / system",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "DiscordToken",
+     "Discord / system",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "EnableAltBgms",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "Joypad.AxisRanges",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "Joypad.UsePov",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "LastActiveProfileIndex",
+     "Discord / system",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "LightEngineQuality",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "LimitSpriteCount",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "MapEditor.DefaultAbilityFlag",
+     "map editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "MapEditor.DefaultGameTheme",
+     "map editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "MapEditor.DefaultThemeSet",
+     "map editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "MapEditor.DisableDoubleClick",
+     "map editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "MapEditor.DisableSpacebar",
+     "map editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "MapEditor.ShowCameraBoundary",
+     "map editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "MapEditor.UseTextOnlyGameThemeList",
+     "map editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "MapEditor.UseTextOnlyThemeList",
+     "map editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "MaxFrameSkip",
+     "Discord / system",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "RenderEngineForMapEditor",
+     "Discord / system",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "RoughMovement",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "ShowInputs",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "ShowInputsPosition",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "ShowInputsType",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SimpleTitleText",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SoftwareFrameSkip",
+     "Discord / system",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SpinJumpKeyType",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SpriteEditor.PreviewBgColor",
+     "sprite editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SpriteEditor.PreviewFitToWindow",
+     "sprite editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SpriteEditor.PreviewScale",
+     "sprite editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SpriteEditor.PreviewShowGround",
+     "sprite editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SpriteEditor.PreviewUsePattern",
+     "sprite editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SpriteEditor.ViewBgColor",
+     "sprite editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SpriteEditor.ViewScale",
+     "sprite editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SpriteEditor.ViewUsePattern",
+     "sprite editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "SpriteLoadMode",
+     "Discord / system",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "StageLoadLimit",
+     "online stage browser",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "StageSortMethod",
+     "online stage browser",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "StageWorld.CharacterFilter",
+     "online stage browser",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "StageWorld.DifficultyFilter",
+     "online stage browser",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "StageWorld.ExtraFilter",
+     "online stage browser",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "StageWorld.MinimumDevRating",
+     "online stage browser",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "StageWorld.ThemeFilter",
+     "online stage browser",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "StageWorld.WarnPixelArtX",
+     "online stage browser",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "StageWorld.WarnTheme",
+     "online stage browser",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "UseDirectInputForKeyboard",
+     "Discord / system",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ]
+   ]
+  }
+ ]
+}
