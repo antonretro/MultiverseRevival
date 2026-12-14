@@ -20,6 +20,7 @@ void Player::spawn(float feetX, float feetY) {
     skidState_ = jumpState_ = swimming_ = false;
     holdTicks_ = airTicks_ = swimTicks_ = 0;
     airSpinT_ = -1;
+    weirdJump_ = weirdTop_ = false;  // a new stage / respawn starts out of the Weird jump state
     headHit_ = false;  // a bump from the same tick as a pipe / door / death must not hit blocks of the next stage
     headCount_ = 0;
 }
@@ -29,6 +30,10 @@ void Player::bounce(bool jumpHeld) {
     holdTicks_ = jumpHeld ? props_.jumpHoldTicks : 0;
     airTicks_ = 0;
     jumpState_ = jumpHeld;
+    // Weird: 2.1's state change turns every jump state 7 into 0x1e while the form is Weird (FUN_005d2b50 case 7 [C]). The held
+    // bounce is that jump state here, so it is the Weird jump; the short hop is the fall state and is not. Whether 2.1's stomp
+    // itself enters state 7 is [I] (its caller was not found). Never left over from how he got airborne.
+    weirdJump_ = weird_ && jumpHeld;
     swimming_ = false;
     onGround_ = false;
     airSpinT_ = -1;  // a stomp bounce ends the air spin (another state)
@@ -40,6 +45,7 @@ void Player::push(float vx, float vy) {
     holdTicks_ = 0;
     airTicks_ = 0;
     jumpState_ = false;
+    weirdJump_ = false;  // a spring / launcher / spin-jump push is its own state, never the Weird jump (review)
     onGround_ = false;
     airSpinT_ = -1;  // a spring / launcher push ends the air spin
 }
@@ -173,6 +179,7 @@ void Player::stroke(const PlayerInput& in, bool onBottom) {
     else vy_ -= water_.strokeFastSub;
     swimming_ = true;
     jumpState_ = false;
+    weirdJump_ = false;  // swim state, not the Weird jump
     onGround_ = false;
     swimTicks_ = 0;
 }
@@ -180,7 +187,6 @@ void Player::stroke(const PlayerInput& in, bool onBottom) {
 // ApplyGravity (vfunc+0x138 = 005663a0). Confirmed.
 void Player::applyGravity(float scale, float max, float stageGravity, bool water) {
     if (water) { scale *= water_.gravityScale; max *= water_.maxScale; }
-    else if (weird_) scale *= kWeirdGravityScale;  // Weird form: floaty in the air ([guess], see Player.h)
     vy_ += scale * stageGravity;
     if (max < vy_ && 0 < max) vy_ = max;
 }
@@ -318,9 +324,10 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
                 // Jump start: -4, minus 0.25 per speed tier (|vx| > 1, |vx| > 1.5); hold window 27 + tiers. Confirmed.
                 const float speed = std::fabs(vx_);
                 const int tier = (speed > 1.0f ? 1 : 0) + (speed > 1.5f ? 1 : 0);
-                vy_ = (props_.jumpSpeed - jump_.speedTierBonus * tier) * (weird_ ? kWeirdJumpScale : 1.0f);
+                vy_ = props_.jumpSpeed - jump_.speedTierBonus * tier;
                 holdTicks_ = props_.jumpHoldTicks + tier;
                 jumpState_ = true;
+                weirdJump_ = weird_;  // Weird: jump state 0x1e (see Player.h)
                 onGround_ = false;
                 takeoff = true;
                 // Propeller: only Up + Jump starts the propeller jump (Demo 2.1: form 0xf, Up held (vfunc+0x90(2)), Jump
@@ -345,14 +352,16 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
         if (!swimming_) swimTicks_ = 0;
         swimming_ = true;
         jumpState_ = false;
+        weirdJump_ = false;  // the swim state ends the Weird jump: leaving the water is a fall, not a float (review)
         swimControl(in);
     } else {
         airControl(in, false);
         // Cloud / Bubble extra jump (ours): a jump press in the air spends one and restarts the jump state.
         if (jumpPressed && extraJumps_ > 0) {
-            vy_ = props_.jumpSpeed * (weird_ ? kWeirdJumpScale : 1.0f);
+            vy_ = props_.jumpSpeed;
             holdTicks_ = props_.jumpHoldTicks;
             jumpState_ = true;
+            weirdJump_ = weird_;
             --extraJumps_;
             extraJumped_ = true;
             airSpinT_ = -1;
@@ -362,7 +371,24 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
 
     // Jump state step (005dbcb0): rising gravity 0.375, then the hold window: letting go halves the upward speed and ends
     // the jump state (Classic pack: only once the state timer is > 2); the state also ends after 33 ticks.
+    // Weird jump state 0x1e (Demo 2.1 FUN_005df630 [C], numbers in Player.h): it lasts until landing, rising or falling.
+    const auto weirdStep = [&]() {
+        if (vy_ > 0.0f) {  // falling
+            applyGravity(kWeirdFallGravity, kWeirdFallMax, stageGravity, water);
+            return;
+        }
+        if (holdTicks_ > 0) {
+            if (!in.jump) { vy_ = kWeirdCutVy; holdTicks_ = kWeirdCutCounter; }
+            else --holdTicks_;
+        }
+        const float before = vy_;
+        const int t = holdTicks_ < 0 ? airTicks_ - holdTicks_ : airTicks_;
+        if (t == 5 || t == 12 || t == 21 || t == 28) vy_ += kWeirdKick;
+        if (t > kWeirdLateTick) applyGravity(kWeirdLateGravity, kWeirdLateMax, stageGravity, water);
+        if (before < kWeirdCutVy && vy_ >= kWeirdCutVy) weirdTop_ = true;
+    };
     const auto riseStep = [&]() {
+        if (weirdJump_) { weirdStep(); return; }
         applyGravity(jump_.riseGravityScale, jump_.maxFallSpeed, stageGravity, water);
         if (holdTicks_ > 0) {
             if (!in.jump && (!classicPack_ || airTicks_ >= jump_.minTicksBeforeRelease)) {
@@ -387,6 +413,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
 
     if (onGround_) {
         jumpState_ = false;
+        weirdJump_ = false;
         swimming_ = false;
         extraJumps_ = extraJumpsMax_;  // cloud / bubble jumps refill on landing
         spinTicks_ = 0;
@@ -419,9 +446,13 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     // the jump state (Classic pack: only once the state timer is > 2); the state also ends after 33 ticks.
     // Fall state (005ddbc0): gravity 1. Confirmed. (Jump state with 0 < vy <= 1.5 calls vfunc+0x130, not decoded;
     // treated as the fall state — inferred.)
-    if (jumpState_ && vy_ <= 0) {
+    if (weirdJump_ && weird_ && !swimming_ && airSpinT_ < 0) {
+        weirdStep();  // the Weird jump state runs until landing (its own fall gravity)
+    } else if (jumpState_ && vy_ <= 0) {
+        weirdJump_ = false;
         riseStep();
     } else {
+        weirdJump_ = false;
         jumpState_ = false;
         applyGravity(jump_.fallGravityScale, jump_.maxFallSpeed, stageGravity, water);
         // Raccoon / Tanooki float (ours): holding jump while falling caps the fall speed.

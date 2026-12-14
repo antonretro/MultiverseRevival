@@ -1025,6 +1025,24 @@ void LevelViewer::respawn() {
     keyCoinCur_ = 0;
     items_.clear();
     spawnLooseItems();
+    // Placed KeyCoins count too (Demo 2.1 stage load FUN_0058f120 counts every 0x7e8 into the stage max [C]).
+    for (const Item& it : items_) keyCoinMax_ += it.isPlaced() && it.type() == 2024;
+    // KeyCoins already taken this level stay taken [I] (one-shot per level; 2.1's re-entry rule was not found): the count
+    // starts where it was, their coins / block contents are gone (the block is the used block), so no second key.
+    wingedKeyOrigin_.clear();  // a winged one not touched yet comes out of its block again
+    for (const auto& [st, id] : keyCoinsTaken_) {
+        if (st != stage_) continue;
+        ++keyCoinCur_;
+        if (id >= 0) {
+            if (auto bc = blockContents_.find(id); bc != blockContents_.end() && bc->second == 2024) {
+                blockContents_.erase(bc);
+                setTile(id % level_.widthTiles, id / level_.widthTiles, static_cast<uint16_t>(styleBlocksVanish_ && vanishOption_ ? 0 : 5));
+            }
+        }
+    }
+    items_.erase(std::remove_if(items_.begin(), items_.end(), [&](const Item& it) {
+                     return it.isPlaced() && it.type() == 2024 && keyCoinsTaken_.count({stage_, keyIdOf(it)});
+                 }), items_.end());
     bumps_.clear();
     debris_.clear();
     invincibleTicks_ = 0;
@@ -1138,7 +1156,15 @@ int LevelViewer::collectCoinsOnBlock(int tx, int ty) {
     for (Item& it : items_) {
         if (it.state() != Item::State::Active || it.kind() != Item::Kind::Coin || !it.isPlaced()) continue;
         if (std::fabs(it.x() - bcx) >= T * 0.75f || it.y() > top + 1.0f || it.y() < top - T - 2.0f) continue;
-        it.collect();
+        // A KeyCoin (2024) is taken the way a touch takes it: it pops up and counts toward the key (review: it used to vanish
+        // uncounted, so the key never came and the door stayed shut).
+        if (it.type() == 2024) {
+            const int id = keyIdOf(it);
+            it.popUp();
+            countKeyCoin(it.x(), it.y(), id);
+        } else {
+            it.collect();
+        }
         ++coins_;
         ++cc_.coins;
         score_ += 200;
@@ -1315,8 +1341,11 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
         const Item::Kind kind = itemKindFor(itemType);
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
-        if (itemType == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }  // a KeyCoin out of a block counts toward the stage counter
         const bool wingedItem = wingedBlockItems_.count(index) != 0;  // ours: the entry has "Winged" (wingedBlockItems_)
+        // A KeyCoin out of a block counts (the key appears on the block). A winged one is not counted here: it comes out as a
+        // placed winged coin and counts once, when it is touched (review: it counted twice, the key came one coin early).
+        if (itemType == 2024 && !(kind == Item::Kind::Coin && wingedItem)) countKeyCoin(tx * T + T / 2.0f, ty * T, index);
+        if (itemType == 2024 && kind == Item::Kind::Coin && wingedItem) wingedKeyOrigin_[(ty - 1) * level_.widthTiles + tx] = index;
         if (kind == Item::Kind::Coin && wingedItem) {
             // A winged coin (Beta 6 #121) is not counted at once: it comes out standing on the block, flapping and hopping
             // like a placed winged coin, and is collected by touch.
@@ -1482,7 +1511,15 @@ void LevelViewer::updateItems() {
             continue;
         }
         if (it.kind() == Item::Kind::Coin) {  // a placed coin (Item::placed): counted like a block's coin
-            it.collect();
+            // A KeyCoin (2024) pops up instead of vanishing (DoorKeyCoin state 7, vy -4.0 [C]) and counts toward the key.
+            const bool keyCoin = it.type() == 2024;
+            if (keyCoin) {
+                const int id = keyIdOf(it);
+                it.popUp();
+                countKeyCoin(it.x(), it.y(), id);
+            } else {
+                it.collect();
+            }
             ++coins_;
             ++cc_.coins;  // clear conditions
             score_ += 200;
@@ -1498,7 +1535,6 @@ void LevelViewer::updateItems() {
             continue;
         }
         it.collect();
-        if (it.type() == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }
         if (it.kind() == Item::Kind::Suit || it.kind() == Item::Kind::Mushroom || it.kind() == Item::Kind::FireFlower)
             // card ItemBox: what he had goes in the box, before the new item applies. An item made from its kind alone has
             // type 0 (block contents, preview items): its kind's item id stands in (Mushroom 2002, Fire Flower 2004).
@@ -5079,6 +5115,7 @@ void LevelViewer::tick() {
         // Wall kick (7.8 ControllableObject state 0x13: new vx / vy, facing flipped, then "JumpBig" / "JumpSmall" by size
         // [C]; Demo 2.1 has no wall jump). The ground-jump test below never saw it, so it was silent (AccAppsBlued, Beta 6).
         if (player_.takeWallKick()) playSE(player_.big() ? "JumpBig" : "JumpSmall");
+        if (player_.takeWeirdTop()) playSE("JumpWeirdTop");  // the Weird jump's top (FUN_005df630, vy crosses -1.0 [C])
         // Options > Spin-jump key (Demo 2.1 "Key for Spin-Jump" [C help text]): 1 = Up held as a ground jump starts makes it the
         // spin jump, 2 = that or the Spin button, 0 = the Spin button only. The propeller keeps its own Up + Jump.
         const bool upSpinJump = spinJumpKeyType_ >= 1 && input_.up && hasAbility(ability::SpinJump) && !holding() &&
@@ -5125,6 +5162,7 @@ void LevelViewer::tick() {
             }
             // Propeller jump (Up + Jump, state 0x1f): its entry plays "PropellerFly" instead of the jump sound (Demo 2.1 [C]).
             if (player_.spinning() && form_ == powerup::Form::Propeller) playSE("PropellerFly");
+            else if (player_.weird()) playSE("JumpWeird");  // Weird jump state 0x1e entry (Demo 2.1 FUN_005d2b50 [C])
             else playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
         } else if (spinJumpKeyType_ != 1 && player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
@@ -5162,6 +5200,7 @@ void LevelViewer::tick() {
         if (updateCustomBlocks()) return;  // a Custom Block that kills / hurts on touch (LevelViewerBatch2.cpp)
         if (enterPipe()) return;
         updateKeyFlights();
+        updateKeyTrail();
         if (enterDoor()) return;  // Up on a door / P door (LevelViewerDoors.cpp)
         prevUp_ = input_.up;
         // Checkpoints become the respawn point once touched (MapObject 1008, tile coordinates).
