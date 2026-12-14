@@ -1268,13 +1268,32 @@ struct VariantEnemy {
     static constexpr float kPiranhaRange = 16.0f; // [C] Aggressive Piranha comes out when Mario is more than 16 px away (plain: 25)
     static constexpr float kPiranhaRise = 1.0f;   // [C] DAT_00c32638 rise per tick (plain piranha 0.5, DAT_00c325e4)
     static constexpr int kPiranhaOut = 120;       // [C] out phase incl. the rise: rise state hands over at timer 0x78 (FUN_0046b5f0)
-    static constexpr int kLeapWait = 120;         // [guess] ticks in the pipe before a leap
-    static constexpr float kLeapSpeed = 2.7f;     // [guess] up speed; peak ~24 px, the pipe height
-    static constexpr float kLeapGravity = 0.15f;  // [guess] same gravity as the walkers [C, walkerFall]
-    // [C] E5: demo 2.1 JumpingPiranhaPlant event handler FUN_004acd20 (Ghidra slot 61), states 0x56 / 0x57 with mode 0 set the
-    // vertical speed to DAT_00c32b38 = -7.0 (int literal 0xC0E00000). Gravity and the time to the peak are not recovered, so
-    // kLeapSpeed above stays [guess] until they are read.
+    // Jumping Piranha (3084), Demo 2.1 JumpingPiranhaPlant (vtable 0xbcf1d4; states via tools/accuracy/vstate21.py) [C]:
+    //   spawn  state 0 FUN_0046b000 -> state 2 at once: it starts OUT, standing on its pipe at the placed spot
+    //   stand  state 2 FUN_004ad320: on its pipe it sinks (0x57) when the state timer reaches 0x3c = 60
+    //   sink   state 0x57 enter (FUN_004acd20) vy +0.5 (DAT_00c325e4) until in the pipe; FUN_004ad7d0 leaps (0x56) once
+    //          the timer is past 0x77 (= tick 120 of the phase, the sink inside it) and Mario is more than 25 px away
+    //   leap   state 0x56 vy -7.0 (DAT_00c32b38), no gravity, until it reaches the placed spot (FUN_004ad710), then state 7
+    //   jump   state 7 enter vy -4.0 (FUN_004ad110); FUN_004ad490: gravity scale 0.5 while vy <= -3.5 (DAT_00c32b18), else
+    //          max(0.125, 1 - (vy + 4) / 2.5) (DAT_00c32598, DAT_00c32728), cap 4.0; vy > 0 -> fall (state 9)
+    //   fall   state 9 -> FUN_004a6ef0 = the shared fall FUN_005661b0: gravity 1.0, cap 4.0, until it lands on its pipe
+    //   The landing goes through the generic state 0x37 and back to standing [I: that path is not traced]. The small
+    //   hops (0x5b / 0x5c, vy -2.0) only run when it lands off its pipe, which never happens here.
+    static constexpr int kLeapWait = 120;          // [C] in-pipe wait, counted from the sink start (> 0x77)
+    static constexpr int kJpStandTicks = 60;       // [C] standing on the pipe (0x3c)
+    static constexpr float kJpRange = 25.0f;       // [C] Mario must be more than 25 px away (not 0xbeb: 0x19)
+    static constexpr float kJpSinkSpeed = 0.5f;    // [C] DAT_00c325e4
+    static constexpr float kJpLeapSpeed = 7.0f;    // [C] DAT_00c32b38 (-7.0 up)
+    static constexpr float kJpJumpVy = -4.0f;      // [C] 0xc0800000
+    static constexpr float kJpMaxFall = 4.0f;      // [C] ApplyGravity cap 0x40800000
+    static constexpr float kStageGravity = 0.33f;  // [C] the stage gravity default (stage +0x2a8 = 0x3ea8f5c3); a level's own
+                                                   // Gravity key is not passed to VariantEnemy [I]
     static constexpr float kLeapLaunchDecomp = -7.0f;
+    // Gravity scale of the jump state for vertical speed vy (FUN_004ad490) [C].
+    static float jpJumpGravityScale(float vy) {
+        if (vy <= -3.5f) return 0.5f;
+        return std::max(0.125f, 1.0f - (vy + 4.0f) / 2.5f);
+    }
 
     int type = 3060;
     float x = 0, y = 0;  // walkers: feet; piranhas: the pipe mouth (the feet when fully out; drawY() is the drawn feet)
@@ -1361,20 +1380,43 @@ struct VariantEnemy {
                 rise_ = std::max(rise_ - kPiranhaRise * scale(), 0.0f);
             }
         } else if (type == 3084) {
-            if (!leaping_) {
-                if (++leapWait_ >= kLeapWait) {
-                    leaping_ = true;
-                    leapWait_ = 0;
-                    upSpeed_ = kLeapSpeed;
+            // The 2.1 cycle (see kLeapWait). rise_ = how far the feet are above the hidden spot; pipeHeight() = on the pipe.
+            // A state picked this tick starts next tick (2.1 commits states at the end of the frame); phaseTimer_ counts
+            // ticks in the phase from 1, like 2.1's state timer.
+            const float top = pipeHeight();
+            ++phaseTimer_;
+            switch (jp_) {
+                case JpPhase::Spawn:  // state 0 -> 2 on its first frame: out, standing on the pipe
+                    rise_ = top;
+                    jp_ = JpPhase::Stand;
+                    phaseTimer_ = 1;
+                    break;
+                case JpPhase::Stand:
+                    if (phaseTimer_ >= kJpStandTicks) { jp_ = JpPhase::Sink; phaseTimer_ = 0; }
+                    break;
+                case JpPhase::Sink:
+                    rise_ = std::max(rise_ - kJpSinkSpeed * scale(), 0.0f);
+                    if (phaseTimer_ >= kLeapWait && std::fabs(x - marioX) > kJpRange) { jp_ = JpPhase::Leap; phaseTimer_ = 0; }
+                    break;
+                case JpPhase::Leap: {  // the check comes before the move, so it moves once more after reaching the spot
+                    const bool reached = rise_ >= top;
+                    rise_ += kJpLeapSpeed * scale();
+                    if (reached) { jp_ = JpPhase::Jump; jpVy_ = kJpJumpVy; phaseTimer_ = 0; }
+                    break;
                 }
-                return;
-            }
-            rise_ += upSpeed_;
-            upSpeed_ -= kLeapGravity;
-            if (rise_ <= 0.0f) {  // back in the pipe
-                rise_ = 0.0f;
-                upSpeed_ = 0.0f;
-                leaping_ = false;
+                case JpPhase::Jump: {
+                    const bool falling = jpVy_ > 0.0f;
+                    jpVy_ = std::min(jpVy_ + kStageGravity * jpJumpGravityScale(jpVy_), kJpMaxFall);
+                    rise_ -= jpVy_;
+                    if (falling) { jp_ = JpPhase::Fall; phaseTimer_ = 0; }
+                    if (rise_ <= top && jpVy_ > 0.0f) { rise_ = top; jpVy_ = 0.0f; jp_ = JpPhase::Stand; phaseTimer_ = 0; }
+                    break;
+                }
+                case JpPhase::Fall:
+                    jpVy_ = std::min(jpVy_ + kStageGravity, kJpMaxFall);
+                    rise_ -= jpVy_;
+                    if (rise_ <= top) { rise_ = top; jpVy_ = 0.0f; jp_ = JpPhase::Stand; phaseTimer_ = 0; }  // on its pipe
+                    break;
             }
         }
     }
@@ -1407,9 +1449,9 @@ private:
     float rise_ = 0;        // piranhas: how far out of the pipe
     bool out_ = false;      // Aggressive Piranha: out of the pipe (or on its way)
     int phaseTimer_ = 0;    // Aggressive Piranha: ticks in the current phase (in pipe / out)
-    bool leaping_ = false;  // Jumping Piranha
-    int leapWait_ = 0;
-    float upSpeed_ = 0;
+    enum class JpPhase { Spawn, Stand, Sink, Leap, Jump, Fall };
+    JpPhase jp_ = JpPhase::Spawn;  // Jumping Piranha: its 2.1 state (see kLeapWait)
+    float jpVy_ = 0;               // Jumping Piranha: vertical speed in the jump / fall (down positive)
 };
 
 }  // namespace mvr

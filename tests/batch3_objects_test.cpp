@@ -2075,20 +2075,31 @@ static void variants() {
     for (int i = 0; i < 200; ++i) close.tick(noFloor, 400.0f, 290.0f);  // Mario 10 px away: never comes out [C, 16 px rule]
     CHECK(nearf(close.rise(), 0.0f), "Aggressive Piranha: Mario within 16 px keeps it in the pipe");
 
-    // Jumping Piranha: waits 120 ticks in the pipe [guess], then leaps with gravity and returns to the pipe.
+    // Jumping Piranha (Demo 2.1 JumpingPiranhaPlant states, B1 2026-12-14 [C]): starts out standing on its pipe, stands 60
+    // ticks, sinks at 0.5, waits until tick 120 of the sink with Mario > 25 px away, leaps at 7.0 to the spot, jumps with
+    // vy -4.0 and the floaty gravity rule, falls and lands back on the pipe (peak 117.07 px above the hidden spot).
     VariantEnemy jp(3084, 300, 208);
-    for (int i = 0; i < 120; ++i) jp.tick(noFloor, 400.0f);
-    CHECK(nearf(jp.rise(), 0.0f), "Jumping Piranha: waits in the pipe for 120 ticks");
+    jp.tick(noFloor, 400.0f);
+    CHECK(nearf(jp.rise(), 24.0f), "Jumping Piranha: starts out, standing on its pipe (state 0 -> 2, FUN_0046b000)");
+    CHECK(jp.checkMario(300.0f, 208.0f - 2.0f, 12, 16, true, s, h) && h && !s, "Jumping Piranha: a falling stomp hurts instead, never stomped");
+    for (int i = 1; i < 60; ++i) jp.tick(noFloor, 400.0f);
+    CHECK(nearf(jp.rise(), 24.0f), "Jumping Piranha: stands 60 ticks (0x3c)");
+    jp.tick(noFloor, 400.0f);
+    CHECK(nearf(jp.rise(), 23.5f), "Jumping Piranha: then sinks at 0.5 a tick");
+    for (int i = 61; i < 180; ++i) jp.tick(noFloor, 400.0f);
+    CHECK(nearf(jp.rise(), 0.0f), "Jumping Piranha: in the pipe until tick 120 of its sink");
+    jp.tick(noFloor, 400.0f);
+    CHECK(nearf(jp.rise(), 7.0f), "Jumping Piranha: leaps at 7.0 a tick (DAT_00c32b38)");
     float peak = 0.0f;
-    for (int i = 0; i < 80; ++i) {
+    for (int i = 1; i < 96; ++i) {
         jp.tick(noFloor, 400.0f);
         peak = std::max(peak, jp.rise());
     }
-    CHECK(peak > 20.0f && peak < 26.0f, "Jumping Piranha: leaps to about the pipe height (peak 20-26 px) [guess]");
-    CHECK(nearf(jp.rise(), 0.0f), "Jumping Piranha: gravity brings it back into the pipe");
-    for (int i = 0; i < 200 && jp.rise() <= 4.0f; ++i) jp.tick(noFloor, 400.0f);  // next leap, until it is clearly out
-    CHECK(jp.rise() > 4.0f && jp.checkMario(300.0f, 208.0f - 2.0f, 12, 16, true, s, h) && h && !s,
-          "Jumping Piranha: a falling stomp hurts instead, never stomped");
+    CHECK(peak > 116.9f && peak < 117.2f, "Jumping Piranha: vy -4.0 with the floaty jump gravity peaks 117.07 px up (FUN_004ad490)");
+    CHECK(nearf(jp.rise(), 24.0f), "Jumping Piranha: lands back on its pipe 96 ticks after the leap starts");
+    VariantEnemy jpNear(3084, 300, 208);
+    for (int i = 0; i < 400; ++i) jpNear.tick(noFloor, 400.0f, 310.0f);  // Mario 10 px away
+    CHECK(nearf(jpNear.rise(), 0.0f), "Jumping Piranha: Mario within 25 px keeps it in the pipe");
 
     // E5 (demo 2.1 FUN_004acd20): the launch speed is DAT_00c32b38 = -7.0, written as the int literal 0xC0E00000 [C].
     // Decoding the literal must give the same value the constant holds.
