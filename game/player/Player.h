@@ -164,7 +164,10 @@ public:
         curH_ = crouching_ ? crouchHeight() : standHeight();
     }
     bool riding() const { return rideStand_ > 0; }
-    float halfWidth() const { return halfW_; }  // half the box width: 6 for Mario, the costume's own when worn
+    // Half the box width: 6 for Mario, the costume's own when worn. Mega: twice as wide, like the height (the Demo scales the
+    // whole box by the object's scale +0xf8, FUN_005e91f0 / FUN_0061c7d0 [C]); before Beta 6.5 only the height doubled, so the
+    // 2x giant had a 12 px wide box (row 175).
+    float halfWidth() const { return halfW_ * (giant_ ? 2.0f : 1.0f); }
     // Crouching (Down on the ground; also forced while a ceiling leaves no room to stand). The Demo's duck box is 12 x 14
     // for every form: FUN_0061c7d0 (0x530) returns obj[0x3d] * 12.0 x obj[0x3e] * 14.0 on the duck frame (FUN_0061bbd0), before
     // the 10 / 7 frame test [C; constants c32814 / c32820 read from the exe]. Never above one tile (16).

@@ -596,6 +596,22 @@ void LevelViewer::spawnBatch3() {
                     break;
                 case 6033:
                     b3_.burners.emplace_back(x, y, num(o, "Direction", BurnerHazard::kDefaultDirection), 180, num(o, "Action", 0), num(o, "Bullet", 0));
+                    // The 16x16 base is solid on every side (#38) [C]: the 2019 Burner ctor @ 0x005a56e0 sets EventObjectBase +0x0 = 1
+                    // and Burner doesn't override slot 175, "solid from side N" (EventObjectBase::vfunction175 returns +0x0;
+                    // OneWayWall overrides it per side, CraftedCloud returns side == 1 only, i.e. a top-only cloud).
+                    // Every column the 16 px base covers (x is its centre, so an off-grid burner spans two); a cell that is already
+                    // semi-solid (2) keeps that value.
+                    {
+                        const int by = static_cast<int>(std::floor((y - 1.0f) / Level::kTileSize));
+                        const int bx0 = static_cast<int>(std::floor((x - 8.0f) / Level::kTileSize));
+                        const int bx1 = static_cast<int>(std::floor((x + 7.99f) / Level::kTileSize));
+                        for (int bx = bx0; bx <= bx1; ++bx) {
+                            if (bx < 0 || by < 0 || bx >= level_.widthTiles || by >= level_.heightTiles) continue;
+                            const size_t i = static_cast<size_t>(by) * level_.widthTiles + bx;
+                            if (i < structureSolid_.size() && structureSolid_[i] == 2) continue;
+                            setStructureSolid(bx, by, true);
+                        }
+                    }
                     break;
                 case 6054:
                     b3_.banzaiBlasters.emplace_back(x, y, num(o, "Interval", BanzaiBillBlaster::kDefaultIntervalSeconds));
@@ -2249,14 +2265,13 @@ void LevelViewer::updateBatch3() {
             playSE("Thwomp");
         }
         // Crates: the Skewer (FUN_00498050 from vf146) asks the stage for every object in its spike's box (FUN_0058e170) and
-        // sends attack kind 0xd [C]: class 0xf, 3 damage, not Metal. Box: the shaft from its base to the tip, 16 px wide [I].
-        {
-            const float ext = std::max(16.0f, sk.extension());
-            const int d = sk.direction();
-            const float dx = d == 0 ? 1.0f : d == 2 ? -1.0f : 0.0f, dy = d == 1 ? 1.0f : d == 3 ? -1.0f : 0.0f;
-            const float tx = sk.x() + dx * (ext + 8.0f), ty = sk.y() + dy * (ext + 8.0f);
-            attackCrates(std::min(sk.x(), tx) - (dx == 0.0f ? 8.0f : 0.0f), std::min(sk.y(), ty) - (dy == 0.0f ? 8.0f : 0.0f),
-                         std::max(sk.x(), tx) + (dx == 0.0f ? 8.0f : 0.0f), std::max(sk.y(), ty) + (dy == 0.0f ? 8.0f : 0.0f), 0xd);
+        // sends attack kind 0xd [C]: class 0xf, 3 damage, not Metal. Box: the pillar's own box (Skewer::getBounds, the same one
+        // that hurts Mario). Beta 6.5 (#39): this used the old direction table (0 right, 1 down ...), so a Down / Up skewer hit
+        // crates beside it and never the one under its tip.
+        if (sk.extension() > 4.0f) {
+            float l = 0, t = 0, r = 0, b = 0;
+            sk.getBounds(l, t, r, b);
+            attackCrates(l, t, r, b, 0xd);
         }
         if (sk.checkMario(px, py, player_.halfWidth() * 2.0f, ph)) {
             hurtPlayer();

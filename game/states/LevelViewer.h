@@ -1414,6 +1414,8 @@ private:
     int giantTicks_ = 0;   // Mega Mushroom time left
     int clockTicks_ = 0;   // Clock item: enemies stand still
     void updateFormAbilities(bool runPressed);
+    // Mega Mushroom (Beta 6.5 row 175): the blocks his sides and head touch break (LevelViewerPowerUps.cpp).
+    int megaSmash(float aheadX = 0.0f, float aheadY = 0.0f);
     // Flight on a full run meter (Raccoon / Tanooki; LevelViewerPowerUps.cpp).
     void updateFlight();
     bool flying_ = false, flyJumpHeld_ = false, flyWasGround_ = false;
