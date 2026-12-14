@@ -4,7 +4,7 @@ Status: **draft for Anthony's review** (2026-12-14). Step 1 of the code (pack ma
 `game/packs/ThemePack.{h,cpp}` with `tests/theme_pack_test.cpp`.
 
 Beta 7 is the last beta. Its one goal: the base game ships with **no Nintendo-derived files at all**. It contains only the
-original **Candy** look (the default and the showcase) and **Stickman**. Every Mario style is its own add-on **theme pack**.
+**CandyArcade** look (Gato's blue cat in a purple world: the default and the look we push) and **Stickman** (a side extra). Every Mario style is its own add-on **theme pack**.
 Packs download in game from Google Drive / antonretro.com, or you drop them into a `ThemePacks` folder by hand, like a
 Minecraft resource pack.
 
@@ -13,72 +13,67 @@ folder (`measure.py`, `packsizes.py`, `dupes.py`). "MB" = 10^6 bytes.
 
 ---
 
-## 0. The blocker found while measuring: Candy is not Nintendo-free yet
+## 0. The default look: CandyArcade (decided Dec 14)
 
-`Data\Styles\Candy` (YH2014_FR's Demo 2.1 community pack, 60 MB) was compared byte for byte with `Data\Demo 2.1\Resources`:
+**Anthony, Dec 14: CandyArcade is the default and the main look we push. Stickman is an extra on the side.** (When he
+said "Candy" he meant CandyArcade.)
+
+### CandyArcade: the blue cat with purple tiles
+
+CandyArcade is the style **by Gato** (ThemeSettings `Manager`). It shipped in v7.8, v7.25 and the 2019 game
+(`GameThemes\CandyArcade`), and YH2014_FR made a Demo 2.1 port (`CandyArcade DEMO2`). It is almost all its own files:
+
+| Copy | Its own files | Same as a Mario style |
+|---|---|---|
+| v7.8 | 179 sprites (blue cat player, purple tiles), 10 songs, 7 sounds: 6.6 MB | 4 small sprites |
+| v7.25 | the same set, smaller ogg files | - |
+| Classic 2019 | 179 sprites, loop files only (no songs): 1.2 MB | 4 small sprites |
+| Demo 2.1 port | 133 sprites, 10 songs, 7 sounds: 6.3 MB | Demo 2.1's soundfont (28.9 MB) + 3 sprites |
+
+- **9 themes**: Overworld (the default), Underground, Underwater, Castle, Ship, Snow, Factory, Outskirts of the Castle,
+  and Waterfall (which reuses the Snow song).
+- **Players**: `SupportedCharacters = Mario,Costume`. The cat takes the Mario slot; there is no Luigi / Toad of its own.
+
+**Its music**: yes, every theme has its own song, as `.ogg` (the `.bgm` files beside them are only loop points). That's
+9 theme songs plus Game Over. No soundfont is needed, because nothing in it is MIDI. Where the songs originally came from
+can't be told from the files: *ask Gato / check the credits before release*.
+
+### What CandyArcade still borrows from the Mario files
+
+When a file is missing, the game falls back to the shared `Resources` folders, which are Nintendo-derived. For
+CandyArcade that means:
+
+1. **Sound effects**: it has 7 of its own (Coin, Jump big/small, Die, Pressed, Throw fireball, Bowser fire). The other
+   ~129 names come from the Mario sounds. Fix: a free set (CC0 / own), mapped by name.
+2. **Jingles and menu music** it has no song for: Starman, P-Switch, Level Complete, Castle Complete, Death, Hurry Up,
+   Hit Goal, plus the title / stage list / character select / credits music. Fix: a handful of short original or CC0
+   tracks.
+3. **Objects and enemies it didn't redraw** (it has its own Enemy*/Item* sheets for its themes; anything else falls back
+   to SMB art). The audit tool in step 2 lists exactly which pictures.
+4. **Engine fallbacks**: the last fallback must become `Ours` (neutral art and sounds), not Demo 2.1's `Resources`, in
+   `StyleCatalog::familyDirs`, `TextureCache` and the sound and music libraries. A missing file then shows our own
+   placeholder, never Mario.
+
+**Stickman** (`data/ours`, in git) is the only look that is 100% ours. It's the side extra. Its `.bgm` songs need a
+soundfont: a small free one (CC0, ~1-5 MB) or GeneralUser GS (~30 MB, free to redistribute).
+
+### Not the base: the "Candy" fan pack (YH2014_FR)
+
+`Data\Styles\Candy` was compared byte for byte with `Data\Demo 2.1\Resources`. It's really "SMB with new tiles for
+7 themes":
 
 | Candy folder | Files | MB | Byte-identical to Demo 2.1 |
 |---|---|---|---|
 | BGM | 62 | 18.5 | **all 62** (the Mario songs) |
 | Sound | 136 | 12.3 | **all 136** (Mario sound effects) |
-| Soundfont | 1 | 28.9 | **yes** (`default.SF2`, Demo 2.1's) |
-| Sprite | 329 | 3.4 | **292**: players (Mario/Luigi), enemies, items, HUD, effects, fonts |
+| Soundfont | 1 | 28.9 | **yes** (`default.SF2`) |
+| Sprite | 329 | 3.4 | **292**: Mario/Luigi/Toad/Peach (all forms), 4 Yoshis, Bob-omb, Boom Boom, Chargin' Chuck, HUD, font, effects, and the tiles of every theme it didn't redraw |
 
-Only **37 sprite files are Candy's own art**: tiles (Overworld, Underground, Castle, Desert, Forest, Snow, Sky), the
-Layer* backgrounds, MapObject*, the Enemy*/Item* sheets per theme, DesignPalette and ThemeIcon.
+Only 37 sprite files (0.4 MB) are its own. It stays a normal downloadable fan pack (with MarioCore), credited to
+YH2014_FR.
 
-The 292 copied sprites, by group:
-
-| Group | Files |
-|---|---|
-| Players | Mario, Luigi and Toad (16 forms each), Peach (11), NyleLuigiSmall |
-| Yoshi | 4 colours plus Vehicle |
-| Enemies | Bob-omb (3), Boom Boom, Chargin' Chuck, EnemyDark |
-| Items / blocks / objects | ItemCastle, Crate, Helmet (3), Bullet, Pipe, O_OneWayWall, Etc |
-| Other themes | 31 tile sheets (Airship, Athletic, Autumn, Beach, Bonus, caves...), 21 Layer backgrounds, 10 far backgrounds, 5 map-object sheets, 12 effect sheets |
-| Screens | HUD, Font, UIElement, StageWorld / StageTag, ChallengeMode, MiniGame1, Transition, Design, AbilityFlag, Background |
-
-**Candy is really "SMB with new tiles for 7 themes".**
-
-### CandyArcade: the blue cat with purple tiles
-
-That's **CandyArcade**, neoarc's own style, shipped in v7.8, v7.25 and the 2019 game (`GameThemes\CandyArcade`, plus
-YH2014_FR's Demo 2.1 port `CandyArcade DEMO2`). It is almost all its own files:
-
-| Copy | Its own files | Same as a Mario style |
-|---|---|---|
-| v7.8 | 179 sprites (blue cat player with Luigi-slot masks, purple tiles), 13 songs, 7 sounds: 6.6 MB | 4 small sprites |
-| Classic 2019 | 179 sprites, 4 songs: 1.2 MB | 4 small sprites |
-| Demo 2.1 port | 133 sprites, 13 songs, 7 sounds: 6.3 MB | Demo 2.1's soundfont (28.9 MB) + 3 sprites |
-
-Its 7 own sounds include Coin, Jump and Die. The other ~129 sound names fall back to the shared Mario sounds, so those
-would still need free replacements. Where its music originally came from can't be told from the files. Even so, it's a
-**much smaller job than Candy**: one cat, a full purple world and most of its own music already exist.
-
-Of the looks we have, **Stickman is the only one that is 100% ours** (made for Revival, in git). CandyArcade is the closest
-original Multiverse look.
-
-Stickman (`data/ours`, in git) is original. But its music is `.bgm` files that need a soundfont, and the only soundfont
-today is Demo 2.1's. The engine's last fallback for any missing picture is also Demo 2.1's shared `Resources\Sprite`,
-which is SMB art.
-
-So before the base game can be "Candy, no Mario", it needs **original replacements** for:
-
-1. **The player.** CandyArcade's blue cat (already its own art), a new Candy hero, or Stickman. *Anthony decides.* Per
-   the character-roster rule, never make Toad or Peach from Mario art.
-2. **Sound effects** (~136 names the engine plays): a free set (CC0 / own), mapped by name.
-3. **Music**: a few original Candy tracks, or a free GM soundfont so the `.bgm` / MIDI songs play. **GeneralUser GS**
-   (free to redistribute, ~30 MB) or a small CC0 SF2 (~1-5 MB). *Anthony picks.*
-4. **Shared UI / HUD / effects / items / enemies** that Candy borrows from Demo 2.1: Candy-styled sheets, or our own
-   kit art. Ours already has Hud, Font, UIElement and Costumes, so this is mostly enemies, items and effects.
-5. **Engine fallbacks**: the last fallback must become `Ours` (neutral art), not Demo 2.1's `Resources\Sprite`, in
-   `StyleCatalog::familyDirs`, `TextureCache` and the sound and music libraries. A missing picture then shows our own
-   placeholder, never SMB art.
-
-This is the biggest piece of Beta 7. It is art and audio work, not engine work, so it should start **first**, in
-parallel
-with the code steps below. Credit YH2014_FR for Candy's tiles (per the bundled-fan-themes rule, the authors OK'd
-shipping).
+This clean-up is art and audio work, not engine work, so it starts **first**, alongside the code steps below. Credit
+Gato for CandyArcade (fan authors OK'd shipping, per the bundled-fan-themes rule).
 
 ---
 
@@ -283,7 +278,7 @@ packs would each carry 60+ MB of the same files.
 | SML1 | official style | 13.7 | **13.7** | antonretro.com + Drive |
 | NSMBR | official style | 44.7 | **12.2** | antonretro.com + Drive |
 | SMBPlus | fan pack | 65.0 | **12.2** | antonretro.com + Drive |
-| CandyArcade | official style | 35.7 | **10.0** | antonretro.com + Drive |
+| CandyArcade (BASE GAME, section 0) | official style | 35.7 | **10.0** | in the base game |
 | SMB2AS | fan pack | 60.3 | **9.2** | antonretro.com + Drive |
 | WL2 | official style | 33.8 | **8.1** | antonretro.com + Drive |
 | WarioLand | official style | 33.5 | **7.8** | antonretro.com + Drive |
@@ -292,7 +287,7 @@ packs would each carry 60+ MB of the same files.
 | ASMB | official style | 0.6 | **0.6** | antonretro.com + Drive |
 | SMB1 Reimagined | fan pack | 54.7 | **0.4** | antonretro.com + Drive |
 | SML2Color | official style | 0.4 | **0.4** | antonretro.com + Drive |
-| Candy (becomes the BASE, section 0; its own art is 0.4 MB) | fan pack | 53.5 | **0.4** | base game |
+| Candy (YH2014_FR; its own art is 0.4 MB) | fan pack | 53.5 | **0.4** | antonretro.com + Drive |
 | MegaSMM | official style | 54.6 | **0.3** | antonretro.com + Drive |
 | SMB Expanded Themes | fan pack | 54.7 | **0.2** | antonretro.com + Drive |
 | **All packs** | | **4693** | **2504** | MarioCore + official styles: 1095 MB |
@@ -337,16 +332,16 @@ a per-file hash list in packs.json, so it's a *later step*. For Beta 7 an update
 ## 4. The base game
 
 **Contents**: the exe, `Ours` (Stickman, fonts for Latin / Cyrillic / Greek, icons, the UI kit art, Tutorial, WorldMap,
-lang files, changelog), **Candy** (its 37 own tiles and backgrounds plus the replacement art and audio from section 0), a
+lang files, changelog), **CandyArcade** (~10 MB: its own sprites and songs, plus the replacement sounds and jingles from section 0), a
 small free soundfont, the free SFX set, and a `data_folders.txt` that lists every data folder. Missing folders are
 already skipped quietly (`LaunchArgs.cpp`), so a pack that adds `Data/v7.8/...` just appears. Nothing from Demo 2.1,
 v7.x, 2019 or the community packs.
 
-Estimated size (Candy's replacement audio is a guess: ~10 MB):
+Estimated size (the replacement sound effects + jingles are a guess: ~5 MB):
 
 | Platform | Code | Data | Base download |
 |---|---|---|---|
-| Windows | exe ~19 MB (measured, today's play exe) | Ours ~14 MB (no Noto CJK) + Candy ~1 MB + audio ~10 MB | **~45 MB** (zip ~35 MB) |
+| Windows | exe ~19 MB (measured, today's play exe) | Ours ~14 MB (no Noto CJK) + CandyArcade ~10 MB + audio ~5 MB | **~48 MB** (zip ~40 MB) |
 | Android (phone, both ABIs) | ~2 x 10 MB .so (guess) | same pak | **~45 MB APK** |
 | Android TV box (v7a only) | ~10 MB .so | same pak, @2x dropped | **~30-35 MB APK** (section 9) |
 | Wii U | rpx/wuhb ~15 MB (guess) | same pak | **~40 MB** |
@@ -461,7 +456,7 @@ Today a level naming a style that isn't installed is drawn with the nearest buil
 
 - **Opening a level** (Levels hub, online, Adventure) whose `GameTheme` is not installed: packs.json maps style →
   pack (`styles`). The prompt reads *"This level uses Super Mario World. Download it (100 MB)?"* with **[Download &
-  play] [Play in Candy] [Cancel]**. "Play in Candy" uses the existing fallback; the level file keeps its own style name.
+  play] [Play in CandyArcade] [Cancel]**. "Play in CandyArcade" uses the existing fallback; the level file keeps its own style name.
 - **Online levels** (the auto-download-style-packs idea): the same prompt, plus a "Always download needed packs"
   option (off by default, Wi-Fi only on Android).
 - **Editor**: missing styles are listed in the style picker under *Not installed* with a download badge, never hidden.
@@ -497,7 +492,7 @@ Xbox-style pad, launched from AntonOS → Games → Ports.**
 - **APK**: a `-TV` build of `tools/build_android.ps1` with only `armeabi-v7a`, the base pak, and @2x pictures dropped (as
   `make_3ds_data.py` does). Estimate **~30-35 MB**. `minSdk` is 21 today (`platform/android/app/build.gradle`), fine for
   API 25; it must stay ≤ 25. The phone APK keeps both ABIs (the v7a rule in memory: never drop 32-bit).
-- **RAM budget** (target ≤ ~250 MB resident on the box): the base game with Candy is far lighter than today's full data.
+- **RAM budget** (target ≤ ~250 MB resident on the box): the base game with CandyArcade is far lighter than today's full data.
   Each pack mounted costs only its index (~100 KB). Textures load per level through the existing cache. Rules to check
   on the box: render at 720p (or 540p) with the existing scale, the texture cache capped (a new "low memory" cap from
   `ActivityManager.getMemoryClass()`; a 1 GB device usually reports 96-128 MB heap but native allocations count against
@@ -520,7 +515,7 @@ Xbox-style pad, launched from AntonOS → Games → Ports.**
 | # | Step | Proof |
 |---|---|---|
 | 1 | **Pack manifest + ThemePacks scan** (`game/packs/ThemePack`), tests | `mvr_theme_pack_tests` *(written, syntax-checked; runs at its build slot)* |
-| 2 | Candy clean-up audit tool: lists every base file with no free/own source (hash vs Demo 2.1 / v7.x / 2019) | report = 0 rows before release |
+| 2 | Base clean-up audit tool: lists every base file with no free/own source (hash vs Demo 2.1 / v7.x / 2019) | report = 0 rows before release |
 | 3 | `make_theme_packs.py` (per-style .mvrpacks with MarioCore copies + junk left out, icons, packs.json) + `mountThemePacks` in Vfs (replaces addonNames) | vfs test: base + 2 paks mount, StyleCatalog lists them; a snapshot of an SMB3 level from a pak |
 | 3b | Importer (1b): community zip / folder / old Mario Multiverse install → .mvrpack; `.mvrpack` file type (Windows button, Android intent) | test: import all 11 archive zips, sizes match section 3, a zip-slip zip refused |
 | 4 | Downloader: streamed/ranged `httpDownload`, .part + resume, sha256, space check | test against a local http server: cut mid-way, resume, bad hash |
@@ -528,13 +523,13 @@ Xbox-style pad, launched from AntonOS → Games → Ports.**
 | 6 | Missing-pack prompt (levels, online, editor picker) | test + shot |
 | 7 | Base release in `make_release.ps1 -Base` for all platforms; CLAUDE.md rule 3 updated | zip sizes vs section 4 |
 | 8 | Android TV build + box test | meminfo + photos from the box |
-| — | Candy replacement art / audio (section 0) | runs alongside 2-8, Anthony's picks first |
+| — | CandyArcade replacement sounds / jingles + fallbacks to Ours (section 0) | runs alongside 2-8, Anthony's picks first |
 
 ## Decisions for Anthony
 
-1. **The default look**: CandyArcade (blue cat, purple; nearly all its own art, only sounds to replace) as the default instead of Candy, or keep Candy and redraw its player + 292 borrowed sprites?
-2. **Base music**: a free soundfont (GeneralUser GS ~30 MB, or a small CC0 one) for the `.bgm` songs, or a few original
-   Candy tracks as ogg?
+1. ~~The default look~~ **Decided Dec 14: CandyArcade is the default, Stickman a side extra.**
+2. **Jingles, menu music and sound effects** CandyArcade lacks (Starman, P-Switch, clear, death, title...; ~129 SFX):
+   CC0 / free sets, or new original ones? And Stickman's soundfont: a small CC0 one or GeneralUser GS (~30 MB)?
 3. **Wii downloads**: manual install only for Beta 7 (recommended), or a plain-http mirror?
 4. **MarioCore** as one shared pack every Mario style needs (recommended: without it each of ~30 Mario packs re-ships the shared files: measured, all packs are 4.7 GB with copies vs 2.5 GB without), or self-contained
    packs?
