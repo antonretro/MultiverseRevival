@@ -66,6 +66,10 @@ private:
     mutable int penX_ = 1, penY_ = 1, rowH_ = 0;
     mutable unsigned cacheGen_ = 0;
     SDL_Texture* texture_ = nullptr;
+    // The baked atlas at 1/2 and 1/4 size (same layout, 2x2 coverage averages): SDL2 has no mipmaps, and linear filtering of
+    // the 56 px atlas drawn ~8 px tall reads only 2x2 of every ~7x7 texels, so thin stems (l, t, i) vanished ("The who e
+    // game", Options preview caption, b65 review). drawOnce picks the level nearest the drawn pixel size. Desktop atlases only.
+    SDL_Texture* mips_[2] = {nullptr, nullptr};
     int atlasW_ = 0, atlasH_ = 0, atlasPx_ = 40;
     float emToHeight_ = 1.33f, scale_ = 1, ascent_ = 0, descent_ = 0, lineGap_ = 0;
     // Baked: ASCII 32-126, Latin-1 (U+00A0-00FF) and Latin Extended-A (U+0100-017F) by index, so names with
