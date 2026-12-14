@@ -10,6 +10,7 @@
 // The PNGs show the original art: keep them local.
 #include <SDL.h>
 #include <SDL_image.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -619,6 +620,68 @@ int main(int argc, char** argv) {
         s.add(v);
         CHECK(v.heldEnemy() >= 0, "the stomped Koopa's shell is picked up with Run and carried");
         s.save("carry_shell");
+    }
+
+    // ---- Batch 6: KeyCoin -> DoorKey (Demo 2.1): a touched KeyCoin pops, the last one makes a key that flies to Mario,
+    //      and a held key follows him ----
+    if (want("keys")) {
+        blank(v, "SMB", "keys");
+        const int g = groundTop(v), w = v.level().widthTiles;
+        v.levelData()["Item"] = nlohmann::json::array({{{"Index", (g - 1) * w + 8}, {"Type", 2024}},
+                                                      {{"Index", (g - 1) * w + 12}, {"Type", 2024}}});
+        addEvent(v, 6023, 24 * 16 + 8, static_cast<float>(g * 16), {{"PairIndex", 1}, {"Locked", true}});
+        addEvent(v, 6023, 30 * 16 + 8, static_cast<float>(g * 16), {{"PairIndex", 1}, {"Locked", true}});
+        v.applySettings();
+        v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+        CHECK(v.keyCoinMax() == 2, "keys: both placed KeyCoins count toward the stage max (%d)", v.keyCoinMax());
+        Strip s;
+        PlayerInput right; right.right = true;
+        int t = 0;
+        while (v.keyCoinCount() < 1 && t++ < 200) run(v, right, 1);
+        run(v, PlayerInput{}, 3);
+        s.add(v);  // 1: the first KeyCoin pops up
+        CHECK(v.keyCoinCount() == 1 && v.keysFlying() == 0, "keys: one KeyCoin counted, no key yet");
+        while (v.keyCoinCount() < 2 && t++ < 400) run(v, right, 1);
+        run(v, PlayerInput{}, 1);
+        s.add(v);  // 2: the last one pops and the key appears on it
+        CHECK(v.keysFlying() == 1, "keys: the last KeyCoin makes a key");
+        run(v, PlayerInput{}, 2 + 16 + 25);
+        s.add(v);  // 3: the key flying to Mario
+        run(v, PlayerInput{}, 40);
+        CHECK(v.keysFlying() == 0 && v.keyCount() == 1, "keys: the key reached Mario and he holds it");
+        run(v, right, 45);
+        run(v, PlayerInput{}, 2);
+        s.add(v);  // 4: walking on, the key trails behind him
+        float kx = 0, ky = 0;
+        CHECK(v.heldKeyAt(0, kx, ky) && kx < v.playerX() - 4.0f, "keys: the held key trails behind Mario (key x %.0f, Mario x %.0f)",
+              kx, v.playerX());
+        s.save("keys_keycoin_flow");
+    }
+
+    // ---- Batch 6: the Weird Mushroom jump (Demo 2.1 jump state 0x1e) next to a plain big jump ----
+    if (want("weird")) {
+        float apex[2] = {0, 0};
+        for (int weird = 0; weird < 2; ++weird) {
+            blank(v, "SMB", "weird");
+            const int g = groundTop(v);
+            v.applySettings();
+            v.startPlaytest(6 * 16, static_cast<float>(g * 16));
+            v.setPowerState(true, weird ? static_cast<int>(powerup::Form::Weird) : 0);
+            run(v, PlayerInput{}, 4);
+            Strip s;
+            PlayerInput jump; jump.jump = true; jump.right = true;
+            const float y0 = v.player().y();
+            float top = y0;
+            for (int k = 0; k < 90; ++k) {
+                run(v, k < 40 ? jump : PlayerInput{}, 1);
+                top = std::min(top, v.player().y());
+                if (k == 10 || k == 30 || k == 50 || k == 70) s.add(v);
+            }
+            apex[weird] = y0 - top;
+            s.save(weird ? "weird_jump_arc" : "plain_jump_arc");
+        }
+        std::printf("weird: plain apex %.1f px, Weird apex %.1f px\n", apex[0], apex[1]);
+        CHECK(apex[1] > apex[0], "weird: the Weird jump goes higher than a plain big jump");
     }
 
     SDL_DestroyRenderer(gR);

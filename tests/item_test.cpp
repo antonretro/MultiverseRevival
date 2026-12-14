@@ -257,14 +257,17 @@ int main() {
             float top = p.y();
             for (int t = 0; t < 120; ++t) {
                 p.tick(in, room, g);
-                in.jump = t < 20;  // hold for the rise, then let go
+                in.jump = t < 40;  // hold through the whole rise (the Weird jump rises 33+ ticks), then let go
                 top = std::min(top, p.y());
             }
             return 160.0f - top;
         };
         const float plain = apexAfterJump(false), weird = apexAfterJump(true);
         CHECK(plain > 1.0f, "A normal jump leaves the ground");
-        CHECK(weird > plain * 1.5f, "The Weird form jumps clearly higher than a plain jump");
+        // Demo 2.1 state 0x1e: no gravity while rising, so held through the rise it tops a plain jump (the old x1.5 bar
+        // came from the guessed x1.25 / x0.78 numbers).
+        std::printf("  Weird apex %.1f px, plain apex %.1f px\n", weird, plain);
+        CHECK(weird > plain + 8.0f, "The Weird form (held) jumps higher than a plain jump");
         CHECK(std::fabs(apexAfterJump(false) - plain) < 0.01f, "Clearing the Weird form gives the plain jump again");
         Player p;
         p.setWeird(true);
