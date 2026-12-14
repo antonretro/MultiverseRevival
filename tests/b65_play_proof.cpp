@@ -13,9 +13,11 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 #include "game/states/LevelViewer.h"
+#include "engine/assets/LevelWriter.h"
 
 namespace fs = std::filesystem;
 using namespace mvr;
@@ -175,9 +177,10 @@ int main(int argc, char** argv) {
         s.add(v);
         run(v, right, 40);
         s.add(v);
-        for (int k = 0; k < 110; ++k) {
+        for (int k = 0; k < 160; ++k) {  // he waits ~32 ticks at the ? block while its item comes out (review fix)
             run(v, right, 1);
             if (k == 50) s.add(v);  // mid-smash
+            if (k == 75) s.add(v);  // the item out of the ? block, the used block still there
             if (k % 20 == 0) {
                 std::printf("mega t%d: x %.1f hw %.1f h %.0f vx %.2f col14/15/17 [", k, v.playerX(), v.player().halfWidth(), v.playerHeight(), v.player().vx());
                 for (int ty = g - 6; ty < g; ++ty) std::printf("%d %d %d|", v.level().tileAt(14, ty), v.level().tileAt(15, ty), v.level().tileAt(17, ty));
@@ -219,7 +222,24 @@ int main(int argc, char** argv) {
         const int bricks = (v.level().tileAt(16, g - 1) != 0) + (v.level().tileAt(16, g - 2) != 0);
         std::printf("shell: state %d x %.0f, bricks left %d\n", es.empty() ? -1 : static_cast<int>(es[0].state()), es.empty() ? 0.f : es[0].x(), bricks);
         CHECK(bricks == 0, "a big shell breaks both bricks of the 2-high wall");
+        CHECK(!es.empty() && es[0].x() < 16 * 16, "the big shell bounces back off the wall (2.1's wall rule), it doesn't carry on");
         s.save("big_shell");
+
+        // Two stacked On/Off switches: one bump flips the stage once, not twice (review fix).
+        blank(v, "SMB", "shell");
+        for (int ty = g - 2; ty < g; ++ty) v.editTile(16, ty, 0xB0);
+        v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3002}, {"X", 11 * 16 + 8}, {"Y", g * 16}, {"PowerUp", true}}});
+        v.applySettings();
+        v.startPlaytest(3 * 16, static_cast<float>(g * 16));
+        run(v, PlayerInput{}, 4);
+        std::vector<Enemy>& es2 = v.enemiesForTest();
+        if (!es2.empty()) { es2[0].stomp(0.0f); es2[0].kick(0.0f); }
+        const bool on0 = v.batch3().onOff.isOn;
+        int flips = 0;
+        bool last = on0;
+        for (int k = 0; k < 60; ++k) { run(v, PlayerInput{}, 1); if (v.batch3().onOff.isOn != last) { ++flips; last = v.batch3().onOff.isOn; } }
+        std::printf("shell on/off: flips %d (start on %d)\n", flips, on0);
+        CHECK(flips == 1, "a big shell into two stacked On/Off switches flips the stage once");
     }
 
     // ---- fireballs vs Buzzy Beetle (row 172) ----
@@ -278,10 +298,27 @@ int main(int argc, char** argv) {
             run(v, PlayerInput{}, 20);
             s.add(v);
             std::printf("toad %s: character %s picture %s\n", style, v.character().c_str(), v.lastPlayerPicture().image.c_str());
-            CHECK(v.character() == "Toad", "%s: Toad plays as Toad", style);
+            CHECK(v.character() == "Toad" || !v.styleRules().characterAllowed("Toad"), "%s: Toad plays as Toad (or the style only allows others)", style);
         }
-        v.setCharacter("Mario");
         s.save("toad_pick");
+        // A plain-JSON NSMBU level for the real exe's intro-card shot (--intro <file> with Toad picked).
+        blank(v, "NSMBU", "toadcard");
+        v.applySettings();
+        try { mvr::saveLevel(v.level(), (fs::path(gOut) / "nsmbu_toadcard.sfmb_map").string()); } catch (const std::exception& e) { std::printf("toadcard save: %s\n", e.what()); }
+        // Every style: where does a picked Toad play as someone else, and why (style rule or no Toad sprites)?
+        int allowedNoArt = 0, ruled = 0, ok = 0;
+        for (const std::string& style : v.styleNames()) {
+            blank(v, style.c_str(), "toad");
+            v.setCharacter("Toad");
+            v.startPlaytest(6 * 16, static_cast<float>(groundTop(v) * 16));
+            if (v.character() == "Toad") { ++ok; continue; }
+            const bool allowed = v.styleRules().characterAllowed("Toad");
+            if (allowed) ++allowedNoArt; else ++ruled;
+            std::printf("toad sweep %s: plays %s (%s)\n", style.c_str(), v.character().c_str(),
+                        allowed ? (v.characterAvailable("Toad") ? "?" : "style allows Toad but has no Toad sprites") : "style rule");
+        }
+        std::printf("toad sweep: %d styles Toad, %d by style rule, %d without Toad sprites\n", ok, ruled, allowedNoArt);
+        v.setCharacter("Mario");
     }
 
     // ---- Kuribo's Shoe out of a ? block (#25) ----
