@@ -112,6 +112,7 @@ int main(int argc, char** argv) {
                 int t = 0;
                 while (!v.goalSequenceRunning() && t < 300) { run(v, right, 1); ++t; }
                 const bool grabbed = v.goalSequenceRunning();
+                const int time0 = v.timeLeft(), score0 = v.score();
                 Strip s;
                 run(v, none, 14);
                 s.add(v);  // sliding
@@ -119,6 +120,7 @@ int main(int argc, char** argv) {
                 const std::string slideImg = v.lastPlayerPicture().image;
                 run(v, none, 60);
                 s.add(v);  // walking
+                const int timeWalk = v.timeLeft();
                 float lastX = v.playerX();
                 run(v, none, 240);
                 s.add(v);  // at the castle (hidden behind the door)
@@ -129,6 +131,10 @@ int main(int argc, char** argv) {
                 std::printf("goal %s %s: grabbed %d slidePic %d (%s) walkX %.0f endX %.0f -> %.0f castleX %.0f hidden %d character %s\n", style, who,
                             grabbed, slidePic, slideImg.c_str(), lastX, endX, endX2, castleX, hidden, v.character().c_str());
                 CHECK(grabbed && hidden && std::fabs(endX - castleX) < 4.0f && endX2 == endX, "%s %s stops at the castle and is hidden", style, who);
+                // #53 "timer keeps running": the clock stops at the pole; at the castle the rest turns into points.
+                std::printf("goal %s %s timer: at pole %d, walking %d, end %d; score %d -> %d\n", style, who, time0, timeWalk, v.timeLeft(), score0, v.score());
+                CHECK(timeWalk == time0 && (v.timeLeft() == time0 || (v.timeLeft() < time0 && v.score() > score0)),
+                      "%s %s: the timer stops at the flagpole (then turns into points)", style, who);
                 s.save(std::string("goal_") + style + "_" + who);
             }
         v.setCharacter("Mario");
@@ -136,18 +142,33 @@ int main(int argc, char** argv) {
 
     // ---- Mega Mario smashes a wall (row 175) ----
     if (want("mega")) {
-        blank(v, "SMB", "mega");
-        const int g = groundTop(v);
-        for (int ty = g - 6; ty < g; ++ty) {
-            v.editTile(14, ty, 1);  // bricks
-            v.editTile(15, ty, ty == g - 2 ? 2 : 1);  // one ? block
-            v.editTile(17, ty, 5);  // used blocks
-        }
-        v.applySettings();
-        v.startPlaytest(8 * 16, static_cast<float>(g * 16));
-        v.setPowerState(true, static_cast<int>(powerup::Form::Giant));
+        const auto build = [&]() {
+            blank(v, "SMB", "mega");
+            const int gg = groundTop(v);
+            for (int ty = gg - 6; ty < gg; ++ty) {
+                v.editTile(14, ty, 1);  // bricks
+                v.editTile(15, ty, ty == gg - 2 ? 2 : 1);  // one ? block
+                v.editTile(17, ty, 5);  // used blocks
+            }
+            v.applySettings();
+            return gg;
+        };
+        const int g = build();
         PlayerInput right; right.right = true;
         Strip s;
+        // Control: normal Super Mario walks into the same wall: he stops and nothing breaks (the smash is Mega-only).
+        v.startPlaytest(8 * 16, static_cast<float>(g * 16));
+        v.setPowerState(true, 0);
+        run(v, right, 120);
+        int superLeft = 0;
+        for (int ty = g - 6; ty < g; ++ty)
+            for (int tx : {14, 15, 17}) superLeft += v.level().tileAt(tx, ty) != 0 ? 1 : 0;
+        std::printf("mega: control Super Mario giant %d h %.0f x %.0f, blocks left %d of 18\n", v.player().giant(), v.playerHeight(), v.playerX(), superLeft);
+        s.add(v);
+        CHECK(!v.player().giant() && superLeft == 18 && v.playerX() < 14 * 16, "Super Mario (not Mega) is stopped by the wall and breaks nothing");
+        build();
+        v.startPlaytest(8 * 16, static_cast<float>(g * 16));
+        v.setPowerState(true, static_cast<int>(powerup::Form::Giant));
         std::printf("mega: giant %d h %.0f\n", v.player().giant(), v.playerHeight());
         run(v, PlayerInput{}, 30);
         std::printf("mega: after 30 ticks giant %d h %.0f\n", v.player().giant(), v.playerHeight());
@@ -350,6 +371,104 @@ int main(int argc, char** argv) {
         std::printf("blaster: y %.0f -> %.0f (ground %d)\n", y0, y1, g * 16);
         CHECK(y0 > 0 && std::fabs(y1 - g * 16) < 0.5f && y1 > y0, "the Bill Blaster falls and lands on the ground");
         s.save("blaster_gravity");
+    }
+
+    // ---- #53 (Android list): power-up pickups, stomp reactions, Galoomba carry, Yoshi art per style, passable Wall ----
+    if (want("a53")) {
+        // Power-ups picked up for real: a Mushroom and a Fire Flower standing on the ground, Mario walks into them.
+        {
+            blank(v, "SMB", "a53pu");
+            const int g = groundTop(v), w = v.level().widthTiles;
+            v.levelData()["Item"] = nlohmann::json::array({{{"Index", (g - 1) * w + 5}, {"Type", 2002}}, {{"Index", (g - 1) * w + 20}, {"Type", 2004}}});
+            v.applySettings();
+            v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+            Strip s;
+            PlayerInput right; right.right = true;
+            s.add(v);
+            int t = 0;
+            while (!v.playerBig() && t < 200) { run(v, right, 1); ++t; }
+            run(v, PlayerInput{}, 4);
+            s.add(v);  // growing
+            run(v, PlayerInput{}, 60);
+            s.add(v);  // Super
+            for (int k = 0; k < 160 && v.lastPlayerPicture().image.find("Fire") == std::string::npos; ++k) run(v, right, 1);
+            run(v, PlayerInput{}, 60);
+            s.add(v);  // Fire
+            const std::string img = v.lastPlayerPicture().image;
+            std::printf("a53 powerups: big %d picture %s\n", v.playerBig(), img.c_str());
+            CHECK(v.playerBig() && img.find("Fire") != std::string::npos, "#53: Mushroom then Fire Flower picked up, Mario drawn as Super then Fire");
+            s.save("a53_powerups");
+        }
+        // Stomps: SMB Goomba squashes, SMB Koopa turns into a shell, SMW Galoomba flips over and can be carried.
+        {
+            Strip s;
+            const struct { const char* style; int type; } cases[] = {{"SMB", 3001}, {"SMB", 3002}, {"SMW", 3043}};
+            for (const auto& c : cases) {
+                blank(v, c.style, "a53stomp");
+                const int g = groundTop(v);
+                v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", c.type}, {"X", 10 * 16 + 8}, {"Y", g * 16}}});
+                v.applySettings();
+                v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+                v.setPowerState(true, 0);
+                run(v, PlayerInput{}, 2);
+                std::vector<Enemy>& es = v.enemiesForTest();
+                const float ex = es.empty() ? 0.0f : es[0].x();
+                v.playerForTests().spawn(ex, static_cast<float>(g * 16 - 40));
+                for (int k = 0; k < 40 && !es.empty() && es[0].state() == Enemy::State::Walk; ++k) run(v, PlayerInput{}, 1);
+                const int st0 = es.empty() ? -1 : static_cast<int>(es[0].state());
+                run(v, PlayerInput{}, 14);  // the stomp poof is gone; the flat Goomba / shell shows
+                s.add(v);
+                const int st = st0;
+                std::printf("a53 stomp %s %d: state %d (1 squashed, 2 shell) gone-in-list %d\n", c.style, c.type, st, es.empty());
+                if (c.type == 3001) CHECK(st == 1 || st == static_cast<int>(Enemy::State::Gone), "#53: a stomped SMB Goomba squashes flat (2.1)");
+                else CHECK(st == 2, "#53: a stomped Koopa / Galoomba becomes a carriable shell / flipped Galoomba, it doesn't vanish");
+                if (c.type == 3043) {
+                    run(v, PlayerInput{}, Enemy::kCarryAfterStomp);
+                    v.playerForTests().spawn(es[0].x() - 40.0f, static_cast<float>(g * 16));
+                    PlayerInput grab; grab.run = true; grab.right = true;
+                    for (int k = 0; k < 60 && v.heldEnemy() < 0; ++k) run(v, grab, 1);
+                    run(v, grab, 20);
+                    s.add(v);
+                    std::printf("a53 galoomba: held %d\n", v.heldEnemy());
+                    CHECK(v.heldEnemy() >= 0, "#53: the flipped Galoomba is picked up and carried");
+                }
+            }
+            s.save("a53_stomps");
+        }
+        // Yoshi: each style draws its own Yoshi (green), with Mario riding.
+        {
+            Strip s;
+            for (const char* style : {"SMB3", "SMW", "NSMBU"}) {
+                blank(v, style, "a53yoshi");
+                const int g = groundTop(v);
+                v.levelData()["Vehicle"] = nlohmann::json::array({{{"Type", 8001}, {"X", 10 * 16 + 8}, {"Y", g * 16}}});
+                v.applySettings();
+                v.startPlaytest(10 * 16 + 8, static_cast<float>(g * 16 - 48));
+                for (int k = 0; k < 60 && !v.yoshiMounted(); ++k) run(v, PlayerInput{}, 1);
+                run(v, PlayerInput{}, 20);
+                s.add(v);
+                std::printf("a53 yoshi %s: mounted %d picture %s\n", style, v.yoshiMounted(), v.lastPlayerPicture().image.c_str());
+                CHECK(v.yoshiMounted(), "#53: Mario rides Yoshi in %s", style);
+            }
+            s.save("a53_yoshi");
+        }
+        // Passable walls: the Wall map object (1020) is scenery; Mario walks through it.
+        {
+            blank(v, "SMB", "a53wall");
+            const int g = groundTop(v);
+            v.levelData()["MapObject"] = nlohmann::json::array({{{"Type", 1020}, {"X", 10}, {"Y", g - 4}, {"Width", 3}}});
+            v.applySettings();
+            v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+            Strip s;
+            PlayerInput right; right.right = true;
+            run(v, right, 70);
+            s.add(v);
+            run(v, right, 50);
+            s.add(v);
+            std::printf("a53 wall: x %.0f (wall tiles 10..12)\n", v.playerX());
+            CHECK(v.playerX() > 13 * 16, "#53: Mario walks through a passable Wall");
+            s.save("a53_wall");
+        }
     }
 
     // ---- #38: the Burner's base is a solid block (Mario walks into it and stops; its flame idles for the first 180 ticks) ----
