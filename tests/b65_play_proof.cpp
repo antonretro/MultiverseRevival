@@ -299,11 +299,37 @@ int main(int argc, char** argv) {
                 v.setPowerState(true, 0);  // Super: the big form uses his own sheet too
                 run(v, PlayerInput{}, 20);
                 s.add(v);
-                std::printf("toad %s %s: character %s picture %s\n", style, who, v.character().c_str(), v.lastPlayerPicture().image.c_str());
-                CHECK(v.character() == who && v.lastPlayerPicture().image.find("Mario") == std::string::npos,
+                const std::string img = v.lastPlayerPicture().image;
+                const std::string src = v.textures() ? v.textures()->pathOf(img) : std::string();
+                std::printf("toad %s %s: character %s picture %s from %s, box %.0f px\n", style, who, v.character().c_str(), img.c_str(),
+                            src.c_str(), v.player().height());
+                CHECK(v.character() == who && img.find("Mario") == std::string::npos,
                       "%s: %s plays as %s in his own art (roster rule, #10)", style, who, who);
+                if (std::string(who) == "YellowToad") CHECK(img.find("YellowToad") == 0, "%s: Yellow Toad wears a yellow sheet (%s)", style, img.c_str());
+                if (std::string(style).rfind("NSMB", 0) == 0) {
+                    CHECK(src.find(std::string("GameThemes\\") + style + "\\") != std::string::npos ||
+                              src.find(std::string("GameThemes/") + style + "/") != std::string::npos,
+                          "%s: %s picture from the style's own folder (%s)", style, who, src.c_str());
+                    CHECK(v.player().height() <= 17.0f, "%s: Super %s draws his small sheet, so his box is small too (%.0f px)", style, who,
+                          v.player().height());
+                }
             }
         s.save("toad_pick");
+        // No real yellow art: Yellow Toad is not offered, the pick plays as the Blue Toad. Wonder: Mario, Luigi, Blue Toad only.
+        Strip y;
+        for (const char* style : {"NSMB DS", "Wonder"}) {
+            blank(v, style, "toad");
+            v.setCharacter("YellowToad");
+            v.startPlaytest(6 * 16, static_cast<float>(groundTop(v) * 16));
+            run(v, PlayerInput{}, 20);
+            y.add(v);
+            std::printf("yellow %s: allowed %d, plays %s picture %s\n", style, v.styleRules().characterAllowed("YellowToad") ? 1 : 0,
+                        v.character().c_str(), v.lastPlayerPicture().image.c_str());
+            CHECK(!v.styleRules().characterAllowed("YellowToad") && v.character() == "Toad" &&
+                      v.lastPlayerPicture().image.find("Yellow") == std::string::npos,
+                  "%s: no Yellow Toad; the pick plays as the Blue Toad", style);
+        }
+        y.save("toad_noyellow");
         // Borrowed heroes (kHeroBorrow): SMBLL wears the SMB1 Luigi / Toads, NSMBW the NSMBWii Toads (never the SMB 8-bit one).
         Strip b;
         for (const char* style : {"SMBLL", "NSMBW"})
@@ -325,19 +351,34 @@ int main(int argc, char** argv) {
         blank(v, "NSMBU", "toadcard");
         v.applySettings();
         try { mvr::saveLevel(v.level(), (fs::path(gOut) / "nsmbu_toadcard.sfmb_map").string()); } catch (const std::exception& e) { std::printf("toadcard save: %s\n", e.what()); }
+        blank(v, "Wonder", "wondercard");  // the Wonder intro card's hero row (Yellow Toad picked): Mario, Luigi, Blue Toad
+        v.applySettings();
+        try { mvr::saveLevel(v.level(), (fs::path(gOut) / "wonder_toadcard.sfmb_map").string()); } catch (const std::exception& e) { std::printf("wondercard save: %s\n", e.what()); }
         // Every style: where does a picked Toad play as someone else, and why (style rule or no Toad sprites)?
-        for (const char* who : {"Toad", "Luigi"}) {
+        for (const char* who : {"Toad", "Luigi", "YellowToad"}) {
             int ok = 0, swapped = 0;
+            std::string swappedIn;
             for (const std::string& style : v.styleNames()) {
                 blank(v, style.c_str(), "toad");
                 v.setCharacter(who);
                 v.startPlaytest(6 * 16, static_cast<float>(groundTop(v) * 16));
-                if (v.character() == who) { ++ok; continue; }
+                run(v, PlayerInput{}, 2);
+                SDL_FreeSurface(frame(v));  // draws him: lastPlayerPicture is this style's
+                if (v.character() == who) {
+                    ++ok;
+                    CHECK(v.lastPlayerPicture().image.find(std::string(who) == "Toad" ? "Toad" : who) == 0 ||
+                              (std::string(who) == "Toad" && v.lastPlayerPicture().image.find("Toad") == 0),
+                          "sweep %s: %s wears his own sheet (%s)", style.c_str(), who, v.lastPlayerPicture().image.c_str());
+                    continue;
+                }
                 ++swapped;
+                if (std::string(who) != "YellowToad") swappedIn += style + ";";
                 std::printf("roster sweep %s %s: plays %s (%s)\n", who, style.c_str(), v.character().c_str(),
                             v.styleCharacterNote().empty() ? "no real art in the style's own folders" : v.styleCharacterNote().c_str());
             }
             std::printf("roster sweep %s: %d styles play him, %d swap\n", who, ok, swapped);
+            if (std::string(who) != "YellowToad")
+                CHECK(swappedIn == "SMB1 Reimagined;", "sweep: %s swaps only in SMB1 Reimagined (Mario only), got [%s]", who, swappedIn.c_str());
         }
         v.setCharacter("Mario");
     }
