@@ -145,6 +145,8 @@ add_library(mvr_game STATIC
     game/update/UpdateCheck.cpp
     game/packs/ThemePack.cpp
     game/packs/PackMount.cpp
+    game/packs/PackCrypto.cpp
+    game/packs/PackDownload.cpp
     game/states/UpdateScreen.cpp
     game/editor/EditorCostumes.cpp
     game/editor/PixelArtEditor.cpp
@@ -685,6 +687,12 @@ add_executable(mvr_level_codes tools/cpp/level_codes.cpp)
 target_link_libraries(mvr_level_codes PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_level_codes PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Theme packs, Beta 7: SHA-256/512, ed25519 (RFC 8032 + the real key), signed list, packs.json per platform, urls: build/mvr_theme_pack_download_tests
+add_executable(mvr_theme_pack_download_tests tests/theme_pack_download_test.cpp)
+target_link_libraries(mvr_theme_pack_download_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_theme_pack_download_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Theme packs, Beta 7 step 3 (mount installed packs in dependency order, folder packs, legacy): build/mvr_theme_pack_mount_tests
 add_executable(mvr_theme_pack_mount_tests tests/theme_pack_mount_test.cpp)

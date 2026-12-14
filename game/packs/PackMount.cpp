@@ -8,6 +8,7 @@
 
 #include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Vfs.h"
+#include "game/packs/PackDownload.h"
 
 namespace fs = std::filesystem;
 
@@ -78,6 +79,7 @@ MountResult mountInstalled(const std::vector<fs::path>& dirs, const fs::path& ba
     std::set<std::string> seenIds;
     std::vector<Installed> usable;
     for (const fs::path& dir : dirs) {
+        promotePending(dir);  // a pack updated while the old one was open replaces it now, before anything is mounted
         std::vector<Installed> found = scan(dir, opt);
         bool legacyHere = false;
         for (Installed& p : found) {
