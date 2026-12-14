@@ -294,6 +294,47 @@ int main(int argc, char** argv) {
         s.save("skewer_crate");
     }
 
+    // ---- #8: a crate under water floats up (Beta 5.1 fix, re-proven) ----
+    if (want("crate")) {
+        blank(v, "SMB", "crate");
+        const int g = groundTop(v);
+        for (int tx = 9; tx <= 15; ++tx)
+            for (int ty = g - 6; ty < g; ++ty) v.editTile(tx, ty, 85);  // water tiles
+        v.levelData()["EventObject"] = nlohmann::json::array({{{"Type", 6065}, {"X", 12 * 16 + 8}, {"Y", g * 16}, {"Width", 1}, {"Height", 1}}});
+        v.applySettings();
+        v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+        auto crateY = [&]() { for (const auto& gz : v.batch3().gizmos) if (gz.active && gz.type == 6065) return gz.y; return -1.0f; };
+        Strip s;
+        run(v, PlayerInput{}, 2);
+        const float y0 = crateY();
+        s.add(v);
+        run(v, PlayerInput{}, 120);
+        s.add(v);
+        const float y1 = crateY();
+        std::printf("crate: y %.0f -> %.0f (water top %d)\n", y0, y1, (g - 6) * 16);
+        CHECK(y0 > 0 && y1 < y0 - 32, "a crate in water floats up");
+        s.save("crate_float");
+    }
+
+    // ---- #26: a Bill Blaster placed in the air falls to the ground (Beta 5.2 fix, re-proven) ----
+    if (want("blaster")) {
+        blank(v, "SMB", "blaster");
+        const int g = groundTop(v);
+        v.levelData()["MapObject"] = nlohmann::json::array({{{"Type", 1018}, {"X", 12}, {"Y", g - 6}}});
+        v.applySettings();
+        v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+        Strip s;
+        run(v, PlayerInput{}, 1);
+        const float y0 = v.batch2().blasters.empty() ? -1.0f : v.batch2().blasters[0].y();
+        s.add(v);
+        run(v, PlayerInput{}, 90);
+        s.add(v);
+        const float y1 = v.batch2().blasters.empty() ? -1.0f : v.batch2().blasters[0].y();
+        std::printf("blaster: y %.0f -> %.0f (ground %d)\n", y0, y1, g * 16);
+        CHECK(y0 > 0 && std::fabs(y1 - g * 16) < 0.5f && y1 > y0, "the Bill Blaster falls and lands on the ground");
+        s.save("blaster_gravity");
+    }
+
     // ---- #38: the Burner's base is a solid block (Mario walks into it and stops; its flame idles for the first 180 ticks) ----
     if (want("burner")) {
         blank(v, "SMB3", "burner");
