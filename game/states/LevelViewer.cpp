@@ -5354,7 +5354,7 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     // Pixel mode: Mario's screen X is rounded once (followPixel), so he never flickers between two pixels while the
     // camera eases after him. Free (smooth) rendering keeps its float positions.
     // A costume whose art sits off its anchor gets a draw offset (costume::drawOffset; the sweep found them); never the box.
-    const costume::DrawOffset fix = (worn && !roadmapCharacter_ && costume_ >= 0) ? costume::drawOffset(costume_) : costume::DrawOffset{};
+    const costume::DrawOffset fix = (worn && !roadmapCharacter_ && costume_ >= 0) ? costume::drawOffsetFor(costumeSheets_[0]) : costume::DrawOffset{};  // [0]: the mirrored copy has the same rows
     const float gs = player_.giant() ? 2.0f : 1.0f;  // giant: the offset scales with the sprite
     // Side-view climb art: he hangs on one side of the stem with his front hand on it (SMB1), not centred over it.
     // Drawing only (the box stays). The back view stays centred.
