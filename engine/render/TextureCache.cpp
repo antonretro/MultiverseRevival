@@ -205,6 +205,27 @@ void setWorldFree(bool on, SDL_Texture* worldTarget) {
 }
 bool worldFree() { return gFree; }
 void setWorldSubpixel(double ox, double oy) { gSubX = ox; gSubY = oy; }
+static bool gRough = false;
+void setWorldRough(bool on) { gRough = on; }
+
+static int gSpriteLimit = 0, gSpriteCount = 0, gSpriteLast = 0;
+static int gFlickerScope = 0;  // 0 none, 1 counted, 2 counted + may flicker
+void beginSpriteFrame(int limit) {
+    gSpriteLimit = limit > 0 ? limit : 0;
+    gSpriteLast = gSpriteCount;
+    gSpriteCount = 0;
+}
+int spriteFrameCount() { return gSpriteLast; }
+SpriteFlicker::SpriteFlicker(bool flicker) : prev(gFlickerScope) { gFlickerScope = flicker ? 2 : 1; }
+SpriteFlicker::~SpriteFlicker() { gFlickerScope = prev; }
+// True: this world picture is skipped this frame (Limit sprite count). Counts it too.
+static bool flickerSkip() {
+    if (gFlickerScope == 0) return false;
+    ++gSpriteCount;
+    if (gFlickerScope != 2 || gSpriteLimit <= 0 || gSpriteLast <= gSpriteLimit) return false;
+    const float n = static_cast<float>(gSpriteLast);
+    return static_cast<float>(std::rand() % 100) < (n - static_cast<float>(gSpriteLimit)) / n * 100.0f;
+}
 void worldSubpixel(double& ox, double& oy) { ox = gSubX; oy = gSubY; }
 
 static bool gCamOn = false;
@@ -254,6 +275,11 @@ static bool snapped(SDL_Renderer* r, float x, float y, float w, float h, SDL_FRe
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r, &sx, &sy);
     if (sx <= 0 || sy <= 0) return false;
+    if (gRough) {  // x is world - the whole-pixel camera, so flooring it with the offset lands on a whole game pixel
+        snapWorldRect(static_cast<float>(std::floor(x + gLerpX)), static_cast<float>(std::floor(y + gLerpY)), w, h, sx, sy, gSubX, gSubY,
+                      out.x, out.y, out.w, out.h);
+        return true;
+    }
     snapWorldRect(x, y, w, h, sx, sy, gSubX + gLerpX, gSubY + gLerpY, out.x, out.y, out.w, out.h);
     return true;
 }
@@ -275,6 +301,7 @@ int drawWorldLine(SDL_Renderer* r, double x0, double y0, double x1, double y1, i
 }
 
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst) {
+    if (flickerSkip()) return 0;
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);
@@ -337,6 +364,7 @@ static SDL_FRect toF(const SDL_Rect& d) {
 }
 
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, double angle, int flip) {
+    if (flickerSkip()) return 0;
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);
@@ -368,6 +396,7 @@ int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const Wo
         const SDL_Rect i{d.ix, d.iy, d.iw, d.ih};
         return drawTexture(r, tex, src, &i);
     }
+    if (flickerSkip()) return 0;  // (the paths above count in the SDL_Rect overload)
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);
@@ -391,6 +420,7 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
         const SDL_Rect i{d.ix, d.iy, d.iw, d.ih};
         return drawTextureEx(r, tex, src, &i, angle, flip);
     }
+    if (flickerSkip()) return 0;  // (the paths above count in the SDL_Rect overload)
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);

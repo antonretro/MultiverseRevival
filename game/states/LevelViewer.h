@@ -322,6 +322,14 @@ public:
     }
     // GameConfig "SimpleTitleText" (Demo 2.1, FUN at 255046 [C]): the window title is the plain game name when on; off is
     // `fullName` + " - " + the stage's title, set when a level loads.
+    // GameConfig "RoughMovement" (Demo 2.1 +0xc8, FUN_0058ee50 [C]): 0 off, 1 the style's own (no shipped style sets it:
+    // off), 2 on. On, while playing, every sprite is drawn at a whole game pixel (FUN_0059caf0 cuts x / y to int).
+    void setRoughMovement(int mode) { roughMovement_ = mode == 2; }
+    // GameConfig "LimitSpriteCount" (Demo 2.1 +0xcc): 2 = at most 196 sprites (0xc4), over it hazards / gizmos / items /
+    // enemies / projectiles / pipes flicker by chance while playing (engine/render/TextureCache.h beginSpriteFrame).
+    void setLimitSprites(int mode) { spriteLimit_ = mode == 2 ? 196 : 0; }
+    int spriteLimit() const { return spriteLimit_; }
+    bool roughMovement() const { return roughMovement_; }
     void setWindowTitle(bool simple, std::string fullName) {
         simpleTitle_ = simple;
         fullTitle_ = std::move(fullName);
@@ -1066,6 +1074,8 @@ private:
     int showInputsType_ = 0, showInputsPos_ = 0;
     int spinJumpKeyType_ = 0, airSpinKeyType_ = 0;  // Options > Spin-jump key / Mid-air spin key (Demo 2.1)
     bool simpleTitle_ = true;                        // Options > Simple title text (Demo 2.1)
+    bool roughMovement_ = false;                     // Options > Rough movement "On" (Demo 2.1 RoughMovement 2)
+    int spriteLimit_ = 0;                            // Options > Limit sprite count "On": 196 (Demo 2.1 LimitSpriteCount 2)
     std::string fullTitle_;
     int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
     bool dustEffects_ = true;         // Options > Dust effects (GameConfig "DustEffects")

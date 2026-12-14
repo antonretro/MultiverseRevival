@@ -70,6 +70,12 @@ struct GameConfig {
     // "SimpleTitleText" (2.1: "SFMB Beta" instead of the full name + " - <stage>"). Ours defaults to the simple title, which
     // the window has shown since Beta 5; off adds the version and the stage name.
     bool simpleTitleText = true;
+    // "RoughMovement" (Demo 2.1 config +0xc8, FUN_0058ee50 [C]): 0 off, 1 the style's own setting (default), 2 always. On, the
+    // sprite lambda (FUN_0059caf0) cuts each sprite's draw spot to a whole pixel while playing. No shipped 2.1 style turns it on.
+    int roughMovement = 1;
+    // "LimitSpriteCount" (Demo 2.1 +0xcc, same three values): 2 caps the frame at 196 sprites; over it hazards, gizmos, items,
+    // enemies, projectiles and pipes flicker (FUN_0059caf0 [C]). No shipped 2.1 style asks for it.
+    int limitSpriteCount = 1;
     bool wallJump = true;  // "WallJump" (ours: a player option): allows the wall slide + wall jump that a stage turns on with AbilityFlag bit 0x40 (original, v7.8 FUN_0068e9e0); off = never
     bool spentBlocksVanish = true;  // "SpentBlocksVanish" (ours): SM64 style - a hit ! box / brick breaks away (true) or leaves a grey used block (false)
     bool showHitboxes = false;  // "ShowHitboxes" (ours): draw collision boxes (Options > Show hitboxes, F3, MVR_SHOW_HITBOX)

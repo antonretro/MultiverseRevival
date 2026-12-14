@@ -5505,9 +5505,11 @@ void LevelViewer::render(double alpha) {
         cx = static_cast<int>(std::floor(camFX));
         cy = static_cast<int>(std::floor(camFY));
         setWorldSubpixel(cx - camFX, cy - camFY);
+        setWorldRough(roughMovement_);  // Options > Rough movement On (Demo 2.1): sprites on whole game pixels while playing
     }
+    beginSpriteFrame(playing_ ? spriteLimit_ : 0);  // Options > Limit sprite count (Demo 2.1: only while playing, state 1 / 3)
     struct SubpixelReset {
-        ~SubpixelReset() { setWorldSubpixel(0, 0); }
+        ~SubpixelReset() { setWorldSubpixel(0, 0); setWorldRough(false); }
     } subpixelReset;
 
     if (showSceneLayer(SceneLayer::Background) && backdrop3d_.active()) {
@@ -5640,12 +5642,14 @@ void LevelViewer::render(double alpha) {
             tintOn();
             { MVR_PROF(7, "objects"); drawObjects(cx, cy); }
             objBand_ = ObjBand::Low;  // hazards 36, NPC 39, gizmos / events 46
-            { MVR_PROF(8, "v78"); drawV78Objects(cx, cy); }
+            { MVR_PROF(8, "v78"); const SpriteFlicker flicker(true); drawV78Objects(cx, cy); }  // 36 / 46 flicker (NPC 39 too: ours)
         }
     }
     // The object lists of one Demo 2.1 band (objBand_): every list draws only in its own band, then back to Low.
     auto objectBand = [&](ObjBand b) {
         if (hideObjects_ || !showSceneLayer(SceneLayer::Objects)) return;
+        // Limit sprite count: enemies 59 and projectiles 70 flicker; Yoshi 61 and Boo / Bumper 75 never (Demo 2.1 [C]).
+        const SpriteFlicker flicker(b == ObjBand::Enemy || b == ObjBand::High);
         objBand_ = b;
         drawV78Objects(cx, cy);
         objBand_ = ObjBand::Low;
@@ -5661,10 +5665,14 @@ void LevelViewer::render(double alpha) {
     // helmets 69, projectiles and Yoshi's tongue 70, MapObjectPipe and the Goal Post's right post 71, main-layer / stage liquid
     // 73-74, Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under
     // items and enemies: docs/layer_order.md "Anthony decides".)
-    if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 1);  // the bar: 47
+    {
+        const SpriteFlicker flicker(true);  // Limit sprite count: items 47 flicker
+        if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
+        if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 1);  // the bar: 47
+    }
     objectBand(ObjBand::Enemy);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {
+        const SpriteFlicker flicker(true);  // Limit sprite count: enemies 59 flicker
         MVR_PROF(15, "enemiesF");
         drawEnemies(cx, cy, DrawPass::Mid);
         if (!tongueEnemies_.empty()) {  // on Yoshi's tongue: an enemy (59), so it goes in under Yoshi's head (61)
@@ -5697,9 +5705,10 @@ void LevelViewer::render(double alpha) {
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Front);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, DrawPass::Front);
     objectBand(ObjBand::High);  // Shoe / Clown Car / helmets 69, projectiles 70
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawYoshiTongues(cx, cy);  // 70: over Yoshi and his rider
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) { const SpriteFlicker flicker(true); drawYoshiTongues(cx, cy); }  // 70: over Yoshi and his rider
     tintOff();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
+        const SpriteFlicker flicker(true);  // Limit sprite count: the pipes and the right post (71) flicker too (Demo 2.1 [C])
         drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
         tintOn();
         drawGoalPosts(cx, cy, 2);      // Goal Post right post: 71, over Mario

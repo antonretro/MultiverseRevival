@@ -536,6 +536,29 @@ int main(int, char**) {
             old.fromJson("{\"PixelPerfect\": false}");
             CHECK(old.pixelPerfect, "An old PixelPerfect=false config moves to Retro once");
         }
+        o.update(press(&UiInput::down));  // Rough movement (Demo 2.1 RoughMovement, batch 11)
+        CHECK(o.config.roughMovement == 1 && o.valueText(OptionsScreen::kRoughMovement) == "Style default",
+              "Rough movement starts at Style default (2.1's default)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.roughMovement == 2 &&
+                  o.valueText(OptionsScreen::kRoughMovement) == "On",
+              "Right picks Rough movement On");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            GameConfig bad;
+            bad.fromJson(R"({"RoughMovement": 7})");
+            CHECK(back.roughMovement == 2 && bad.roughMovement == 2, "RoughMovement is saved, loaded and clamped");
+        }
+        o.update(press(&UiInput::down));  // Limit sprite count (Demo 2.1 LimitSpriteCount, batch 11)
+        CHECK(o.config.limitSpriteCount == 1 && o.valueText(OptionsScreen::kLimitSprites) == "Style default",
+              "Limit sprite count starts at Style default (2.1's default)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.limitSpriteCount == 2,
+              "Right picks Limit sprite count On");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.limitSpriteCount == 2, "LimitSpriteCount is saved and loaded");
+        }
         o.update(press(&UiInput::down));  // HD textures
         const bool hdBefore = o.config.hdTextures;
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.hdTextures != hdBefore,

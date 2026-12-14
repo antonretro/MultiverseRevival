@@ -572,6 +572,8 @@ void AppContext::applyWindow() {
     viewer.setShakeStrength(config.screenShakeStrength);     // Options > Screen shake
     viewer.setShowInputs(config.showInputs, config.showInputsType, config.showInputsPosition);  // Options > Controls > Show inputs (Demo 2.1)
     viewer.setSpinKeyTypes(config.spinJumpKeyType, config.airSpinKeyType);  // Options > Controls > Spin-jump / Mid-air spin key (Demo 2.1)
+    viewer.setRoughMovement(config.roughMovement);  // Options > Video > Rough movement (Demo 2.1)
+    viewer.setLimitSprites(config.limitSpriteCount);  // Options > Video > Limit sprite count (Demo 2.1)
     viewer.setWindowTitle(config.simpleTitleText, "Multiverse Revival " MVR_VERSION);  // Options > Video > Simple title text (Demo 2.1)
     viewer.setDustEffects(config.dustEffects);               // Options > Comfort > Dust effects (ours)
     viewer.setRunSpeedMeter(config.runSpeedMeter);           // Options > Video > Run speed meter (ours, #118)

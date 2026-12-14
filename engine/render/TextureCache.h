@@ -116,6 +116,22 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
 void setWorldFree(bool on, SDL_Texture* worldTarget);
 bool worldFree();                                  // the free transform is set up (any target)
 void setWorldSubpixel(double ox, double oy);       // world px added to every free-mode picture (-camera fraction)
+// Options > Rough movement "On" (Demo 2.1 RoughMovement, FUN_0059caf0 [C]): while playing, each free-mode picture's spot
+// (with its interpolation offset) is cut down to a whole game pixel before the camera fraction; tiles already sit on one.
+void setWorldRough(bool on);
+// Options > Limit sprite count "On" (Demo 2.1 LimitSpriteCount 2 = 196 sprites, FUN_0058ee50 / FUN_0059caf0 [C]): with n
+// sprites this frame over the limit, each sprite of priority 36 / 40 / 46 / 47 / 59 / 70 / 71 / 77 (hazards, gizmos, items,
+// enemies, projectiles, pipes) is skipped when rand() % 100 < (n - limit) / n * 100 (DAT_00c328ec = 100.0): the old
+// consoles' flicker. Ours: n is the world pictures drawn inside SpriteFlicker scopes on the frame before. limit 0 = off.
+void beginSpriteFrame(int limit);
+struct SpriteFlicker {  // the pictures drawn while one lives are counted, and skipped by chance when `flicker`
+    explicit SpriteFlicker(bool flicker);
+    ~SpriteFlicker();
+    SpriteFlicker(const SpriteFlicker&) = delete;
+    SpriteFlicker& operator=(const SpriteFlicker&) = delete;
+    int prev;
+};
+int spriteFrameCount();  // the count beginSpriteFrame used (tests, the FPS overlay)
 void worldSubpixel(double& ox, double& oy);
 // A world-space destination: the whole-pixel rect the pixel-perfect path has always used (lround(x) - cx) and the
 // float one the free path uses (x - cx). drawTexture picks one.
