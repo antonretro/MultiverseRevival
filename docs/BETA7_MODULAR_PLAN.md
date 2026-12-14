@@ -193,7 +193,7 @@ On a console a 70 MB zip takes about a minute (3DS SD speed, a guess), with the 
 everywhere but `/wii/`, Range requests work, `.mvrpack` = application/octet-stream (branch claude/themes-site,
 `server/themes_web/`, `server/deploy/nginx-themes.conf`). Nothing uploaded yet: packs.json and packs need Anthony's OK.
 The Wii's list at `/wii/packs.json` uses urls relative to `/wii/`, so `/wii/packs/3ds/…` must reach the same files
-(an nginx alias, or the builder writes Wii urls as `../packs/3ds/…`).
+(done: nginx aliases `/wii/packs/` to `/var/www/themes/packs/`, so the Wii list uses the same relative urls).
 
 Theme packs are served from **`https://themes.antonretro.com/`**, on Anthony's AntonRetro server, separate from the levels
 server. It holds `packs.json` and the pack files. The biggest packs (over ~200 MB) can sit on Google Drive and be
