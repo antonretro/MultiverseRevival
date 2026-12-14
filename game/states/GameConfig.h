@@ -38,6 +38,13 @@ struct GameConfig {
     // "ZoomPercent" (ours; Options > Display > Zoom): the in-level zoom, 50..200, 100 = "Original" (the original's 416x240
     // view height, Screen.h). A plain number, saved and read back as is, never remapped.
     int zoomPercent = 100;
+    // "EditorScalePercent" (ours, Beta 6.5 #1; Anthony Dec 10: "why not just make it percentages for the whole thing?"): the
+    // level editor's size, 50..200 in steps of 5, 100 = the default (Screen.h editorPercent). A plain number, saved and read
+    // back as is, never remapped. Options > Editor size and the editor's View > Editor size buttons both set it.
+    int editorScalePercent = 100;
+    // Not saved: true when the loaded config already had "EditorScalePercent". Without it the app carries the editor's
+    // old Small / Medium / Large (editor_ui.json "Scale" 1 / 2 / 3) over once, as 85 / 100 / 120% (AppContext).
+    bool editorScaleSaved = false;
     // "ConfigVersion" (ours): the settings format. Files without it (1.0 Beta 1 / 2) saved Original as the default
     // view; fromJson moves those to Fill once, and the next save writes the version so the choice sticks.
     static constexpr int kConfigVersion = 3;

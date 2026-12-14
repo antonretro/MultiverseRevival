@@ -10,6 +10,7 @@
 #include "engine/assets/LevelWriter.h"
 #include "engine/audio/Audio.h"
 #include "engine/platform/Screen.h"
+#include "engine/ui/Loading.h"
 #include "game/states/LevelViewer.h"
 
 namespace mvr {
@@ -97,6 +98,13 @@ void LevelViewer::inheritMainSettings() {
 
 void LevelViewer::switchStage(int stage) {
     if (stage < 0 || stage >= kStageCount || stage == stage_) return;
+#if defined(__3DS__) || defined(__WII__)
+    // Row 173 (Anthony, playing on 3DS: sub-areas "take a while to load, feeling frozen"): a sub-area is a full stage set-up on the
+    // main thread, seconds on the 3DS; the "Loading" card goes up at once (one presented frame) and setupLevel's loading::pump()
+    // keeps it turning. PC sets a sub-area up in a few frames, so it stays as it was there.
+    std::unique_ptr<LoadingScope> wait;
+    if (!previewOnly_ && !quietLoad_ && !scenery_) wait = std::make_unique<LoadingScope>("Loading", true);
+#endif
     // Keep the open stage (as edited, not as played).
     if (stage_ == 0) mainStage_ = openStageLevel();
     else storeSubStage(subStages_, openStageLevel());

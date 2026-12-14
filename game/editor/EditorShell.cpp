@@ -855,6 +855,10 @@ void Editor::drawEntryIconAt(const PaletteEntry& e, float x, float y, float size
     SDL_Rect src{};
     if (e.type == kFallingLiftType && drawFallingLiftIcon(x, y, size)) {
         // (the blue deck, two caps: #106)
+    } else if (customBlockEmpty(e.type)) {
+        // Row 153: an empty Custom Block slot is a "+" in a frame (click: Custom blocks on this slot)
+        kit::roundFrame(r_, {x + size * 0.08f, y + size * 0.08f, size * 0.84f, size * 0.84f}, size * 0.12f, std::max(0.6f, size / 18), K().iconOff);
+        kit::icon(r_, kit::Icon::Plus, x + size / 2, y + size / 2, size * 0.6f, K().accent);
     } else if (groupOfType(e.type) != ObjectGroup::Tile && placeable(e.type) && viewer_.typeIconFrame(e.type, tex, src)) {
         // fit the frame in the box (keep its shape), on a 64-step grid so small frames stay crisp
         const float k = size / 64.0f;

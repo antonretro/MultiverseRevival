@@ -112,11 +112,13 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
         for (uint32_t c = 32; c < 127; ++c) cps.push_back(c);
         for (uint32_t c = 0xA0; c < kDirect; ++c) cps.push_back(c);
         for (uint32_t c : kExtraCps) cps.push_back(c);
-        const int W = 1024;
-        int H = 1024;
+        // Small atlas sizes (the 3DS / Wii use 22 px, Kit.cpp kAtlasPx) fit the ~330 baked glyphs in 512 x 512 (1 MB ARGB
+        // instead of 4); the 56 px desktop atlas keeps 1024 x 1024.
+        const int W = font->atlasPx_ <= 32 ? 512 : 1024;
+        int H = W;
         std::vector<unsigned char> atlas;
         bool failed = true;
-        for (int attempt = 0; attempt < 2 && failed; ++attempt) {  // grows to 1024 x 2048 for big atlas sizes
+        for (int attempt = 0; attempt < 2 && failed; ++attempt) {  // grows to W x 2W when the glyphs do not fit
             if (attempt) H *= 2;
             font->glyphs_ = {};
             font->extra_.clear();
@@ -221,7 +223,7 @@ const TrueTypeFont::Glyph* TrueTypeFont::rasterise(uint32_t cp) const {
     g.yoff = yoff;
     g.w = gw;
     g.h = gh;
-    constexpr int W = 1024, H = 1024;
+    const int W = atlasPx_ <= 32 ? 512 : 1024, H = W;  // small atlases (3DS / Wii): small pages too
     if (gw > 0 && gh > 0 && bmp && gw < W - 2 && gh < H - 2) {
         if (penX_ + gw + 1 > W) { penX_ = 1; penY_ += rowH_ + 1; rowH_ = 0; }
         if (pages_.empty() || penY_ + gh + 1 > H) {

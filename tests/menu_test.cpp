@@ -420,6 +420,24 @@ int main(int, char**) {
             CHECK(both.uiScalePercent == 85, "UI size: once UiScalePercent exists, the old UiScale is never read again");
         }
         o.config.uiScalePercent = 100;
+        o.update(press(&UiInput::down));  // Editor size (Beta 6.5 #1)
+        CHECK(o.kind(OptionsScreen::kEditorSize) == OptionsScreen::Kind::Slider && o.config.editorScalePercent == 100 &&
+                  o.valueText(OptionsScreen::kEditorSize) == "100%" && !o.changed(OptionsScreen::kEditorSize),
+              "Editor size: a slider under UI size, 100% by default");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.editorScalePercent == 105,
+              "Editor size: Right adds 5%");
+        for (int i = 0; i < 20; ++i) o.update(press(&UiInput::right));
+        CHECK(o.config.editorScalePercent == 200, "Editor size: stops at 200%");
+        for (int i = 0; i < 40; ++i) o.update(press(&UiInput::left));
+        CHECK(o.config.editorScalePercent == 50, "Editor size: stops at 50%");
+        o.config.editorScalePercent = 200;
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.editorScalePercent == 200, "Editor size: saved as a plain EditorScalePercent and read back unchanged");
+        }
+        o.resetItem(OptionsScreen::kEditorSize);
+        CHECK(o.config.editorScalePercent == 100, "Editor size: the reset goes back to 100%");
         o.update(press(&UiInput::down));  // View
         CHECK(o.valueText(OptionsScreen::kView) == "Fill window", "View starts at Fill window (no side bars)");
         CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.viewMode == 0,
@@ -744,7 +762,7 @@ int main(int, char**) {
         o.typeKey(SDLK_BACKSPACE, false);
         o.typeKey(SDLK_BACKSPACE, false);
         o.typeText("size");
-        CHECK(o.visibleItems().size() == 2 && o.visibleItems()[0] == OptionsScreen::kZoom, "\"size\" finds Window size and UI size");
+        CHECK(o.visibleItems().size() == 3 && o.visibleItems()[0] == OptionsScreen::kZoom, "\"size\" finds Window size, UI size and Editor size");
         o.typeKey(SDLK_RETURN, false);
         CHECK(!o.searching() && o.focusItem() == OptionsScreen::kZoom, "Enter goes to the first result");
         CHECK(o.update(press(&UiInput::cancel)) == OptionsScreen::Action::None && o.query().empty(), "Esc on a result clears the search first");

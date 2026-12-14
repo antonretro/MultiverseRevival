@@ -269,7 +269,8 @@ const TrueTypeFont* face(Weight w) {
 bool pixelText() {
     State& g = st();
     if (g.forceSmooth && !g.forcePixel && face(Weight::Regular)) return false;
-    return g.forcePixel || g.canvas.pixel || !face(Weight::Regular);
+    // The pixel font only when chosen (Options > Menu font: Pixel) or when no smooth face loaded; small canvases stay smooth.
+    return g.forcePixel || g.menuFont == 2 || !face(Weight::Regular);
 }
 bool pixelText(Weight w) {
     State& g = st();
@@ -537,7 +538,12 @@ Canvas begin(SDL_Renderer* r, int outW, int outH) {
     g.canvas.w = ow / s;
     g.canvas.h = oh / s;
     // Auto = the smooth font at every size (Anthony Dec 10: the pixel fallback in small windows was "really ugly"); Pixel stays a choice.
-    g.canvas.pixel = g.forcePixel || g.menuFont == 2;
+    // canvas.pixel is the SMALL-SCREEN layout: an output under 480 lines (the 3DS, 400x240 / 320x240, a tiny window), the same
+    // test as canvasHeight's designed 240, which the compact layouts were made for. It is keyed on the output size, never on
+    // the scale: a PC window at a small UI size (720p at 80%, 1080p at 50%) keeps the full layout (review of Beta 6.5 #168).
+    // The font stays smooth there (pixelText) and never draws under kMinSmoothPx (rows 168 / 176: 5 px smooth text was
+    // unreadable at 320x240).
+    g.canvas.pixel = g.forcePixel || g.menuFont == 2 || oh < 480;
     look();
     return g.canvas;
 }
@@ -574,6 +580,25 @@ void setOpacity(float a) { st().alpha = std::clamp(a, 0.0f, 1.0f); }
 
 // ================================================================ text
 
+// Our own UI fonts (Noto Sans, OFL, data/ours/Resources/Font/ui*.ttf; Beta 6.5): found in every font folder (fontFile: the exe's
+// folder, Ours/ - where the 3DS / Wii / Android packs keep data/ours - and the data folders), not only next to the exe. Without
+// them every build off Windows had no smooth face and drew the pixel font by default (Anthony: Pixel is only an Options choice).
+static std::string ownUiFont(const char* file) {
+    const std::string p = fontFile(file);
+    return p.empty() ? vfs::baseDir() + "Resources/Font/" + file : p;
+}
+
+// The size the faces are baked at, and how many faces load. Desktop / Android: 56 px, four faces (sharp at 4K).
+// 3DS / Wii (review of Beta 6.5): 22 px in a 512x512 atlas, Regular + Bold only; their screens never draw text bigger
+// than ~24 px, and linear memory on an Old 3DS cannot spare ~16 MB of font atlases.
+#if defined(__3DS__) || defined(__WII__)
+constexpr int kAtlasPx = 22;
+constexpr bool kFewFaces = true;
+#else
+constexpr int kAtlasPx = 56;
+constexpr bool kFewFaces = false;
+#endif
+
 static void loadDisplayFace(SDL_Renderer* r) {
     State& g = st();
     if (!r) return;
@@ -592,18 +617,27 @@ static void loadDisplayFace(SDL_Renderer* r) {
             paths.push_back(d + "/Fonts/" + file);
         }
         paths.push_back(own + file);
-        g.fonts.display = TrueTypeFont::load(r, paths, 56);
+        g.fonts.display = TrueTypeFont::load(r, paths, kAtlasPx);
         g.fonts.customDisplay = static_cast<bool>(g.fonts.display);
     }
     if (!g.fonts.customDisplay) {
-        g.fonts.display = TrueTypeFont::load(r, {dir + "seguibl.ttf", own + "ui-black.ttf", dir + "segoeuib.ttf", own + "ui-bold.ttf", own + "ui.ttf"}, 56);
+        if (kFewFaces) g.fonts.display.reset();  // 3DS / Wii: the default header is the Bold face (face() falls back)
+        else g.fonts.display = TrueTypeFont::load(r, {dir + "seguibl.ttf", ownUiFont("ui-black.ttf"), dir + "segoeuib.ttf", ownUiFont("ui-bold.ttf"), ownUiFont("ui.ttf")}, kAtlasPx);
     }
 }
 
 void setFontSearchDirs(std::vector<std::string> dirs) {
     st().fonts.fontSearchDirs = std::move(dirs);
     if (!st().fonts.iconOutline) st().fonts.iconsTried = false;  // the Phosphor icons look in these too (fontDirs)
-    if (st().fontsTried && st().fonts.renderer) loadDisplayFace(st().fonts.renderer);
+    if (st().fontsTried && st().fonts.renderer) {
+        if (!st().fonts.regular) {  // the UI faces were looked for before the data folders were known: again, with them
+            SDL_Renderer* r = st().fonts.renderer;
+            st().fontsTried = false;
+            loadFonts(r);
+        } else {
+            loadDisplayFace(st().fonts.renderer);
+        }
+    }
 }
 
 void setHeaderFont(int style) {
@@ -621,14 +655,23 @@ void loadFonts(SDL_Renderer* r) {
     if (g.fontsTried) return;
     g.fontsTried = true;
     g.fonts.renderer = r;
+    const Uint32 t0 = SDL_GetTicks();  // (SDL_GetTicks: the 3DS / Wii SDL ports predate SDL_GetTicks64)
     std::string dir;
     if (const char* win = std::getenv("WINDIR")) dir = std::string(win) + "/Fonts/";
-    const std::string own = vfs::baseDir() + "Resources/Font/";
-    g.fonts.regular = TrueTypeFont::load(r, {dir + "segoeui.ttf", own + "ui.ttf", dir + "arial.ttf"}, 56);
-    g.fonts.bold = TrueTypeFont::load(r, {dir + "seguisb.ttf", own + "ui-semibold.ttf", dir + "segoeuib.ttf", own + "ui.ttf"}, 56);
-    g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", own + "ui-bold.ttf", dir + "seguisb.ttf", own + "ui.ttf"}, 56);
+    g.fonts.regular = TrueTypeFont::load(r, {dir + "segoeui.ttf", ownUiFont("ui.ttf"), dir + "arial.ttf"}, kAtlasPx);
+    if (kFewFaces) {
+        // 3DS / Wii (review of Beta 6.5): two faces only, Regular + Bold (ui-bold); Heavy and the default Display header
+        // fall back to Bold in face(). Four 1024x1024 atlases were ~16 MB of textures plus ~1,300 glyphs rasterised on
+        // the CPU at boot.
+        g.fonts.bold = TrueTypeFont::load(r, {ownUiFont("ui-bold.ttf"), ownUiFont("ui-semibold.ttf"), ownUiFont("ui.ttf")}, kAtlasPx);
+    } else {
+        g.fonts.bold = TrueTypeFont::load(r, {dir + "seguisb.ttf", ownUiFont("ui-semibold.ttf"), dir + "segoeuib.ttf", ownUiFont("ui.ttf")}, kAtlasPx);
+        g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", ownUiFont("ui-bold.ttf"), dir + "seguisb.ttf", ownUiFont("ui.ttf")}, kAtlasPx);
+    }
     // Menu headers (Anthony, 2026-12-01 & 2026-12-03 row 46): Default / Mario / Mario Maker / Pixel.
     loadDisplayFace(r);
+    SDL_Log("kit fonts: %d face(s) at %d px in %llu ms", (g.fonts.regular ? 1 : 0) + (g.fonts.bold ? 1 : 0) + (g.fonts.heavy ? 1 : 0) +
+            (g.fonts.display ? 1 : 0), kAtlasPx, static_cast<unsigned long long>(SDL_GetTicks() - t0));
     if (g.fonts.bold) g.fonts.bold->setBold(true);
     if (g.fonts.heavy) g.fonts.heavy->setBold(true);
     setTextLanguage(lang::current());
@@ -664,9 +707,14 @@ int menuFont() { return st().menuFont; }
 void setMinTextScale(float pxPerUnit) { st().minTextScale = pxPerUnit; }
 
 namespace {
+// Smooth text on a small canvas never draws under this many device pixels (its size, ~ the em; caps ~6.5 px, about the
+// pixel font's 7). The compact layouts were made for the 8 px pixel-font cell, which this fits.
+constexpr float kMinSmoothPx = 9.0f;
 float glyphSize(float size) {  // the size glyphs are drawn at (setMinTextScale)
     const float m = st().minTextScale, sc = st().canvas.scale;
-    return m > sc && sc > 0 ? size * m / sc : size;
+    float g = m > sc && sc > 0 ? size * m / sc : size;
+    if (st().canvas.pixel && sc > 0) g = std::max(g, kMinSmoothPx / sc);
+    return g;
 }
 }  // namespace
 
@@ -706,6 +754,8 @@ float textW(std::string_view s, float size, Weight w) {
 
 float lineH(float size) {
     if (pixelText()) return static_cast<float>(BitmapFont::kCell);
+    // Small canvas: the compact layouts' 8 u cell, so the raised minimum (glyphSize) sits centred in the rows made for it.
+    if (st().canvas.pixel) return std::max(static_cast<float>(BitmapFont::kCell), size * 1.35f);
     return size * 1.35f;
 }
 
@@ -872,15 +922,19 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     int n = std::max(1, static_cast<int>(std::lround(height * scale / BitmapFont::kCell)));
     if (maxW > 0)
         while (n > 1 && static_cast<float>(textPx * n) > maxW * scale) --n;
+    // Still too wide at 1 device pixel per font pixel (a long card name on a small screen, Beta 6.5 row 168): shrink below 1
+    // so the line always stays inside maxW instead of running past its card.
+    float ns = static_cast<float>(n);
+    if (maxW > 0 && textPx > 0 && static_cast<float>(textPx) * ns > maxW * scale) ns = maxW * scale / static_cast<float>(textPx);
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r, &sx, &sy);
-    SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
-    const int x0 = static_cast<int>(std::lround(cx * scale / n - textPx / 2.0f));
+    SDL_RenderSetScale(r, ns, ns);
+    const int x0 = static_cast<int>(std::lround(cx * scale / ns - textPx / 2.0f));
     // The cell top in device pixels with the ink's middle on cy; whole font pixels for the draw, the rest (0..n-1 device
     // pixels) as a viewport shift in every pass, so the letters sit exactly centred at any scale.
-    const float topDev = cy * scale - (inkTop + inkBottom) * n / 2.0f;
-    const int y0 = static_cast<int>(std::floor(topDev / n));
-    const int yFix = static_cast<int>(std::lround(topDev - static_cast<float>(y0 * n)));
+    const float topDev = cy * scale - (inkTop + inkBottom) * ns / 2.0f;
+    const int y0 = static_cast<int>(std::floor(topDev / ns));
+    const int yFix = static_cast<int>(std::lround(topDev - static_cast<float>(y0) * ns));
     auto withA = [&](unsigned rgb, float a) {
         const unsigned al = static_cast<unsigned>(std::lround(255.0f * std::clamp(a * g.alpha, 0.0f, 1.0f)));
         return (std::max(1u, al) << 24) | (rgb & 0xFFFFFF);
@@ -895,7 +949,7 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
         SDL_RenderSetScale(r, 1.0f, 1.0f);
         const SDL_Rect dev{dx, dy + yFix, ow, oh};
         SDL_RenderSetViewport(r, &dev);
-        SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
+        SDL_RenderSetScale(r, ns, ns);
         int x = x0, k = 0;
         for (const Pick& p : picks) {
             const std::string_view ch = std::string_view(up).substr(p.at, p.len);
@@ -921,7 +975,7 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     SDL_RenderSetScale(r, 1.0f, 1.0f);
     SDL_RenderSetViewport(r, nullptr);
     SDL_RenderSetScale(r, sx, sy);
-    return static_cast<float>(textPx * n) / scale;
+    return static_cast<float>(textPx) * ns / scale;
 }
 
 void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Align a, Argb c) {
@@ -1802,7 +1856,8 @@ void icon(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, bool 
     loadIcons();
     Fonts& f = st().fonts;
     const float scale = st().canvas.scale;
-    const int px = std::max(1, static_cast<int>(std::lround(size * scale)));
+    // Small canvases: icons never under 7 px (a 4 px magnifier or reset arrow was a dot at 320x240, Beta 6.5 row 176).
+    const int px = std::max(st().canvas.pixel ? 7 : 1, static_cast<int>(std::lround(size * scale)));
     // Fill when on; at rest the outline, or the bold outline below 14 px so thin strokes don't break up.
     IconFont* font = on && f.iconFill ? f.iconFill.get() : px < 14 && f.iconBold ? f.iconBold.get() : f.iconOutline.get();
     const uint32_t cp = iconCodepoint(i);
@@ -1980,7 +2035,15 @@ float tabsWidth(const std::vector<TabItem>& items, float size, bool iconsOnlyWhe
     const bool px = st().canvas.pixel;  // 3DS: bigger icons, tighter padding
     const float pad = px ? 3.0f : 14.0f / 3, gap = 8.0f / 3, ic = px ? 8.0f : 16.0f / 3, trackPad = 4.0f / 3;
     float w = trackPad * 2;
-    for (const TabItem& it : items) w += pad * 2 + (it.icon != Icon::None ? ic : 0) + (iconsOnlyWhenOff ? 0 : textW(it.label, size, Weight::Bold) + (it.icon != Icon::None ? gap : 0));
+    float widestLabel = 0;
+    for (const TabItem& it : items) {
+        const float label = textW(it.label, size, Weight::Bold) + (it.icon != Icon::None ? gap : 0);
+        widestLabel = std::max(widestLabel, label);
+        w += pad * 2 + (it.icon != Icon::None ? ic : 0) + (iconsOnlyWhenOff ? 0 : label);
+    }
+    // Icons only: tabs() still shows the SELECTED tab's label, so count the widest one (any tab can be the selected one).
+    // Without it the Levels tabs ran under the search field at 320x240 (Beta 6.5 row 176).
+    if (iconsOnlyWhenOff) w += widestLabel;
     return w;
 }
 
