@@ -714,7 +714,10 @@ void LevelViewer::setupLevel() {
     // The window keeps the plain game name. It used to add status() ("[1/400] <level> (SMB/Athletic, 400x16 tiles)"), a debug
     // line Anthony saw at the top-left edge over the boot loading screen (the viewer opens its first level at boot 40 %);
     // status() still goes to the log (app/main.cpp) and to --snapshot's index.txt.
-    SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), "Multiverse Revival");
+    // Options > Simple title text off (Demo 2.1 "SimpleTitleText" false: the full name + " - <stage>", FUN at 255046 [C]).
+    const std::string stage = simpleTitle_ || fullTitle_.empty() ? std::string() : worldTitle();
+    const std::string title = stage.empty() ? std::string("Multiverse Revival") : fullTitle_ + " - " + stage;
+    SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), title.c_str());
 }
 
 bool enemyKind(int type, Enemy::Kind& kind) {
@@ -5076,9 +5079,19 @@ void LevelViewer::tick() {
         // Wall kick (7.8 ControllableObject state 0x13: new vx / vy, facing flipped, then "JumpBig" / "JumpSmall" by size
         // [C]; Demo 2.1 has no wall jump). The ground-jump test below never saw it, so it was silent (AccAppsBlued, Beta 6).
         if (player_.takeWallKick()) playSE(player_.big() ? "JumpBig" : "JumpSmall");
+        // Options > Spin-jump key (Demo 2.1 "Key for Spin-Jump" [C help text]): 1 = Up held as a ground jump starts makes it the
+        // spin jump, 2 = that or the Spin button, 0 = the Spin button only. The propeller keeps its own Up + Jump.
+        const bool upSpinJump = spinJumpKeyType_ >= 1 && input_.up && hasAbility(ability::SpinJump) && !holding() &&
+                                !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller;
         if (player_.swimming() || player_.inWater()) {
             player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
+        } else if (wasOnGround && !player_.onGround() && player_.vy() < 0 && upSpinJump) {
+            player_.setSpinJump(true);  // state 0x1b: vy -4.0 and "JumpSpin", as the Spin button's spin jump below
+            player_.push(player_.vx(), -4.0f);
+            playSE("JumpSpin");
+            jumpChain_ = 0;
+            if (input_.jump) cc_.jumped = true;
         } else if (wasOnGround && !player_.onGround() && player_.vy() < 0) {
             // Spin jump (card SpinJump 0x2): Up held as the jump starts, hands empty (ControllableObject.c:7583, vfunction30(2)
             // and +0xd8 == 0 [C]) -> state 0x1b: vy -4.0 (DAT_007917e0) and "JumpSpin" (l.3773) [C]. That it starts from the
@@ -5113,7 +5126,7 @@ void LevelViewer::tick() {
             if (player_.spinning() && form_ == powerup::Form::Propeller) playSE("PropellerFly");
             else playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
-        } else if (player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
+        } else if (spinJumpKeyType_ != 1 && player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
                    !holding() && !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller) {
             // Dedicated Spin button on the ground: Spin Jump (state 0x1b, vy -4.0, JumpSpin) without hijacking normal Jump.
             player_.setSpinJump(true);
@@ -5124,7 +5137,11 @@ void LevelViewer::tick() {
         // Air spin (card AirSpin 0x400): dedicated Spin button in mid-air (never hijacks normal Jump).
         if (player_.onGround() || player_.swimming()) airSpinUsed_ = false;
         if (airSpinTicks_ > 0) --airSpinTicks_;
-        if (!player_.onGround() && !wasOnGround && input_.spin && !prevSpinHeld_ && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
+        // Options > Mid-air spin key (Demo 2.1 "Key for Mid-air spin" [C help text]): 0 the Spin button, 1 Jump pressed in the
+        // air, 2 either.
+        const bool airSpinPress = (airSpinKeyType_ != 1 && input_.spin && !prevSpinHeld_) ||
+                                  (airSpinKeyType_ >= 1 && input_.jump && !prevJumpHeld_);
+        if (!player_.onGround() && !wasOnGround && airSpinPress && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
             !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !pounding_ && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
             form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
@@ -5505,9 +5522,11 @@ void LevelViewer::render(double alpha) {
         cx = static_cast<int>(std::floor(camFX));
         cy = static_cast<int>(std::floor(camFY));
         setWorldSubpixel(cx - camFX, cy - camFY);
+        setWorldRough(roughMovement());  // Options > Rough movement (Demo 2.1): sprites on whole game pixels while playing
     }
+    beginSpriteFrame(playing_ ? spriteLimit() : 0);  // Options > Limit sprite count (Demo 2.1: only while playing, state 1 / 3)
     struct SubpixelReset {
-        ~SubpixelReset() { setWorldSubpixel(0, 0); }
+        ~SubpixelReset() { setWorldSubpixel(0, 0); setWorldRough(false); }
     } subpixelReset;
 
     if (showSceneLayer(SceneLayer::Background) && backdrop3d_.active()) {
@@ -5603,25 +5622,42 @@ void LevelViewer::render(double alpha) {
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawBatch3Back(cx, cy);  // Rocky Wrench in its hole: priority 14
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, DrawPass::Back); }  // water / one-way platforms sit behind the tile layer
+    // Options > Object shadow (Demo 2.1 ObjectShadow, RenderManager FUN_005a6590 [C]): the shadows go in at priority 16, over
+    // the backdrop and the 14 layer above, under every tile. From here to the effects the level draws into a layer and the
+    // pictures inside a ShadowScope are noted; endShadowLayer (after the effects) draws their shadows here, then the layer
+    // (engine/render/TextureCache.h). Grey over a black background, else faint black (2.1's two colours).
+    struct ShadowLayerGuard {
+        SDL_Renderer* r;
+        ~ShadowLayerGuard() { endShadowLayer(r); }  // nothing if already ended
+    } shadowLayerGuard{renderer_};
+    const bool shadowsWanted = playing_ && !scenery_ && objectShadow();
+    if (!shadowsWanted) releaseShadowLayer();  // Off (the usual case): no layer target kept, no swap (zero cost on 3DS / Wii / Android)
+    const bool shadows = shadowsWanted && beginShadowLayer(renderer_, (bg & 0xFFFFFF) == 0);
 
     // Liquids behind the tiles: the cells of Water / Poison / Lava objects under a main tile (decoration layer, 20). The
     // main-layer liquid (73) and the stage-wide liquid (74) come after the pipes, see below.
     tintOff();
     if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy, false); }
     tintOn();
-    if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
-    if (!emergingEnemies_.empty() && !hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {  // so do enemies popping out of a block
-        std::vector<Enemy> rising;
-        for (EmergingEnemy& em : emergingEnemies_) rising.push_back(em.enemy);
-        rising.swap(enemies_);  // drawEnemies draws enemies_ (no interpolation for this list: it is not saved)
-        drawEnemies(cx, cy, DrawPass::Mid);
-        rising.swap(enemies_);
+    // Object shadow: items, enemies, gizmos / events and Mario pass 2.1's shadow flag (FUN_005959f0, 125 draw functions and the
+    // character draw FUN_005ea4f0 [C]); tiles, pipes, platforms, liquids and effects do not. ShadowScope does nothing
+    // while the shadow layer is off.
+    {
+        const ShadowScope objectShadows(shadows);
+        if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
+        if (!emergingEnemies_.empty() && !hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {  // so do enemies popping out of a block
+            std::vector<Enemy> rising;
+            for (EmergingEnemy& em : emergingEnemies_) rising.push_back(em.enemy);
+            rising.swap(enemies_);  // drawEnemies draws enemies_ (no interpolation for this list: it is not saved)
+            drawEnemies(cx, cy, DrawPass::Mid);
+            rising.swap(enemies_);
+        }
+        if (playing_ && (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0)) drawPlayer(cx, cy, alpha);  // sliding inside a pipe: drawn behind tiles and pipe structures
     }
-    if (playing_ && (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0)) drawPlayer(cx, cy, alpha);  // sliding inside a pipe: drawn behind tiles and pipe structures
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
     MVR_PROF(4, "tiles+rest");
     // Piranha Plants moving in / out of a pipe: 32 in Demo 2.1 (FUN_0046d530 [C]), behind the tile layer (33) and every pipe.
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, DrawPass::Back); drawVariantPiranhas(cx, cy); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); const ShadowScope s(shadows); drawEnemies(cx, cy, DrawPass::Back); drawVariantPiranhas(cx, cy); }
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 0);  // Goal Post left post: 32 (FUN_004ea2f0 [C]), tinted
     tintOff();
     { MVR_PROF(11, "tiles"); tilePass(false); }
@@ -5638,14 +5674,17 @@ void LevelViewer::render(double alpha) {
             tintOff();  // pipes: the MapObject list is not in 2.1's tint loop
             { MVR_PROF(6, "structures"); drawStructures(cx, cy); }
             tintOn();
-            { MVR_PROF(7, "objects"); drawObjects(cx, cy); }
+            { MVR_PROF(7, "objects"); const ShadowScope s(shadows); drawObjects(cx, cy); }
             objBand_ = ObjBand::Low;  // hazards 36, NPC 39, gizmos / events 46
-            { MVR_PROF(8, "v78"); drawV78Objects(cx, cy); }
+            { MVR_PROF(8, "v78"); const SpriteFlicker flicker(true); const ShadowScope s(shadows); drawV78Objects(cx, cy); }  // 36 / 46 flicker (NPC 39 too: ours)
         }
     }
     // The object lists of one Demo 2.1 band (objBand_): every list draws only in its own band, then back to Low.
     auto objectBand = [&](ObjBand b) {
         if (hideObjects_ || !showSceneLayer(SceneLayer::Objects)) return;
+        // Limit sprite count: enemies 59 and projectiles 70 flicker; Yoshi 61 and Boo / Bumper 75 never (Demo 2.1 [C]).
+        const SpriteFlicker flicker(b == ObjBand::Enemy || b == ObjBand::High);
+        const ShadowScope objectShadows(shadows);  // every band's lists are objects (Yoshi, Boo and projectiles included)
         objBand_ = b;
         drawV78Objects(cx, cy);
         objBand_ = ObjBand::Low;
@@ -5661,10 +5700,16 @@ void LevelViewer::render(double alpha) {
     // helmets 69, projectiles and Yoshi's tongue 70, MapObjectPipe and the Goal Post's right post 71, main-layer / stage liquid
     // 73-74, Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under
     // items and enemies: docs/layer_order.md "Anthony decides".)
-    if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 1);  // the bar: 47
+    {
+        const SpriteFlicker flicker(true);  // Limit sprite count: items 47 flicker
+        const ShadowScope objectShadows(shadows);
+        if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
+        if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 1);  // the bar: 47
+    }
     objectBand(ObjBand::Enemy);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {
+        const SpriteFlicker flicker(true);  // Limit sprite count: enemies 59 flicker
+        const ShadowScope objectShadows(shadows);
         MVR_PROF(15, "enemiesF");
         drawEnemies(cx, cy, DrawPass::Mid);
         if (!tongueEnemies_.empty()) {  // on Yoshi's tongue: an enemy (59), so it goes in under Yoshi's head (61)
@@ -5686,6 +5731,7 @@ void LevelViewer::render(double alpha) {
         if (pipeEnterTicks_ == 0 && pipeExitTicks_ == 0) {
             MVR_PROF(13, "player");
             setStereoDepth(-0.15f);  // 3DS 3D: Mario a little in front of the level (ours)
+            const ShadowScope marioShadow(shadows);  // the character draw passes the flag too (FUN_005ea4f0 [C])
             drawPlayer(cx, cy, alpha);
             setStereoDepth(0);
         }
@@ -5695,11 +5741,12 @@ void LevelViewer::render(double alpha) {
     }
     // Objects whose Layer box says "Over Mario" (ours); front pixel art comes after the pipes (76, drawBatch2Front).
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Front);
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, DrawPass::Front);
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { const ShadowScope s(shadows); drawEnemies(cx, cy, DrawPass::Front); }
     objectBand(ObjBand::High);  // Shoe / Clown Car / helmets 69, projectiles 70
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawYoshiTongues(cx, cy);  // 70: over Yoshi and his rider
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) { const SpriteFlicker flicker(true); const ShadowScope s(shadows); drawYoshiTongues(cx, cy); }  // 70: over Yoshi and his rider
     tintOff();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
+        const SpriteFlicker flicker(true);  // Limit sprite count: the pipes and the right post (71) flicker too (Demo 2.1 [C])
         drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
         tintOn();
         drawGoalPosts(cx, cy, 2);      // Goal Post right post: 71, over Mario
@@ -5731,8 +5778,10 @@ void LevelViewer::render(double alpha) {
         drawBrickDebris(cx, cy);  // EffectBrickDebris: 0x51 = 81 (FUN_004c7200 [C])
         drawDeathGhosts(cx, cy);  // a defeated enemy falling off the screen
     }
+    if (shadows) endShadowLayer(renderer_);  // the shadows, then everything since the 16 point over them
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
+    drawInputDisplay(cx, cy);  // Options > Show inputs: above the darkness, like the original's HUD-layer pad
     if (showHitboxes()) drawHitboxes(cx, cy);
     flushLevelMessage();  // NPC / Message Block / princess box: above every layer and sprite
 }

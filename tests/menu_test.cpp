@@ -493,6 +493,36 @@ int main(int, char**) {
             CHECK(GameConfig().toJson().find("\"CameraMode\": 1") != std::string::npos || GameConfig().toJson().find("\"CameraMode\":1") != std::string::npos,
                   "Revival is what gets saved");
         }
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__ANDROID__))
+        o.update(press(&UiInput::down));  // Simple title text (desktop only, Demo 2.1 batch 11)
+        CHECK(o.config.simpleTitleText && o.valueText(OptionsScreen::kSimpleTitle) == "On", "Simple title text is on by default");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.simpleTitleText,
+              "Confirm turns Simple title text off");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(!back.simpleTitleText, "SimpleTitleText is saved and loaded");
+        }
+#endif
+        {
+            // Demo 2.1 "Controller Helper" keys (batch 11): defaults, a round trip, and clamping.
+            const GameConfig fresh;
+            CHECK(!fresh.showInputs && fresh.showInputsType == 0 && fresh.showInputsPosition == 0 && fresh.spinJumpKeyType == 0 &&
+                      fresh.airSpinKeyType == 0, "Controller Helper defaults: inputs hidden, Spin button for both spins");
+            GameConfig in;
+            in.fromJson(R"({"ShowInputs": true, "ShowInputsType": 2, "ShowInputsPosition": 4, "SpinJumpKeyType": 1, "AirSpinKeyType": 2})");
+            GameConfig back;
+            back.fromJson(in.toJson());
+            CHECK(back.showInputs && back.showInputsType == 2 && back.showInputsPosition == 4 && back.spinJumpKeyType == 1 &&
+                      back.airSpinKeyType == 2, "Controller Helper keys are saved and loaded");
+            GameConfig bad;
+            bad.fromJson(R"({"ShowInputsType": 9, "ShowInputsPosition": -3, "SpinJumpKeyType": 7})");
+            CHECK(bad.showInputsType == 2 && bad.showInputsPosition == 0 && bad.spinJumpKeyType == 2, "Controller Helper values are clamped");
+            OptionsScreen h;
+            CHECK(h.tabOf(OptionsScreen::kShowInputs) == OptionsScreen::kTabControls &&
+                      std::string(h.sectionOf(OptionsScreen::kShowInputs)) == "CONTROLLER HELPER",
+                  "Show inputs is a real row in Controls > Controller Helper");
+        }
         o.update(press(&UiInput::down));  // Pixel grid
         CHECK(o.config.pixelPerfect && o.valueText(OptionsScreen::kPixelPerfect) == "Retro", "Pixel grid is on (Retro) by default");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.pixelPerfect &&
@@ -505,6 +535,58 @@ int main(int, char**) {
             GameConfig old;
             old.fromJson("{\"PixelPerfect\": false}");
             CHECK(old.pixelPerfect, "An old PixelPerfect=false config moves to Retro once");
+        }
+        o.update(press(&UiInput::down));  // Rough movement (Demo 2.1 RoughMovement, batch 11)
+        CHECK(o.config.roughMovement == 1 && o.valueText(OptionsScreen::kRoughMovement) == "Style default",
+              "Rough movement starts at Style default (2.1's default)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.roughMovement == 2 &&
+                  o.valueText(OptionsScreen::kRoughMovement) == "On",
+              "Right picks Rough movement On");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            GameConfig bad;
+            bad.fromJson(R"({"RoughMovement": 7})");
+            CHECK(back.roughMovement == 2 && bad.roughMovement == 2, "RoughMovement is saved, loaded and clamped");
+        }
+        o.update(press(&UiInput::down));  // Limit sprite count (Demo 2.1 LimitSpriteCount, batch 11)
+        CHECK(o.config.limitSpriteCount == 1 && o.valueText(OptionsScreen::kLimitSprites) == "Style default",
+              "Limit sprite count starts at Style default (2.1's default)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.limitSpriteCount == 2,
+              "Right picks Limit sprite count On");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.limitSpriteCount == 2, "LimitSpriteCount is saved and loaded");
+        }
+        o.update(press(&UiInput::down));  // Object shadow (Demo 2.1 ObjectShadow, batch 11)
+        CHECK(o.config.objectShadow == 1 && o.valueText(OptionsScreen::kObjectShadow) == "Style default",
+              "Object shadow starts at Style default (2.1's default)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.objectShadow == 2,
+              "Right picks Object shadow On");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.objectShadow == 2, "ObjectShadow is saved and loaded");
+        }
+        {  // Window memory (Demo 2.1 "WindowRect"): saved only once known, read back; a tiny or broken rect is ignored
+            GameConfig wc;
+            CHECK(wc.toJson().find("WindowRect") == std::string::npos, "no WindowRect is written before the window has a spot");
+            wc.windowX = -20;
+            wc.windowY = 64;
+            wc.windowW = 1280;
+            wc.windowH = 744;
+            wc.windowMaximized = true;
+            GameConfig back;
+            back.fromJson(wc.toJson());
+            CHECK(back.windowX == -20 && back.windowY == 64 && back.windowW == 1280 && back.windowH == 744 && back.windowMaximized,
+                  "WindowRect + WindowMaximized are saved and loaded");
+            GameConfig tiny;
+            tiny.fromJson(R"({"WindowRect": [10, 10, 40, 30], "WindowMaximized": true})");
+            CHECK(tiny.windowW == 0 && !tiny.windowMaximized, "a too-small WindowRect is ignored (the window opens centred)");
+            GameConfig bad;
+            bad.fromJson(R"({"WindowRect": [10, "x", 800, 600]})");
+            CHECK(bad.windowW == 0, "a broken WindowRect is ignored");
         }
         o.update(press(&UiInput::down));  // HD textures
         const bool hdBefore = o.config.hdTextures;

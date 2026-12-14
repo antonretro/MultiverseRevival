@@ -417,6 +417,7 @@ bool AppContext::pollEvents() {
             }
             return false;
         }
+        if (e.type == SDL_WINDOWEVENT) noteWindowSpot(e.window.event);  // window memory (Demo 2.1 WindowRect); not consumed
         if (e.type == SDL_APP_WILLENTERBACKGROUND) {  // Android: SDL keeps pumping until this has been read, then blocks
             enterBackground();
             continue;
