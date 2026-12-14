@@ -1151,77 +1151,10 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
 // is not lit (0x0047ee10) take it too [C]. Feet-y objects: touching = x within the shell's half width + 8, feet inside the
 // shell box's height + 16 [I].
 int LevelViewer::shellHitOtherEnemies(float l, float top, float r, float bottom, float fromX) {
-    int n = 0;
-    const auto on = [&](float x, float feet) { return x + 8.0f > l && x - 8.0f < r && feet > top && feet - 16.0f < bottom; };
-    const auto hit = [&] { ++n; playSE("Kicked"); awardKill(200); };
-    const auto each = [&](auto& list) {
-        for (auto& e : list)
-            if (!e.gone() && !e.knockedAway() && on(e.x(), e.y())) { e.knockAway(fromX); hit(); }
-    };
-    each(b1_.hammerBros);
-    each(b1_.fireBros);
-    each(b1_.boomerangBros);
-    each(b1_.sledgeBros);
-    each(iceBros_);
-    each(b1_.bloopers);
-    each(b1_.cheepCheeps);
-    each(b1_.lakitus);
-    for (HeavyBrothers& h : b1_.heavyBros)
-        if (!h.body.gone() && !h.body.knockedAway() && on(h.body.x(), h.body.y())) { h.body.knockAway(fromX); hit(); }
-    for (DryBone& d : b1_.dryBones)
-        if (d.state() != DryBone::State::KnockedAway && d.state() != DryBone::State::Gone && on(d.x(), d.y())) { d.knockAway(fromX); hit(); }
-    const auto defeat = [&](auto& list) {
-        for (auto& e : list)
-            if (!e.gone() && on(e.x(), e.y())) { e.bumpDefeat(); hit(); }
-    };
-    defeat(b3_.montyMoles);
-    defeat(b3_.rockyWrenches);
-    defeat(b3_.magikoopas);
-    for (VariantEnemy& ve : b3_.variants)
-        if (!ve.gone() && on(ve.x, ve.y)) {
-            if (ve.walks()) spawnDeathGhost(ve.type, "Walk", (ve.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), ve.x, ve.y, ve.faceLeft(), fromX);
-            const bool walker = ve.walks();
-            ve.bumpDefeat();  // a plant in its pipe: the bump's rule (bumpDefeat takes walkers only) [I]
-            if (walker) hit();
-        }
-    for (RexEnemy& rx : b3_.rexes)
-        if (!rx.defeated() && on(rx.x(), rx.y())) {
-            spawnDeathGhost(3083, "Walk", 233 + static_cast<int>((tick_ % 16) / 8), rx.x(), rx.y(), rx.faceLeft(), fromX);
-            rx.bumpDefeat();
-            hit();
-        }
-    for (ChargingChuck& cc : b3_.chucks)
-        if (!cc.defeated() && on(cc.x(), cc.y())) {
-            spawnDeathGhost(3031, "Run", 0x5c, cc.x(), cc.y(), cc.faceLeft(), fromX);
-            cc.bumpDefeat();
-            hit();
-        }
-    for (PokeyEnemy& pk : b3_.pokeys)
-        if (!pk.defeated() && on(pk.x(), pk.y())) { pk.bumpDefeat(); hit(); }
-    // spawnDeathGhost plays the kick and awards the kill itself.
-    for (Wiggler& w : b3_.wigglers)
-        if (w.active() && on(w.x(), w.y())) {
-            for (const auto& seg : w.segments())  // the body goes with the head: one kill, one sound
-                b3_.deathGhosts.push_back({3039, "Walk", 0x8d, seg.x, seg.y, seg.x >= fromX ? 1.0f : -1.0f, -3.0f, w.isFaceLeft(), 0});
-            spawnDeathGhost(3039, "Walk", 0x8c, w.x(), w.y(), !w.isFaceLeft(), fromX);
-            w.knockOut();
-            ++n;
-        }
-    for (BooEnemy& boo : b3_.boos)
-        if (!boo.defeated() && on(boo.x(), boo.y())) {
-            spawnDeathGhost(3033, "Idle", 0x7a, boo.x(), boo.y(), player_.x() > boo.x(), fromX);
-            boo.knockOut();
-            ++n;
-        }
-    for (FishBone& fb : b3_.fishBones)
-        if (!fb.gone() && on(fb.x(), fb.y())) {
-            spawnDeathGhost(3034, "Swim", 0x7c, fb.x(), fb.y(), !(fb.charging() && player_.x() > fb.x()), fromX);
-            fb.knockOut();
-            ++n;
-        }
-    for (Bobomb& b : b3_.bobombs)
-        if (!b.defeated() && on(b.x(), b.y()) && b.knockAway(fromX)) hit();
-    return n;
+    // A kicked shell sends message 0x4a attack kind 5 (FUN_004686a0) [C]: every list but enemies_ (the caller's own loop), gated
+    // by each list's canBeHit rule, as the tail and hammer are. Before, it had its own list here with no rules (a Boo or a
+    // Thwomp took no shell gate; Chuck fell in one hit; bosses, Podoboo, Stretch, Boulder, Rugby Ball were missed).
+    return attackEnemies(l, top, r, bottom, hit::Shell, fromX, AttackLists::NoMain);
 }
 
 void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
@@ -1737,7 +1670,9 @@ void LevelViewer::updateFireballs(bool runPressed) {
         if (!f.alive()) continue;
         // Monty Mole, Rocky Wrench, Magikoopa, Rex, Chargin' Chuck, Pokey: their rule takes kind 2 (base class) [C]; they had no
         // fire code, so fireballs flew through them.
-        if (attackBatch3Walkers(f.x() - 4.0f, f.y() - 4.0f, f.x() + 4.0f, f.y() + 4.0f, hit::Fireball, f.x()) > 0) {
+        // The hazard lists too (each by its rule: of them only the Rugby Ball takes kind 2, FUN_004a3cc0 [C]).
+        if (attackBatch3Walkers(f.x() - 4.0f, f.y() - 4.0f, f.x() + 4.0f, f.y() + 4.0f, hit::Fireball, f.x()) > 0 ||
+            attackEnemies(f.x() - 4.0f, f.y() - 4.0f, f.x() + 4.0f, f.y() + 4.0f, hit::Fireball, f.x(), AttackLists::Hazards) > 0) {
             spawnEffect(FxKind::FireBoom, f.x(), f.y());
             f.pop();
             continue;
