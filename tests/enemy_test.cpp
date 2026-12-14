@@ -6,6 +6,7 @@
 #include <vector>
 #include "game/objects/Enemy.h"
 #include "game/objects/ExtendedEnemies.h"
+#include "game/objects/ObjectWater.h"
 
 using namespace mvr;
 
@@ -31,6 +32,28 @@ static TileCollision shelf(int tx, int ty) {
 
 int main() {
     const float g = 0.33f;
+
+    {   // P6: object gravity in water per PhysicsMode (Demo 2.1 FUN_005661b0 + ApplyGravity FUN_005663a0) [C]
+        const auto open = [](int, int) { return TileCollision::None; };
+        const float want[3] = {0.33f * 0.5f * 0.25f, 0.33f * 0.45f * 0.25f, 0.33f * 0.35f * 0.25f};
+        const char* names[3] = {"Classic", "SMB3", "SMW"};
+        for (int m = 0; m < 3; ++m) {
+            Enemy e(Enemy::Kind::Goomba, 160, 80);
+            e.activate();
+            e.setWater(true, m);
+            e.tick(open, g);
+            char msg[160];
+            std::snprintf(msg, sizeof msg, "In water (%s) a Goomba falls with 0.33 x %.2f x 0.25 = %.5f a tick (vy %.5f)", names[m],
+                          ObjectWater::modeScale(m), want[m], e.vy());
+            CHECK(std::fabs(e.vy() - want[m]) < 1e-5f, msg);
+            for (int i = 0; i < 400; ++i) e.tick(open, g);
+            CHECK(std::fabs(e.vy() - 2.0f) < 1e-4f, "In water the fall is capped at half the normal 4.0 (= 2.0)");
+        }
+        Enemy dry(Enemy::Kind::Goomba, 160, 80);
+        dry.activate();
+        dry.tick(open, g);
+        CHECK(std::fabs(dry.vy() - 0.33f) < 1e-5f, "Out of water the fall stays stage gravity 0.33 a tick");
+    }
 
     {
         Enemy goomba(Enemy::Kind::Goomba, 160, 160);

@@ -3978,6 +3978,10 @@ void LevelViewer::updateEnemies() {
     const std::vector<SolidBox>* crates = crateBoxes();  // crates are solid to enemies (TileCollision.h SolidBox) [C 2.1]
     for (Enemy& e : enemies_) {
         if (wokeThisTick.count(&e)) continue;
+        {   // in water this tick: the same test as Mario's swim check (setupLevel), at the body's middle [C rule, ObjectWater.h]
+            const float wx = e.x(), wy = e.y() - e.height() * 0.5f;
+            e.setWater(wy >= waterSurfaceY_ || inBatch2Water(wx, wy) || waterTileAt(wx, wy), static_cast<int>(player_.physicsMode()));
+        }
         e.tick(collide, stageGravity_, player_.x(), player_.y(), crates);
         if (e.standing())  // a conveyor belt carries what stands on it (#99)
             for (const ConveyorBelt& cb : b3_.conveyors)

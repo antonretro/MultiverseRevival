@@ -1,4 +1,5 @@
 #include "game/objects/Enemy.h"
+#include "game/objects/ObjectWater.h"
 #include <algorithm>
 #include <cmath>
 
@@ -443,7 +444,9 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
 
     if (thrown_ && (state_ != State::Shell || !galoomba())) thrown_ = false;
     // A thrown Galoomba (Demo 2.1 state 0x47, traced): gravity x0.75 while |vx| > 1.0, falling at most 4.0.
-    vy_ = std::min(vy_ + stageGravity * (thrown_ && std::fabs(vx_) > 1.0f ? 0.75f : 1.0f), kMaxFall);
+    // In water: the shared object fall FUN_005661b0 / Galoomba fall FUN_00492de0 gravity (ObjectWater.h) [C].
+    if (inWater_) vy_ = std::min(vy_ + ObjectWater::fallGravity(stageGravity, true, physicsMode_), ObjectWater::fallMax(kMaxFall, true));
+    else vy_ = std::min(vy_ + stageGravity * (thrown_ && std::fabs(vx_) > 1.0f ? 0.75f : 1.0f), kMaxFall);
     const float fallVy = vy_;
     moveX(c);
     moveY(c);

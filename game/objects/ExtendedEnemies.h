@@ -428,11 +428,15 @@ public:
                 if (throwTimer_ > 0 && --throwTimer_ == 20) {  // released at 20 [C]
                     EnemyShot w;
                     const bool left = marioX < x_;
-                    w.x = x_ + (left ? -16.0f : 16.0f);  // spawn x 16 * facing [C]
-                    w.y = y() - 20.0f;                    // spawn y 20 * dir (DAT_007a5cdc), dir -1 while it is up [C, sign I]
+                    // Demo 2.1 (wins over the 2019 numbers kept above for reference) [C]: the release FUN_00488d60 puts the
+                    // Wrench at x +-8 * scale and y - 5 * scale (DAT_00c327cc = 5.0), then sets its state 4; the Wrench's
+                    // set-state FUN_004573c0 gives state 4 vx +-1.0 and no vy, and state 4 runs the empty FUN_0044d450 (no
+                    // gravity). So it flies straight. The mole's y is its feet and EnemyShot's y the shot centre: -6 [I].
+                    w.x = x_ + (left ? -8.0f : 8.0f);
+                    w.y = y() - 5.0f - 6.0f;
                     w.vx = left ? -kWrenchSpeedX : kWrenchSpeedX;
-                    w.vy = kWrenchSpeedUp;
-                    w.gravity = true;
+                    w.vy = 0.0f;
+                    w.gravity = false;
                     wrenches_.push_back(w);
                     thrown = true;
                 }

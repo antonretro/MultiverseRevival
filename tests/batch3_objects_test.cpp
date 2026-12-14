@@ -1702,8 +1702,9 @@ static void walkers() {
     CHECK(rw.popped() && thrown == 1 && rw.wrenches().size() == 1, "Rocky Wrench: rises out of its hole and throws its first Wrench");
     CHECK(nearf(rw.y(), 198.0f) && nearf(rw.homeY(), 208.0f), "Rocky Wrench: placed Y is the hidden spot, it rises 10 px (2019 vfunction111)");
     const EnemyShot wr = rw.wrenches()[0];
-    CHECK(nearf(wr.vx, -1.0f) && nearf(wr.vy, -2.0f), "Rocky Wrench: Wrench flies toward Mario at vx -1.0, vy -2.0");
-    CHECK(nearf(wr.x, 300.0f - 16.0f), "Rocky Wrench: the Wrench spawns 16 px to the throwing side (confirmed)");
+    CHECK(nearf(wr.vx, -1.0f) && nearf(wr.vy, 0.0f) && !wr.gravity,
+          "Rocky Wrench: Wrench flies straight toward Mario at vx -1.0, no gravity (2.1 FUN_004573c0 state 4 [C])");
+    CHECK(nearf(wr.x, 300.0f - 8.0f), "Rocky Wrench: the Wrench spawns 8 px to the throwing side (2.1 FUN_00488d60 [C])");
     CHECK(rw.hurtsMario(wr.x, wr.y, 12, 16) && !rw.hurtsMario(wr.x, wr.y, 12, 16), "Rocky Wrench: a Wrench touching Mario hurts once");
     // Mario falls onto it with his feet 6 px below its head (rw.y() 198, box 182..198): a stomp. It shows only 10 px over the
     // ground, so the stomp band is widened to the upper half of its body (feet up to 194).

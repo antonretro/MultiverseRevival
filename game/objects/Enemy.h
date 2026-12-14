@@ -319,6 +319,10 @@ public:
     // (canBePickedUp) and thrown; the stun clock pauses while it is held (ours [I]).
     static constexpr int kGaloombaStunTicks = 320;
     bool galoomba() const { return kind_ == Kind::Goomba && type_ == 3043; }
+    // In water this tick (set by the viewer before tick) and the theme's PhysicsMode (0 Classic, 1 SMB3, 2 SMW): the
+    // fall then uses the Demo 2.1 water gravity (game/objects/ObjectWater.h) [C].
+    void setWater(bool inWater, int physicsMode) { inWater_ = inWater; physicsMode_ = physicsMode; }
+    bool inWater() const { return inWater_; }
     bool flipY() const { return state_ == State::KnockedAway || (galoomba() && state_ == State::Shell); }
     // Placed flip (the level's "FlipH" / "FlipV", the keys the original gives Pixel Art; ours on enemies, Anthony: "a
     // setting to flip enemies upside down"): only the drawing is mirrored, around the enemy's box; the box never changes.
@@ -391,6 +395,8 @@ private:
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     bool thrown_ = false;  // a stunned Galoomba in flight (galoombaKick)
+    bool inWater_ = false;  // setWater: in water this tick
+    int physicsMode_ = 0;   // setWater: 0 Classic, 1 SMB3, 2 SMW
     int frozenTicks_ = 0;
     float thawVx_ = 0;  // the speed it had when it froze: back on thaw (a carried / thrown block moved it)
     bool iceThrown_ = false, iceBreak_ = false;
