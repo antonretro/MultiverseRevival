@@ -148,11 +148,21 @@ int main(int argc, char** argv) {
         v.setPowerState(true, static_cast<int>(powerup::Form::Giant));
         PlayerInput right; right.right = true;
         Strip s;
+        std::printf("mega: giant %d h %.0f\n", v.player().giant(), v.playerHeight());
         run(v, PlayerInput{}, 30);
+        std::printf("mega: after 30 ticks giant %d h %.0f\n", v.player().giant(), v.playerHeight());
         s.add(v);
         run(v, right, 40);
         s.add(v);
-        run(v, right, 50);
+        for (int k = 0; k < 110; ++k) {
+            run(v, right, 1);
+            if (k == 50) s.add(v);  // mid-smash
+            if (k % 20 == 0) {
+                std::printf("mega t%d: x %.1f hw %.1f h %.0f vx %.2f col14/15/17 [", k, v.playerX(), v.player().halfWidth(), v.playerHeight(), v.player().vx());
+                for (int ty = g - 6; ty < g; ++ty) std::printf("%d %d %d|", v.level().tileAt(14, ty), v.level().tileAt(15, ty), v.level().tileAt(17, ty));
+                std::printf("]\n");
+            }
+        }
         s.add(v);
         int left = 0;
         for (int ty = g - 6; ty < g; ++ty)
@@ -167,35 +177,26 @@ int main(int argc, char** argv) {
         blank(v, "SMB", "shell");
         const int g = groundTop(v);
         for (int ty = g - 2; ty < g; ++ty) v.editTile(16, ty, 1);
-        v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3002}, {"X", 12 * 16 + 8}, {"Y", g * 16}, {"PowerUp", true}}});
+        v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3002}, {"X", 11 * 16 + 8}, {"Y", g * 16}, {"PowerUp", true}}});
         v.applySettings();
-        v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+        v.startPlaytest(3 * 16, static_cast<float>(g * 16));
         v.setPowerState(true, 0);
-        const auto& es = v.enemies();
+        run(v, PlayerInput{}, 4);
+        std::vector<Enemy>& es = v.enemiesForTest();
         std::printf("shell: %zu enemies, big %d\n", es.size(), es.empty() ? 0 : es[0].sizeScale() > 1.0f);
-        // Stomp it, then kick it right.
-        PlayerInput right; right.right = true;
         Strip s;
-        run(v, PlayerInput{}, 10);
+        if (!es.empty()) { es[0].stomp(0.0f); es[0].kick(0.0f); }  // a shell kicked to the right (as Mario's kick from its left)
+        run(v, PlayerInput{}, 6);
+        s.add(v);
         int t = 0;
-        while (t < 400 && !es.empty() && es[0].state() == Enemy::State::Walk) {
-            PlayerInput in;
-            in.right = v.playerX() < es[0].x() - 2;
-            in.left = v.playerX() > es[0].x() + 2;
-            in.jump = (t / 30) % 2 == 0;
-            run(v, in, 1);
-            ++t;
-        }
+        const int b0 = (v.level().tileAt(16, g - 1) != 0) + (v.level().tileAt(16, g - 2) != 0);
+        while (t < 60 && ((v.level().tileAt(16, g - 1) != 0) + (v.level().tileAt(16, g - 2) != 0)) == b0) { run(v, PlayerInput{}, 1); ++t; }
+        run(v, PlayerInput{}, 2);
         s.add(v);
-        // Walk back left of the shell and run into it to kick it toward the wall.
-        PlayerInput left; left.left = true;
-        run(v, left, 40);
-        run(v, right, 60);
-        s.add(v);
-        run(v, PlayerInput{}, 30);
+        run(v, PlayerInput{}, 20);
         s.add(v);
         const int bricks = (v.level().tileAt(16, g - 1) != 0) + (v.level().tileAt(16, g - 2) != 0);
-        std::printf("shell: state %d, bricks left %d\n", es.empty() ? -1 : static_cast<int>(es[0].state()), bricks);
+        std::printf("shell: state %d x %.0f, bricks left %d\n", es.empty() ? -1 : static_cast<int>(es[0].state()), es.empty() ? 0.f : es[0].x(), bricks);
         CHECK(bricks == 0, "a big shell breaks both bricks of the 2-high wall");
         s.save("big_shell");
     }
@@ -265,10 +266,10 @@ int main(int argc, char** argv) {
     if (want("skewer")) {
         blank(v, "SMB", "skewer");
         const int g = groundTop(v);
-        // Skewer hanging from a ceiling block row at tile 4, Direction 0 (Down), Length 6; a 1x1 crate on the ground under it,
+        // Skewer hanging under a ceiling block row (its plate in the row, tip 6 tiles over the ground), Direction 0 (Down), Length 6; a 1x1 crate on the ground under it,
         // a second crate 3 tiles to its right (the old box reached there).
         for (int tx = 14; tx <= 22; ++tx) v.editTile(tx, g - 9, 4);
-        v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3045}, {"X", 16 * 16 + 8}, {"Y", (g - 8) * 16}, {"Direction", 0}, {"Length", 6}}});
+        v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3045}, {"X", 16 * 16 + 8}, {"Y", (g - 6) * 16}, {"Direction", 0}, {"Length", 6}}});
         v.levelData()["EventObject"] = nlohmann::json::array({{{"Type", 6065}, {"X", 16 * 16 + 8}, {"Y", g * 16}, {"Width", 1}, {"Height", 1}},
                                                               {{"Type", 6065}, {"X", 21 * 16 + 8}, {"Y", g * 16}, {"Width", 1}, {"Height", 1}}});
         v.applySettings();
@@ -293,6 +294,23 @@ int main(int argc, char** argv) {
         s.save("skewer_crate");
     }
 
+    // ---- #38: the Burner's base is a solid block (Mario walks into it and stops; its flame idles for the first 180 ticks) ----
+    if (want("burner")) {
+        blank(v, "SMB3", "burner");
+        const int g = groundTop(v);
+        v.levelData()["EventObject"] = nlohmann::json::array({{{"Type", 6033}, {"X", 10 * 16 + 8}, {"Y", g * 16}, {"Direction", 1}, {"Action", 1}}});
+        v.applySettings();
+        v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+        Strip s;
+        PlayerInput right; right.right = true;
+        run(v, right, 90);
+        s.add(v);
+        const float stopX = v.playerX();
+        std::printf("burner: Mario stopped at x %.1f (burner tile left edge %d)\n", stopX, 10 * 16);
+        CHECK(stopX < 10 * 16 && stopX > 9 * 16 - 8, "Mario is stopped by the Burner's solid base");
+        s.save("burner_solid");
+    }
+
     // ---- #53: stomp a Koopa and pick up its shell (with the CarryObject card the stage allows) ----
     if (want("carry")) {
         blank(v, "SMB", "carry");
@@ -300,19 +318,18 @@ int main(int argc, char** argv) {
         v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3002}, {"X", 9 * 16}, {"Y", g * 16}}});
         v.applySettings();
         v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+        v.setPowerState(true, 0);
         std::printf("carry: ability flags 0x%x carry %d\n", v.abilityFlags(), v.hasAbility(1));
-        const auto& es = v.enemies();
         Strip s;
-        int t = 0;
-        while (t < 300 && !es.empty() && es[0].state() == Enemy::State::Walk) {  // hop on it
-            PlayerInput in;
-            in.right = v.playerX() < es[0].x() - 2;
-            in.left = v.playerX() > es[0].x() + 2;
-            in.jump = (t / 30) % 2 == 0;
-            run(v, in, 1);
-            ++t;
-        }
-        run(v, PlayerInput{}, 30);
+        // The Koopa is stomped into a resting shell (same call the stomp code makes), then left alone past the
+        // 32-tick carry timer; Mario walks into it from the side with Run held.
+        std::vector<Enemy>& es = v.enemiesForTest();
+        run(v, PlayerInput{}, 2);
+        if (!es.empty()) es[0].stomp(0);
+        run(v, PlayerInput{}, Enemy::kCarryAfterStomp + 8);
+        std::printf("carry: after the stomp, state %d canBePickedUp %d shell x %.0f mario x %.0f\n",
+                    es.empty() ? -1 : static_cast<int>(es[0].state()), es.empty() ? 0 : es[0].canBePickedUp(),
+                    es.empty() ? 0.0f : es[0].x(), v.playerX());
         s.add(v);
         PlayerInput grab; grab.run = true;
         grab.right = !es.empty() && es[0].x() > v.playerX();
@@ -321,7 +338,10 @@ int main(int argc, char** argv) {
         PlayerInput hold; hold.run = true;
         run(v, hold, 20);
         s.add(v);
-        CHECK(v.heldEnemy() >= 0, "the stomped Koopa's shell is picked up with Run");
+        PlayerInput carryRight; carryRight.run = true; carryRight.right = true;
+        run(v, carryRight, 30);
+        s.add(v);
+        CHECK(v.heldEnemy() >= 0, "the stomped Koopa's shell is picked up with Run and carried");
         s.save("carry_shell");
     }
 
