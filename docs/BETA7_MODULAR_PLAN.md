@@ -244,6 +244,19 @@ default for static files), `Content-Length`, and the MIME type `application/octe
   `make_3ds_data.py` (no @2x files, big layers halved). `null` = not offered on that platform. PC, Android and Wii U
   share one file.
 
+### packs.json is signed (every platform; Dec 14, needed for the Wii's plain-http download)
+The server also serves `packs.json.sig`: an **ed25519** signature of the exact packs.json bytes. The public key is built
+into the game (`game/packs/PackKey.h`, 32 bytes); the private key stays on Anthony's PC (`E:\mvr_keys\packs_ed25519.key`,
+never in git, never uploaded), and `make_theme_packs.py --sign <key>` writes the .sig next to packs.json.
+- The game verifies the signature before it trusts the list, on **every** platform, https or not. A bad or missing
+  signature means "list unavailable"; packs already installed keep working.
+- Each pack's sha256 comes from that signed list, so a pack fetched over plain http (Wii) or from a Drive mirror can't be
+  swapped: a changed byte fails the hash and the file is deleted.
+- Library: Monocypher (`crypto_eddsa_check`, one .c file, BSD-2/CC0, ~2k lines, no OS calls), so it builds the same
+  on PC, Android, 3DS, Wii, Wii U. Fetched like json/miniz (FetchContent, pinned commit). The hash is SHA-512 inside
+  Monocypher; pack hashes stay SHA-256 (our small built-in one).
+- Key rotation: the game holds a list of public keys (one now); a new key ships in a game update before it is used.
+
 ### Setup steps (Anthony does the account side; nothing is uploaded without his OK)
 
 1. In his host's DNS: a `themes` record (A or CNAME) pointing at the AntonRetro server.
@@ -391,8 +404,8 @@ automatically when one of those languages is picked. Everything else stays in th
 
 One downloader for all platforms (`game/packs/PackDownloader`, step 4). It runs on a worker thread through `net::httpRequest`,
 with a new ranged / streamed variant: `httpDownload(url, file, fromByte, progress)`. Per platform that is WinHTTP, Android
-HttpURLConnection, 3DS httpc and Wii U NSSL. The Wii has no TLS (plain-HTTP sockets only), so it gets an http mirror
-or manual install (below).
+HttpURLConnection, 3DS httpc and Wii U NSSL. The Wii has no TLS (plain-HTTP sockets only): it downloads over plain
+http, made safe by the signed packs.json (section 2), and manual install stays as the fallback (below).
 
 1. **Get packs.json** (cached in `userDir()/ThemePacks/packs.json`, so the list shows offline with the last data).
 2. **Pick**: one pack, or **Download all** (in order: MarioCore first, then whatever `requires` needs, then the rest
@@ -442,9 +455,28 @@ This replaces the hard-coded `addonNames()` list (`Wonder` becomes just another 
 `MultiverseRevival.Wonder.pak` next to the exe stays mounted for one beta as migration). Each mounted pak costs only its
 index in RAM (~50-150 bytes per file: a 1,000-file style is ~100 KB).
 
-**Wii**: no https. Two options, *Anthony decides*: (a) a plain-http mirror on antonretro.com for the Wii only
-(checksummed, so tampering is caught), or (b) Wii = manual install only (copy packs to the SD card). Recommendation:
-**(b) for Beta 7**, (a) later if wanted.
+**Wii: online download over plain http, plus manual install** (Anthony, Dec 14: "I'd like to make it also online").
+- **Server**: `http://themes.antonretro.com/wii/` serves the same `packs.json`, `packs.json.sig` and `packs/3ds/…`
+  files (the shrunk console builds) with **no http→https redirect** on that path (one rule in the host's config; every
+  other path keeps forcing https). The Wii reads `ThemePacksUrlWii` (default that address); every other platform uses https.
+- **Safety**: http can be tampered with, so the Wii trusts only what the signed list says: signature checked with the
+  built-in ed25519 key, then each pack's sha256 from that list. A tampered list or pack is refused, never mounted.
+- **Network stack (checked)**: the Wii has no BSD sockets in our build today (`HttpSockets.cpp` skips `__WII__`, so
+  `net::httpRequest` answers "not available"). libogc has a full IOS socket API in `network.h` (installed:
+  `net_init`, `net_gethostbyname`, `net_socket`, `net_connect`, `net_send`, `net_recv`, `net_poll`, `net_fcntl`,
+  `net_close`). The plan: `HttpWii.cpp` = the same `PlainSocket` Transport as `HttpSockets.cpp` with those calls (and
+  `net_poll` for the capped waits), on top of the shared `HttpWire` (request/headers/chunked parsing). `net_init()` runs
+  once on a worker thread at the first network use (it can take a few seconds while IOS brings the Wi-Fi up; DHCP from
+  the Wii's own connection settings).
+- **Streamed to SD + resume**: the same `httpDownload` as the other platforms: 32 KB receive buffer, written straight
+  to `sd:/apps/MultiverseRevival/ThemePacks/<id>.mvrpack.part`, `Range: bytes=N-` resume, sha256 on the same chunks.
+  RAM use is ~100 KB whatever the pack size (the Wii has 24 MB MEM1 + 64 MB MEM2; the game already uses most of it, so
+  nothing is ever held whole). SD writes go in 256 KB batches (FAT32 + the SD driver are slow on small writes).
+- **Speed (guess)**: the Wii's Wi-Fi through IOS gives roughly 0.3-1 MB/s: MarioCore's shrunk 3DS/Wii build (~50 MB)
+  in 1-3 minutes, a style pack in under a minute. The screen shows MB/s and time left.
+- **If it doesn't work** (IOS sockets too slow or flaky on real hardware), the Wii keeps manual install only and the
+  screen shows the SD path instead of the Download buttons. Proof: a real-Wii (or Dolphin with networking) download of
+  one pack, cut mid-way and resumed.
 
 ---
 
@@ -552,7 +584,8 @@ Xbox-style pad, launched from AntonOS → Games → Ports.**
 | 2 | Base clean-up audit tool: lists every base file with no free/own source (hash vs Demo 2.1 / v7.x / 2019) | report = 0 rows before release |
 | 3 | `make_theme_packs.py` (per-style .mvrpacks with MarioCore copies + junk left out, icons, packs.json) + `mountThemePacks` in Vfs (replaces addonNames) | vfs test: base + 2 paks mount, StyleCatalog lists them; a snapshot of an SMB3 level from a pak |
 | 3b | Importer (1b): community zip / folder / old Mario Multiverse install → .mvrpack; `.mvrpack` file type (Windows button, Android intent) | test: import all 11 archive zips, sizes match section 3, a zip-slip zip refused |
-| 4 | Downloader: streamed/ranged `httpDownload`, .part + resume, sha256, space check | test against a local http server: cut mid-way, resume, bad hash |
+| 4 | Downloader: streamed/ranged `httpDownload`, .part + resume, sha256, space check; signed packs.json (ed25519, Monocypher) | test against a local http server: cut mid-way, resume, bad hash, bad/missing signature |
+| 4w | Wii: `HttpWii.cpp` (libogc net_* sockets) + plain-http `ThemePacksUrlWii` | Dolphin/real Wii: one pack downloaded, cut and resumed; fallback = manual install |
 | 5 | Theme Packs screen (two tabs, icons, D-pad) | shots at 720p + 400×240, pad-only walkthrough |
 | 6 | Missing-pack prompt (levels, online, editor picker) | test + shot |
 | 7 | Base release in `make_release.ps1 -Base` for all platforms; CLAUDE.md rule 3 updated | zip sizes vs section 4 |
@@ -564,6 +597,6 @@ Xbox-style pad, launched from AntonOS → Games → Ports.**
 1. ~~The default look~~ **Decided Dec 14: CandyArcade is the default, Stickman a side extra.**
 2. **Jingles, menu music and sound effects** CandyArcade lacks (Starman, P-Switch, clear, death, title...; ~129 SFX):
    CC0 / free sets, or new original ones? And Stickman's soundfont: a small CC0 one or GeneralUser GS (~30 MB)?
-3. **Wii downloads**: manual install only for Beta 7 (recommended), or a plain-http mirror?
-4. **MarioCore** as one shared pack every Mario style needs (recommended: without it each of ~30 Mario packs re-ships the shared files: measured, all packs are 4.7 GB with copies vs 2.5 GB without), or self-contained
+3. ~~Wii downloads~~ **Decided Dec 14: online over plain http (signed packs.json) + manual install as fallback.**
+4. **MarioCore** *(going ahead with one shared pack unless Anthony says otherwise, Dec 14)* as one shared pack every Mario style needs (recommended: without it each of ~30 Mario packs re-ships the shared files: measured, all packs are 4.7 GB with copies vs 2.5 GB without), or self-contained
    packs?
