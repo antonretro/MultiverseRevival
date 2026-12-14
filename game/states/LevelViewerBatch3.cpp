@@ -599,7 +599,19 @@ void LevelViewer::spawnBatch3() {
                     // The 16x16 base is solid on every side (#38) [C]: the 2019 Burner ctor @ 0x005a56e0 sets EventObjectBase +0x0 = 1
                     // and Burner doesn't override slot 175, "solid from side N" (EventObjectBase::vfunction175 returns +0x0;
                     // OneWayWall overrides it per side, CraftedCloud returns side == 1 only, i.e. a top-only cloud).
-                    setStructureSolid(static_cast<int>(std::floor(x / Level::kTileSize)), static_cast<int>(std::floor((y - 1.0f) / Level::kTileSize)), true);
+                    // Every column the 16 px base covers (x is its centre, so an off-grid burner spans two); a cell that is already
+                    // semi-solid (2) keeps that value.
+                    {
+                        const int by = static_cast<int>(std::floor((y - 1.0f) / Level::kTileSize));
+                        const int bx0 = static_cast<int>(std::floor((x - 8.0f) / Level::kTileSize));
+                        const int bx1 = static_cast<int>(std::floor((x + 7.99f) / Level::kTileSize));
+                        for (int bx = bx0; bx <= bx1; ++bx) {
+                            if (bx < 0 || by < 0 || bx >= level_.widthTiles || by >= level_.heightTiles) continue;
+                            const size_t i = static_cast<size_t>(by) * level_.widthTiles + bx;
+                            if (i < structureSolid_.size() && structureSolid_[i] == 2) continue;
+                            setStructureSolid(bx, by, true);
+                        }
+                    }
                     break;
                 case 6054:
                     b3_.banzaiBlasters.emplace_back(x, y, num(o, "Interval", BanzaiBillBlaster::kDefaultIntervalSeconds));
