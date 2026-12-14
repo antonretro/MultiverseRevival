@@ -538,10 +538,12 @@ Canvas begin(SDL_Renderer* r, int outW, int outH) {
     g.canvas.w = ow / s;
     g.canvas.h = oh / s;
     // Auto = the smooth font at every size (Anthony Dec 10: the pixel fallback in small windows was "really ugly"); Pixel stays a choice.
-    // canvas.pixel is the SMALL-SCREEN layout (under 2 px per u: the 3DS / 400x240 / 480p sizes the compact layouts were made
-    // for); the font itself stays smooth there (pixelText) and never draws under kMinSmoothPx (Beta 6.5 rows 168 / 176: 5 px
-    // smooth text was unreadable at 320x240).
-    g.canvas.pixel = g.forcePixel || g.menuFont == 2 || s < 2;
+    // canvas.pixel is the SMALL-SCREEN layout: an output under 480 lines (the 3DS, 400x240 / 320x240, a tiny window), the same
+    // test as canvasHeight's designed 240, which the compact layouts were made for. It is keyed on the output size, never on
+    // the scale: a PC window at a small UI size (720p at 80%, 1080p at 50%) keeps the full layout (review of Beta 6.5 #168).
+    // The font stays smooth there (pixelText) and never draws under kMinSmoothPx (rows 168 / 176: 5 px smooth text was
+    // unreadable at 320x240).
+    g.canvas.pixel = g.forcePixel || g.menuFont == 2 || oh < 480;
     look();
     return g.canvas;
 }
@@ -586,6 +588,17 @@ static std::string ownUiFont(const char* file) {
     return p.empty() ? vfs::baseDir() + "Resources/Font/" + file : p;
 }
 
+// The size the faces are baked at, and how many faces load. Desktop / Android: 56 px, four faces (sharp at 4K).
+// 3DS / Wii (review of Beta 6.5): 22 px in a 512x512 atlas, Regular + Bold only; their screens never draw text bigger
+// than ~24 px, and linear memory on an Old 3DS cannot spare ~16 MB of font atlases.
+#if defined(__3DS__) || defined(__WII__)
+constexpr int kAtlasPx = 22;
+constexpr bool kFewFaces = true;
+#else
+constexpr int kAtlasPx = 56;
+constexpr bool kFewFaces = false;
+#endif
+
 static void loadDisplayFace(SDL_Renderer* r) {
     State& g = st();
     if (!r) return;
@@ -604,11 +617,12 @@ static void loadDisplayFace(SDL_Renderer* r) {
             paths.push_back(d + "/Fonts/" + file);
         }
         paths.push_back(own + file);
-        g.fonts.display = TrueTypeFont::load(r, paths, 56);
+        g.fonts.display = TrueTypeFont::load(r, paths, kAtlasPx);
         g.fonts.customDisplay = static_cast<bool>(g.fonts.display);
     }
     if (!g.fonts.customDisplay) {
-        g.fonts.display = TrueTypeFont::load(r, {dir + "seguibl.ttf", ownUiFont("ui-black.ttf"), dir + "segoeuib.ttf", ownUiFont("ui-bold.ttf"), ownUiFont("ui.ttf")}, 56);
+        if (kFewFaces) g.fonts.display.reset();  // 3DS / Wii: the default header is the Bold face (face() falls back)
+        else g.fonts.display = TrueTypeFont::load(r, {dir + "seguibl.ttf", ownUiFont("ui-black.ttf"), dir + "segoeuib.ttf", ownUiFont("ui-bold.ttf"), ownUiFont("ui.ttf")}, kAtlasPx);
     }
 }
 
@@ -641,13 +655,23 @@ void loadFonts(SDL_Renderer* r) {
     if (g.fontsTried) return;
     g.fontsTried = true;
     g.fonts.renderer = r;
+    const Uint32 t0 = SDL_GetTicks();  // (SDL_GetTicks: the 3DS / Wii SDL ports predate SDL_GetTicks64)
     std::string dir;
     if (const char* win = std::getenv("WINDIR")) dir = std::string(win) + "/Fonts/";
-    g.fonts.regular = TrueTypeFont::load(r, {dir + "segoeui.ttf", ownUiFont("ui.ttf"), dir + "arial.ttf"}, 56);
-    g.fonts.bold = TrueTypeFont::load(r, {dir + "seguisb.ttf", ownUiFont("ui-semibold.ttf"), dir + "segoeuib.ttf", ownUiFont("ui.ttf")}, 56);
-    g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", ownUiFont("ui-bold.ttf"), dir + "seguisb.ttf", ownUiFont("ui.ttf")}, 56);
+    g.fonts.regular = TrueTypeFont::load(r, {dir + "segoeui.ttf", ownUiFont("ui.ttf"), dir + "arial.ttf"}, kAtlasPx);
+    if (kFewFaces) {
+        // 3DS / Wii (review of Beta 6.5): two faces only, Regular + Bold (ui-bold); Heavy and the default Display header
+        // fall back to Bold in face(). Four 1024x1024 atlases were ~16 MB of textures plus ~1,300 glyphs rasterised on
+        // the CPU at boot.
+        g.fonts.bold = TrueTypeFont::load(r, {ownUiFont("ui-bold.ttf"), ownUiFont("ui-semibold.ttf"), ownUiFont("ui.ttf")}, kAtlasPx);
+    } else {
+        g.fonts.bold = TrueTypeFont::load(r, {dir + "seguisb.ttf", ownUiFont("ui-semibold.ttf"), dir + "segoeuib.ttf", ownUiFont("ui.ttf")}, kAtlasPx);
+        g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", ownUiFont("ui-bold.ttf"), dir + "seguisb.ttf", ownUiFont("ui.ttf")}, kAtlasPx);
+    }
     // Menu headers (Anthony, 2026-12-01 & 2026-12-03 row 46): Default / Mario / Mario Maker / Pixel.
     loadDisplayFace(r);
+    SDL_Log("kit fonts: %d face(s) at %d px in %llu ms", (g.fonts.regular ? 1 : 0) + (g.fonts.bold ? 1 : 0) + (g.fonts.heavy ? 1 : 0) +
+            (g.fonts.display ? 1 : 0), kAtlasPx, static_cast<unsigned long long>(SDL_GetTicks() - t0));
     if (g.fonts.bold) g.fonts.bold->setBold(true);
     if (g.fonts.heavy) g.fonts.heavy->setBold(true);
     setTextLanguage(lang::current());

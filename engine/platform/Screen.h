@@ -264,9 +264,19 @@ private:
             // "looks pretty nice", then he asked for percentages in his own words.)
             // Beta 6.5 #1 (Dec 10, his own words: "why not just make it percentages for the whole thing? That way you can
             // adjust whatever"): the Small / Medium / Large steps above are replaced by editorPercent, smooth in the window
-            // height (outH / 400 at 100%), rounded to quarter pixels.
+            // height, rounded to quarter pixels. 100% = outH / 480: 2.25 px per unit at 1080p, 1.5 at 720p, 3 at 1440p,
+            // the old Small, so the default is "1-2 steps smaller" than Beta 6's Medium (3.5 at 1080p) as he asked.
             const int pct = std::clamp(editorPercent, kEditorPercentMin, kEditorPercentMax);
-            uiScale = std::max(1.0f, std::round(outH * pct / (400.0f * 100.0f) * 4.0f) / 4.0f);
+            uiScale = std::max(1.0f, std::round(outH * pct / (480.0f * 100.0f) * 4.0f) / 4.0f);
+#if defined(__3DS__) || defined(__WII__)
+            // Small screens: the editor canvas never gets smaller than its 416x240 design size, whatever the percent
+            // (3DS at 190-200% was 1.25 px per unit = a 320x192 canvas; Wii 480i at 100% the same).
+            {
+                const float fitDesign = std::max(1.0f, std::floor(std::min(outW / static_cast<float>(kWorldW),
+                                                                           outH / static_cast<float>(kWorldH)) * 4.0f) / 4.0f);
+                if (uiScale > fitDesign) uiScale = fitDesign;
+            }
+#endif
             // Text never under 2 px per unit (12 px text: smaller, thin letters drop out, e.g. 720p's 1.75).
             editorTextScale = uiScale < 2 ? 2.0f : 0.0f;
             if (editorFitMenu) {

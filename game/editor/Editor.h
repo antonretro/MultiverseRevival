@@ -265,6 +265,8 @@ public:
     static constexpr int kSizeSmall = 85, kSizeMedium = 100, kSizeLarge = 120;
     void setEditorPercent(int pct);
     int editorPercent() const { return getEditorPct_ ? getEditorPct_() : editorPct_; }
+    // The old editor_ui.json "Scale" (v6 and older) as its preset percent, or 0 when the file had none (EditorDock.cpp).
+    int legacyEditorPercent() const { return legacyPct_; }
     // The app keeps the size in GameConfig (the same setting as Options > Editor size); without hooks (tests) the editor's own.
     void setEditorSizeHooks(std::function<int()> get, std::function<void(int)> set) {
         getEditorPct_ = std::move(get);
@@ -726,9 +728,16 @@ private:
     std::vector<Field> customBlockFields() const;
     void openCustomBlocks(int block = 0);  // the Custom blocks panel on block 0..7
     // Row 153: a Custom Block 900-907 the level has no picture for yet: its palette slot shows "+" and a click makes it.
+    // Row 153: a slot is empty only while it is exactly the default (no picture AND every property untouched, the default
+    // name included); a block with properties but no picture is a real block that can be picked and dragged (review).
     bool customBlockEmpty(int type) const {
         const CustomBlockDef* d = viewer_.customBlocks().def(type);
-        return d && d->pixelArtId.empty();
+        if (!d) return false;
+        const CustomBlockDef fresh{};
+        return d->pixelArtId.empty() && d->bounceOnHit == fresh.bounceOnHit && d->canHurtPlayer == fresh.canHurtPlayer &&
+               d->canKillEnemy == fresh.canKillEnemy && d->canKillPlayer == fresh.canKillPlayer &&
+               d->collideWith == fresh.collideWith && d->friction == fresh.friction && d->strength == fresh.strength &&
+               d->name == "Custom Block #" + std::to_string(type - CustomBlocks::kFirst + 1);
     }
     void customBlockChanged(const std::string& key);
     void importTileSetFromFile();
@@ -760,6 +769,7 @@ private:
     // modern layout
     bool classic_ = false;
     int editorPct_ = ScreenLayout::kEditorPercentDefault;  // the size without the app's hooks (tests)
+    int legacyPct_ = 0;  // editor_ui.json's old "Scale" as a percent (0 = none), for the one-time carry-over
     std::function<int()> getEditorPct_;
     std::function<void(int)> setEditorPct_;
     int menuOpen_ = -1;                // open drop-down (0 File .. 5 Window, 6 Preferences, 7 Colour theme), -1 none

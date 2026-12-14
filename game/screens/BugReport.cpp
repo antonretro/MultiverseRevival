@@ -2,6 +2,7 @@
 #include <SDL_image.h>
 #ifdef __ANDROID__
 #include <SDL_system.h>
+#include <jni.h>
 #endif
 #include <miniz.h>
 #include <cctype>
@@ -33,6 +34,49 @@ void ringOut(void* data, int category, SDL_LogPriority priority, const char* mes
     if (gPrev) gPrev(gPrevData, category, priority, message);
     (void)data;
 }
+
+#ifdef __ANDROID__
+// com.antonretro.multiverse.ReportBridge.saveToDownloads(src, name): the shared Downloads path, or "" when it could not copy.
+// The class comes through the activity's class loader (as engine/net/HttpAndroid.cpp: FindClass alone sees system classes).
+std::string copyToDownloads(const std::string& src, const std::string& name) {
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
+    if (!activity) return {};
+    std::string out;
+    jclass actCls = env->GetObjectClass(activity);
+    jmethodID getLoader = env->GetMethodID(actCls, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject loader = getLoader ? env->CallObjectMethod(activity, getLoader) : nullptr;
+    jclass loaderCls = env->FindClass("java/lang/ClassLoader");
+    jmethodID loadClass = env->GetMethodID(loaderCls, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+    jstring cname = env->NewStringUTF("com.antonretro.multiverse.ReportBridge");
+    jclass bridge = loader && loadClass ? static_cast<jclass>(env->CallObjectMethod(loader, loadClass, cname)) : nullptr;
+    if (env->ExceptionCheck()) { env->ExceptionClear(); bridge = nullptr; }
+    if (bridge) {
+        jmethodID m = env->GetStaticMethodID(bridge, "saveToDownloads", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+        if (m) {
+            jstring js = env->NewStringUTF(src.c_str());
+            jstring jn = env->NewStringUTF(name.c_str());
+            jstring res = static_cast<jstring>(env->CallStaticObjectMethod(bridge, m, js, jn));
+            if (env->ExceptionCheck()) { env->ExceptionClear(); res = nullptr; }
+            if (res) {
+                if (const char* c = env->GetStringUTFChars(res, nullptr)) { out = c; env->ReleaseStringUTFChars(res, c); }
+                env->DeleteLocalRef(res);
+            }
+            env->DeleteLocalRef(js);
+            env->DeleteLocalRef(jn);
+        } else {
+            env->ExceptionClear();
+        }
+        env->DeleteLocalRef(bridge);
+    }
+    env->DeleteLocalRef(cname);
+    env->DeleteLocalRef(loaderCls);
+    if (loader) env->DeleteLocalRef(loader);
+    env->DeleteLocalRef(actCls);
+    env->DeleteLocalRef(activity);
+    return out;
+}
+#endif
 }  // namespace
 
 void installLogRing() {
@@ -80,8 +124,9 @@ std::string save(SDL_Renderer* r, const LevelViewer& v, const std::string& build
     std::error_code ec;
     fs::path dir;
 #ifdef __ANDROID__
-    // Discord report (Beta 6.5): on Android the button did nothing (the report was PC only). The app's own folder on the shared
-    // storage (Android/data/<app>/files/BugReports): reachable over USB and from file managers, no storage permission needed.
+    // Discord report (Beta 6.5): on Android the button did nothing (the report was PC only). The zip is made in the app's
+    // own folder (Android/data/<app>/files/BugReports, no permission needed), then copied to the shared Downloads at the end
+    // (copyToDownloads): Android 11+ hides Android/data from file managers and the Discord picker.
     if (const char* ext = SDL_AndroidGetExternalStoragePath()) dir = fs::path(ext) / "BugReports";
     else if (const char* in = SDL_AndroidGetInternalStoragePath()) dir = fs::path(in) / "BugReports";
     else return {};
@@ -144,6 +189,15 @@ std::string save(SDL_Renderer* r, const LevelViewer& v, const std::string& build
         return {};
     }
     SDL_Log("Bug report: %s", scrub(zip.string()).c_str());
+#ifdef __ANDROID__
+    // Android 10+: copy it into the shared Downloads (platform/android/.../ReportBridge.java), where file managers and the
+    // Discord picker can reach it; the app-folder copy is then removed. Android 9 and older keep the app folder (reachable).
+    if (const std::string shared = copyToDownloads(zip.string(), zip.filename().string()); !shared.empty()) {
+        fs::remove(zip, ec);
+        SDL_Log("Bug report: copied to %s", shared.c_str());
+        return shared;
+    }
+#endif
     return zip.string();
 #endif
 }

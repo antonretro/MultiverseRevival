@@ -107,10 +107,19 @@ void Editor::loadUiPrefs() {
     const int version = get("Version", 1);
     classic_ = false;  // Anthony: the Classic layout is removed; a saved "Classic": true is ignored
     // The size is a percentage now (Beta 6.5 #1, GameConfig "EditorScalePercent" in the app; "ScalePercent" here only
-    // without the app's hooks). The old Small / Medium / Large "Scale" (v6 and older) is not carried over: everyone
-    // starts at the new default, 100%, which is smaller than every old size at 1080p.
-    if (version >= 7) editorPct_ = std::clamp(get("ScalePercent", ScreenLayout::kEditorPercentDefault),
-                                              ScreenLayout::kEditorPercentMin, ScreenLayout::kEditorPercentMax);
+    // without the app's hooks). The old Small / Medium / Large "Scale" (v6 and older) becomes its preset once (85 / 100 /
+    // 120%, review of Beta 6.5 #1): legacyEditorPercent() hands it to the app, which saves it as EditorScalePercent
+    // only when the config has none yet.
+    if (version >= 7) {
+        editorPct_ = std::clamp(get("ScalePercent", ScreenLayout::kEditorPercentDefault),
+                                ScreenLayout::kEditorPercentMin, ScreenLayout::kEditorPercentMax);
+    } else {
+        const int oldScale = get("Scale", 0);
+        if (oldScale >= 1 && oldScale <= 3) {
+            legacyPct_ = oldScale == 1 ? kSizeSmall : oldScale == 3 ? kSizeLarge : kSizeMedium;
+            editorPct_ = legacyPct_;
+        }
+    }
     try { if (j.contains("Favourites")) favs_ = j["Favourites"].get<std::vector<int>>(); } catch (const std::exception&) {}
     try { if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>(); } catch (const std::exception&) {}
     showRecent_ = get("ShowRecent", false);
@@ -195,7 +204,7 @@ void Editor::syncLayout() {
 }
 
 // THE one place the editor's size is written (#83 / #46, Anthony: it kept falling back to Large). The size is the saved percentage
-// (editorPercent() -> ScreenLayout::finishUi: 2.75 px per unit at 1080p and 100%); every entry path (open, setZoom, the classic toggle, the size
+// (editorPercent() -> ScreenLayout::finishUi: 2.25 px per unit at 1080p and 100%); every entry path (open, setZoom, the classic toggle, the size
 // buttons, each tick) comes through here, so the game's own UI percent can never be what the editor lays out with.
 void Editor::applySavedUiSize() {
     ScreenLayout& s = screenLayout();
