@@ -4052,13 +4052,24 @@ void LevelViewer::updateEnemies() {
             };
             // A big shell (Big Koopa / Size 2: 32 px tall) meets the wall along its whole height: every block in that column
             // within its box is hit, not just the first one (Beta 6.5 row 174, Anthony: "big shells should plow through").
-            // A head bump (tx / ty from moveY, wallTx = the shell's own column) stays one tile. Ours, like the rule above.
+            // It still bounces back off the wall after the hit, as every shell does (the bounce is 2.1's whole wall rule [C],
+            // see above); "plow" here = the full height breaks, not that the shell keeps going. A head bump (tx / ty from
+            // moveY, wallTx = the shell's own column) stays one tile. Ours, like the rule above. On / Off switches flip the
+            // whole stage, so a column of them is hit once per bump (two hits = no change).
             int hit = 0;
             if (e.sizeScale() > 1.0f && ty >= 0 && tx != static_cast<int>(std::floor(e.x() / T))) {
                 const int r0 = static_cast<int>(std::floor((e.y() - e.height() + 1.0f) / T));
                 const int r1 = static_cast<int>(std::floor((e.y() - 1.0f) / T));
-                for (int by = r0; by <= r1; ++by)
-                    if (isBlock(tx, by)) { hitBlock(tx, by, true); ++hit; }
+                bool switched = false;
+                for (int by = r0; by <= r1; ++by) {
+                    if (!isBlock(tx, by)) continue;
+                    if (level_.tileAt(tx, by) == 0xB0) {
+                        if (switched) continue;
+                        switched = true;
+                    }
+                    hitBlock(tx, by, true);
+                    ++hit;
+                }
             } else if (isBlock(tx, ty)) {
                 hitBlock(tx, ty, true);
                 ++hit;
