@@ -1825,8 +1825,9 @@ void LevelViewer::updateBatch3() {
             }
             if (out.hammer) b1_.hammers.emplace_back(db.handX(), db.handY(), db.facing());
             if (db.dying() || db.gone()) continue;
+            // Dry Bowser refuses fireballs: canBeHit FUN_00473160 says no to kinds 2 and 0xc [C]; the fireball bounces off.
             if (fireballHit(db.x(), db.y(), db.halfWidth(), db.height())) {
-                if (db.flash() == 0 && db.hurt()) { score_ += 5000; playSE("Kicked"); } else playSE("HitBlock");
+                playSE("HitBlock");
                 continue;
             }
             bool stomp = false;

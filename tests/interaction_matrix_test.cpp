@@ -190,6 +190,21 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         CHECK(row("imgiant", hit::Giant, {3001, 3002, 3025, 3015}, 4), "Giant Mario: Goomba, Koopa, Dry Bones, Hammer Bro knocked away");
         CHECK(row("imskew2", hit::Skewer, {3001, 3017, 3033}, 2), "Skewer kind: Goomba and Buzzy yes, Boo no (wired in after b65-play)");
 
+        // Fire Mario throws fireballs at Dry Bowser: they bounce off (canBeHit FUN_00473160 refuses kind 2) [C]; his HP stays.
+        v.newLevel("imdrybowser");
+        put(v, "Enemy", {{"Type", 3082}, {"X", 200.0}, {"Y", 208.0}});
+        v.startPlaytest(120, 208);
+        v.setPowerState(true, static_cast<int>(powerup::Form::Fire));
+        play(PlayerInput{}, 2);
+        const int hp0 = v.batch3().dryBowsers.empty() ? -1 : v.batch3().dryBowsers[0].hp();
+        bool dbShot = false;
+        for (int i = 0; i < 40; ++i) {
+            play(i % 12 == 0 ? runPress : PlayerInput{}, 1);
+            if (!dbShot && i == 9) { shot(r, v, shots, "dry_bowser_fireball"); dbShot = true; }
+        }
+        const int hp1 = v.batch3().dryBowsers.empty() ? -2 : v.batch3().dryBowsers[0].hp();
+        CHECK(hp0 > 0 && hp1 == hp0, "Dry Bowser: Mario's fireballs bounce off, his HP stays");
+
         // The block bump under a crate (message 0x33): a Wooden crate on a ? block takes 1 HP, an Ice one 3 [C].
         v.newLevel("imbump");
         for (int tx = 11; tx <= 13; ++tx) v.editTile(tx, 10, 2);  // ? blocks, their top at y = 160
