@@ -551,6 +551,14 @@ void endShadowLayer(SDL_Renderer* r) {
 
 bool shadowLayerActive() { return gShadowLayer; }
 
+void releaseShadowLayer() {
+    if (gShadowLayer || !gLayer) return;  // never mid-frame
+    SDL_DestroyTexture(gLayer);
+    gLayer = nullptr;
+    gShadowCopies.clear();
+    gShadowCopies.shrink_to_fit();
+}
+
 TextureCache::~TextureCache() { forgetTextures(); }
 
 void TextureCache::forgetTextures() {

@@ -5613,7 +5613,9 @@ void LevelViewer::render(double alpha) {
         SDL_Renderer* r;
         ~ShadowLayerGuard() { endShadowLayer(r); }  // nothing if already ended
     } shadowLayerGuard{renderer_};
-    const bool shadows = playing_ && !scenery_ && objectShadow() && beginShadowLayer(renderer_, (bg & 0xFFFFFF) == 0);
+    const bool shadowsWanted = playing_ && !scenery_ && objectShadow();
+    if (!shadowsWanted) releaseShadowLayer();  // Off (the usual case): no layer target kept, no swap (zero cost on 3DS / Wii / Android)
+    const bool shadows = shadowsWanted && beginShadowLayer(renderer_, (bg & 0xFFFFFF) == 0);
 
     // Liquids behind the tiles: the cells of Water / Poison / Lava objects under a main tile (decoration layer, 20). The
     // main-layer liquid (73) and the stage-wide liquid (74) come after the pipes, see below.

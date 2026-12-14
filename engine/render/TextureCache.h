@@ -141,6 +141,9 @@ int spriteFrameCount();  // the count beginSpriteFrame used (tests, the FPS over
 bool beginShadowLayer(SDL_Renderer* r, bool greyOnBlack);
 void endShadowLayer(SDL_Renderer* r);
 bool shadowLayerActive();
+// Frees the layer (made lazily by beginShadowLayer). Window calls it when the world target is resized or closed;
+// LevelViewer calls it every frame shadows are off (one null check), so Off costs nothing: no target, no swap.
+void releaseShadowLayer();
 struct ShadowScope {  // the pictures drawn while one (on) lives cast a shadow
     explicit ShadowScope(bool on = true);
     ~ShadowScope();
