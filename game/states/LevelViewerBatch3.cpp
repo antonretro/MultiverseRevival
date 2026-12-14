@@ -596,6 +596,9 @@ void LevelViewer::spawnBatch3() {
                     break;
                 case 6033:
                     b3_.burners.emplace_back(x, y, num(o, "Direction", BurnerHazard::kDefaultDirection), 180, num(o, "Action", 0), num(o, "Bullet", 0));
+                    // The 16x16 base is solid (#38): the 2019 Burner ctor @ 0x005a56e0 sets EventObjectBase +0x0 = 1, the flag the
+                    // solid objects share (BillBlaster, Cannon, DonutBlock, FlipBlock, Trampolin...) [C flag; "solid" meaning is I].
+                    setStructureSolid(static_cast<int>(std::floor(x / Level::kTileSize)), static_cast<int>(std::floor((y - 1.0f) / Level::kTileSize)), true);
                     break;
                 case 6054:
                     b3_.banzaiBlasters.emplace_back(x, y, num(o, "Interval", BanzaiBillBlaster::kDefaultIntervalSeconds));
