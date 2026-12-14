@@ -567,13 +567,26 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     // Small screens (Beta 6.5 row 168): text never goes under the readable minimum (kit::glyphSize), so when the longest name
     // does not fit its card even at that size, NO card shows a name (not some, not cut-down ones like "CHALL"): the cards are
     // their pictures and the caption under the row names the focused mode in full.
+    // Small screens use the plain heavy font for every card (what is measured is what is drawn: the header font there can be
+    // the skin's bitmap letters, which ran past the card at 400x240, "ADVENTURE" losing its A), or no names when the longest
+    // does not fit with kEdge to spare for the shadow and the strip's rounded corners.
+    enum class NameFont { Header, Plain, None };
+    NameFont how = NameFont::Header;
     if (pix) {
+        constexpr float kEdge = 5.0f;
+        how = NameFont::Plain;
         for (const TitleScreen::Item m : kModes)
-            if (kit::textW(modeName(m), 0.1f, kit::Weight::Display) > room - 1.0f) return;  // 0.1: the smallest it can draw
+            if (kit::textW(modeName(m), 0.1f, kit::Weight::Heavy) > room - kEdge) how = NameFont::None;  // 0.1: the smallest it draws
+        if (how == NameFont::None) return;
     }
     // The card title in the header font (Mario V3), thin outline, soft shadow; the strip + title slide out of the highlighted card.
     kit::cardNameStrip(r, art, strip, lit, col, anim::id("title.strip", static_cast<uint32_t>(item)), [&](float dy, float alpha) {
         kit::Opacity op(alpha);
+        if (how == NameFont::Plain) {  // small screens: white heavy letters with a soft shadow, at the readable minimum
+            kit::textMid(r, label, rc.cx() + 0.5f, strip.y + dy + 0.5f, stripH, 0.1f, kit::argb(0x000000, 0xA0), kit::Align::Center, kit::Weight::Heavy);
+            kit::textMid(r, label, rc.cx(), strip.y + dy, stripH, 0.1f, kit::argb(0xFFFFFF), kit::Align::Center, kit::Weight::Heavy);
+            return;
+        }
         kit::headline(r, label, rc.cx(), strip.y + dy + (stripH - 1) / 2, std::min(stripH * 0.7f, size * 1.5f), room, kit::HeadlineColours::Classic);
     }, 25);  // the title row's cards: the strip stays 25 ticks (Anthony), then slides
 }
