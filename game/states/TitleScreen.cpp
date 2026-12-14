@@ -1018,7 +1018,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             else if (t == kTopOptions) tip = "Options: window, sound, controls, accessibility";
             else if (t == kTopPacks) tip = "Packs: install styles, costumes, music and stages";
             else if (t == kTopGallery) tip = PadPrompts::active ? "Screenshots: the pictures you took" : "Screenshots: the pictures F12 took";
-            else if (t == kTopShop) tip = "Shop: spend your coins on costumes";
+            else if (t == kTopShop) tip = "Shop: spend your coins on extras";
             else if (t == kTopMusic) tip = "Music: listen to every track";
             else if (t == kTopMail) tip = unreadMail_ > 0 ? "Mail - " + std::to_string(unreadMail_) + " unread" : "Mail";
             else if (t == kTopMessages || t == kTopFriends) tip = std::string(topName(t)) + " (needs the online service)";
@@ -1065,7 +1065,7 @@ constexpr TourStep kTour[] = {
     {TitleScreen::kEditor, -1, "Editor", "Build your own levels, play-test them and share them online."},
     {-1, TitleScreen::kTopPacks, "Packs: install everything here",
      "Game styles, costumes, music and stages are separate downloads. Tick the ones you want, or Install all."},
-    {-1, TitleScreen::kTopShop, "Shop", "Spend the coins you collect on costumes and more."},
+    {-1, TitleScreen::kTopShop, "Shop", "Spend the coins you collect on extras, like a name change. Costumes are free in Packs."},
     {-1, TitleScreen::kTopHelp, "Help", "Controls, how to play and the editor. You can watch this tour again from Help."},
 };
 }  // namespace

@@ -34,7 +34,7 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
-// The Shop (title Shop icon): coins buy a name change coupon and costumes; Inventory lists what you own.
+// The Shop (title Shop icon): coins buy extras (the name change coupon; Beta 7: costumes are free Packs downloads).
 class Shop : public AppScreen {
 public:
     using AppScreen::AppScreen;

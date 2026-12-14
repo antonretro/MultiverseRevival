@@ -42,7 +42,7 @@ float paragraph(SDL_Renderer* r, const std::string& text, float x, float y, floa
 
 void ShopScreen::open(const std::vector<std::string>& dataDirs, const std::string& note) {
     dataDirs_ = dataDirs;
-    items_ = shop::catalogue(costume::oursAvailable());  // the original's costumes are free, only ours are sold
+    items_ = shop::catalogue({});  // Beta 7: coin extras only (costumes are free Packs downloads)
     active_ = true;
     pendingBack_ = false;
     tab_ = kShop;

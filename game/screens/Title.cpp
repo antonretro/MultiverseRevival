@@ -71,7 +71,7 @@ void Title::update(const UiInput& in) {
             a.musicScreen.open();
             a.screen = ScreenId::Music;
             break;
-        case mvr::TitleScreen::Action::Shop:  // coins buy a name change coupon and costumes
+        case mvr::TitleScreen::Action::Shop:  // coins buy extras (name change coupon)
             a.shopReturn = ScreenId::Title;
             a.shopScreen.open(a.args.dataDirs);
             a.screen = ScreenId::Shop;

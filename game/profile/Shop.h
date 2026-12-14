@@ -30,12 +30,13 @@ struct Item {
 constexpr int kCouponPrice = 500, kOursCostumePrice = 500;
 constexpr int kOursFirstCostume = 1000;  // costume::kOursFirst: 0-999 are neoarc's numbering, Revival = 1000+
 
-// Free to wear: the original game's costumes. Ours (1000 and up) need buying.
+// Beta 7 (Anthony / coordinator Dec 14): every costume is free, a separate download on the Packs screen; coins buy only
+// extras (the Name change coupon now; ability cards and lives later). Old purchases stay saved but no longer matter.
 bool costumeFree(int costume);
 bool costumeUnlocked(int costume);  // free, or bought
 int costumePrice(int costume);      // 0 for a free one
 
-// The coupon first, then the given costume numbers that are ours (sorted, unique, 1000 and up); the original's are free and not listed.
+// The coin items: the coupon. Costumes are not sold any more (Beta 7: Packs), so `costumeNumbers` is ignored.
 std::vector<Item> catalogue(const std::vector<int>& costumeNumbers);
 
 struct State {

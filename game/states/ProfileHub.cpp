@@ -368,7 +368,7 @@ void ProfileHub::drawItemsTab(SDL_Renderer* r, FRect area) {
     y += 11;
     const std::set<int>& owned = shop::state().costumes;
     if (owned.empty()) {
-        kit::textMid(r, kit::fit("None yet. The original game's costumes are free; ours are sold in the Shop.", kBody, area.w - 20), area.x + 10, y, 12, kBody, L.textDim);
+        kit::textMid(r, kit::fit("None. Every costume is free now: get them from Packs on the title screen.", kBody, area.w - 20), area.x + 10, y, 12, kBody, L.textDim);
     } else {
         float x = area.x + 10;
         const float ch = 26;  // a card: the costume's front frame, then its name

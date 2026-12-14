@@ -1,4 +1,4 @@
-// The Shop (title Shop icon): coins buy a name change coupon and costumes.
+// The Shop (title Shop icon): coins buy extras (the name change coupon); Beta 7: costumes are free Packs downloads.
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
 
