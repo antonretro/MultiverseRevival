@@ -187,11 +187,31 @@ On a console a 70 MB zip takes about a minute (3DS SD speed, a guess), with the 
 
 ---
 
-## 2. packs.json on the server
+## 2. packs.json on the server: themes.antonretro.com (decided Dec 14)
 
-One small file lists every downloadable pack. The game fetches it with the existing `net::httpRequest` (WinHTTP, Android
-JNI, 3DS httpc, Wii U NSSL) on a worker thread, with the same allow-list and fail-silently rules as the update check
-(`game/update/UpdateCheck`). Hosted at `https://antonretro.com/mvr/packs.json`, with a mirror copy on Drive.
+Theme packs are served from **`https://themes.antonretro.com/`**, on Anthony's AntonRetro server, separate from the levels
+server. It holds `packs.json` and the pack files. The biggest packs (over ~200 MB) can sit on Google Drive and be
+linked from packs.json. The game reads the base URL from **one config value**, `ThemePacksUrl` in config.json (default
+`https://themes.antonretro.com/packs.json`), so the server can move later without a game update.
+
+The game fetches packs.json with the existing `net::httpRequest` (WinHTTP, Android JNI, 3DS httpc, Wii U NSSL) on a worker
+thread, with the same allow-list and fail-silently rules as the update check (`game/update/UpdateCheck`).
+`antonretro.com` is already on the allow list, and its subdomains pass.
+
+### Folder layout on the server
+
+```
+themes.antonretro.com/
+  packs.json                     the list (a few KB; short cache time, e.g. 5 minutes)
+  icons/<id>.png                 64x64 pack icons (section 6), so the Available list has pictures before any download
+  packs/<id>-<version>.mvrpack   PC / Android / Wii U builds (versioned names: an update never breaks a half-done download)
+  packs/3ds/<id>-<version>.mvrpack   shrunk 3DS / Wii builds
+```
+
+The files are static, and any web server works. It needs: HTTPS, `Range` requests (for resume; Apache and nginx do this by
+default for static files), `Content-Length`, and the MIME type `application/octet-stream` for `.mvrpack`.
+
+### packs.json
 
 ```json
 {
@@ -201,26 +221,40 @@ JNI, 3DS httpc, Wii U NSSL) on a worker thread, with the same allow-list and fai
     {
       "id": "SMB3", "kind": "style", "name": "Super Mario Bros. 3", "version": "1.0", "gameVersion": "1.0 Beta 7",
       "requires": ["MarioCore"], "styles": ["SMB3"],
-      "size": 81234567, "sha256": "…64 hex…",
-      "icon": "https://antonretro.com/mvr/packs/SMB3.png",
-      "urls": ["https://antonretro.com/mvr/packs/SMB3.pak",
+      "size": 28812345, "sha256": "…64 hex…",
+      "icon": "icons/SMB3.png",
+      "urls": ["packs/SMB3-1.0.mvrpack",
                "https://drive.usercontent.google.com/download?id=…&export=download&confirm=t"],
-      "platforms": {"3ds": {"size": 50123456, "sha256": "…", "urls": ["…/3ds/SMB3.pak"]}},
-      "credits": ["neoarc"], "description": "…"
+      "platforms": {"3ds": {"size": 15123456, "sha256": "…", "urls": ["packs/3ds/SMB3-1.0.mvrpack"]},
+                    "wii": null},
+      "credits": ["neoarc", "YH2014_FR"], "description": "…"
     }
   ]
 }
 ```
 
-- **urls** are tried in order: antonretro.com first (when the pack fits his hosting), then Drive. Big packs (NSMBWii,
-  Creepers_NSMBU) are on Drive only. Drive's direct link needs `confirm=t` for files over ~100 MB. The downloader
-  follows redirects and checks `Content-Length`. Drive's download host `drive.usercontent.google.com` is **not** on
-  the update allow list today (`kHosts` in `UpdateCheck.cpp` has `drive.google.com`, and only subdomains of a listed host
-  pass): it gets added, in the game and in `server/mvr_server/version.py`.
+- **Relative urls** resolve against packs.json's own address, so moving the whole folder means changing only the config
+  value.
+- **urls** are tried in order: themes.antonretro.com first, then Drive. Packs over ~200 MB list a Drive url only.
+  Drive's direct link needs `confirm=t` for files over ~100 MB. The downloader follows redirects and checks
+  `Content-Length`. Drive's download host `drive.usercontent.google.com` is **not** on the allow list today (`kHosts` in
+  `UpdateCheck.cpp` has `drive.google.com`, and only subdomains of a listed host pass): it gets added, in the game and
+  in `server/mvr_server/version.py`.
 - **platforms** gives a smaller per-console build where the data differs. The 3DS / Wii packs are shrunk by
-  `make_3ds_data.py` (no @2x files, big layers halved). PC, Android and Wii U share one file.
-- `tools/make_theme_packs.py` (step 3) writes every `.pak`, its icon and `packs.json` from the play copy, with the sizes
-  and sha256 filled in. Anthony uploads the folder. The game never needs a server of ours.
+  `make_3ds_data.py` (no @2x files, big layers halved). `null` = not offered on that platform. PC, Android and Wii U
+  share one file.
+
+### Setup steps (Anthony does the account side; nothing is uploaded without his OK)
+
+1. In his host's DNS: a `themes` record (A or CNAME) pointing at the AntonRetro server.
+2. On the server: a site / virtual host for `themes.antonretro.com` with an HTTPS certificate (Let's Encrypt).
+   Static files only.
+3. Run `python -I tools/make_theme_packs.py --play "<play copy>" --out E:\mvr_theme_packs` (step 3). It writes the folder
+   above, with every size and sha256 filled in.
+4. Upload `packs.json`, `icons/` and `packs/` to the site (FTP / SFTP / the host's file manager). The giant packs go to
+   Drive: share them as "Anyone with the link", put the file id into packs.json, and re-run the tool with `--drive-ids`.
+5. Check it: open `https://themes.antonretro.com/packs.json` in a browser, then press Refresh on the in-game Theme Packs
+   screen.
 
 ---
 
