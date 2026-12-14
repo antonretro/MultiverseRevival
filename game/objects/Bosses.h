@@ -295,7 +295,9 @@ public:
     // PowerUp), defeated below 1 HP [C]. Not during the flash (one hit each flash, as the bosses in LevelViewerAttack). Returns
     // true when it defeated him.
     bool hurt(int damage) {
-        if (defeated() || flash_ > 0) return false;
+        // The spiked shell turns attacks away too: 2.1's rule FUN_00491690 refuses every kind in his state 3 [C]; that state 3 is
+        // the shell [I].
+        if (defeated() || flash_ > 0 || spiked()) return false;
         hp_ -= powerUp_ ? damage / 2 : damage;
         flash_ = kFlash;
         if (hp_ >= 1) return false;

@@ -229,7 +229,7 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
 
     // Bosses (Bowser and Dry Bowser FUN_00470ae0, Bowser Jr FUN_00485140, Boom Boom FUN_00490260): message 0x4a calls the
     // boss's damage function (slot 221: HP -= hit::bossDamage, flash, down below 1 HP) [C]; kind 0x10 zeroes the HP first, so
-    // Giant Mario's touch or a Bob-omb blast defeats any boss at once [C]. Other kinds (tail, hammer, Skewer) take 17 of 2.1's
+    // Giant Mario's touch defeats any boss at once (the bosses refuse the blast's 0xc) [C]. Other kinds (tail, hammer, Skewer) take 17 of 2.1's
     // HP (Bowser 100, Bowser Jr 50), x100 on Revival's scale (Bowser.h / Bosses.h: 10000 / 5000). A flashing boss (Bowser.h / Bosses.h kFlash) is skipped:
     // a tail swing or an extended Skewer touches him for many ticks, one hit each flash. Boom Boom has 2.1's own 75 HP (Bosses.h),
     // so he takes hit::bossDamage unscaled.
@@ -255,7 +255,7 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
         }
         if (can(hit::Rule::BoomBoom))  // he refuses the tail and the blast's 0xc gate (HitRules)
             for (BoomBoom& bb : b3_.boomBooms) {
-                if (bb.defeated() || (!zero && bb.flash() > 0)) continue;
+                if (bb.defeated() || bb.spiked() || (!zero && bb.flash() > 0)) continue;  // state 3 refuses every kind (FUN_00491690)
                 if (!touch(bb.x(), bb.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight)) continue;
                 ++n;
                 if (zero ? bb.knockOut() : bb.hurt(hit::bossDamage(kind, false))) { playSE("Kicked"); score_ += BoomBoom::kKillPoints; }

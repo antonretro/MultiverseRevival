@@ -133,8 +133,8 @@ landing hit: 4 ticks with no landing hit and no bump.
 | Touch | Demo 2.1 | Revival |
 |---|---|---|
 | Star Mario | needs decomp (the enemy side of Mario's touch was not found) | enemies_, Bros, Dry Bones, Chomps, Lakitu knocked away; Batch 3 lists not |
-| Lava, poison | needs decomp for objects | Mario only |
-| Spikes (tile 66) | needs decomp for objects | Mario only |
+| Lava, poison | every object with GameObjectBase slot 43 (FUN_00564970 l.263021: Goomba, Mushroom, FireBall, Podoboo, Spiny ... 241 classes) touching a lava (stage+0x3d0) or poison (+0x3dc) rect gets 0x4e FallIntoLava: vx 0, vy +0.15, sinks (FUN_005aad60); pushed out of a solid -> 0x4b -> Burnt (vy -3.0, "Kicked", no points). Exempt: held / ridden, dead, states 0x28 / 0x4e / 0x92; Banzai Bill (no-op slot 43) [C] | gap: Mario only (next round) |
+| Spikes (tile 66) | enemies and items are not hurt: only Mario and the Bubble read the spike bit (FUN_0056e8e0 l.271045) [C]. Tile 0x8a hurts enemies (ProcessHurtByStarBlock FUN_005aa3a0: state 0xaa Dead) [C] | ok for spikes. Safe Block 138 (= 0x8a): only enemies_ take it; the other enemy lists: gap (next round) |
 | Water | crates float (`FUN_00503a20`) [C] | ok |
 | Objects landing on each other | needs decomp | crates stack (`settleOnCrates`); enemies walk on crates |
 
