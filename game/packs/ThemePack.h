@@ -5,7 +5,7 @@
 // Mounting, the download screen and packs.json come in later steps; nothing here touches the mounted game data.
 //
 // A pack is one of:
-//   <ThemePacks>/<anything>.pak     one file in the MVRPACK1 format (tools/make_pack.py). Its paths are relative to the game
+//   <ThemePacks>/<anything>.mvrpack the pack file type (".pak" too): one MVRPACK1 file (tools/make_pack.py). Paths relative to the game
 //                                   folder, like MultiverseRevival.Wonder.pak; its manifest is "ThemePacks/<id>/pack.json".
 //   <ThemePacks>/<folder>/pack.json an unpacked pack: the same files, with the folder as their root.
 //   <ThemePacks>/<folder>/ThemeSettings.sfmb_theme (or .json), no format in pack.json: an old Data/Styles community pack
@@ -88,6 +88,9 @@ std::vector<Installed> scan(const std::filesystem::path& dir, const ScanOptions&
 // Reads one file of an installed pack, by its path relative to the manifest's folder (e.g. the icon "icon.png").
 // False when it is missing, unreadable or the path tries to leave the pack. Caps at `maxBytes`.
 bool readPackFile(const Installed& pack, std::string_view rel, std::vector<uint8_t>& out, size_t maxBytes = 8u << 20);
+
+// A file name the scan reads as a pack file: "*.mvrpack" or "*.pak", any case ("SMW.mvrpack.part" is not one).
+bool isPackFileName(std::string_view name);
 
 // The entries of a .pak file (its index paths, as stored), without mounting it. False when it is not a valid MVRPACK1 file.
 bool pakEntries(const std::filesystem::path& pak, std::vector<std::string>& out);

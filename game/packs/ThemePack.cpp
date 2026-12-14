@@ -393,6 +393,12 @@ bool parseManifest(std::string_view json, Manifest& out, std::string& error) {
     return true;
 }
 
+bool isPackFileName(std::string_view name) {
+    const std::string l = lower(name);
+    auto ends = [&](std::string_view ext) { return l.size() > ext.size() && l.compare(l.size() - ext.size(), ext.size(), ext) == 0; };
+    return ends(".mvrpack") || ends(".pak");
+}
+
 bool pakEntries(const fs::path& pak, std::vector<std::string>& out) {
     std::ifstream f(pak, std::ios::binary);
     std::vector<PakEntry> entries;
@@ -442,7 +448,7 @@ std::vector<Installed> scan(const fs::path& dir, const ScanOptions& opt) {
             std::error_code ec3;
             if (!fs::is_regular_file(e.path() / kManifestName, ec3) && !hasThemeSettings(e.path())) continue;  // not a pack
             out.push_back(scanFolder(e.path(), opt.measureFolders));
-        } else if (e.is_regular_file(ec2) && iequals(e.path().extension().string(), ".pak")) {
+        } else if (e.is_regular_file(ec2) && isPackFileName(name)) {
             out.push_back(scanPak(e.path()));
         }
     }

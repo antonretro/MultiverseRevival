@@ -115,7 +115,9 @@ int main() {
                                 {"ThemePacks/SMB3/pack.json", R"({"format":1,"id":"SMB3","version":"1.0","requires":["MarioCore"],
                                    "styles":["SMB3"],"icon":"icon.png","gameVersion":"1.0 Beta 7"})"},
                                 {"ThemePacks/SMB3/icon.png", icon}}, true);
-    writePak(dir / "MarioCore.pak", {{"ThemePacks/MarioCore/pack.json", R"({"format":1,"id":"MarioCore","kind":"core"})"}});
+    writePak(dir / "SMW.MVRPACK", {{"ThemePacks/SMW/pack.json", R"({"format":1,"id":"SMW","requires":["MarioCore"]})"}});
+    writeFile(dir / "SMW2.mvrpack.part", "a download in progress");
+    writePak(dir / "MarioCore.pak",{{"ThemePacks/MarioCore/pack.json", R"({"format":1,"id":"MarioCore","kind":"core"})"}});
     // Needs a newer game.
     writePak(dir / "Future.pak", {{"ThemePacks/Future/pack.json", R"({"format":1,"id":"Future","gameVersion":"2.0"})"}});
     writePak(dir / "NewFormat.pak", {{"ThemePacks/NewFormat/pack.json", R"({"format":2,"id":"NewFormat"})"}});
@@ -169,6 +171,10 @@ int main() {
     CHECK(pakEntries(dir / "SMB3.pak", names) && names.size() == 3, "pakEntries lists the index");
     CHECK(!pakEntries(dir / "Garbage.pak", names), "pakEntries refuses garbage");
 
+    const Installed* smw = find(all, "SMW.MVRPACK");
+    CHECK(smw && smw->isPak && smw->usable(), ".mvrpack (any case) is a pack file");
+    CHECK(isPackFileName("a.mvrpack") && isPackFileName("A.PAK") && !isPackFileName("a.mvrpack.part") && !isPackFileName(".pak") &&
+              !isPackFileName("a.zip"), "isPackFileName");
     const Installed* core = find(all, "MarioCore.pak");
     CHECK(core && core->usable() && core->manifest.kind == Kind::Core, "core pak");
     const Installed* fut = find(all, "Future.pak");
@@ -198,9 +204,9 @@ int main() {
     const Installed* db = find(all, "Dup B");
     CHECK(da && db && da->status == Status::Duplicate && db->usable(), "higher version wins a duplicate id");
 
-    for (const char* f : {"EmptyFolder", "readme.txt", ".hidden.pak", "SMW.pak.part"})
+    for (const char* f : {"EmptyFolder", "readme.txt", ".hidden.pak", "SMW.pak.part", "SMW2.mvrpack.part"})
         CHECK(!find(all, f), (std::string(f) + " is not a pack").c_str());
-    CHECK(all.size() == 17, "17 packs listed");
+    CHECK(all.size() == 18, "18 packs listed");
 
     // Same folder without a game version / measuring: version checks skipped, folders not added up.
     ScanOptions loose;

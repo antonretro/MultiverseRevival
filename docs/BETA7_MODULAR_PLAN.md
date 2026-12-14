@@ -53,13 +53,13 @@ shipping).
 
 ## 1. Pack format and manifest
 
-A theme pack is **one file**, `<id>.pak`. It uses the existing MVRPACK1 format (`tools/make_pack.py`, `engine/platform/Vfs.cpp`),
+A theme pack is **one file**, `<id>.mvrpack` (its own file type, section 1b; `.pak` also works). It uses the existing MVRPACK1 format (`tools/make_pack.py`, `engine/platform/Vfs.cpp`),
 so the 3DS, Wii and Wii U keep their one-file, index-in-RAM rule (CLAUDE.md #1). The paths inside are relative to the
 game folder, exactly like today's `MultiverseRevival.Wonder.pak`, so mounting a pack lays its folders over the base data
 with no new loader:
 
 ```
-SMB3.pak
+SMB3.mvrpack
   ThemePacks/SMB3/pack.json                       the manifest (unique folder per pack: never collides when mounted)
   ThemePacks/SMB3/icon.png                        optional; generated when missing (section 6)
   Data/v7.8/Resources/GameThemes/SMB3/...         the style's real folders, as in the full install
@@ -100,6 +100,64 @@ example Super Paper Mario's `Flip`) shows **"Needs a newer version of the game (
 
 Statuses (shown on the Theme Packs screen): `ok`, `needs-newer-game`, `missing-requirement`, `duplicate` (the same id
 installed twice: the higher version wins), `broken` (bad JSON, a truncated download, no manifest). This is all done in step 1.
+
+---
+
+## 1b. Importing any theme pack (Anthony, Dec 14: "everything should be importable")
+
+### Its own file type: `.mvrpack`
+
+An installed pack is one file with its own extension, **`.mvrpack`**. The bytes are the same as a `.pak` (MVRPACK1), and
+`.pak` is still read. Why a separate file type:
+
+- **Windows**: double-clicking a `.mvrpack` opens the game's import screen. The association is per user (HKCU, no admin),
+  set by an **"Open .mvrpack files with Multiverse Revival"** button in Options. The game never registers it silently.
+- **Android**: "Open with Multiverse Revival" from Downloads, Files or Discord (intent filter for `.mvrpack` and `.zip`).
+- **Sharing**: one file you can post on Discord or Drive, recognisable at a glance, and a stray `MultiverseRevival.pak`
+  never gets mistaken for a theme.
+
+### What can be imported (every format in Anthony's archive and the original games)
+
+All 11 theme zips in `Documents\Mario Multiverse Archive\Themes` (checked 2026-12-14) share one shape: a `.zip` with
+**one folder** that holds `ThemeSettings.sfmb_theme`, `Sprite\`, `Sound\`, `BGM\` and usually a `.sf2`. That is the
+`Resources\GameThemes\<Style>` folder of Demo 2.1, v7.8 and the 2019 game. The table below is everything the importer takes:
+
+| What you have | Where it comes from | What import does |
+|---|---|---|
+| **Community theme zip** (`SMBPlus.zip` → `SMBPlus/ThemeSettings.sfmb_theme`) | Discord, Demo 2.1 / 7.x era (all 11 in the archive) | turns it into `<id>.mvrpack` (below) |
+| The same, **unzipped folder** | someone extracted it | works as-is in ThemePacks (shown as *legacy*); "Convert" makes a .mvrpack |
+| `ThemeSettings.json` instead of `.sfmb_theme` | Demo 2.1 packs | same as above |
+| A zip with **extra nesting** or **several themes** | e.g. `Construct SMW/Cool Stuff To Read/...` | every folder with a ThemeSettings becomes its own pack |
+| A **whole Mario Multiverse install** (`Resources\GameThemes\*` inside: Demo 2.1, v7.8, v7.25, v5.22/2019) | an old game folder or its zip | **"Import from an old Mario Multiverse"**: one pack per style plus MarioCore, with the same ids as the download list, so they count as installed |
+| **`.mvrpack` / `.pak`** | the download list, other players | copied into ThemePacks after checking it |
+| **`.rar` / `.7z`** (e.g. MylesWS's `Peach Sprites!.rar`) | Discord | PC: unpacked with Windows 11's built-in `tar.exe` (libarchive reads rar/7z, *to be checked on his PC*). Consoles / Android: "Extract it first" |
+| **Sprite add-ons** that patch a style (Peach sprites for SMB2/SMB3) | Discord | kind `patch` with `"extends": "SMB3"`: its files lay over that style. *Later step* |
+
+### How importing works (one importer, every platform)
+
+1. **Find it**:
+   - The **Import** button: a file picker on PC (`engine/platform/FileDialog`) and the system picker (SAF) on Android.
+   - Double-click or "Open with".
+   - Anything dropped into ThemePacks: the next scan finds a `.zip` there and asks *"Found 2 theme zips: Import?"*. This
+     is how it works on 3DS, Wii and Wii U: copy the zip to the SD card.
+2. **Check it** (miniz's zip reader, the same library the game already has):
+   - Paths must stay inside the pack (no `..`, no drive letters).
+   - Only file types the game reads go in (`.png .sprite .ogg .wav .mp3 .bgm .sf2 .sfmb_theme .json .mid`). Everything
+     else is left out: `.psd .ase .aseprite .rar .szs .msbt .txt` and reference folders.
+   - Never runs anything.
+3. **Make the manifest**:
+   - `id` comes from the folder name, made safe.
+   - `name` and credits come from ThemeSettings (`Manager`, `Contributors`) and any `Credits.txt` / readme, so credit is
+     kept automatically.
+   - `requires: ["MarioCore"]` is added when the pack leans on SMB files.
+   - A name clash with an official style uses StyleCatalog's existing rename rule (`docs/style_packs.md`).
+4. **Shrink it**: drop every file that is a byte copy of one in MarioCore (section 3b). MarioCore carries a hash list for
+   this (`ThemePacks/MarioCore/hashes.bin`, sha1 per file, ~40 KB). Without MarioCore installed, nothing is dropped.
+5. **Write it** to `ThemePacks/<id>.mvrpack.part` one file at a time, so a 30 MB `.sf2` is the most that's ever in RAM
+   (fine on the Wii and the TV box). Then rename it and rescan.
+6. **Keep or delete the original zip?** Ask once, defaulting to *Keep*.
+
+On a console a 70 MB zip takes about a minute (3DS SD speed, a guess), with the kit's progress bar.
 
 ---
 
@@ -151,64 +209,89 @@ keep every theme" still runs over the same folders). The v3 copies are hidden, s
 folder: Demo 2.1's Sprite (SMB art), Sound, BGM and Soundfont, v7.8's BGM and Sound, the Maps, and so on. Without it, 30+
 packs would each carry 60+ MB of the same files.
 
-| Pack | Kind | pak~ MB | Files | Hosting |
+| Pack | Kind | Before MB | **After MB** | Hosting |
 |---|---|---|---|---|
-| Creepers_NSMBU | fan pack | 1055.9 | 923 | Drive only |
-| NSMBW | fan pack | 276.4 | 795 | Drive only |
-| NSMBUNext | fan pack | 239.3 | 903 | Drive only |
-| Construct SMW | fan pack | 238.5 | 1335 | Drive only |
-| NSMBWii | official style | 233.0 | 1767 | Drive only |
-| Music library | music | 232.7 | 337 | Drive only |
-| NSMBU | official style | 159.0 | 1599 | antonretro.com + Drive |
-| Canvas | fan pack | 152.9 | 1319 | antonretro.com + Drive |
-| MarioArcade | official style | 122.3 | 1347 | antonretro.com + Drive |
-| Wonder | official style | 106.0 | 282 | antonretro.com + Drive |
-| MarioCore(SMB + shared) | core | 98.1 | 2639 | antonretro.com + Drive |
-| NSMB | official style | 96.3 | 1937 | antonretro.com + Drive |
-| SMO | official style | 85.1 | 1428 | antonretro.com + Drive |
-| SMW | official style | 74.0 | 1891 | antonretro.com + Drive |
-| SML2 | official style | 72.6 | 1483 | antonretro.com + Drive |
-| Super Mario Land v1.2 | fan pack | 71.7 | 905 | antonretro.com + Drive |
-| SMBS | official style | 66.9 | 1353 | antonretro.com + Drive |
-| NSMB DS | fan pack | 66.9 | 629 | antonretro.com + Drive |
-| SMBPlus | fan pack | 65.0 | 583 | antonretro.com + Drive |
-| SMASSMB3 | fan pack | 64.3 | 601 | antonretro.com + Drive |
-| SMAS | official style | 64.0 | 1612 | antonretro.com + Drive |
-| SMB2AS | fan pack | 60.3 | 606 | antonretro.com + Drive |
-| SMB2 | official style | 58.9 | 1378 | antonretro.com + Drive |
-| SMEW | official style | 57.6 | 1009 | antonretro.com + Drive |
-| YoshiIsland | official style | 56.3 | 1311 | antonretro.com + Drive |
-| DELTARUNE | fan pack | 56.1 | 403 | antonretro.com + Drive |
-| SMWVanilla | fan pack | 54.8 | 663 | antonretro.com + Drive |
-| SMB1 Reimagined | fan pack | 54.7 | 571 | antonretro.com + Drive |
-| SMB Expanded Themes | fan pack | 54.7 | 551 | antonretro.com + Drive |
-| SMB3 | official style | 54.6 | 1497 | antonretro.com + Drive |
-| MegaSMM | official style | 54.6 | 786 | antonretro.com + Drive |
-| SMBLL | official style | 54.5 | 603 | antonretro.com + Drive |
-| City | official style | 53.9 | 679 | antonretro.com + Drive |
-| Candy (fan pack today: becomes BASE after section 0; only ~1 MB is its own art) | fan pack | 53.5 | 530 | base game |
-| SML2DX | fan pack | 52.4 | 488 | antonretro.com + Drive |
-| NSMBR | official style | 44.7 | 1053 | antonretro.com + Drive |
-| SMA4 | official style | 42.8 | 1194 | antonretro.com + Drive |
-| MarioInKA | official style | 41.8 | 1344 | antonretro.com + Drive |
-| CandyArcade | official style | 35.7 | 776 | antonretro.com + Drive |
-| WL2 | official style | 33.8 | 606 | antonretro.com + Drive |
-| WarioLand | official style | 33.5 | 889 | antonretro.com + Drive |
-| SM64 | official style | 27.9 | 298 | antonretro.com + Drive |
-| SML1 | official style | 13.7 | 116 | antonretro.com + Drive |
-| ASMB | official style | 0.6 | 48 | antonretro.com + Drive |
-| SML2Color | official style | 0.4 | 95 | antonretro.com + Drive |
-| **All packs** | | **4693** | | (raw unique 5123 MB) |
+| NSMBW | fan pack | 276.4 | **275.1** | Drive only |
+| Construct SMW | fan pack | 238.5 | **234.2** | Drive only |
+| Music library | music | 232.7 | **232.7** | Drive only |
+| NSMBUNext | fan pack | 239.3 | **213.6** | Drive only |
+| NSMBWii | official style | 233.0 | **206.1** | Drive only |
+| NSMBU | official style | 159.0 | **133.3** | antonretro.com + Drive |
+| Canvas | fan pack | 152.9 | **120.4** | antonretro.com + Drive |
+| MarioCore (SMB + shared sounds/music/sprites) | core | 98.1 | **96.7** | antonretro.com + Drive |
+| MarioArcade | official style | 122.3 | **96.5** | antonretro.com + Drive |
+| Creepers_NSMBU | fan pack | 1055.9 | **78.7** | antonretro.com + Drive |
+| NSMB | official style | 96.3 | **70.5** | antonretro.com + Drive |
+| NSMB DS | fan pack | 66.9 | **66.9** | antonretro.com + Drive |
+| Wonder | official style | 106.0 | **61.3** | antonretro.com + Drive |
+| DELTARUNE | fan pack | 56.1 | **56.1** | antonretro.com + Drive |
+| SMO | official style | 85.1 | **52.5** | antonretro.com + Drive |
+| SMWVanilla | fan pack | 54.8 | **51.6** | antonretro.com + Drive |
+| SMW | official style | 74.0 | **47.6** | antonretro.com + Drive |
+| SMAS | official style | 64.0 | **38.2** | antonretro.com + Drive |
+| SMB2 | official style | 58.9 | **33.1** | antonretro.com + Drive |
+| SMEW | official style | 57.6 | **31.9** | antonretro.com + Drive |
+| YoshiIsland | official style | 56.3 | **30.6** | antonretro.com + Drive |
+| SMB3 | official style | 54.6 | **28.8** | antonretro.com + Drive |
+| SMBS | official style | 66.9 | **28.6** | antonretro.com + Drive |
+| SM64 | official style | 27.9 | **27.9** | antonretro.com + Drive |
+| SML2DX | fan pack | 52.4 | **21.2** | antonretro.com + Drive |
+| Super Mario Land v1.2 | fan pack | 71.7 | **21.0** | antonretro.com + Drive |
+| SML2 | official style | 72.6 | **20.5** | antonretro.com + Drive |
+| SMA4 | official style | 42.8 | **17.1** | antonretro.com + Drive |
+| MarioInKA | official style | 41.8 | **16.1** | antonretro.com + Drive |
+| SMASSMB3 | fan pack | 64.3 | **15.1** | antonretro.com + Drive |
+| SML1 | official style | 13.7 | **13.7** | antonretro.com + Drive |
+| NSMBR | official style | 44.7 | **12.2** | antonretro.com + Drive |
+| SMBPlus | fan pack | 65.0 | **12.2** | antonretro.com + Drive |
+| CandyArcade | official style | 35.7 | **10.0** | antonretro.com + Drive |
+| SMB2AS | fan pack | 60.3 | **9.2** | antonretro.com + Drive |
+| WL2 | official style | 33.8 | **8.1** | antonretro.com + Drive |
+| WarioLand | official style | 33.5 | **7.8** | antonretro.com + Drive |
+| City | official style | 53.9 | **2.7** | antonretro.com + Drive |
+| SMBLL | official style | 54.5 | **2.3** | antonretro.com + Drive |
+| ASMB | official style | 0.6 | **0.6** | antonretro.com + Drive |
+| SMB1 Reimagined | fan pack | 54.7 | **0.4** | antonretro.com + Drive |
+| SML2Color | official style | 0.4 | **0.4** | antonretro.com + Drive |
+| Candy (becomes the BASE, section 0; its own art is 0.4 MB) | fan pack | 53.5 | **0.4** | base game |
+| MegaSMM | official style | 54.6 | **0.3** | antonretro.com + Drive |
+| SMB Expanded Themes | fan pack | 54.7 | **0.2** | antonretro.com + Drive |
+| **All packs** | | **4693** | **2504** | MarioCore + official styles: 1095 MB |
 
 Notes:
-- `pak~` = the bytes in the .pak: pictures and ogg stored, wav/sf2/json zlib'd, identical files stored once. A download
-  is that size. Zipping won't shrink it further, since it is mostly PNG/OGG.
-- Packs over 200 MB (Creepers_NSMBU at 1.06 GB, NSMBW, NSMBUNext, Construct SMW, NSMBWii, the Music library) are Drive-only. Everything official + fan + music is ~4.7 GB; MarioCore + the official styles (incl. Wonder, SM64) alone are ~1.84 GB. Every pack gets its own 3DS / Wii build (shrunk, and packs that
-  can't fit the Wii's ~88 MB are marked `platforms.wii: null`, hidden there).
+- MB = the bytes in the .mvrpack, which is also the download size. Pictures and ogg are stored as they are; wav, sf2 and
+  json are zlib'd; identical files are stored once.
+  - **Before**: every file the pack's folders hold today.
+  - **After**: files that are byte copies of a MarioCore file are left out (they come from MarioCore), and so are files the
+    game never reads (section 3b).
+  - Measured with `packsizes.py` / `packsizes2.py`.
+- **All packs: 4.7 GB → 2.5 GB. MarioCore + every official style: 1.1 GB.** The packs that shrink most are fan packs that
+  copied SMB's art and sounds into every slot: SMB1 Reimagined 54.7 → 0.4 MB, SMBPlus 65 → 12 MB, and Creepers_NSMBU
+  1,056 → 79 MB (1 GB of it was Wii U reference files, `.szs` / `.rar` / `.aseprite`).
+- Packs still over 200 MB (NSMBW, Construct SMW, NSMBUNext, NSMBWii, the Music library) are Drive-only. Every pack also
+  gets its own 3DS / Wii build: shrunk, and packs that can't fit the Wii's ~88 MB are marked `platforms.wii: null`, which
+  hides them there.
 - The Music library (`Music\`) becomes its own optional `music` pack. Languages with big fonts (Noto CJK, 39 MB) become
   `language` packs (section 4).
 - Anthony's later packs (SMW Vanilla by the SFMB Restored team: its own pack; Peach sprites inside SMB2 / SMB3) slot in
-  as rows; the table is regenerated by `packsizes.py`.
+  as rows; the table is regenerated by `packsizes2.py`.
+
+## 3b. Making packs smaller (Anthony, Dec 14: "could compression make things smaller?")
+
+Measured on every fan pack plus SMB3, SMW and NSMBWii (`shrink.py` in the notes folder):
+
+| Trick | Saves | Verdict |
+|---|---|---|
+| **Leave out files that are byte copies of MarioCore** (every fan pack ships SMB's 136 wavs, `default.sf2` and SMB sprites) | **huge**: 60 MB per typical fan pack; official SMB3/SMW 29 MB each | **Do it**: `make_theme_packs.py` and the importer (1b) both do it |
+| **Leave out files the game never reads** (`.psd .ase .aseprite .rar .szs .msbt`, `ref\` folders, txt) | Creepers_NSMBU **1,032 MB**; a few MB elsewhere | **Do it**: an allow-list of game file types |
+| Identical files stored once inside a pack | already done by `make_pack.py` | keep |
+| Lossless PNG optimizing (Pillow, already in `make_pack.py`) | 1-6 % (NSMBWii 11.6 MB, NSMBW 6 MB, most packs < 1 MB) | **Do it**: free, the pixels are unchanged |
+| Stronger compression (LZMA/xz instead of zlib) | ~1 % (packs are mostly PNG/OGG, already compressed) | **Skip**: slower to unpack on 3DS/Wii for nothing |
+| Server gzip / zip on top of the .mvrpack | ~0 % (same reason) | **Skip** |
+| WAV sound effects → OGG | maybe 5-15 MB per pack with many wavs | **Not now**: lossy, and levels name sounds by `.wav`. Possible later behind a name map |
+
+**Updates**: when a pack's new version changes a few files, a later step can download only the changed files. That needs
+a per-file hash list in packs.json, so it's a *later step*. For Beta 7 an update is the whole (now much smaller) pack.
 
 ---
 
@@ -299,7 +382,7 @@ design pass). Every action is a real button; keys and pad buttons show only as b
 
 ```
 ┌ Theme Packs ─────────────────────────────────────────────────────┐
-│ [ Available (24) ]  [ Installed (6) ]           [Download all 2.1 GB]│
+│ [ Available (24) ]  [ Installed (6) ]           [Download all 1.1 GB]│
 │ ┌────┐ Super Mario Bros. 3          81 MB   [ Download ]          │
 │ │icon│ neoarc · needs MarioCore                                   │
 │ └────┘                                                            │
@@ -393,7 +476,8 @@ Xbox-style pad, launched from AntonOS → Games → Ports.**
 |---|---|---|
 | 1 | **Pack manifest + ThemePacks scan** (`game/packs/ThemePack`), tests | `mvr_theme_pack_tests` *(written, syntax-checked; runs at its build slot)* |
 | 2 | Candy clean-up audit tool: lists every base file with no free/own source (hash vs Demo 2.1 / v7.x / 2019) | report = 0 rows before release |
-| 3 | `make_theme_packs.py` (per-style paks + icons + packs.json) + `mountThemePacks` in Vfs (replaces addonNames) | vfs test: base + 2 paks mount, StyleCatalog lists them; a snapshot of an SMB3 level from a pak |
+| 3 | `make_theme_packs.py` (per-style .mvrpacks with MarioCore copies + junk left out, icons, packs.json) + `mountThemePacks` in Vfs (replaces addonNames) | vfs test: base + 2 paks mount, StyleCatalog lists them; a snapshot of an SMB3 level from a pak |
+| 3b | Importer (1b): community zip / folder / old Mario Multiverse install → .mvrpack; `.mvrpack` file type (Windows button, Android intent) | test: import all 11 archive zips, sizes match section 3, a zip-slip zip refused |
 | 4 | Downloader: streamed/ranged `httpDownload`, .part + resume, sha256, space check | test against a local http server: cut mid-way, resume, bad hash |
 | 5 | Theme Packs screen (two tabs, icons, D-pad) | shots at 720p + 400×240, pad-only walkthrough |
 | 6 | Missing-pack prompt (levels, online, editor picker) | test + shot |
@@ -407,5 +491,5 @@ Xbox-style pad, launched from AntonOS → Games → Ports.**
 2. **Base music**: a free soundfont (GeneralUser GS ~30 MB, or a small CC0 one) for the `.bgm` songs, or a few original
    Candy tracks as ogg?
 3. **Wii downloads**: manual install only for Beta 7 (recommended), or a plain-http mirror?
-4. **MarioCore** as one shared pack every Mario style needs (recommended: without it each of ~30 Mario packs carries its own ~98 MB copy, ~3 GB of repeats), or self-contained
+4. **MarioCore** as one shared pack every Mario style needs (recommended: without it each of ~30 Mario packs re-ships the shared files: measured, all packs are 4.7 GB with copies vs 2.5 GB without), or self-contained
    packs?
