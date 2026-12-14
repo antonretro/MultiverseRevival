@@ -37,11 +37,15 @@ int LevelViewer::attackBatch3Walkers(float l, float t, float r, float b, int kin
                 rx.bumpDefeat();
                 ++n;
             }
+        // Chargin' Chuck has 75 HP in 2.1 (factory case 0xbd7) and takes hit::bossDamage per hit like a boss (FUN_004a1420) [C];
+        // kind 0x10 zeroes it [C]. One hit per 60-tick flash (ChargingChuck::canHurt).
         for (ChargingChuck& cc : b3_.chucks)
-            if (!cc.defeated() && feetTouch(cc.x(), cc.y())) {
-                spawnDeathGhost(3031, "Run", 0x5c, cc.x(), cc.y(), cc.faceLeft(), fromX);
-                cc.bumpDefeat();
+            if (!cc.defeated() && (kind == hit::Giant || kind == hit::Explosion || cc.canHurt()) && feetTouch(cc.x(), cc.y())) {
                 ++n;
+                if (kind == hit::Giant || kind == hit::Explosion) cc.bumpDefeat();  // 0x10 sent: HP zeroed
+                else if (!cc.hurt(hit::bossDamage(kind, false))) { playSE("HitBlock"); continue; }  // "HitBlock" while he lives [C]
+                spawnDeathGhost(3031, "Run", 0x5c, cc.x(), cc.y(), cc.faceLeft(), fromX);
+                score_ += 1900;  // 2000 in all [C]; the ghost gives 100
             }
         for (PokeyEnemy& pk : b3_.pokeys)
             if (!pk.defeated() && feetTouch(pk.x(), pk.y())) { pk.bumpDefeat(); hitOne(200); }
@@ -49,7 +53,8 @@ int LevelViewer::attackBatch3Walkers(float l, float t, float r, float b, int kin
     return n;
 }
 
-int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, float fromX, bool withMain) {
+int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, float fromX, bool allLists) {
+    // allLists false: only the Batch 3 lists (Star Mario: the others have their own star code, with their own scores).
     int n = 0;
     const auto touch = [&](float x, float feet, float halfW, float h) { return x + halfW >= l && x - halfW <= r && feet >= t && feet - h <= b; };
     const auto can = [&](hit::Rule rule, const hit::Target& tg = {}) { return hit::canBeHit(rule, kind, tg); };
@@ -60,7 +65,7 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     // Not fed yet [I]: the Koopa fresh-shell window and the Buzzy spin window (Target.freshShell / spinningShell) have no
     // Revival state that matches them, so those shells are hit as plain shells.
     for (Enemy& e : enemies_) {
-        if (!withMain) break;
+        if (!allLists) break;
         if (!e.active() || e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway ||
             e.state() == Enemy::State::Squashed || e.held() || e.frozen())
             continue;
@@ -76,7 +81,7 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
 
     const auto feetTouch = [&](float x, float feet) { return touch(x, feet, 8.0f, 16.0f); };
     const auto each = [&](auto& list, hit::Rule rule) {
-        if (!can(rule)) return;
+        if (!allLists || !can(rule)) return;
         for (auto& e : list)
             if (!e.gone() && !e.knockedAway() && feetTouch(e.x(), e.y())) { e.knockAway(fromX); hitOne(200); }
     };
@@ -88,16 +93,17 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     each(b1_.bloopers, hit::Rule::Base);
     each(b1_.cheepCheeps, hit::Rule::Base);
     each(b1_.lakitus, hit::Rule::Lakitu);
-    if (can(hit::Rule::Base))
+    if (allLists && can(hit::Rule::Base))
         for (HeavyBrothers& h : b1_.heavyBros)
             if (!h.body.gone() && !h.body.knockedAway() && feetTouch(h.body.x(), h.body.y())) { h.body.knockAway(fromX); hitOne(200); }
-    if (can(hit::Rule::DryBone))
+    if (allLists && can(hit::Rule::DryBone))
         for (DryBone& d : b1_.dryBones)
             if (d.state() != DryBone::State::KnockedAway && d.state() != DryBone::State::Gone && feetTouch(d.x(), d.y())) {
                 d.knockAway(fromX);
                 hitOne(200);
             }
     for (ChainChomp& c : b2_.chomps) {
+        if (!allLists) break;
         hit::Target tg;
         tg.onStake = c.chained();
         if (c.gone() || c.dying() || !can(hit::Rule::ChainChomp, tg) || !feetTouch(c.x(), c.y())) continue;
@@ -144,7 +150,7 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     // (FUN_004a26f0), Roto Disc (FUN_00499820) and Stretch (FUN_00494c90) pass message 0x4a to the base enemy handler
     // FUN_005aabf0, which knocks them away (FUN_005ab5e0) [C]; Rugby Ball's own FUN_004a3cc0 does it too, vy -5.0 and vx 0.5
     // away from the attacker [C]. Here the object leaves its list and its picture falls as a death ghost, the same as the
-    // Batch3 walkers above. (Banzai Bill takes kinds 7 / 0x10 too, but its picture is drawn 4x and a ghost has no scale yet.)
+    // Batch3 walkers above. Banzai Bill (kinds 7 / 0x10) is below; its ghost is drawn 4x (DeathGhost::scale).
     const auto knockOut = [&](auto& list, hit::Rule rule, auto alive, auto box, auto ghost) {
         if (!can(rule)) return;
         for (size_t i = 0; i < list.size();) {
@@ -165,14 +171,14 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
         };
     };
     const auto always = [](const auto&) { return true; };
-    knockOut(b1_.thwomps, hit::Rule::Thwomp, always,
+    if (allLists) knockOut(b1_.thwomps, hit::Rule::Thwomp, always,
              [](const Thwomp& o, float& bl, float& bt, float& br, float& bb) { o.box(bl, bt, br, bb); },
              [&](const Thwomp& o) { spawnDeathGhost(3024, "Idle", o.frame(), o.x(), o.y(), o.direction() != 3, fromX); });
-    knockOut(b1_.podoboos, hit::Rule::Podoboo, always, feetBox(Podoboo::kHalfWidth, Podoboo::kHeight),
+    if (allLists) knockOut(b1_.podoboos, hit::Rule::Podoboo, always, feetBox(Podoboo::kHalfWidth, Podoboo::kHeight),
              [&](const Podoboo& o) { spawnDeathGhost(3007, "Idle", o.frame(), o.x(), o.y(), true, fromX); });
     knockOut(b3_.boulders, hit::Rule::Boulder, [](const BoulderEnemy& o) { return !o.gone(); }, feetBox(8.0f, 16.0f),
              [&](const BoulderEnemy& o) { spawnDeathGhost(3075, "Idle", 0xb5, o.x(), o.y(), false, fromX); });
-    knockOut(rotoDiscs_, hit::Rule::RotoDisc, always, feetBox(8.0f, 16.0f),
+    if (allLists) knockOut(rotoDiscs_, hit::Rule::RotoDisc, always, feetBox(8.0f, 16.0f),
              [&](const RotoDisc& o) { spawnDeathGhost(3064, "Idle", o.frame(tick_), o.x(), o.y(), false, fromX); });
     // Stretch: marked Gone, not erased here, so the clear-condition scan sees it go down (scanDown counts list elements).
     if (can(hit::Rule::Stretch))
@@ -182,6 +188,14 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
                 o.knockOut();
                 ++n;
             }
+    // Banzai Bill (FUN_0049c240 -> FUN_00479500, the Bullet Bill handler, passes 0x4a to the base) [C]: hammer and Giant only.
+    // Its picture is the Bullet Bill frame drawn 4x (drawBatch3), so the ghost falls at 4x too.
+    knockOut(b3_.banzaiBills, hit::Rule::BanzaiBill, [](const BanzaiBill& o) { return !o.stomped(); },
+             feetBox(BanzaiBill::kHalfWidth, BanzaiBill::kHeight), [&](const BanzaiBill& o) {
+                 spawnDeathGhost(3019, "Idle", 85, o.x(), o.y(), true, fromX);
+                 b3_.deathGhosts.back().scale = 4.0f;
+                 cc_.defeat(3069);  // "Defeat N enemies": the scan counts banzaiBills, and an erased one only shrinks the list
+             });
     knockOut(b3_.rugbyBalls, hit::Rule::RugbyBall, [](const RugbyBallEnemy& o) { return !o.gone(); }, feetBox(6.0f, 8.0f),
              [&](const RugbyBallEnemy& o) {
                  spawnDeathGhost(3076, "PassinBall", 20, o.x(), o.y(), false, fromX);
@@ -191,26 +205,36 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
              });
 
     // Bosses (Bowser and Dry Bowser FUN_00470ae0, Bowser Jr FUN_00485140, Boom Boom FUN_00490260): message 0x4a calls the
-    // boss's damage function (slot 221: HP -= FUN_005acda0's amount, flash 60, down below 1 HP) [C]; kind 0x10 zeroes the HP
-    // first, so Giant Mario's touch defeats any boss at once [C]. The tail / hammer amounts (17, or 5 in Mario state 0x23; half
-    // for a Big boss) are on 2.1's HP scale, which Revival's boss HP (v7.8 numbers, Bowser.h) does not share yet: needs decomp
-    // of 2.1's boss HP before those kinds hurt a boss here.
-    if (kind == hit::Giant) {
-        const auto bossTouch = [&](float x, float feet, float halfW, float h) { return touch(x, feet, halfW, h); };
-        for (std::vector<Bowser>* list : {&b2_.bowsers, &b3_.dryBowsers})
-            for (Bowser& bw : *list)
-                if (bw.harmful() && !bw.held() && can(hit::Rule::Bowser) && bossTouch(bw.x(), bw.y(), bw.halfWidth(), bw.height()) &&
-                    bw.hurt(bw.hp() * 2 + 2)) {  // more than his HP, PowerUp halving included
-                    ++n; playSE("Kicked"); score_ += 5000;
+    // boss's damage function (slot 221: HP -= hit::bossDamage, flash, down below 1 HP) [C]; kind 0x10 zeroes the HP first, so
+    // Giant Mario's touch or a Bob-omb blast defeats any boss at once [C]. Other kinds (tail, hammer, Skewer) take 17 of 2.1's
+    // HP (Bowser 100, Bowser Jr 50), x100 on Revival's scale (Bowser.h / Bosses.h: 10000 / 5000). A flashing boss (Bowser.h / Bosses.h kFlash) is skipped:
+    // a tail swing or an extended Skewer touches him for many ticks, one hit each flash. Boom Boom: Revival keeps v7.8's stomp
+    // counter (Bosses.h), not 2.1's 75 HP, so only kind 0x10 reaches him here [I: no shared scale yet].
+    if (allLists) {
+        const bool zero = kind == hit::Giant || kind == hit::Explosion;  // the blast sends 0x10 too (bosses refuse its 0xc gate)
+        const int dmg = hit::bossDamage(kind, false) * 100;  // Bowser::hurt halves it himself with PowerUp
+        for (std::vector<Bowser>* list : {&b2_.bowsers, &b3_.dryBowsers}) {
+            const hit::Rule rule = list == &b3_.dryBowsers ? hit::Rule::DryBowser : hit::Rule::Bowser;
+            for (Bowser& bw : *list) {
+                if (!bw.harmful() || bw.held() || !can(rule) || (!zero && bw.flash() > 0)) continue;
+                if (!touch(bw.x(), bw.y(), bw.halfWidth(), bw.height())) continue;
+                ++n;
+                if (bw.hurt(zero ? bw.hp() * 2 + 2 : dmg)) { playSE("Kicked"); score_ += 5000; }  // more than his HP, PowerUp halving included
+                else playSE("HitBlock");  // vf161: "HitBlock" while he lives
+            }
+        }
+        for (BowserJr& bj : b3_.bowserJrs) {
+            if (bj.defeated() || !can(hit::Rule::BowserJunior) || (!zero && bj.flash() > 0)) continue;
+            if (!touch(bj.x(), bj.y(), BowserJr::kHalfWidth, BowserJr::kHeight)) continue;
+            ++n;
+            if (zero ? bj.knockOut() : bj.hurt(dmg)) { playSE("Kicked"); score_ += BowserJr::kDeathPoints; }
+            else playSE("HitBlock");
+        }
+        if (zero && can(hit::Rule::BoomBoom))  // he refuses the blast's 0xc gate (HitRules)
+            for (BoomBoom& bb : b3_.boomBooms)
+                if (!bb.defeated() && touch(bb.x(), bb.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight) && bb.knockOut()) {
+                    ++n; playSE("Kicked"); score_ += BoomBoom::kKillPoints;
                 }
-        for (BowserJr& bj : b3_.bowserJrs)
-            if (!bj.defeated() && bossTouch(bj.x(), bj.y(), BowserJr::kHalfWidth, BowserJr::kHeight) && bj.knockOut()) {
-                ++n; playSE("Kicked"); score_ += BowserJr::kDeathPoints;
-            }
-        for (BoomBoom& bb : b3_.boomBooms)
-            if (!bb.defeated() && bossTouch(bb.x(), bb.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight) && bb.knockOut()) {
-                ++n; playSE("Kicked"); score_ += BoomBoom::kKillPoints;
-            }
     }
     return n;
 }

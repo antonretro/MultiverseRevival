@@ -212,7 +212,64 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         CHECK(!v.batch3().boomBooms.empty() && v.batch3().boomBooms[0].defeated() && !v.batch3().bowserJrs.empty() &&
                   v.batch3().bowserJrs[0].defeated(),
               "Giant Mario: the bosses are down (HP zeroed, kind 0x10)");
-        CHECK(hazards("imboss2", hit::Tail, {3008, 3032, 3042}) == 0, "Tail: no boss damage yet (2.1 HP scale needed)");
+        CHECK(hazards("imboss2", hit::Tail, {3008, 3032, 3042}) == 2, "Tail: Bowser and Bowser Jr take it, Boom Boom refuses (FUN_00491690)");
+
+        CHECK(hazards("imboss5", hit::Explosion, {3008, 3032, 3042}) == 0, "Bob-omb blast: every boss refuses kind 0xc");
+
+        // Boss damage on 2.1's scale (hit::bossDamage): a hammer takes 17 of Bowser Jr's 50 (x100: 1700 of 5000) and 17 of Chuck's
+        // 75; a second hit inside Chuck's 60-tick flash takes nothing [C].
+        hazards("imboss3", hit::Hammer, {3032});
+        CHECK(!v.batch3().bowserJrs.empty() && v.batch3().bowserJrs[0].hp() == 5000 - 1700, "Hammer on Bowser Jr: 17 of 2.1's 50 HP");
+        hazards("imboss4", hit::Hammer, {3031});
+        const int chuck1 = v.batch3().chucks.empty() ? -1 : v.batch3().chucks[0].hp();
+        v.attackEnemies(140.0f, 0.0f, 260.0f, 240.0f, hit::Hammer, 100.0f);
+        const int chuck2 = v.batch3().chucks.empty() ? -1 : v.batch3().chucks[0].hp();
+        std::printf("  chuck hp: %d then %d\n", chuck1, chuck2);
+        CHECK(chuck1 == 75 - 17 && chuck2 == chuck1, "Hammer on Chargin' Chuck: 17 of 75, none again during his flash");
+
+        // Banzai Bill: hammer or Giant knocks it away; its death picture falls at its own 4x size.
+        CHECK(hazards("imbanzai", hit::Giant, {3069}) == 1 && v.batch3().banzaiBills.empty() && !v.batch3().deathGhosts.empty() &&
+                  v.batch3().deathGhosts.back().scale == 4.0f,
+              "Giant Mario: Banzai Bill knocked away, its ghost drawn 4x");
+        ticks(6);
+        shot(r, v, shots, "banzai_knocked");
+
+        // Star Mario walks into a Rex and a Monty Mole (Batch 3 lists had no star code): both knocked away, Mario unhurt.
+        v.newLevel("imstar");
+        put(v, "Item", {{"Index", 12 * v.level().widthTiles + 3}, {"Type", 2005}});
+        put(v, "Enemy", {{"Type", 3083}, {"X", 150.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3035}, {"X", 200.0}, {"Y", 208.0}});
+        v.applySettings();
+        v.startPlaytest(56, 208);
+        play(PlayerInput{}, 3);
+        const bool starred = v.starTicks() > 0;
+        int starShot = -1;
+        for (int i = 0; i < 120; ++i) {
+            play(right, 1);
+            if (starShot < 0 && !v.batch3().rexes.empty() && v.batch3().rexes[0].defeated()) starShot = i + 4;
+            if (i == starShot) shot(r, v, shots, "star_rex");
+        }
+        const bool rexDown = v.batch3().rexes.empty() || v.batch3().rexes[0].defeated();
+        const bool moleDown = v.batch3().montyMoles.empty() || v.batch3().montyMoles[0].gone() || v.batch3().montyMoles[0].squashed();
+        std::printf("  star: starred %d rex %d mole %d dying %d\n", starred, rexDown, moleDown, v.dyingTicksForTests());
+        CHECK(starred && rexDown && moleDown && v.dyingTicksForTests() == 0, "Star Mario: Rex and Monty Mole knocked away, Mario unhurt");
+
+        // A Bob-omb's blast knocks away a Goomba next to it (kind 0x10 to every enemy in the box, FUN_0047dd70) [C].
+        v.newLevel("imblast");
+        put(v, "Enemy", {{"Type", 3022}, {"X", 200.0}, {"Y", 208.0}, {"Ignited", 1}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 222.0}, {"Y", 208.0}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        int blastShot = -1;
+        for (int i = 0; i < 300; ++i) {
+            play(PlayerInput{}, 1);
+            if (i % 30 == 0 && !v.batch3().bobombs.empty() && !v.enemies().empty())
+                std::printf("  blast t%d: bomb state %d x %.0f, goomba x %.0f\n", i, static_cast<int>(v.batch3().bobombs[0].state()),
+                            v.batch3().bobombs[0].x(), v.enemies()[0].x());
+            if (blastShot < 0 && liveOf(v, 3001) == 0) blastShot = i + 3;
+            if (i == blastShot) { shot(r, v, shots, "bobomb_blast_goomba"); break; }
+        }
+        CHECK(blastShot >= 0, "Bob-omb blast: knocks away a Goomba beside it");
 
         // In play: Giant Mario walks into Boom Boom.
         v.newLevel("imgiantboss");

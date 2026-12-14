@@ -157,6 +157,18 @@ constexpr bool canBeHit(Rule r, int k, const Target& t = {}) {
     return false;
 }
 
+// What a 0x4a hit takes from an HP enemy (Bowser, Dry Bowser, Bowser Jr, Boom Boom, Chargin' Chuck), in Demo 2.1's units [C]:
+// their damage call (slot 221: Bowser 00471810, Bowser Jr 00486180, Boom Boom 00491550, Chuck 004a1420) subtracts slot 361
+// FUN_005acda0(attacker): FireBall (type 4001) 8; type 4009 6; Mario himself (7000s: the tail) 17, or 5 in his state 0x23 [not
+// modelled]; anything else (Mario's ThrowingHammer 4003 ...) 17; half of it (rounded down) with the PowerUp flag +0x7c. Kind 0x10
+// zeroes the HP before the call (Giant Mario, the Bob-omb blast). 2.1 HP [C]: Bowser 100 (ctor FUN_00470620), Bowser Jr 50,
+// Boom Boom 75, Chuck 75 (factory FUN_00461130 cases 0xbd8 / 0xbe2 / 0xbd7). Revival's Bowser and Bowser Jr keep v7.8's
+// numbers x100 (10000 / 5000), so they multiply this by 100.
+constexpr int bossDamage(int k, bool powerUp) {
+    const int full = k == Fireball ? 8 : 17;
+    return powerUp ? full / 2 : full;
+}
+
 // Slot 252 [C]: may a block bump (message 0x33) reach it at all. 0044e200 (no) for Ball 'n' Chain, Boo, Fire Bar, Grinder,
 // Roto Disc, Skewer, Thwomp, Super Leaf, Propeller Mushroom, platforms, gizmos; 0044e220 (yes) for every other enemy and item;
 // POW / Frozen Ice: not while carried or thrown (states 0x26, 0x27, 0x97); Crate 00503ca0, Big Coin, Door Key, Light Block,
