@@ -1,0 +1,225 @@
+// Interaction matrix (docs/interaction_matrix.md): Demo 2.1's canBeHit table (game/objects/HitRules.h) and the cells Revival
+// implements, driven in the game.
+// Usage: build/mvr_interaction_tests [game data folder ...] [--shots dir]
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+#include "game/objects/GizmosBatch4.h"
+#include "game/objects/DryBone.h"
+#include "game/objects/HitRules.h"
+#include "game/player/PowerUp.h"
+#include "game/states/LevelViewer.h"
+#include <nlohmann/json.hpp>
+
+using namespace mvr;
+
+static int failures = 0;
+#define CHECK(cond, msg)                                         \
+    do {                                                         \
+        if (cond) std::printf("  ok    %s\n", msg);              \
+        else { std::printf("  FAIL  %s\n", msg); ++failures; }   \
+    } while (0)
+
+// --- The table itself: one row per Demo 2.1 slot-254 body [C] ---
+static void table() {
+    using namespace hit;
+    constexpr int Fireball = hit::Fireball, Skewer = hit::Skewer;  // mvr::Fireball / mvr::Skewer are classes too
+    // Crate: same as the [C] helper already in GizmosBatch4.h, for every kind and SubType.
+    bool crateSame = true;
+    for (int k = 0; k <= 0x13; ++k)
+        for (int s = 0; s <= 4; ++s) {
+            Target t;
+            t.subType = s;
+            crateSame = crateSame && canBeHit(Rule::Crate, k, t) == StageGizmo::crateCanBeHit(k, s);
+        }
+    CHECK(crateSame, "Crate: HitRules matches crateCanBeHit for kinds 0..0x13, SubTypes 0..4");
+    CHECK(!canBeHit(Rule::Never, Shell) && !canBeHit(ruleForType(2001), Giant), "Items and gizmos: no attack kind hits them");
+    CHECK(canBeHit(ruleForType(3001), Fireball) && canBeHit(ruleForType(3001), Skewer) && canBeHit(ruleForType(3001), Tail),
+          "Goomba (base rule): every kind while alive");
+    Target dying;
+    dying.dying = true;
+    CHECK(!canBeHit(ruleForType(3001), Shell, dying), "Goomba: not again while it is being knocked away");
+    CHECK(!canBeHit(ruleForType(3017), Fireball) && canBeHit(ruleForType(3017), Skewer) && canBeHit(ruleForType(3017), Hammer),
+          "Buzzy Beetle: fireproof, a Skewer or hammer gets it");
+    Target winged;
+    winged.winged = true;
+    CHECK(canBeHit(Rule::Buzzy, PlayerHit) && !canBeHit(Rule::Buzzy, PlayerHit, winged), "Buzzy Beetle: kind 6 only without wings");
+    CHECK(!canBeHit(ruleForType(3025), Fireball) && canBeHit(ruleForType(3025), Hammer) && canBeHit(ruleForType(3025), Skewer),
+          "Dry Bones: fireballs bounce off, hammers and Skewers do not");
+    Target muncher;
+    muncher.muncher = true;
+    CHECK(canBeHit(ruleForType(3003), Fireball) && !canBeHit(ruleForType(3020), Fireball, muncher) &&
+              canBeHit(ruleForType(3020), Skewer, muncher),
+          "Piranha Plant takes a fireball, the Muncher only a Skewer");
+    CHECK(!canBeHit(ruleForType(3024), Shell) && canBeHit(ruleForType(3024), Hammer) && canBeHit(ruleForType(3024), Giant),
+          "Thwomp: only hammer, Giant Mario and kind 0x11");
+    CHECK(!canBeHit(ruleForType(3033), Fireball) && canBeHit(ruleForType(3033), Shell), "Boo: fireproof, a shell gets it");
+    CHECK(!canBeHit(ruleForType(3019), Fireball) && canBeHit(ruleForType(3019), Shell), "Bullet Bill: fireproof, a shell gets it");
+    CHECK(canBeHit(ruleForType(3069), Hammer) && !canBeHit(ruleForType(3069), Shell), "Banzai Bill: only a hammer or Giant Mario");
+    CHECK(!canBeHit(ruleForType(3082), Fireball) && !canBeHit(ruleForType(3082), Explosion) && canBeHit(ruleForType(3082), Hammer),
+          "Dry Bowser: no fireball, no blast");
+    CHECK(!canBeHit(ruleForType(3008), Explosion) && canBeHit(ruleForType(3008), Fireball), "Bowser: takes a fireball, not a blast");
+    Target onStake, offStake;
+    offStake.onStake = false;
+    CHECK(!canBeHit(ruleForType(3021), Skewer, onStake) && canBeHit(ruleForType(3021), Skewer, offStake) &&
+              !canBeHit(ruleForType(3021), Fireball),
+          "Chain Chomp: a Skewer only once it is off its stake; fireproof");
+    Target lit;
+    lit.lit = true;
+    CHECK(canBeHit(ruleForType(3022), Fireball) && !canBeHit(ruleForType(3022), Fireball, lit) && canBeHit(ruleForType(3022), PlayerHit, lit),
+          "Bob-omb: a fireball until it is lit");
+    CHECK(!canBeHit(ruleForType(3039), Fireball) && canBeHit(ruleForType(3039), Skewer), "Wiggler: fireproof, a Skewer gets it");
+    CHECK(canBeHit(Rule::FrozenIce, Shell) && !canBeHit(Rule::FrozenIce, Fireball), "Frozen ice block: only a shell or a Skewer");
+    CHECK(canBeHit(Rule::Pow, Explosion) && !canBeHit(Rule::Pow, Tail), "POW block: shell, blast, Skewer, shoe pound");
+    CHECK(canBeHit(ruleForType(3036), Fireball) && canBeHit(ruleForType(3036), Kind13), "Rocky Wrench: every kind");
+}
+
+// --- In the game ---
+static void put(LevelViewer& v, const char* group, nlohmann::json o) {
+    nlohmann::json& list = v.levelData()[group];
+    if (!list.is_array()) list = nlohmann::json::array();
+    list.push_back(std::move(o));
+    v.objectsChanged();
+}
+
+static int liveOf(const LevelViewer& v, int type) {
+    int n = 0;
+    for (const Enemy& e : v.enemies())
+        n += e.type() == type && e.state() != Enemy::State::Gone && e.state() != Enemy::State::KnockedAway;
+    return n;
+}
+
+// The game's frame, scaled 2x (same as the proof tools).
+static void shot(SDL_Renderer* r, LevelViewer& v, const std::string& dir, const char* name) {
+    if (dir.empty()) return;
+    static SDL_Texture* world = nullptr;
+    if (!world) world = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+    SDL_SetRenderTarget(r, world);
+    v.render(1.0);
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_Surface* big = SDL_CreateRGBSurfaceWithFormat(0, 832, 480, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_BlitScaled(s, nullptr, big, nullptr);
+    const std::string p = dir + "/" + name + ".png";
+    IMG_SavePNG(big, p.c_str());
+    SDL_FreeSurface(big);
+    SDL_FreeSurface(s);
+    std::printf("  shot  %s\n", p.c_str());
+}
+
+static void inGame(const std::vector<std::string>& dirs, const std::string& shots) {
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("interaction test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    {
+        LevelViewer v(r, dirs);
+        v.setStopAtGoal(true);
+        auto ticks = [&](int n) { for (int i = 0; i < n; ++i) v.tick(); };
+
+        const auto play = [&](const PlayerInput& in, int n) { for (int i = 0; i < n; ++i) { v.setTestInput(in); v.tick(); } };
+        PlayerInput right;
+        right.right = true;
+        PlayerInput runPress;
+        runPress.run = true;
+
+        // Giant Mario walks into a Goomba, a Koopa and a Hammer Bro: his touch (kind 0x10) knocks them all away, and he is not hurt.
+        v.newLevel("imgiantplay");
+        put(v, "Enemy", {{"Type", 3001}, {"X", 150.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3002}, {"X", 190.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3015}, {"X", 240.0}, {"Y", 208.0}});
+        v.startPlaytest(60, 208);
+        v.setPowerState(true, static_cast<int>(powerup::Form::Giant));
+        play(PlayerInput{}, 20);
+        int shotAt = -1;
+        for (int i = 0; i < 160; ++i) {
+            play(right, 1);
+            if (shotAt < 0 && liveOf(v, 3002) == 0) shotAt = i + 6;  // a few frames after the Koopa flips
+            if (i == shotAt) shot(r, v, shots, "giant_knocks_enemies");
+        }
+        const bool broGone = !v.batch1().hammerBros.empty() && v.batch1().hammerBros[0].knockedAway();
+        std::printf("  giant: goomba %d koopa %d bro knocked %d (bros %zu) dying %d x %.0f\n", liveOf(v, 3001), liveOf(v, 3002), broGone,
+                    v.batch1().hammerBros.size(), v.dyingTicksForTests(), v.playerX());
+        CHECK(liveOf(v, 3001) == 0 && liveOf(v, 3002) == 0 && broGone && v.dyingTicksForTests() == 0,
+              "Giant Mario: Goomba, Koopa and Hammer Bro knocked away by his touch, Mario unhurt");
+
+        // Raccoon tail next to a Hammer Bro (a list the tail used to skip).
+        v.newLevel("imtailplay");
+        put(v, "Enemy", {{"Type", 3015}, {"X", 80.0}, {"Y", 208.0}});
+        v.startPlaytest(64, 208);
+        v.setPowerState(true, static_cast<int>(powerup::Form::Raccoon));
+        play(PlayerInput{}, 2);
+        play(runPress, 1);
+        play(PlayerInput{}, 6);
+        shot(r, v, shots, "tail_hammer_bro");
+        CHECK(!v.batch1().hammerBros.empty() && v.batch1().hammerBros[0].knockedAway(), "Tail: knocks away a Hammer Bro beside Mario");
+
+        // Hammer Suit: Mario's hammer flies into a Dry Bones (kind 7 takes it; the hammer used to fly through).
+        v.newLevel("imhammerplay");
+        put(v, "Enemy", {{"Type", 3025}, {"X", 120.0}, {"Y", 208.0}});
+        v.startPlaytest(64, 208);
+        v.setPowerState(true, static_cast<int>(powerup::Form::Hammer));
+        play(PlayerInput{}, 2);
+        bool dbHit = false;
+        for (int i = 0; i < 60 && !dbHit; ++i) {
+            play(i % 10 == 0 ? runPress : PlayerInput{}, 1);
+            dbHit = !v.batch1().dryBones.empty() && v.batch1().dryBones[0].state() == DryBone::State::KnockedAway;
+        }
+        if (dbHit) shot(r, v, shots, "hammer_dry_bones");
+        CHECK(dbHit, "Hammer Suit: Mario's hammer knocks away a Dry Bones");
+
+        // The shared attack, one source at a time, against several lists in one row.
+        const auto row = [&](const char* name, int kind, std::vector<int> types, int expectHit) {
+            v.newLevel(name);
+            float x = 160.0f;
+            for (int t : types) { put(v, "Enemy", {{"Type", t}, {"X", x}, {"Y", 208.0}}); x += 40.0f; }
+            v.startPlaytest(40, 208);
+            v.tick();
+            const int n = v.attackEnemies(140.0f, 150.0f, x, 210.0f, kind, 100.0f);
+            return n == expectHit;
+        };
+        CHECK(row("imtail", hit::Tail, {3001, 3015, 3083, 3035}, 4), "Tail: Goomba, Hammer Bro, Rex and Monty Mole all taken");
+        CHECK(row("imtail2", hit::Tail, {3020}, 0), "Tail: the Muncher refuses it");
+        CHECK(row("imfire", hit::Fireball, {3017, 3025, 3020}, 0), "Fireball kind: Buzzy, Dry Bones and Muncher refuse");
+        CHECK(row("imhammer", hit::Hammer, {3025, 3017, 3033}, 3), "Hammer: Dry Bones, Buzzy and Boo all taken");
+        CHECK(row("imgiant", hit::Giant, {3001, 3002, 3025, 3015}, 4), "Giant Mario: Goomba, Koopa, Dry Bones, Hammer Bro knocked away");
+        CHECK(row("imskew2", hit::Skewer, {3001, 3017, 3033}, 2), "Skewer kind: Goomba and Buzzy yes, Boo no (wired in after b65-play)");
+
+        // The block bump under a crate (message 0x33): a Wooden crate on a ? block takes 1 HP, an Ice one 3 [C].
+        v.newLevel("imbump");
+        for (int tx = 11; tx <= 13; ++tx) v.editTile(tx, 10, 2);  // ? blocks, their top at y = 160
+        put(v, "EventObject", {{"Type", 6065}, {"X", 192.0}, {"Y", 128.0}, {"SubType", 0}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        ticks(30);
+        int crate = -1;
+        for (size_t i = 0; i < v.batch3().gizmos.size(); ++i)
+            if (v.batch3().gizmos[i].type == 6065) crate = static_cast<int>(i);
+        const int before = crate >= 0 ? v.batch3().gizmos[crate].crateHp : -1;
+        v.hitBlockForTests(12, 10);
+        v.tick();
+        const int after = crate >= 0 ? v.batch3().gizmos[crate].crateHp : -1;
+        CHECK(crate >= 0 && before - after == 1, "? block bump under a Wooden crate: 1 HP (message 0x33)");
+        shot(r, v, shots, "bump_crate");
+    }
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(win);
+}
+
+int main(int argc, char** argv) {
+    table();
+    std::vector<std::string> dirs;
+    std::string shots;
+    for (int i = 1; i < argc; ++i) {
+        if (!std::strcmp(argv[i], "--shots") && i + 1 < argc) shots = argv[++i];
+        else dirs.push_back(argv[i]);
+    }
+    if (!dirs.empty()) inGame(dirs, shots);
+    std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
+    return failures ? 1 : 0;
+}
