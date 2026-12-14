@@ -3943,7 +3943,7 @@ void LevelViewer::turnWalkersAcrossKinds() {
     b.clear();
     for (const Enemy& e : enemies_) b.push_back({e.x(), e.y(), e.halfWidth(), e.height(), e.vx(), e.bumpable(), e.turnsOnEnemies(), false});
     for (const RexEnemy& r : b3_.rexes)
-        b.push_back({r.x(), r.y(), r.bodyHalfWidth(), r.bodyHeight(), r.vx(), !r.defeated(), !r.defeated(), false});
+        b.push_back({r.x(), r.y(), r.bodyHalfWidth(), r.bodyHeight(), r.vx(), !r.defeated(), !r.defeated() && !r.squashFrozen(), false});
     for (const VariantEnemy& v : b3_.variants)  // Goombrat / Goombud walk; the piranhas are not bodies (slot 0x454 no) [C]
         b.push_back({v.x, v.y, v.halfWidth(), v.boxHeight(), v.faceLeft() ? -v.walkSpeed() : v.walkSpeed(), v.walking(), v.walking(), false});
     // Bodies only (they do not turn here): Chargin' Chuck charges at Mario; Pokey has its own slot 0x498 (FUN_004a8a90) [C].

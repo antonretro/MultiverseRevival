@@ -2063,13 +2063,13 @@ static void variants() {
     }
     CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, false, s, h) && h && !s, "Aggressive Piranha: touch while out hurts");
     CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, true, s, h) && h && !s && !ap.gone(), "Aggressive Piranha: a falling stomp hurts instead, never stomped");
-    for (int i = 0; i < 96; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // out phase = 120 ticks, the rise inside it
+    for (int i = 0; i < 95; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // out phase = 120 ticks, the rise inside it
     CHECK(nearf(ap.rise(), 24.0f), "Aggressive Piranha: still out at tick 120 of its out phase (FUN_0046b5f0, 0x78 [C])");
     for (int i = 0; i < 24; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // then sinks 24 px at 1.0
     CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: back in the pipe 24 ticks later");
     for (int i = 0; i < 96; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // the in-pipe wait counts from the start of the sink
     CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: waits 120 ticks from the start of its sink (FUN_0046b6d0 [C])");
-    for (int i = 0; i < 2; ++i) ap.tick(noFloor, 400.0f, 260.0f);
+    ap.tick(noFloor, 400.0f, 260.0f);
     CHECK(ap.rise() > 0.0f, "Aggressive Piranha: then rises again at once");
     VariantEnemy close(3051, 300, 208);
     for (int i = 0; i < 200; ++i) close.tick(noFloor, 400.0f, 290.0f);  // Mario 10 px away: never comes out [C, 16 px rule]

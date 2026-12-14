@@ -1348,7 +1348,8 @@ struct VariantEnemy {
             ++phaseTimer_;
             if (!out_) {
                 rise_ = std::max(rise_ - kPiranhaRise * scale(), 0.0f);  // a 2x piranha sinks as fast as it rose
-                if (phaseTimer_ > kPiranhaWait && std::fabs(x - marioX) > kPiranhaRange) {
+                // 0x77 < timer, and 2.1's first frame in a state has timer 1 (FUN_004805e0), so tick 120 of the phase
+                if (phaseTimer_ >= kPiranhaWait && std::fabs(x - marioX) > kPiranhaRange) {
                     out_ = true;
                     phaseTimer_ = 0;
                 }
