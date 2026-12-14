@@ -475,6 +475,36 @@ int main(int, char**) {
             CHECK(GameConfig().toJson().find("\"CameraMode\": 1") != std::string::npos || GameConfig().toJson().find("\"CameraMode\":1") != std::string::npos,
                   "Revival is what gets saved");
         }
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__ANDROID__))
+        o.update(press(&UiInput::down));  // Simple title text (desktop only, Demo 2.1 batch 11)
+        CHECK(o.config.simpleTitleText && o.valueText(OptionsScreen::kSimpleTitle) == "On", "Simple title text is on by default");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.simpleTitleText,
+              "Confirm turns Simple title text off");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(!back.simpleTitleText, "SimpleTitleText is saved and loaded");
+        }
+#endif
+        {
+            // Demo 2.1 "Controller Helper" keys (batch 11): defaults, a round trip, and clamping.
+            const GameConfig fresh;
+            CHECK(!fresh.showInputs && fresh.showInputsType == 0 && fresh.showInputsPosition == 0 && fresh.spinJumpKeyType == 0 &&
+                      fresh.airSpinKeyType == 0, "Controller Helper defaults: inputs hidden, Spin button for both spins");
+            GameConfig in;
+            in.fromJson(R"({"ShowInputs": true, "ShowInputsType": 2, "ShowInputsPosition": 4, "SpinJumpKeyType": 1, "AirSpinKeyType": 2})");
+            GameConfig back;
+            back.fromJson(in.toJson());
+            CHECK(back.showInputs && back.showInputsType == 2 && back.showInputsPosition == 4 && back.spinJumpKeyType == 1 &&
+                      back.airSpinKeyType == 2, "Controller Helper keys are saved and loaded");
+            GameConfig bad;
+            bad.fromJson(R"({"ShowInputsType": 9, "ShowInputsPosition": -3, "SpinJumpKeyType": 7})");
+            CHECK(bad.showInputsType == 2 && bad.showInputsPosition == 0 && bad.spinJumpKeyType == 2, "Controller Helper values are clamped");
+            OptionsScreen h;
+            CHECK(h.tabOf(OptionsScreen::kShowInputs) == OptionsScreen::kTabControls &&
+                      std::string(h.sectionOf(OptionsScreen::kShowInputs)) == "CONTROLLER HELPER",
+                  "Show inputs is a real row in Controls > Controller Helper");
+        }
         o.update(press(&UiInput::down));  // Pixel grid
         CHECK(o.config.pixelPerfect && o.valueText(OptionsScreen::kPixelPerfect) == "Retro", "Pixel grid is on (Retro) by default");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.pixelPerfect &&

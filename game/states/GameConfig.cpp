@@ -115,6 +115,12 @@ std::string GameConfig::toJson() const {
     j["ShowFps"] = showFps;
     j["ShowRealtimeTimer"] = showRealtimeTimer;
     j["ScreenShakeStrength"] = screenShakeStrength;
+    j["ShowInputs"] = showInputs;
+    j["ShowInputsType"] = showInputsType;
+    j["ShowInputsPosition"] = showInputsPosition;
+    j["SpinJumpKeyType"] = spinJumpKeyType;
+    j["AirSpinKeyType"] = airSpinKeyType;
+    j["SimpleTitleText"] = simpleTitleText;
     j["ReduceMotion"] = reduceMotion;
     j["HelperTips"] = helperTips;
     j["TouchControls"] = touchControls;
@@ -211,6 +217,12 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("ShowFps", showFps);
     flag("ShowRealtimeTimer", showRealtimeTimer);
     num("ScreenShakeStrength", screenShakeStrength, 0, 100);
+    flag("ShowInputs", showInputs);
+    num("ShowInputsType", showInputsType, 0, 2);
+    num("ShowInputsPosition", showInputsPosition, 0, 4);
+    num("SpinJumpKeyType", spinJumpKeyType, 0, 2);
+    num("AirSpinKeyType", airSpinKeyType, 0, 2);
+    flag("SimpleTitleText", simpleTitleText);
     flag("ReduceMotion", reduceMotion);
     flag("HelperTips", helperTips);
     flag("TouchControls", touchControls);

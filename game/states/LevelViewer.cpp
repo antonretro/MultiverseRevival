@@ -636,7 +636,10 @@ void LevelViewer::setupLevel() {
     // The window keeps the plain game name. It used to add status() ("[1/400] <level> (SMB/Athletic, 400x16 tiles)"), a debug
     // line Anthony saw at the top-left edge over the boot loading screen (the viewer opens its first level at boot 40 %);
     // status() still goes to the log (app/main.cpp) and to --snapshot's index.txt.
-    SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), "Multiverse Revival");
+    // Options > Simple title text off (Demo 2.1 "SimpleTitleText" false: the full name + " - <stage>", FUN at 255046 [C]).
+    const std::string stage = simpleTitle_ || fullTitle_.empty() ? std::string() : worldTitle();
+    const std::string title = stage.empty() ? std::string("Multiverse Revival") : fullTitle_ + " - " + stage;
+    SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), title.c_str());
 }
 
 bool enemyKind(int type, Enemy::Kind& kind) {
@@ -5018,9 +5021,19 @@ void LevelViewer::tick() {
         // Wall kick (7.8 ControllableObject state 0x13: new vx / vy, facing flipped, then "JumpBig" / "JumpSmall" by size
         // [C]; Demo 2.1 has no wall jump). The ground-jump test below never saw it, so it was silent (AccAppsBlued, Beta 6).
         if (player_.takeWallKick()) playSE(player_.big() ? "JumpBig" : "JumpSmall");
+        // Options > Spin-jump key (Demo 2.1 "Key for Spin-Jump" [C help text]): 1 = Up held as a ground jump starts makes it the
+        // spin jump, 2 = that or the Spin button, 0 = the Spin button only. The propeller keeps its own Up + Jump.
+        const bool upSpinJump = spinJumpKeyType_ >= 1 && input_.up && hasAbility(ability::SpinJump) && !holding() &&
+                                !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller;
         if (player_.swimming() || player_.inWater()) {
             player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
+        } else if (wasOnGround && !player_.onGround() && player_.vy() < 0 && upSpinJump) {
+            player_.setSpinJump(true);  // state 0x1b: vy -4.0 and "JumpSpin", as the Spin button's spin jump below
+            player_.push(player_.vx(), -4.0f);
+            playSE("JumpSpin");
+            jumpChain_ = 0;
+            if (input_.jump) cc_.jumped = true;
         } else if (wasOnGround && !player_.onGround() && player_.vy() < 0) {
             // Spin jump (card SpinJump 0x2): Up held as the jump starts, hands empty (ControllableObject.c:7583, vfunction30(2)
             // and +0xd8 == 0 [C]) -> state 0x1b: vy -4.0 (DAT_007917e0) and "JumpSpin" (l.3773) [C]. That it starts from the
@@ -5055,7 +5068,7 @@ void LevelViewer::tick() {
             if (player_.spinning() && form_ == powerup::Form::Propeller) playSE("PropellerFly");
             else playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
-        } else if (player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
+        } else if (spinJumpKeyType_ != 1 && player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
                    !holding() && !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller) {
             // Dedicated Spin button on the ground: Spin Jump (state 0x1b, vy -4.0, JumpSpin) without hijacking normal Jump.
             player_.setSpinJump(true);
@@ -5066,7 +5079,11 @@ void LevelViewer::tick() {
         // Air spin (card AirSpin 0x400): dedicated Spin button in mid-air (never hijacks normal Jump).
         if (player_.onGround() || player_.swimming()) airSpinUsed_ = false;
         if (airSpinTicks_ > 0) --airSpinTicks_;
-        if (!player_.onGround() && !wasOnGround && input_.spin && !prevSpinHeld_ && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
+        // Options > Mid-air spin key (Demo 2.1 "Key for Mid-air spin" [C help text]): 0 the Spin button, 1 Jump pressed in the
+        // air, 2 either.
+        const bool airSpinPress = (airSpinKeyType_ != 1 && input_.spin && !prevSpinHeld_) ||
+                                  (airSpinKeyType_ >= 1 && input_.jump && !prevJumpHeld_);
+        if (!player_.onGround() && !wasOnGround && airSpinPress && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
             !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !pounding_ && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
             form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
@@ -5669,6 +5686,7 @@ void LevelViewer::render(double alpha) {
     }
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
+    drawInputDisplay(cx, cy);  // Options > Show inputs: above the darkness, like the original's HUD-layer pad
     if (showHitboxes()) drawHitboxes(cx, cy);
     flushLevelMessage();  // NPC / Message Block / princess box: above every layer and sprite
 }

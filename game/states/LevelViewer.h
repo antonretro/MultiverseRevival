@@ -313,6 +313,25 @@ public:
     const SpriteSheet& bigPlayerSheet() const { return marioBig_; }  // tests: the big form's sheet (ToadBig, or the style's own ToadSmall)
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
     void setShowRealtimeTimer(bool on) { showRealtimeTimer_ = on; }  // GameConfig "ShowRealtimeTimer" (Demo 2.1 config)
+    // GameConfig "ShowInputs" / "ShowInputsType" (0 NES, 1 SNES, 2 SNES 2x) / "ShowInputsPosition" (0 below the player,
+    // 1 above, 2-4 screen bottom left / centre / right): Demo 2.1 MarioConfig "Controller Helper" [C], drawn by drawInputDisplay.
+    void setShowInputs(bool on, int type, int position) {
+        showInputs_ = on;
+        showInputsType_ = type < 0 ? 0 : type > 2 ? 2 : type;
+        showInputsPos_ = position < 0 ? 0 : position > 4 ? 4 : position;
+    }
+    // GameConfig "SimpleTitleText" (Demo 2.1, FUN at 255046 [C]): the window title is the plain game name when on; off is
+    // `fullName` + " - " + the stage's title, set when a level loads.
+    void setWindowTitle(bool simple, std::string fullName) {
+        simpleTitle_ = simple;
+        fullTitle_ = std::move(fullName);
+    }
+    // GameConfig "SpinJumpKeyType" / "AirSpinKeyType" (Demo 2.1 InputConfig spinJumpType / airSpinType [C]): 0 the Spin button,
+    // 1 Up + Jump (spin jump) / Jump in mid-air (air spin), 2 both.
+    void setSpinKeyTypes(int spinJump, int airSpin) {
+        spinJumpKeyType_ = spinJump < 0 ? 0 : spinJump > 2 ? 2 : spinJump;
+        airSpinKeyType_ = airSpin < 0 ? 0 : airSpin > 2 ? 2 : airSpin;
+    }
     void setShakeStrength(int s) { shakeStrength_ = s < 0 ? 0 : s > 100 ? 100 : s; }  // GameConfig "ScreenShakeStrength" (Demo 2.1)
     void setDustEffects(bool on) { dustEffects_ = on; }  // GameConfig "DustEffects" (ours): off = spawnEffect makes no Dust
     bool dustEffects() const { return dustEffects_; }
@@ -1043,6 +1062,11 @@ private:
     std::vector<GoalDecor> goalDecor_;  // every GoalPoint is drawn (castle + flag), only the last one ends the stage
     bool hideHud_ = false;         // stage "HideHUD"
     bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
+    bool showInputs_ = false;          // Options > Show inputs (GameConfig "ShowInputs", Demo 2.1)
+    int showInputsType_ = 0, showInputsPos_ = 0;
+    int spinJumpKeyType_ = 0, airSpinKeyType_ = 0;  // Options > Spin-jump key / Mid-air spin key (Demo 2.1)
+    bool simpleTitle_ = true;                        // Options > Simple title text (Demo 2.1)
+    std::string fullTitle_;
     int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
     bool dustEffects_ = true;         // Options > Dust effects (GameConfig "DustEffects")
     bool runSpeedMeter_ = true;
@@ -1480,6 +1504,7 @@ private:
     void updateBoomerangs(bool runPressed);
     void drawV78Objects(int cx, int cy);
     void drawSpeech(int cx, int cy);
+    void drawInputDisplay(int cx, int cy);  // Options > Show inputs (LevelViewerObjects.cpp)
     void drawSnow(int cx, int cy);
 
     // Warp zone objects (LevelViewerObjects.cpp): 6009 level text, 6016 warp flag, 6056 boundary warp.

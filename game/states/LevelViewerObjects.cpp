@@ -911,4 +911,56 @@ void LevelViewer::drawSpeech(int cx, int cy) {
     }
 }
 
+// Options > Show inputs: Demo 2.1's "Controller Helper" input display, FUN_005e9840 [C]. A small pad picture from the Etc
+// sheet (NES 0x21, SNES 0x24, SNES 2x 0x27) with one dot per button on top: lit (0x22 / 0x25 / 0x28) while the button is
+// held, dark (0x23 / 0x26 / 0x29) when not, at alpha 200. Dot spots per type are the original's (FUN_005e9cd0 calls);
+// its button ids 0-5 are Left, Right, Up, Down, Jump (A), Run (B); the SNES pads' 6 (Y) and 8 (X) are Spin and Item
+// here [I: the 2.1 ids of those two buttons were not traced]. Positions (+0xf8): 0 under the feet (y + 16, 2x: + 32),
+// 1 over the head (top - 8 / - 16), 2-4 the view's bottom (bottom - 8) left (+ 24 / + 48), centre, right (- 24 / - 48).
+// Not copied: 2.1 also fades the screen-edge pads to 2 * x alpha while their world x is under 100 (a pad at the left
+// edge of a level's start would be almost invisible); ours stays at 200 [I].
+// The Etc sheets differ between the Demo and v7.8 data, so the three pads are found by their sizes: the pad, then its
+// two dot frames (27x12 + 2x2 + 2x2, 32x16 + 2x2 + 2x2, 61x31 + 3x3 + 3x3 in the Demo sheet).
+void LevelViewer::drawInputDisplay(int cx, int cy) {
+    if (!showInputs_ || !playing_ || !textures_) return;
+    const SpriteSheet* etc = objectSheet("Etc");
+    SDL_Texture* tex = etc ? textures_->get(etc->image) : nullptr;
+    if (!etc || !tex) return;
+    static constexpr int kPadW[3] = {27, 32, 61}, kPadH[3] = {12, 16, 31}, kDot[3] = {2, 2, 3};
+    const int type = showInputsType_;
+    int base = -1;
+    const auto& f = etc->frames;
+    for (int i = 0; i + 2 < static_cast<int>(f.size()); ++i)
+        if (f[i].w == kPadW[type] && f[i].h == kPadH[type] && f[i + 1].w == kDot[type] && f[i + 1].h == kDot[type] &&
+            f[i + 2].w == kDot[type] && f[i + 2].h == kDot[type]) { base = i; break; }
+    if (base < 0) return;
+    const bool big = type == 2;
+    const float side = big ? 48.0f : 24.0f, below = big ? 32.0f : 16.0f;
+    const float viewL = static_cast<float>(cx), viewW = static_cast<float>(screenLayout().worldW);
+    const float viewB = static_cast<float>(cy + screenLayout().worldH);
+    float x = player_.x(), y = player_.y() + below;
+    switch (showInputsPos_) {
+        case 1: y = player_.y() - player_.height() - below * 0.5f; break;
+        case 2: x = viewL + side; y = viewB - 8.0f; break;
+        case 3: x = viewL + viewW * 0.5f; y = viewB - 8.0f; break;
+        case 4: x = viewL + viewW - side; y = viewB - 8.0f; break;
+        default: break;
+    }
+    struct Dot { int dx, dy; bool held; };
+    const PlayerInput& in = input_;
+    // FUN_005e9cd0(dx, dy, button) per type, in the original's order.
+    const std::vector<Dot> dots =
+        type == 0 ? std::vector<Dot>{{-9, -5, in.left}, {-3, -5, in.right}, {-6, -8, in.up}, {-6, -2, in.down}, {5, -4, in.run}, {9, -4, in.jump}}
+        : type == 1 ? std::vector<Dot>{{-12, -6, in.left}, {-6, -6, in.right}, {-9, -9, in.up}, {-9, -3, in.down}, {9, -3, in.run},
+                                       {12, -6, in.jump}, {6, -6, in.spin}, {9, -9, in.item}}
+                    : std::vector<Dot>{{-23, -14, in.left}, {-13, -14, in.right}, {-18, -19, in.up}, {-18, -9, in.down}, {15, -8, in.run},
+                                       {21, -14, in.jump}, {9, -14, in.spin}, {15, -20, in.item}};
+    Uint8 oldA = 255;
+    SDL_GetTextureAlphaMod(tex, &oldA);
+    SDL_SetTextureAlphaMod(tex, 200);
+    drawFrame(etc, tex, base, x, y, cx, cy);
+    for (const Dot& d : dots) drawFrame(etc, tex, base + (d.held ? 1 : 2), x + d.dx, y + d.dy, cx, cy);
+    SDL_SetTextureAlphaMod(tex, oldA);
+}
+
 }  // namespace mvr

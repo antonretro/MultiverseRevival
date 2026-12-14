@@ -557,6 +557,9 @@ void AppContext::applyWindow() {
     viewer.setPanAfterWarps(config.panAfterWarps);         // Options > Pan camera after warps (b6, default off = a cut)
     viewer.setShowRealtimeTimer(config.showRealtimeTimer);  // Options > Show realtime timer
     viewer.setShakeStrength(config.screenShakeStrength);     // Options > Screen shake
+    viewer.setShowInputs(config.showInputs, config.showInputsType, config.showInputsPosition);  // Options > Controls > Show inputs (Demo 2.1)
+    viewer.setSpinKeyTypes(config.spinJumpKeyType, config.airSpinKeyType);  // Options > Controls > Spin-jump / Mid-air spin key (Demo 2.1)
+    viewer.setWindowTitle(config.simpleTitleText, "Multiverse Revival " MVR_VERSION);  // Options > Video > Simple title text (Demo 2.1)
     viewer.setDustEffects(config.dustEffects);               // Options > Comfort > Dust effects (ours)
     viewer.setRunSpeedMeter(config.runSpeedMeter);           // Options > Video > Run speed meter (ours, #118)
     mvr::StyleCatalog::setShortNames(config.shortStyleNames); // Options > Look > Short style names (ours, row 109)

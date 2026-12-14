@@ -50,6 +50,19 @@ struct GameConfig {
     // "ScreenShakeStrength" (0 no shake, 50 default, 100 twice as strong).
     bool showRealtimeTimer = false;
     int screenShakeStrength = 50;
+    // Demo 2.1 MarioConfig "Controller Helper" options [C help texts, Config.sfmb_config defaults]:
+    // "ShowInputs" (false), "ShowInputsType" 0 NES / 1 SNES / 2 SNES 2x (0), "ShowInputsPosition" 0 below the player /
+    // 1 above / 2 screen bottom-left / 3 bottom-centre / 4 bottom-right (0);
+    // "SpinJumpKeyType" / "AirSpinKeyType" 0 the Spin button / 1 Up + Jump (in the air: Jump) / 2 both (InputConfig
+    // spinJumpType / airSpinType; 0 here, the Revival Spin button as before).
+    bool showInputs = false;
+    int showInputsType = 0;
+    int showInputsPosition = 0;
+    int spinJumpKeyType = 0;
+    int airSpinKeyType = 0;
+    // "SimpleTitleText" (2.1: "SFMB Beta" instead of the full name + " - <stage>"). Ours defaults to the simple title, which
+    // the window has shown since Beta 5; off adds the version and the stage name.
+    bool simpleTitleText = true;
     bool wallJump = true;  // "WallJump" (ours: a player option): allows the wall slide + wall jump that a stage turns on with AbilityFlag bit 0x40 (original, v7.8 FUN_0068e9e0); off = never
     bool spentBlocksVanish = true;  // "SpentBlocksVanish" (ours): SM64 style - a hit ! box / brick breaks away (true) or leaves a grey used block (false)
     bool showHitboxes = false;  // "ShowHitboxes" (ours): draw collision boxes (Options > Show hitboxes, F3, MVR_SHOW_HITBOX)
