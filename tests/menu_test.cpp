@@ -559,6 +559,16 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.limitSpriteCount == 2, "LimitSpriteCount is saved and loaded");
         }
+        o.update(press(&UiInput::down));  // Object shadow (Demo 2.1 ObjectShadow, batch 11)
+        CHECK(o.config.objectShadow == 1 && o.valueText(OptionsScreen::kObjectShadow) == "Style default",
+              "Object shadow starts at Style default (2.1's default)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.objectShadow == 2,
+              "Right picks Object shadow On");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.objectShadow == 2, "ObjectShadow is saved and loaded");
+        }
         o.update(press(&UiInput::down));  // HD textures
         const bool hdBefore = o.config.hdTextures;
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.hdTextures != hdBefore,

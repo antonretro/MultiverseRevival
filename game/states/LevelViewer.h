@@ -320,16 +320,31 @@ public:
         showInputsType_ = type < 0 ? 0 : type > 2 ? 2 : type;
         showInputsPos_ = position < 0 ? 0 : position > 4 ? 4 : position;
     }
-    // GameConfig "SimpleTitleText" (Demo 2.1, FUN at 255046 [C]): the window title is the plain game name when on; off is
-    // `fullName` + " - " + the stage's title, set when a level loads.
-    // GameConfig "RoughMovement" (Demo 2.1 +0xc8, FUN_0058ee50 [C]): 0 off, 1 the style's own (no shipped style sets it:
-    // off), 2 on. On, while playing, every sprite is drawn at a whole game pixel (FUN_0059caf0 cuts x / y to int).
-    void setRoughMovement(int mode) { roughMovement_ = mode == 2; }
+    // GameConfig "RoughMovement" (Demo 2.1 +0xc8, FUN_0058ee50 [C]): 0 off, 1 the style's own, 2 on. On, while playing,
+    // every sprite is drawn at a whole game pixel (FUN_0059caf0 cuts x / y to int).
+    // 1 "Style default" reads the style's ThemeSettings key of the same name (2.1's theme byte +0x138; the key name [I]).
+    void setRoughMovement(int mode) { roughMode_ = mode; }
+    bool roughMovement() const { return roughMode_ == 2 || (roughMode_ == 1 && themeSettings_.rawValue("RoughMovement", false)); }
     // GameConfig "LimitSpriteCount" (Demo 2.1 +0xcc): 2 = at most 196 sprites (0xc4), over it hazards / gizmos / items /
     // enemies / projectiles / pipes flicker by chance while playing (engine/render/TextureCache.h beginSpriteFrame).
-    void setLimitSprites(int mode) { spriteLimit_ = mode == 2 ? 196 : 0; }
-    int spriteLimit() const { return spriteLimit_; }
-    bool roughMovement() const { return roughMovement_; }
+    // 1: the style's own count (theme int +0x13c, key [I]); 0 there = no limit.
+    void setLimitSprites(int mode) { limitMode_ = mode; }
+    int spriteLimit() const {
+        return limitMode_ == 2 ? 196 : limitMode_ == 1 ? std::max(0, themeSettings_.rawValue("LimitSpriteCount", 0)) : 0;
+    }
+    // GameConfig "ObjectShadow" (Demo 2.1 +0xc0, FUN_005959f0 [C]): 0 off, 1 the style's ThemeSettings "ObjectShadow" (the
+    // only 2.1 style file, SMB, says false), 2 on. Shadows only while playing (2.1's Game +0xf0, "running").
+    // 3DS / Wii: "Style default" is off there (ours [I]: the extra layer target is not worth it on those GPUs).
+    void setObjectShadow(int mode) { shadowMode_ = mode; }
+    bool objectShadow() const {
+#if defined(__3DS__) || defined(__WII__)
+        return shadowMode_ == 2;
+#else
+        return shadowMode_ == 2 || (shadowMode_ == 1 && themeSettings_.rawValue("ObjectShadow", false));
+#endif
+    }
+    // GameConfig "SimpleTitleText" (Demo 2.1, FUN at 255046 [C]): the window title is the plain game name when on; off is
+    // `fullName` + " - " + the stage's title, set when a level loads.
     void setWindowTitle(bool simple, std::string fullName) {
         simpleTitle_ = simple;
         fullTitle_ = std::move(fullName);
@@ -1074,8 +1089,9 @@ private:
     int showInputsType_ = 0, showInputsPos_ = 0;
     int spinJumpKeyType_ = 0, airSpinKeyType_ = 0;  // Options > Spin-jump key / Mid-air spin key (Demo 2.1)
     bool simpleTitle_ = true;                        // Options > Simple title text (Demo 2.1)
-    bool roughMovement_ = false;                     // Options > Rough movement "On" (Demo 2.1 RoughMovement 2)
-    int spriteLimit_ = 0;                            // Options > Limit sprite count "On": 196 (Demo 2.1 LimitSpriteCount 2)
+    int roughMode_ = 1;   // Options > Rough movement: 0 off, 1 style default, 2 on (Demo 2.1 RoughMovement)
+    int limitMode_ = 1;   // Options > Limit sprite count, the same three (Demo 2.1 LimitSpriteCount)
+    int shadowMode_ = 1;  // Options > Object shadow, the same three (Demo 2.1 ObjectShadow)
     std::string fullTitle_;
     int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
     bool dustEffects_ = true;         // Options > Dust effects (GameConfig "DustEffects")

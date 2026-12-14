@@ -124,6 +124,7 @@ std::string GameConfig::toJson() const {
     j["SimpleTitleText"] = simpleTitleText;
     j["RoughMovement"] = roughMovement;
     j["LimitSpriteCount"] = limitSpriteCount;
+    j["ObjectShadow"] = objectShadow;
     j["ReduceMotion"] = reduceMotion;
     j["HelperTips"] = helperTips;
     j["TouchControls"] = touchControls;
@@ -231,6 +232,7 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("SimpleTitleText", simpleTitleText);
     num("RoughMovement", roughMovement, 0, 2);
     num("LimitSpriteCount", limitSpriteCount, 0, 2);
+    num("ObjectShadow", objectShadow, 0, 2);
     flag("ReduceMotion", reduceMotion);
     flag("HelperTips", helperTips);
     flag("TouchControls", touchControls);

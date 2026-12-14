@@ -62,6 +62,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kPixelPerfect, O::kTabVideo, "PICTURE"},
         {O::kRoughMovement, O::kTabVideo, "PICTURE"},
         {O::kLimitSprites, O::kTabVideo, "PICTURE"},
+        {O::kObjectShadow, O::kTabVideo, "PICTURE"},
         {O::kHdTextures, O::kTabVideo, "PICTURE"},
         {O::kFrameRate, O::kTabVideo, "PERFORMANCE"},
         {O::kVSync, O::kTabVideo, "PERFORMANCE"},
@@ -205,13 +206,14 @@ OptionsScreen::OptionsScreen() {
     labels_[kSimpleTitle] = "Simple title text";
     labels_[kRoughMovement] = "Rough movement";
     labels_[kLimitSprites] = "Limit sprite count";
+    labels_[kObjectShadow] = "Object shadow";
 }
 
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: case kUiSize: case kViewZoom: case kEditorSize: return Kind::Slider;
     case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kLogo: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: case kPauseMusic:
-    case kShowInputsType: case kShowInputsPos: case kSpinJumpKey: case kAirSpinKey: case kRoughMovement: case kLimitSprites: return Kind::Choice;
+    case kShowInputsType: case kShowInputsPos: case kSpinJumpKey: case kAirSpinKey: case kRoughMovement: case kLimitSprites: case kObjectShadow: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -339,6 +341,10 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
         static constexpr const char* kNames[] = {"Off", "Style default", "On"};
         return kNames[std::clamp(c.limitSpriteCount, 0, 2)];
     }
+    case kObjectShadow: {
+        static constexpr const char* kNames[] = {"Off", "Style default", "On"};
+        return kNames[std::clamp(c.objectShadow, 0, 2)];
+    }
     default: return {};
     }
 }
@@ -379,6 +385,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kAirSpinKey: return {"Spin button", "Jump in the air", "Both"};  // AirSpinKeyType 0, 1, 2 (Demo 2.1)
     case kRoughMovement: return {"Off", "Style default", "On"};           // RoughMovement 0, 1, 2 (Demo 2.1)
     case kLimitSprites: return {"Off", "Style default", "On"};            // LimitSpriteCount 0, 1, 2 (Demo 2.1)
+    case kObjectShadow: return {"Off", "Style default", "On"};            // ObjectShadow 0, 1, 2 (Demo 2.1)
     case kUiTheme: {
         std::vector<std::string> v;
         for (int i = 0; i < edlook::Count; ++i) v.push_back(edlook::at(i).name);
@@ -424,6 +431,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kAirSpinKey: return std::clamp(config.airSpinKeyType, 0, 2);
     case kRoughMovement: return std::clamp(config.roughMovement, 0, 2);
     case kLimitSprites: return std::clamp(config.limitSpriteCount, 0, 2);
+    case kObjectShadow: return std::clamp(config.objectShadow, 0, 2);
     case kUiTheme: return config.uiTheme;
     case kCharacter: {
         const std::vector<int> list = characterChoices();
@@ -504,6 +512,7 @@ void OptionsScreen::resetItem(int item) {
     case kSimpleTitle: config.simpleTitleText = d.simpleTitleText; break;
     case kRoughMovement: config.roughMovement = d.roughMovement; break;
     case kLimitSprites: config.limitSpriteCount = d.limitSpriteCount; break;
+    case kObjectShadow: config.objectShadow = d.objectShadow; break;
     default: break;
     }
 }
@@ -519,6 +528,7 @@ std::string OptionsScreen::description(int item) const {
     case kAirSpinKey: return "How to spin in mid-air: the Spin button, pressing Jump while in the air, or both (Demo 2.1 \"Key for Mid-air spin\"). Needs the Air Spin ability.";
     case kRoughMovement: return "On: while you play, sprites move in whole game pixels like the old consoles, even when Pixel perfect is off. Style default: only if the style asks for it (Demo 2.1 \"Rough movement\").";
     case kLimitSprites: return "On: like the old consoles, a crowded screen (over 196 sprites) makes enemies, items, gizmos, projectiles and pipes flicker. Mario, Yoshi and effects never flicker (Demo 2.1 \"Limit sprite count\").";
+    case kObjectShadow: return "On: Mario, enemies, items and gizmos cast a soft shadow 3 pixels down and right, behind the ground, while you play. Style default: only if the style asks for it (Demo 2.1 \"Object shadow\").";
     case kSimpleTitle: return "On: the window title is just the game's name. Off: it also shows the version and the stage you are on (Demo 2.1 \"Simple title text\").";
     case kPauseMusic: return "What the stage music does in the pause menu. Lower: it goes quiet and comes back on Continue. Off: it stops "
                              "and carries on where it was (as in the original). Keep playing: no change.";
@@ -728,6 +738,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kAirSpinKey: config.airSpinKeyType = std::clamp(next, 0, 2); break;
         case kRoughMovement: config.roughMovement = std::clamp(next, 0, 2); break;
         case kLimitSprites: config.limitSpriteCount = std::clamp(next, 0, 2); break;
+        case kObjectShadow: config.objectShadow = std::clamp(next, 0, 2); break;
         case kUiTheme: config.uiTheme = next; break;
         case kCharacter: {
             const std::vector<int> list = characterChoices();

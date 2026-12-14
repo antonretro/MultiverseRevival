@@ -132,6 +132,24 @@ struct SpriteFlicker {  // the pictures drawn while one lives are counted, and s
     int prev;
 };
 int spriteFrameCount();  // the count beginSpriteFrame used (tests, the FPS overlay)
+// Options > Object shadow (Demo 2.1 ObjectShadow, RenderManager add-sprite FUN_005a6590 [C]): every sprite of an object
+// drawn with the flag gets a copy 3 game px right and down at priority 16, under the tile layers, coloured 0xA0555555
+// (grey) when the stage background is black, else 0x47000000. Ours, to keep the draw order: at the priority-16 point the
+// world target is swapped for a same-size layer (beginShadowLayer); the rest of the level draws into it as usual, and the
+// pictures drawn inside a ShadowScope are noted. endShadowLayer draws those notes as shadows onto the world target, then
+// the layer over them: one pass, nothing drawn twice by the game, no lag. False: not started (no world target).
+bool beginShadowLayer(SDL_Renderer* r, bool greyOnBlack);
+void endShadowLayer(SDL_Renderer* r);
+bool shadowLayerActive();
+struct ShadowScope {  // the pictures drawn while one (on) lives cast a shadow
+    explicit ShadowScope(bool on = true);
+    ~ShadowScope();
+    ShadowScope(const ShadowScope&) = delete;
+    ShadowScope& operator=(const ShadowScope&) = delete;
+
+private:
+    bool on_;
+};
 void worldSubpixel(double& ox, double& oy);
 // A world-space destination: the whole-pixel rect the pixel-perfect path has always used (lround(x) - cx) and the
 // float one the free path uses (x - cx). drawTexture picks one.
