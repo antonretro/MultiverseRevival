@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <set>
+#include <map>
 #include <cmath>
 #include <filesystem>
 #include <functional>
@@ -768,6 +769,14 @@ private:
     std::vector<size_t> levelRoots_;        // per level: index into dataDirs_
     std::vector<std::string> spriteDirs_;   // sprite search order for the open level (style first)
     std::vector<std::string> heroDirs_;     // hero sheets this style borrows from another style (kHeroBorrow, LevelViewer.cpp)
+    // The roster lift of one style (setupLevel): worked out once per style | BaseTheme | play style and kept, because it asks the
+    // file system a few hundred times (each a real SD stat on 3DS) and the theme picker's previews run setupLevel too.
+    struct HeroLift {
+        std::vector<std::string> heroDirs;
+        std::set<std::string> characters, powerUps, listedSuitsOnly;
+        bool noYellowToad = false;
+    };
+    std::map<std::string, HeroLift> heroLifts_;
     StyleRules styleRules_;
     std::string styleCharacterNote_;  // styleCharacterNote()
     std::string chosenCharacter_ = "Mario";  // GameConfig choice

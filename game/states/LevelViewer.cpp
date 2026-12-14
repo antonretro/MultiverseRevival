@@ -415,40 +415,74 @@ void LevelViewer::setupLevel() {
     // hero list (SMB1 Reimagined = Mario only) still narrows the roster below.
     // A style with no hero art of its own borrows a sibling's REAL sheets (release coordinator, Dec 14, under the roster rule):
     // kHeroBorrow below. Delete a row to put that style back to Mario only.
-    heroDirs_.clear();
+    // Yellow Toad only where the style has REAL Yellow Toad art (own, borrowed, or the shared SMB1 one when the style has no
+    // Toad of its own): never the Blue Toad standing in for him (release coordinator, Dec 14). Wonder: Mario, Luigi and Blue
+    // Toad only (Anthony's Wonder cast rule).
     {
-        static const struct { const char* style; const char* from; } kHeroBorrow[] = {
-            {"SMBLL", ""},         // the SMB1 Luigi / Toad / Yellow Toad (shared Resources/Sprite): same NES art family
-            {"NSMBW", "NSMBWii"},  // MultiverseRestored's NSMBW pack has no Toad: the real NSMBWii Toad, same game
-        };
-        for (const auto& b : kHeroBorrow) {
-            if (style != b.style) continue;
-            if (*b.from == '\0')
-                for (const auto& root : roots) heroDirs_.push_back((fs::path(root) / "Resources" / "Sprite").string());
-            else
-                for (const fs::path& f : StyleCatalog::styleFolders(roots, b.from)) heroDirs_.push_back((f / "Sprite").string());
-        }
-        heroDirs_.erase(std::remove_if(heroDirs_.begin(), heroDirs_.end(), [](const std::string& d) { return !vfs::exists(d); }), heroDirs_.end());
-    }
-    if (!styleRules_.allCharacters) {
-        const auto ownArt = [&](const std::string& sheet) {
+        const std::string liftKey = style + "|" + base + "|" + playStyle;
+        auto lit = heroLifts_.find(liftKey);
+        if (lit == heroLifts_.end()) {
+            HeroLift lift;
+            static const struct { const char* style; const char* from; } kHeroBorrow[] = {
+                {"SMBLL", ""},         // the SMB1 Luigi / Toad / Yellow Toad (shared Resources/Sprite): same NES art family
+                {"NSMBW", "NSMBWii"},  // MultiverseRestored's NSMBW pack has no Toad: the real NSMBWii Toad, same game
+            };
+            for (const auto& b : kHeroBorrow) {
+                if (style != b.style) continue;
+                if (*b.from == '\0')
+                    for (const auto& root : roots) lift.heroDirs.push_back((fs::path(root) / "Resources" / "Sprite").string());
+                else
+                    for (const fs::path& f : StyleCatalog::styleFolders(roots, b.from)) lift.heroDirs.push_back((f / "Sprite").string());
+            }
+            // The folders asked below, listed once: the style's and its BaseTheme's own, then the borrowed ones.
+            std::vector<std::string> ownDirs;
             for (const std::string& st : {style, base})
                 if (!st.empty())
-                    for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
-                        if (vfs::exists(f / "Sprite" / (sheet + ".sprite"))) return true;
-            for (const std::string& d : heroDirs_)
-                if (vfs::exists(fs::path(d) / (sheet + ".sprite"))) return true;
-            return false;
-        };
-        std::vector<std::string> marioSuits;
-        for (const std::string& p : styleRules_.powerUps)
-            if (p.find(':') == std::string::npos) marioSuits.push_back(p);
-        for (const char* who : {"Luigi", "Toad"}) {
-            if (styleRules_.characters.count(who) || !ownArt(std::string(who) + "Small")) continue;
-            styleRules_.characters.insert(who);
-            for (const std::string& p : marioSuits)
-                if (ownArt(who + p)) styleRules_.powerUps.insert(who + (":" + p));
+                    for (const fs::path& f : StyleCatalog::styleFolders(roots, st)) ownDirs.push_back((f / "Sprite").string());
+            const auto present = [](std::vector<std::string>& v) {
+                v.erase(std::remove_if(v.begin(), v.end(), [](const std::string& d) { return !vfs::exists(d); }), v.end());
+            };
+            present(lift.heroDirs);
+            present(ownDirs);
+            const auto in = [](const std::vector<std::string>& dirs, const std::string& sheet) {
+                for (const std::string& d : dirs)
+                    if (vfs::exists(fs::path(d) / (sheet + ".sprite"))) return true;
+                return false;
+            };
+            const auto ownArt = [&](const std::string& sheet) { return in(ownDirs, sheet) || in(lift.heroDirs, sheet); };
+            bool sharedYellow = false;
+            for (const auto& root : roots)
+                if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / "YellowToadSmall.sprite")) sharedYellow = true;
+            const bool ownToad = ownArt("ToadSmall"), ownYellow = ownArt("YellowToadSmall");
+            lift.noYellowToad = style == "Wonder" || playStyle == "Wonder" || (ownToad ? !ownYellow : !sharedYellow);
+            if (!styleRules_.allCharacters) {
+                static const char* const kSuits[] = {"Shell", "Raccoon", "Weird", "Propeller", "Frog", "Hammer",
+                                                     "Tanooki", "Penguin", "Ice", "Cloud", "Boomerang", "Bubble"};
+                std::vector<std::string> suits;  // the style's listed suits (Mario's), or every suit when the key is missing
+                if (styleRules_.allPowerUps) suits.assign(std::begin(kSuits), std::end(kSuits));
+                else
+                    for (const std::string& p : styleRules_.powerUps)
+                        if (p.find(':') == std::string::npos) suits.push_back(p);
+                for (const char* who : {"Luigi", "Toad"}) {
+                    if (styleRules_.characters.count(who) || !ownArt(std::string(who) + "Small")) continue;
+                    lift.characters.insert(who);
+                    std::vector<std::string> heroes{who};
+                    if (std::string(who) == "Toad" && !lift.noYellowToad) heroes.push_back("YellowToad");
+                    for (const std::string& h : heroes) {
+                        lift.listedSuitsOnly.insert(h);
+                        for (const std::string& p : suits)
+                            if (ownArt(h + p)) lift.powerUps.insert(h + ":" + p);
+                    }
+                }
+            }
+            lit = heroLifts_.emplace(liftKey, std::move(lift)).first;
         }
+        const HeroLift& lift = lit->second;
+        heroDirs_ = lift.heroDirs;
+        styleRules_.characters.insert(lift.characters.begin(), lift.characters.end());
+        styleRules_.powerUps.insert(lift.powerUps.begin(), lift.powerUps.end());
+        styleRules_.listedSuitsOnly = lift.listedSuitsOnly;
+        styleRules_.noYellowToad = lift.noYellowToad;
     }
     // A pack's own hero list (pack.json "Characters", StyleCatalog::PackInfo::characters; SMB1 Reimagined = Mario only) narrows the
     // roster of the style that draws the level. Every roster check goes through characterAllowed, so the intro card, the editor's
@@ -3053,6 +3087,7 @@ std::string LevelViewer::stageCharacter() const {
     if (listed.empty() || std::find(listed.begin(), listed.end(), chosenAs) != listed.end() ||
         std::find(listed.begin(), listed.end(), chosenCharacter_) != listed.end())
         if (playable(chosenCharacter_)) return chosenCharacter_;
+        else if (chosenCharacter_ == "YellowToad" && playable("Toad")) return "Toad";  // no real yellow art here: the Blue Toad
     for (const std::string& n : listed)
         if (playable(n)) return n;
     return "Mario";
@@ -3113,13 +3148,9 @@ SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet, const std::s
     // The style's own art wins over the shared SMB1 sheets (Anthony, ship 62: "in NSMBU Toad is still the 8-bit Toad"). Many styles
     // ship only ToadSmall (NSMB, NSMBU, NSMBR, NSMBWii ...): big / fire Toad used to fall through to the shared 8-bit ToadBig. Now a
     // character with its own small sheet in the style keeps wearing that for a form the style has no sheet for.
-    auto ownSheet = [&](const std::string& nm) {  // the style or its BaseTheme, not the shared Resources/Sprite
-        for (const std::string& dir : spriteDirs_) {
-            std::string d = fs::path(dir).generic_string();
-            while (!d.empty() && d.back() == '/') d.pop_back();
-            if (d.size() >= 16 && d.compare(d.size() - 16, 16, "Resources/Sprite") == 0) continue;
+    auto ownSheet = [&](const std::string& nm) {  // the style or its BaseTheme (tiers 0 and 1): never SMB or the shared folders
+        for (const std::string& dir : styleSpriteDirs_)
             if (vfs::exists(fs::path(dir) / (nm + ".sprite"))) return true;
-        }
         return false;
     };
     std::string name = marioSheet;

@@ -26,6 +26,11 @@ struct StyleRules {
     std::set<int> unsupportedTypes;
     bool allCharacters = true;
     std::set<std::string> characters;  // "Mario", "Luigi", ... (only when the key is present)
+    // Ours (roster rule, #10): heroes the engine added to the style (LevelViewer heroLift). They wear only the suits they have
+    // their own sheets for: their "<Hero>:<Name>" entries, even where the style has no SupportedPowerUps key. A listed
+    // "YellowToad" uses its own entries instead of Toad's.
+    std::set<std::string> listedSuitsOnly;
+    bool noYellowToad = false;  // no real Yellow Toad art in the style (never the Blue Toad standing in), or Wonder's cast rule
 
     static StyleRules from(const nlohmann::json& themeSettings);
     // Super Mario Maker rule (ours): an object whose pictures this style does not have is not in the style: hidden
