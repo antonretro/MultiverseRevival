@@ -92,6 +92,8 @@ MyPack load(const std::string& dirStr) {
     p.serverId = j.contains("ServerPackId") && j["ServerPackId"].is_number_integer() ? j["ServerPackId"].get<int>() : 0;
     p.uploadedId = j.contains("UploadedPackId") && j["UploadedPackId"].is_number_integer() ? j["UploadedPackId"].get<int>() : 0;
     p.stages = ordered(dir, j);
+    const json src = j.value("Sources", json::object());  // ours: {stage stem: MyLevels file it was copied from}
+    for (const std::string& s : p.stages) p.sources.push_back(src.is_object() ? src.value(stemOf(s), std::string()) : std::string());
     return p;
 }
 
@@ -140,7 +142,7 @@ bool addLevel(const std::string& packDir, const std::string& levelFile, std::str
         error = "That level file is gone.";
         return false;
     }
-    const json j = readJson(dir);
+    json j = readJson(dir);
     std::vector<std::string> stages = ordered(dir, j);
     // A free name: "<level>", then "<level> 2", ...
     fs::path to = dir / src.filename();
@@ -151,6 +153,8 @@ bool addLevel(const std::string& packDir, const std::string& levelFile, std::str
         return false;
     }
     stages.push_back(to.string());
+    if (!j.contains("Sources") || !j["Sources"].is_object()) j["Sources"] = json::object();
+    j["Sources"][stemOf(to)] = src.filename().string();  // the upload record of that level (OnlineLevelStore key)
     return saveOrder(dir, j, stages, error);
 }
 

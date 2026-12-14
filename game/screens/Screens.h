@@ -259,11 +259,19 @@ private:
         std::string error, installDir;
         int done = 0, total = 0;
         int installing = 0;  // the pack id being installed, 0 = none
+        bool uploading = false, uploadDone = false, uploadOk = false;  // Edit pack > Upload
+        std::string uploadMsg;
+        int uploadId = 0;
     };
     std::shared_ptr<Online> online_ = std::make_shared<Online>();
     void startList();
     void startInstall(int id);
     void showList();
+    // Edit pack (Beta 7, game/levels/PackMaker.h): the player's own pack being edited.
+    std::string editDir_;
+    void openEdit(const std::string& dir, int focus);
+    void makerCommand();
+    void startUpload();
 };
 
 // Challenge mode: difficulty and lives, then random planets (title > Challenge).

@@ -6,12 +6,17 @@
 #include "game/screens/Screens.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <thread>
 
 #include "engine/assets/StyleCatalog.h"
 #include "engine/platform/GamePad.h"
+#include "game/levels/OnlineLevelStore.h"
+#include "game/levels/PackMaker.h"
 
 namespace mvr::screens {
+
+namespace fs = std::filesystem;
 
 bool StagePack::event(SDL_Event& e) {
     if (e.type == SDL_MOUSEWHEEL) {
@@ -84,6 +89,93 @@ void StagePack::startInstall(int id) {
     }).detach();
 }
 
+// ---- Edit pack: your own stage pack's order, Remove, Upload (Beta 7)
+void StagePack::openEdit(const std::string& dir, int focus) {
+    editDir_ = dir;
+    const packmaker::MyPack p = packmaker::load(dir);
+    std::vector<std::string> names;
+    for (const std::string& s : p.stages) names.push_back(fs::path(s).stem().string());
+    if (a.packScreen.maker()) a.packScreen.setMaker(names, focus);
+    else a.packScreen.openMaker(p.name, names, focus);
+}
+
+void StagePack::makerCommand() {
+    const int i = a.packScreen.selected();
+    std::string err;
+    bool ok = true;
+    int focus = i;
+    switch (a.packScreen.makerCmd()) {
+        case mvr::StagePackScreen::MakerCmd::Up: ok = packmaker::move(editDir_, i, -1, err); focus = std::max(0, i - 1); break;
+        case mvr::StagePackScreen::MakerCmd::Down: ok = packmaker::move(editDir_, i, 1, err); focus = i + 1; break;
+        case mvr::StagePackScreen::MakerCmd::Remove:
+            // Asks first: the pack's copy is deleted (the level in My levels stays).
+            a.askYesNo("Take this stage out of the pack? Your level in My levels stays.", "Keep", "Remove",
+                       [this, i](bool yes) {
+                           a.screen = ScreenId::StagePack;
+                           if (!yes) return;
+                           std::string e;
+                           if (!packmaker::remove(editDir_, i, e)) a.gameToasts.push(e, true);
+                           openEdit(editDir_, std::max(0, i - 1));
+                       },
+                       mvr::kit::Icon::Trash);
+            return;
+        case mvr::StagePackScreen::MakerCmd::Upload: startUpload(); return;
+    }
+    if (!ok) a.gameToasts.push(err, true);
+    openEdit(editDir_, focus);
+}
+
+// Upload: every stage must already be one of your online levels (File > Upload level online, which needs the clear
+// check); the server checks each level's edit key. The pack copies' levels are found by the file they were copied from.
+void StagePack::startUpload() {
+    const packmaker::MyPack p = packmaker::load(editDir_);
+    if (p.stages.empty()) {
+        a.gameToasts.push("Add stages first: in the editor, File > Save to stage pack...", true);
+        return;
+    }
+    if (!a.onlineService || !a.onlineStore) {
+        a.gameToasts.push("Online is not available in this build.", true);
+        return;
+    }
+    if (p.uploadedId > 0) {
+        a.gameToasts.push("This stage pack is already uploaded.", false);
+        return;
+    }
+    std::vector<OnlineStageService::PackLevelKey> keys;
+    for (size_t i = 0; i < p.stages.size(); ++i) {
+        const std::string stage = fs::path(p.stages[i]).stem().string();
+        const auto rec = p.sources[i].empty() ? std::nullopt : a.onlineStore->upload(p.sources[i]);
+        if (!rec) {
+            a.gameToasts.push("Upload \"" + stage + "\" as a level first (editor: File > Upload level online).", true);
+            return;
+        }
+        for (const auto& k : keys)
+            if (k.code == rec->shareCode) {
+                a.gameToasts.push("\"" + stage + "\" is in the pack twice: remove one copy first.", true);
+                return;
+            }
+        keys.push_back({rec->shareCode, rec->editKey});
+    }
+    auto st = online_;
+    {
+        std::lock_guard<std::mutex> lock(st->mu);
+        if (st->uploading) return;
+        st->uploading = true;
+        st->uploadDone = false;
+    }
+    a.packScreen.setBusy("Uploading the stage pack...");
+    std::thread([st, svc = a.onlineService, name = p.name, keys] {
+        int id = 0;
+        std::string msg;
+        const bool ok = svc->uploadStagePack(name, keys, id, msg);
+        std::lock_guard<std::mutex> lock(st->mu);
+        st->uploadOk = ok;
+        st->uploadMsg = msg;
+        st->uploadId = id;
+        st->uploadDone = true;
+    }).detach();
+}
+
 // The rows for the screen: which packs are installed here (their pack file's ServerPackId) and which styles are missing.
 void StagePack::showList() {
     a.packsScanned = false;  // a pack installed a moment ago is in MyLevels now
@@ -126,6 +218,25 @@ void StagePack::update(const UiInput& in) {
         installing = online_->installing;
         if (installDone) online_->installing = 0;
     }
+    {  // Edit pack > Upload finished
+        bool upDone = false, upOk = false;
+        std::string msg;
+        int id = 0;
+        {
+            std::lock_guard<std::mutex> lock(online_->mu);
+            std::swap(upDone, online_->uploadDone);
+            upOk = online_->uploadOk;
+            msg = online_->uploadMsg;
+            id = online_->uploadId;
+            if (upDone) online_->uploading = false;
+        }
+        if (upDone) {
+            a.packScreen.setBusy("");
+            std::string e;
+            if (upOk && id > 0 && !editDir_.empty()) packmaker::setUploadedId(editDir_, id, e);
+            a.gameToasts.push(upOk ? msg : "Stage pack not uploaded: " + msg, !upOk);
+        }
+    }
     if (listReady && a.packScreen.online()) showList();
     if (installing && !installDone)
         a.packScreen.setBusy(total > 0 ? "Installing... " + std::to_string(done) + " / " + std::to_string(total) + " stages" : "Installing...");
@@ -161,6 +272,8 @@ void StagePack::update(const UiInput& in) {
                 startInstall(r->id);
             }
             break;
+        case mvr::StagePackScreen::Action::Edit: openEdit(a.packScreen.editDir(), 0); break;
+        case mvr::StagePackScreen::Action::MakerCmd: makerCommand(); break;
         case mvr::StagePackScreen::Action::Reload: {  // Back from the online list: the local list, with any new pack in it
             const int focus = a.packScreen.localFocus();
             a.packsScanned = false;

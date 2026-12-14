@@ -17,6 +17,7 @@ namespace mvr::packmaker {
 struct MyPack {
     std::string dir, name, creator;
     std::vector<std::string> stages;  // level files in play order
+    std::vector<std::string> sources; // per stage: the MyLevels level file name it was copied from ("" = unknown), for Upload
     int serverId = 0;                 // installed from the levels server ("ServerPackId"): not the player's own pack
     int uploadedId = 0;               // "UploadedPackId": this pack's id on the levels server after Upload
 };

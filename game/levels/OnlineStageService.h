@@ -40,6 +40,10 @@ public:
     bool installStagePack(int id, const std::string& myDir, const std::function<void(int, int)>& progress, std::string& outDir,
                           std::string& error);
     static bool parseStagePacks(const std::string& json, std::vector<OnlinePack>& out);
+    // Uploads the player's own stage pack: POST /api/stagepacks with its levels' share codes + edit keys, in play order
+    // (each level must be uploaded first). id = the server's pack id; message = what to tell the player.
+    struct PackLevelKey { std::string code, editKey; };
+    bool uploadStagePack(const std::string& name, const std::vector<PackLevelKey>& levels, int& id, std::string& message);
 
     // The profile icon and name every upload carries (empty = none); call again when the profile changes. Thread-safe.
     // The name goes as "player_name": the server uses it when the file's Creator fails its name rules.

@@ -249,6 +249,25 @@ bool OnlineStageService::report(const StageMeta& stage, const std::string& kind,
     return true;
 }
 
+bool OnlineStageService::uploadStagePack(const std::string& name, const std::vector<PackLevelKey>& levels, int& id, std::string& message) {
+    json lv = json::array();
+    for (const PackLevelKey& k : levels) lv.push_back({{"code", k.code}, {"edit_key", k.editKey}});
+    json body = {{"name", name}, {"levels", lv}};
+    {
+        std::lock_guard<std::mutex> lock(creatorMu_);
+        if (!playerName_.empty()) body["player_name"] = playerName_;
+    }
+    const Reply r = call("POST", "/api/stagepacks", body.dump(), true);
+    if (!r.ok) {
+        message = r.error;
+        return false;
+    }
+    id = r.body.value("id", 0);
+    message = r.body.value("status", std::string()) == "pending" ? "Uploaded! Waiting for approval - it appears in Find a stage pack once approved."
+                                                                 : "Uploaded! It is in Find a stage pack now.";
+    return true;
+}
+
 bool OnlineStageService::upload(const UploadRequest& req, UploadResult& out) {
     json body = {{"code", req.levelCode}, {"description", req.description}};
     if (!req.thumbnailPng.empty()) body["thumbnail"] = codec::base64Encode(req.thumbnailPng);

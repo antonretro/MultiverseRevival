@@ -34,8 +34,17 @@ struct OnlinePackRow {
 };
 class StagePackScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Play, Back, Find, Install, Reload };  // Reload: Back from the online list (rescan, reopen)
+    // Reload: Back from the online list or from Edit pack (rescan, reopen). Edit: open the focused own pack (editDir()).
+    // MakerCmd: one of Edit pack's buttons (makerCmd()) on the focused stage (selected()).
+    enum class Action { None, Play, Back, Find, Install, Reload, Edit, MakerCmd };
+    enum class MakerCmd { Up, Down, Remove, Upload };
     int localFocus() const { return localFocus_; }
+    // Edit pack (Beta 7: your own stage pack's order, Remove, Upload): the stages by name in play order.
+    void openMaker(const std::string& name, const std::vector<std::string>& stages, int focus);
+    void setMaker(const std::vector<std::string>& stages, int focus);
+    bool maker() const { return maker_; }
+    MakerCmd makerCmd() const { return makerCmd_; }
+    std::string editDir() const;  // the focused pack's folder when it is the player's own (Edit pack), else ""
     void open(const std::vector<StagePackInfo>& packs, int focus);
     // The online list: openOnline() shows "Loading...", setOnline() the answer (an error text instead when it failed).
     void openOnline();
@@ -56,14 +65,18 @@ private:
     struct Pack {
         std::string name, group, creator;
         std::vector<std::string> stages;
+        std::string editDir;  // the player's own pack (MyLevels, not installed from the server): Edit pack works on it
     };
     struct Hits {
-        kit::FRect list, back, play, find;
+        kit::FRect list, back, play, find, edit;
+        kit::FRect makerBtn[4];  // Edit pack: Up, Down, Remove, Upload
         float rowH = 20;
     };
     Hits hits() const;
     void setFocus(int i);
-    int count() const { return static_cast<int>(online_ ? rows_.size() : packs_.size()); }  // rows in the list shown
+    int count() const {  // rows in the list shown
+        return static_cast<int>(maker_ ? makerStages_.size() : online_ ? rows_.size() : packs_.size());
+    }
     std::vector<Pack> packs_;
     int focus_ = 0, hoverRow_ = -1;
     float scroll_ = 0;        // list scroll, in rows
@@ -74,6 +87,12 @@ private:
     std::string onlineError_, busy_;
     std::vector<OnlinePackRow> rows_;
     int localFocus_ = 0;      // the local list's focus, back from the online list
+    bool maker_ = false, editClicked_ = false;
+    std::string makerName_;
+    std::vector<std::string> makerStages_;
+    int makerBtn_ = 0;        // Edit pack's focused footer button (left / right), pressed by confirm
+    int makerClicked_ = -1;   // a footer button clicked this frame
+    MakerCmd makerCmd_ = MakerCmd::Up;
     float ptrX_ = -1, ptrY_ = -1;
     int lastX_ = -1, lastY_ = -1;
     float openAt_ = 0;

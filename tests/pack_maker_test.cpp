@@ -34,6 +34,7 @@ int main() {
     CHECK(p.name == "My Pack" && p.creator == "Me", "name + creator");
     CHECK(p.stages.size() == 3 && stem(p.stages[0]) == "Beta" && stem(p.stages[1]) == "Alpha" && stem(p.stages[2]) == "Alpha 2",
           "added in order, not by name");
+    CHECK(p.sources.size() == 3 && p.sources[0] == "Beta.sfmb_map" && p.sources[2] == "Alpha.sfmb_map", "each copy knows its level");
     CHECK(packmaker::move(dir, 2, -1, err), "move up");
     p = packmaker::load(dir);
     CHECK(stem(p.stages[1]) == "Alpha 2" && stem(p.stages[2]) == "Alpha", "moved");

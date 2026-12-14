@@ -168,11 +168,15 @@ float chipFlow(SDL_Renderer* r, const std::vector<std::pair<std::string, kit::Ar
 
 struct SPL {
     Frame f;
-    FRect list, detail, back, play, find;
+    FRect list, detail, back, play, find, edit;
+    FRect maker[4];  // Edit pack's footer: Up, Down, Remove, Upload
     bool wide = false;
     float rowH = 20;
 };
 constexpr const char* kFindLabel = "Find a stage pack";
+constexpr const char* kEditLabel = "Edit pack";
+constexpr const char* kMakerLabels[4] = {"Up", "Down", "Remove", "Upload"};
+constexpr Icon kMakerIcons[4] = {Icon::ArrowsV, Icon::ArrowsV, Icon::Trash, Icon::Export};
 
 SPL spLayout(const kit::Canvas& cv) {
     SPL s;
@@ -189,6 +193,15 @@ SPL spLayout(const kit::Canvas& cv) {
     s.play = {s.f.foot.r() - kEdge - pw, s.f.foot.cy() - bh / 2, pw, bh};
     const float fw = btnW(kFindLabel, true);  // Beta 7: the levels server's stage packs (a real button, never key-only)
     s.find = {s.play.x - 6 - fw, s.play.y, fw, bh};
+    const float ew = btnW(kEditLabel, true);  // your own pack: order, Remove, Upload
+    s.edit = {s.find.x - 6 - ew, s.play.y, ew, bh};
+    float x = s.f.foot.r() - kEdge;
+    for (int i = 3; i >= 0; --i) {
+        const float w = btnW(kMakerLabels[i], true);
+        x -= w;
+        s.maker[i] = {x, s.play.y, w, bh};
+        x -= 6;
+    }
     return s;
 }
 }  // namespace
@@ -197,8 +210,12 @@ SPL spLayout(const kit::Canvas& cv) {
 
 void StagePackScreen::open(const std::vector<StagePackInfo>& packs, int focus) {
     packs_.clear();
-    for (const StagePackInfo& p : packs) packs_.push_back({p.name, p.group, p.creator, p.stages});
-    online_ = loading_ = false;
+    for (const StagePackInfo& p : packs)
+        packs_.push_back({p.name, p.group, p.creator, p.stages,
+                          p.source == LevelSource::Mine && p.serverId == 0 && p.hasPackFile ? p.dir : std::string()});
+    online_ = loading_ = maker_ = false;
+    editClicked_ = false;
+    makerClicked_ = -1;
     rows_.clear();
     onlineError_.clear();
     busy_.clear();
@@ -245,9 +262,46 @@ const OnlinePackRow* StagePackScreen::selectedOnline() const {
     return &rows_[static_cast<size_t>(focus_)];
 }
 
+std::string StagePackScreen::editDir() const {
+    if (online_ || maker_ || focus_ < 0 || focus_ >= static_cast<int>(packs_.size())) return {};
+    return packs_[static_cast<size_t>(focus_)].editDir;
+}
+
+void StagePackScreen::openMaker(const std::string& name, const std::vector<std::string>& stages, int focus) {
+    localFocus_ = focus_;
+    maker_ = true;
+    makerName_ = name;
+    makerBtn_ = 0;
+    makerClicked_ = -1;
+    busy_.clear();
+    scroll_ = 0;
+    hoverRow_ = hoverBtn_ = -1;
+    anim::snapId(anim::id("pack.scroll"), scroll_);
+    rim_.hide();
+    setMaker(stages, focus);
+}
+
+void StagePackScreen::setMaker(const std::vector<std::string>& stages, int focus) {
+    makerStages_ = stages;
+    focus_ = 0;
+    setFocus(focus);
+}
+
 StagePackScreen::Hits StagePackScreen::hits() const {
     const SPL s = spLayout(kit::canvas());
-    Hits h{s.list, s.back, s.play, online_ ? FRect{} : s.find, s.rowH};
+    Hits h;
+    h.list = s.list;
+    h.back = s.back;
+    h.rowH = s.rowH;
+    if (maker_) {
+        for (int i = 0; i < 4; ++i) h.makerBtn[i] = s.maker[i];
+        return h;
+    }
+    h.play = s.play;
+    if (!online_) {
+        h.find = s.find;
+        if (!editDir().empty()) h.edit = s.edit;
+    }
     return h;
 }
 
@@ -274,12 +328,22 @@ void StagePackScreen::pointer(int x, int y, bool click) {
     toKit(x, y, ptrX_, ptrY_);
     const Hits h = hits();
     hoverRow_ = -1;
-    hoverBtn_ = h.back.contains(ptrX_, ptrY_)                       ? 0
-                : h.play.contains(ptrX_, ptrY_) && count() > 0      ? 1
-                : h.find.w > 0 && h.find.contains(ptrX_, ptrY_)     ? 2
-                                                                    : -1;
+    hoverBtn_ = h.back.contains(ptrX_, ptrY_)                                    ? 0
+                : h.play.w > 0 && h.play.contains(ptrX_, ptrY_) && count() > 0   ? 1
+                : h.find.w > 0 && h.find.contains(ptrX_, ptrY_)                  ? 2
+                : h.edit.w > 0 && h.edit.contains(ptrX_, ptrY_)                  ? 3
+                                                                                 : -1;
+    for (int i = 0; maker_ && hoverBtn_ < 0 && i < 4; ++i)  // Edit pack's footer: 10 + button
+        if (h.makerBtn[i].contains(ptrX_, ptrY_)) hoverBtn_ = 10 + i;
     if (hoverBtn_ >= 0) {
-        if (click) (hoverBtn_ == 0 ? backClicked_ : hoverBtn_ == 2 ? findClicked_ : clicked_) = true;
+        if (click) {
+            if (hoverBtn_ >= 10) {
+                makerBtn_ = hoverBtn_ - 10;
+                makerClicked_ = makerBtn_;
+            } else {
+                (hoverBtn_ == 0 ? backClicked_ : hoverBtn_ == 2 ? findClicked_ : hoverBtn_ == 3 ? editClicked_ : clicked_) = true;
+            }
+        }
         return;
     }
     if (!h.list.contains(ptrX_, ptrY_) || count() == 0) return;
@@ -290,7 +354,7 @@ void StagePackScreen::pointer(int x, int y, bool click) {
         setFocus(row);
         hoverSound_ = MenuSound::Move;
     }
-    if (click) clicked_ = true;
+    if (click && !maker_) clicked_ = true;  // Edit pack: a click on a row only picks it
 }
 
 void StagePackScreen::wheel(int dy) {
@@ -301,22 +365,46 @@ void StagePackScreen::wheel(int dy) {
 }
 
 StagePackScreen::Action StagePackScreen::update(const UiInput& in) {
-    const bool clicked = clicked_, back = backClicked_, find = findClicked_;
-    clicked_ = backClicked_ = findClicked_ = false;
+    const bool clicked = clicked_, back = backClicked_, find = findClicked_, edit = editClicked_;
+    const int makerClick = makerClicked_;
+    clicked_ = backClicked_ = findClicked_ = editClicked_ = false;
+    makerClicked_ = -1;
     const std::string hover = hoverSound_;  // a hover / wheel cue from this frame's events, played once
     hoverSound_.clear();
     sound_.clear();
     if (in.cancel || back) {
         if (back) sound_ = MenuSound::Confirm;
-        if (online_ && busy_.empty()) return Action::Reload;  // Back from the online list: the local list again (the caller rescans)
-        return online_ ? Action::None : Action::Back;  // (an install in progress finishes first)
+        // Back from the online list / Edit pack: the local list again (the caller rescans). A job in progress finishes first.
+        if ((online_ || maker_) && busy_.empty()) return Action::Reload;
+        return online_ || maker_ ? Action::None : Action::Back;
+    }
+    if (maker_) {  // Edit pack: Up / Down rows, Left / Right footer button, confirm presses it, L / R move the stage
+        if (!busy_.empty()) return Action::None;
+        int press = makerClick;
+        if (in.confirm && count() > 0) press = makerBtn_;
+        if (in.prevTab && count() > 0) press = 0;
+        if (in.nextTab && count() > 0) press = 1;
+        if (press >= 0 && (count() > 0 || press == 3)) {
+            sound_ = MenuSound::Confirm;
+            makerCmd_ = static_cast<MakerCmd>(press);
+            return Action::MakerCmd;
+        }
+        if (in.left || in.right) {
+            makerBtn_ = (makerBtn_ + (in.left ? 3 : 1)) % 4;
+            sound_ = MenuSound::Move;
+            return Action::None;
+        }
+    }
+    if (!online_ && !maker_ && edit && !editDir().empty()) {
+        sound_ = MenuSound::Confirm;
+        return Action::Edit;
     }
     // The footer button (or the pad's Y / the F key: pressFind()) opens Find.
-    if (!online_ && find) {
+    if (!online_ && !maker_ && find) {
         sound_ = MenuSound::Confirm;
         return Action::Find;
     }
-    if ((in.confirm || clicked) && count() > 0) {
+    if ((in.confirm || clicked) && count() > 0 && !maker_) {
         if (online_ && !busy_.empty()) return Action::None;
         sound_ = MenuSound::Confirm;
         return online_ ? Action::Install : Action::Play;
@@ -344,11 +432,17 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Look& lk = kit::look();
     const SPL s = spLayout(cv);
     const int n = count();
-    const bool layered = paneBegin(r, layer_, openAt_, s.f, online_ ? Icon::Cloud : Icon::Flag,
-                                   online_ ? "Find a Stage Pack" : "Select Stage Pack",
-                                   n > 0 ? std::to_string(n) + (n == 1 ? " pack" : " packs") : std::string(), 28);
+    const std::string unit = maker_ ? (n == 1 ? " stage" : " stages") : (n == 1 ? " pack" : " packs");
+    const bool layered = paneBegin(r, layer_, openAt_, s.f, online_ ? Icon::Cloud : maker_ ? Icon::Pencil : Icon::Flag,
+                                   online_ ? "Find a Stage Pack" : maker_ ? "Edit pack: " + makerName_ : std::string("Select Stage Pack"),
+                                   n > 0 ? std::to_string(n) + unit : std::string(), 28);
 
-    if (n == 0) {
+    if (n == 0 && maker_) {  // Edit pack with no stages left
+        const float cy = s.f.body.cy();
+        kit::icon(r, Icon::Pencil, s.f.win.cx(), cy - 16, 20, lk.textDim);
+        kit::text(r, "This stage pack has no stages", s.f.win.cx(), cy - 2, kTitle, lk.text, kit::Align::Center, kit::Weight::Heavy);
+        kit::text(r, "In the editor: File > Save to stage pack...", s.f.win.cx(), cy + 10, kBody, lk.textDim, kit::Align::Center);
+    } else if (n == 0) {
         const float cy = s.f.body.cy();
         // Online: loading, the server's error (offline, ...), or no packs yet. Local: where pack folders go.
         const char* head = !online_ ? "No stage packs found" : loading_ ? "Loading stage packs..." : !onlineError_.empty() ? "Could not load the stage packs" : "No stage packs on the server yet";
@@ -377,7 +471,10 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 // One row's text: a local pack, or a pack on the levels server (Beta 7).
                 Pack p;
                 size_t stageCount = 0;
-                if (online_) {
+                if (maker_) {  // Edit pack: "1. Stage name", the first plays first
+                    p.name = std::to_string(i + 1) + ".  " + makerStages_[static_cast<size_t>(i)];
+                    p.group = i == 0 ? "Plays first" : std::string();
+                } else if (online_) {
                     const OnlinePackRow& o = rows_[static_cast<size_t>(i)];
                     p.name = o.name;
                     p.group = o.installed ? "Installed" : o.official ? "Official" : std::string();
@@ -395,7 +492,7 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 kit::icon(r, online_ ? (rows_[static_cast<size_t>(i)].installed ? Icon::Check : Icon::Cloud) : Icon::Flag, tile.cx(), tile.cy(),
                           sz * 0.66f, foc ? lk.accent : lk.icon, foc);
                 const float tx = tile.r() + 5;
-                const std::string cnt = std::to_string(stageCount) + (stageCount == 1 ? " stage" : " stages");
+                const std::string cnt = maker_ ? std::string() : std::to_string(stageCount) + (stageCount == 1 ? " stage" : " stages");
                 const float cw = kit::textW(cnt, kSmall, kit::Weight::Bold);
                 kit::text(r, cnt, rc.r() - 5, rc.y + 4, kSmall, foc ? lk.accent : lk.textDim, kit::Align::Right, kit::Weight::Bold);
                 kit::text(r, kit::fit(p.name, kBody, rc.r() - tx - cw - 12, kit::Weight::Bold), tx, rc.y + 3, kBody, lk.text, kit::Align::Left,
@@ -457,8 +554,30 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::text(r, kit::fit(o.installed ? "Installed: it is in your stage pack list" : "Install puts it in your stage pack list", kSmall, in.w),
                       in.x, in.b() - kit::lineH(kSmall), kSmall, lk.textDim);
         }
+        // ---- Edit pack: what the buttons do
+        if (maker_ && s.wide) {
+            kit::panel(r, s.detail);
+            const FRect in = s.detail.inset(8);
+            float y = in.y;
+            kit::icon(r, Icon::Pencil, in.x + 5, y + 5.5f, 11, lk.accent, true);
+            sectionLabel(r, "YOUR STAGE PACK", in.x + 14, y + 2);
+            y += 12;
+            for (const std::string& l : wrapText(makerName_, 8.0f, in.w, kit::Weight::Heavy, 2)) {
+                kit::text(r, l, in.x, y, 8.0f, lk.text, kit::Align::Left, kit::Weight::Heavy);
+                y += kit::lineH(8.0f);
+            }
+            y += 4;
+            const char* lines[] = {"Up / Down: change the play order", "Remove: takes the stage out (your level stays)",
+                                   "Upload: shares the pack on the level server", "Add stages from the editor: File > Save to stage pack..."};
+            for (const char* t : lines)
+                for (const std::string& l : wrapText(t, kSmall, in.w, kit::Weight::Regular, 2)) {
+                    if (y + kit::lineH(kSmall) > in.b()) break;
+                    kit::text(r, l, in.x, y, kSmall, lk.textSoft);
+                    y += kit::lineH(kSmall) + 0.5f;
+                }
+        }
         // ---- the details of the focused pack
-        if (!online_ && s.wide && focus_ >= 0 && focus_ < n) {
+        if (!online_ && !maker_ && s.wide && focus_ >= 0 && focus_ < n) {
             const Pack& p = packs_[static_cast<size_t>(focus_)];
             kit::panel(r, s.detail);
             const FRect in = s.detail.inset(8);
@@ -506,15 +625,25 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     {
         const bool hasPacks = n > 0;
         const OnlinePackRow* sel = selectedOnline();
-        if (online_)
+        float right = s.play.x - 8;
+        if (maker_) {  // Edit pack: Up, Down, Remove, Upload (the focused one is primary; Left / Right move it)
+            static const uint32_t kIds[4] = {anim::id("pack.up"), anim::id("pack.down"), anim::id("pack.remove"), anim::id("pack.upload")};
+            for (int i = 0; i < 4; ++i)
+                kit::button(r, kIds[i], s.maker[i], kMakerLabels[i], i == makerBtn_,
+                            bi(hoverBtn_ == 10 + i, busy_.empty() && (hasPacks || i == 3)), kMakerIcons[i]);
+            right = s.maker[0].x - 8;
+        } else if (online_) {
             kit::button(r, anim::id("pack.play"), s.play, sel && sel->installed ? "Again" : "Install", true,
                         bi(hoverBtn_ == 1, hasPacks && busy_.empty()), Icon::Import);
-        else
+        } else {
             kit::button(r, anim::id("pack.play"), s.play, "Play", true, bi(hoverBtn_ == 1, hasPacks), Icon::Play);
-        float right = s.play.x - 8;
-        if (!online_) {  // Beta 7: the levels server's packs
+            // Beta 7: the levels server's packs; your own pack's Edit pack
             kit::button(r, anim::id("pack.find"), s.find, kFindLabel, false, bi(hoverBtn_ == 2, true), Icon::Cloud);
             right = s.find.x - 8;
+            if (!editDir().empty()) {
+                kit::button(r, anim::id("pack.edit"), s.edit, kEditLabel, false, bi(hoverBtn_ == 3, true), Icon::Pencil);
+                right = s.edit.x - 8;
+            }
         }
         if (!busy_.empty()) {  // an install in progress: its line takes the footer's hint place
             kit::textMid(r, kit::fit(busy_, kSmall, right - s.f.foot.x - kEdge), s.f.foot.x + kEdge, s.f.foot.y, s.f.foot.h, kSmall, lk.accent,
@@ -526,7 +655,7 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::textMid(r, c, right, s.f.foot.y, s.f.foot.h, kSmall, lk.textDim, kit::Align::Right, kit::Weight::Bold);
             right -= kit::textW(c, kSmall, kit::Weight::Bold) + 10;
         }
-        const char* verb = online_ ? "install" : "play";
+        const char* verb = maker_ ? "press" : online_ ? "install" : "play";
         const std::string hint = cv.pixel ? "Up/Down browse, " + Prompt::label(Prompt::Confirm) + " " + verb
                                           : "Up / Down to browse, " + Prompt::tabs() + " skip 5, " + Prompt::label(Prompt::Confirm) + " to " + verb;
         const float hw = kit::textW(hint, kSmall, kit::Weight::Bold);
