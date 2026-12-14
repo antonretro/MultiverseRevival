@@ -65,34 +65,34 @@ Y = takes it. - = refuses. Rules for stateful classes are in `HitRules.h`.
 
 | Object (type) | bump | 1 | 2 | 4 | 5 | 7 | 0xc | 0xd | 0x10 | Revival |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Goomba, Galoomba, Goombrat, Goombud (3001/3043/3060/3074) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant, tail on Goombrat/Goombud. Skewer: after b65-play |
-| Koopa, Red Koopa, Spiny (3002/3004/3018) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant. Skewer: after b65-play |
-| Buzzy Beetle (3017) | Y | Y* | - | Y | Y | Y | - | Y | Y | ok (fireproof); fixed: Giant. Skewer: after b65-play. *not a fresh spinning shell |
-| Piranha Plant (3003/3026) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant. Skewer: after b65-play |
-| Muncher (3020) | Y | - | - | - | - | - | - | Y | - | fixed: tail bounces off. Fireball: after b65-play (one fire rule) |
+| Goomba, Galoomba, Goombrat, Goombud (3001/3043/3060/3074) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant, tail on Goombrat/Goombud. fixed: Skewer |
+| Koopa, Red Koopa, Spiny (3002/3004/3018) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant. fixed: Skewer |
+| Buzzy Beetle (3017) | Y | Y* | - | Y | Y | Y | - | Y | Y | ok (fireproof); fixed: Giant. fixed: Skewer. *not a fresh spinning shell |
+| Piranha Plant (3003/3026) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: Giant. fixed: Skewer |
+| Muncher (3020) | Y | - | - | - | - | - | - | Y | - | fixed: tail bounces off; fireballs refused (one fire rule) |
 | Bullet Bill / Cannon Ball (3019/3037) | Y | Y | - | Y | Y | Y | - | - | Y | ok |
-| Hammer / Fire / Boomerang / Sledge / Ice / Heavy Bros | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
-| Blooper, Cheep Cheeps | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
-| Lakitu (3016) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
-| Rex, Chargin' Chuck, Pokey, Monty Mole, Magikoopa | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play. gap: fireball |
-| Rocky Wrench (3036) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play. gap: fireball |
-| Dry Bones (3025) | Y | Y | - | Y | Y | Y | - | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play. gap: fireball still hits (row 172, play worker) |
+| Hammer / Fire / Boomerang / Sledge / Ice / Heavy Bros | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer |
+| Blooper, Cheep Cheeps | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer |
+| Lakitu (3016) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer |
+| Rex, Chargin' Chuck, Pokey, Monty Mole, Magikoopa | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant, Skewer, fireball |
+| Rocky Wrench (3036) | Y | Y | Y | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant, Skewer, fireball |
+| Dry Bones (3025) | Y | Y | - | Y | Y | Y | - | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer. fireballs refused (row 172) |
 | Chain Chomp (3021) | Y | Y | - | - | Y | Y | Y | off stake | Y | fixed: tail, hammer, Giant |
-| Bob-omb (3022) | Y | Y | Y | Y | Y | Y | Y | Y | Y | lit: only kind 6. fixed: tail, hammer, Giant. Skewer: after b65-play |
+| Bob-omb (3022) | Y | Y | Y | Y | Y | Y | Y | Y | Y | lit: only kind 6. fixed: tail, hammer, Giant. fixed: Skewer |
 | Boo (3033) | no | - | - | - | Y | Y | - | - | Y | fixed: hammer, Giant |
-| Fish Bone (3034) | Y | Y | - | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
-| Wiggler (3039) | Y | Y | - | - | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
-| Thwomp (3024) | no | - | - | - | - | Y | - | - | Y | gap: hammer, Giant (no knock-away code yet) |
-| Podoboo (3007) | Y | - | - | - | Y | Y | Y | - | Y | gap: shell, hammer, blast, Giant |
-| Stretch (3044) | Y | Y | - | - | Y | Y | Y | Y | Y | gap: not hit by anything |
-| Boulder (3075) | Y | Y | - | Y | Y | Y | - | - | Y | gap |
-| Rugby Ball (3076) | Y | Y | Y | Y | Y | Y | - | - | Y | gap |
-| Banzai Bill (3069) | Y | - | - | - | - | Y | - | - | Y | gap: hammer, Giant |
-| Roto Disc (3064), Ball 'n' Chain (3056) | no | - | - | - | - | Y/- | - | - | Y | gap: Giant (Roto Disc also hammer) |
-| Bowser (3008) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball (damage). gap: other kinds |
-| Bowser Jr. (3032) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball. gap: other kinds |
-| Dry Bowser (3082) | Y | Y | - | Y | Y | Y | - | Y | Y | fixed: fireballs bounce off. gap: other kinds |
-| Boom Boom (3042) | Y | - | Y | Y | Y | Y | - | Y | Y | gap |
+| Fish Bone (3034) | Y | Y | - | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer |
+| Wiggler (3039) | Y | Y | - | - | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. fixed: Skewer |
+| Thwomp (3024) | no | - | - | - | - | Y | - | - | Y | fixed: hammer, Giant (base 0x4a knock-away via FUN_004801b0) |
+| Podoboo (3007) | Y | - | - | - | Y | Y | Y | - | Y | fixed: hammer, Giant, shell, blast |
+| Stretch (3044) | Y | Y | - | - | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant, shell, blast, Skewer (while out of the ground) |
+| Boulder (3075) | Y | Y | - | Y | Y | Y | - | - | Y | fixed: tail, hammer, Giant, shell |
+| Rugby Ball (3076) | Y | Y | Y | Y | Y | Y | - | - | Y | fixed: tail, hammer, Giant, fireball, shell (own knock-away, vy -5) |
+| Banzai Bill (3069) | Y | - | - | - | - | Y | - | - | Y | fixed: hammer, Giant (real sprite drawn 4x as it falls) |
+| Roto Disc (3064), Ball 'n' Chain (3056) | no | - | - | - | - | Y/- | - | - | Y | fixed: Roto Disc hammer, Giant. gap: Ball 'n' Chain Giant |
+| Bowser (3008) | Y | Y | Y | Y | Y | Y | - | Y | Y | fixed: fireball 800 (2.1's 8 of 100; was 1700). fixed: Giant defeats him (HP zeroed). fixed: tail / hammer / Skewer take 17 of 2.1's 100 (1700 of 10000); fixed: Bob-omb blast refused (0xc) |
+| Bowser Jr. (3032) | Y | Y | Y | Y | Y | Y | - | Y | Y | fixed: fireball 800 (2.1's 8 of 50 x100; was 1700). fixed: Giant. fixed: tail / hammer / Skewer take 17 of 2.1's 50 (1700 of 5000) |
+| Dry Bowser (3082) | Y | Y | - | Y | Y | Y | - | Y | Y | fixed: fireballs bounce off; Giant. needs decomp: tail / hammer damage |
+| Boom Boom (3042) | Y | - | Y | Y | Y | Y | - | Y | Y | fixed: Giant. fixed: 2.1's HP 75: stomp 25 (12 PowerUp), hammer / Skewer 17, fireball 8 (was v7.8's stomp counter; Winged no longer doubles it) |
 | Custom Enemy / Eerie (3068/3085) | Y | Y | Y* | Y | Y | Y | Y | Y | Y | partly: Custom Enemy has its own hit kinds. *fire setting 3 refuses |
 | Spike Top (3049) | Y | Y | - | Y | Y | Y | - | Y | Y | not in Demo 2.1: played as a fireproof Buzzy [I] |
 
@@ -133,17 +133,32 @@ landing hit: 4 ticks with no landing hit and no bump.
 | Touch | Demo 2.1 | Revival |
 |---|---|---|
 | Star Mario | needs decomp (the enemy side of Mario's touch was not found) | enemies_, Bros, Dry Bones, Chomps, Lakitu knocked away; Batch 3 lists not |
-| Lava, poison | needs decomp for objects | Mario only |
-| Spikes (tile 66) | needs decomp for objects | Mario only |
+| Lava, poison | every object with GameObjectBase slot 43 (FUN_00564970 l.263021: Goomba, Mushroom, FireBall, Podoboo, Spiny ... 241 classes) touching a lava (stage+0x3d0) or poison (+0x3dc) rect gets 0x4e FallIntoLava: vx 0, vy +0.15, sinks (FUN_005aad60); pushed out of a solid -> 0x4b -> Burnt (vy -3.0, "Kicked", no points). Exempt: held / ridden, dead, states 0x28 / 0x4e / 0x92; Banzai Bill (no-op slot 43) [C] | fixed for enemies_ (Goomba, Koopas, Buzzy, Spiny, Piranha, Bullet Bill) and moving items: they sink at +0.15 and burn at the floor (Enemy / Item sinkInLiquid). Gap: the other enemy lists, and the stage-wide LiquidLayer lava / poison (it hurts nobody in Revival, Mario included) |
+| Spikes (tile 66) | enemies and items are not hurt: only Mario and the Bubble read the spike bit (FUN_0056e8e0 l.271045) [C]. Tile 0x8a hurts enemies (ProcessHurtByStarBlock FUN_005aa3a0: state 0xaa Dead) [C] | ok for spikes. Safe Block 138 (= 0x8a): only enemies_ take it; the other enemy lists: gap (next round) |
 | Water | crates float (`FUN_00503a20`) [C] | ok |
 | Objects landing on each other | needs decomp | crates stack (`settleOnCrates`); enemies walk on crates |
 
 ## Still to do
 
-0. After b65-play merges: the Skewer calls `attackEnemies` (kind 0xd), and the fireball loop asks `hit::canBeHit`
-   (Muncher, Dry Bones), so one table rules every source.
-1. Fireball against the Batch 3 enemies (Rex, Chuck, Pokey, Monty Mole, Magikoopa, Rocky Wrench): Demo 2.1 lets it hit them.
-2. Thwomp, Podoboo, Stretch, Boulder, Rugby Ball, Banzai Bill, Roto Disc: no knock-away code in Revival yet.
-3. Bosses against kinds other than the fireball (damage rules per boss).
-4. The Bob-omb blast against enemies (sender not read yet).
-5. Items hopping on a bump; Star Mario on Batch 3 enemies; lava and spikes for objects.
+0. Done: the Skewer calls `attackEnemies` (kind 0xd); the main fireball loop asks `hit::canBeHit` (Muncher refuses);
+   fireballs take Rex, Chuck, Pokey, Monty Mole, Magikoopa and Rocky Wrench (`attackBatch3Walkers`).
+1. Fireballs on the other lists still use each list's own fire code (Bros, Ice Bros, bosses, variants), each already gated; the
+   hazards now take a fireball through `attackEnemies(..., AttackLists::Hazards)` (only the Rugby Ball says yes). A kicked shell
+   now goes through `attackEnemies(..., hit::Shell, AttackLists::NoMain)` instead of its own rule-less list: Thwomp, Roto Disc,
+   Banzai refuse it; Podoboo, Stretch, Boulder, Rugby Ball and bosses take it (bosses / Chuck by HP).
+2. Done: Banzai Bill is knocked away by the hammer and Giant Mario; its death picture is the real Banzai sprite drawn 4x at draw
+   time (`DeathGhost::scale`). Still open: Ball 'n' Chain against Giant Mario.
+3. Done: boss damage on 2.1's scale (`hit::bossDamage`). 2.1 HP [C]: Bowser 100 (ctor FUN_00470620), Bowser Jr 50, Boom Boom 75,
+   Chargin' Chuck 75 (factory FUN_00461130). Tail / hammer / Skewer take 17, fireball 8, half with PowerUp (FUN_005acda0).
+   Revival's Bowser and Bowser Jr use v7.8's HP x100 (10000 / 5000), so the 17 becomes 1700 there: same share as 2.1. One hit
+   per 60-tick flash. Boom Boom keeps v7.8's stomp counter, so only kind 0x10 reaches him [I]. Chuck now takes 17 of 75 per
+   hit (he went down at once before). Mario state 0x23 (5 damage) is not modelled.
+   Fireballs now take 2.1's 8: 800 from Bowser and Bowser Jr (thirteen fireballs for Bowser), PowerUp halves Bowser Jr's hits too.
+   Boom Boom has 2.1's 75 HP: stomp 25 (12 PowerUp, so seven stomps), hammer / Skewer 17, fireball 8.
+4. Done: the Bob-omb blast (FUN_0047dd70) sends 0x4a kind 0x10 to every enemy 3000-3999 in its box (16 px round it) [C]. The
+   canBeHit gate is taken as 0xc [I], since only the bosses and Thwomp refuse 0xc and nothing else sends it.
+5. Done: Star Mario knocks away every Batch 3 enemy he touches (kind 0x10, Batch 3 lists only; the other lists keep their own
+   star code) [I: 2.1's star sender not found]. Lava / poison: main enemies and items sink (see Other touches); spikes do not hurt objects in 2.1 [C]. (Items hopping on a bump: fixed.)
+6. Open: lava / poison sinking for the other enemy lists; the stage-wide LiquidLayer lava / poison zone (BgLava / BgPoison:
+   no zone in Revival at all, so it hurts nobody); the Safe Block (138) for the other enemy lists (2.1: state 0xaa Dead, no
+   points, FUN_005aa3a0; needs a silent no-points kill in each list).

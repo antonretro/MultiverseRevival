@@ -1,24 +1,12 @@
 {
  "total": 1307,
- "have": 1101,
+ "have": 1105,
  "categories": [
   {
    "title": "1. Placeable object type ids (factory switches)",
    "total": 196,
-   "have": 188,
+   "have": 190,
    "missing": [
-    [
-     "3013",
-     "enemy; palette no; 0 of 94 maps",
-     "CheepCheepFly",
-     "FUN_00461130 case 3013"
-    ],
-    [
-     "3014",
-     "enemy; palette no; 0 of 94 maps",
-     "RedCheepCheepFly",
-     "FUN_00461130 case 3014"
-    ],
     [
      "2020",
      "item; palette no; 0 of 94 maps",
@@ -60,14 +48,8 @@
   {
    "title": "2. Gameplay classes (RTTI)",
    "total": 292,
-   "have": 244,
+   "have": 246,
    "missing": [
-    [
-     "CheepCheepFly",
-     "3013",
-     "Mario.exe RTTI",
-     "None"
-    ],
     [
      "ClawShot",
      "4021",
@@ -317,12 +299,6 @@
     [
      "RaccoonTail",
      "4007",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "RedCheepCheepFly",
-     "3014",
      "Mario.exe RTTI",
      "None"
     ],

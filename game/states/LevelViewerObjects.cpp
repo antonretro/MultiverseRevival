@@ -4,6 +4,7 @@
 // objects, runs their contact rules against Mario and draws them.
 #include "engine/audio/MusicLibrary.h"
 #include "engine/core/Prof.h"
+#include "game/objects/HitRules.h"
 #include "game/states/LevelViewer.h"
 #include "game/ui/LevelText.h"
 #include "engine/platform/Vfs.h"
@@ -369,17 +370,23 @@ void LevelViewer::updateV78Objects() {
         hurtPlayer();
         return dyingTicks_ > 0;
     };
+    // Giant Mario: both take his kind 0x10 and go (attackEnemies, after these ticks); a ball that swings into him this tick
+    // must not hurt him first (review: he stood still and shrank).
+    const bool giant = form_ == powerup::Form::Giant && player_.giant();
     for (BallNChain& b : ballNChains_) {
         b.tick();
         float l, t, r, bt;
         b.hitbox(l, t, r, bt);
-        if (alive && boxesOverlap(ml, mt, mr, mb, l, t, r, bt) && hazard()) return;
+        if (alive && !giant && boxesOverlap(ml, mt, mr, mb, l, t, r, bt) && hazard()) return;
     }
     for (RotoDisc& d : rotoDiscs_) {
         d.tick();
         const float h = RotoDisc::kSize / 2;
-        if (alive && boxesOverlap(ml, mt, mr, mb, d.x() - h, d.y() - RotoDisc::kSize, d.x() + h, d.y()) && hazard()) return;
+        if (alive && !giant && boxesOverlap(ml, mt, mr, mb, d.x() - h, d.y() - RotoDisc::kSize, d.x() + h, d.y()) && hazard()) return;
     }
+    if (giant)
+        attackEnemies(player_.x() - player_.halfWidth() - 1.0f, player_.y() - player_.height() - 1.0f, player_.x() + player_.halfWidth() + 1.0f,
+                      player_.y() + 1.0f, hit::Giant, player_.x(), AttackLists::Hazards);
     for (Grinder& g : grinders_) {
         g.tick();
         if (alive && g.touches(ml, mt, mr, mb) && hazard()) return;

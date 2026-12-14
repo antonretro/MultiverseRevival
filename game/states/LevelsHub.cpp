@@ -2448,7 +2448,16 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     if (compact_) {
         barRects_[kBarSearch] = {barRects_[kBarFilter].x - 4 - ib, cy - ib / 2, ib, ib};
     } else {
-        const float sw = wide_ ? 112.0f : 90.0f;
+        float sw = wide_ ? 112.0f : 90.0f;
+        // Narrow canvases (3DS 320 px, Beta 6.5 row 176): the search field gives way so the tabs (icons only at worst) never
+        // sit under it. Same widths as the header draw below: Back, the title icon + "Levels", then the tabs.
+        {
+            std::vector<kit::TabItem> items{{"My levels", Icon::Build}, {"Game levels", Icon::Gallery}, {"Online", Icon::Cloud}};
+            const float titleEnd = barRects_[kBarBack].r() + (pixel ? 5.0f : 7.0f) + kit::kHeaderTitleIcon + 4 +
+                                   kit::textW("Levels", kit::kHeaderTitle, kit::Weight::Display) + (pixel ? 6.0f : 9.0f);
+            const float room = barRects_[kBarFilter].x - 4 - 5 - titleEnd - kit::tabsWidth(items, kBody, true);
+            sw = std::clamp(room, 40.0f, sw);
+        }
         barRects_[kBarSearch] = {barRects_[kBarFilter].x - 4 - sw, cy - (pixel ? 7.0f : 8.0f), sw, pixel ? 14.0f : 16.0f};
     }
     searchR_ = barRects_[kBarSearch];
@@ -2459,29 +2468,41 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     const int order[4] = {kBarReset, kBarShare, kBarRandom, kBarSource};
     const char* labels[4] = {"Reload", tab_ == Tab::Online && onNeoarc() ? "My levels" : "Codes", "Surprise me", ""};  // widths: "Reload" is wider
     barRects_[kBarSource] = {};
-    for (int i = 0; i < (source ? 4 : 3); ++i) {
-        float w = compact_ ? ib : kit::textW(labels[i], kBody, kit::Weight::Bold) + 12 + kBody * 1.15f + 2.7f;
+    // The labelled buttons, or icon buttons (with their tooltips) when the labels do not fit beside a little of the summary text
+    // (3DS 320 px with the readable smooth font, Beta 6.5 row 176: "Show stages with missing themes" ran off the left edge).
+    auto labelW = [&](int i) {
         if (order[i] == kBarSource)  // two segments side by side: "Server" (ours) | "Discord server" (neoarc's)
-            w = compact_ ? ib * 2 + 2 : kit::textW(kSourceLabels[0], kBody, kit::Weight::Bold) + kit::textW(kSourceLabels[1], kBody, kit::Weight::Bold) + 26;
+            return kit::textW(kSourceLabels[0], kBody, kit::Weight::Bold) + kit::textW(kSourceLabels[1], kBody, kit::Weight::Bold) + 26;
+        return kit::textW(labels[i], kBody, kit::Weight::Bold) + 12 + kBody * 1.15f + 2.7f;
+    };
+    footIcons_ = compact_;
+    if (!footIcons_) {
+        float need = kit::textW(kShowMissingLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12 + 4;
+        if (filtersVerified()) need += kit::textW(kReadyLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12 + 4;
+        for (int i = 0; i < (source ? 4 : 3); ++i) need += labelW(i) + 4;
+        footIcons_ = need > right - left - 60;  // 60 u: room for the position / summary line on the left
+    }
+    for (int i = 0; i < (source ? 4 : 3); ++i) {
+        const float w = footIcons_ ? (order[i] == kBarSource ? ib * 2 + 2 : ib) : labelW(i);
         x -= w;
-        barRects_[order[i]] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
+        barRects_[order[i]] = footIcons_ ? FRect{x, fcy - ib / 2, w, ib} : FRect{x, fcy - bh / 2, w, bh};
         x -= 4;
     }
     // "Only show ready levels" (verified levels): left of the others, GAME / ONLINE only, when a verdict file loaded. A kit
     // button with the label and an on/off switch; its key (V / R3) is a small badge on its corner, never the only way in.
     barRects_[kBarReady] = {};
     if (filtersVerified()) {
-        const float w = compact_ ? ib : kit::textW(kReadyLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
+        const float w = footIcons_ ? ib : kit::textW(kReadyLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
         x -= w;
-        barRects_[kBarReady] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
+        barRects_[kBarReady] = footIcons_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
         x -= 4;
     }
     // #110 "Show stages with missing themes": the same kind of switch button, left of the others, on every tab.
     barRects_[kBarThemes] = {};
     {
-        const float w = compact_ ? ib : kit::textW(kShowMissingLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
+        const float w = footIcons_ ? ib : kit::textW(kShowMissingLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
         x -= w;
-        barRects_[kBarThemes] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
+        barRects_[kBarThemes] = footIcons_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
     }
 }
 
@@ -3173,23 +3194,23 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
         const bool pr = pressDown_ && pressBar_ == kItems[k] && h;
         if (kItems[k] == kBarSource) {  // the two-part switch: the active source is the primary (filled) half
-            const float split = compact_ ? b.w / 2 : kit::textW(kSourceLabels[0], kBody, kit::Weight::Bold) + 12;
+            const float split = footIcons_ ? b.w / 2 : kit::textW(kSourceLabels[0], kBody, kit::Weight::Bold) + 12;
             segSplit_ = split;
             const FRect a{b.x, b.y, split - 1, b.h}, d{b.x + split + 1, b.y, b.w - split - 1, b.h};
             for (int seg = 0; seg < 2; ++seg) {
                 const FRect sr = seg ? d : a;
                 const bool sh = popup_ == Popup::None && sr.contains(hoverX_, hoverY_);
                 const uint32_t id = anim::id("lv.src", static_cast<uint32_t>(seg) + 1);
-                if (compact_) kit::iconButton(r, id, sr, seg ? Icon::Friends : Icon::Cloud, {sh, pr && sh, false, false}, onNeoarc() == (seg == 1));
+                if (footIcons_) kit::iconButton(r, id, sr, seg ? Icon::Friends : Icon::Cloud, {sh, pr && sh, false, false}, onNeoarc() == (seg == 1));
                 else kit::button(r, id, sr, kSourceLabels[seg], onNeoarc() == (seg == 1), {sh, pr && sh, false, false}, Icon::None, kBody);
             }
             const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarSource) || h);
             kit::tooltip(r, anim::id("lv.tipf", 4), b, kBarNames[kBarSource], true, show);
             continue;
         }
-        if (compact_) kit::iconButton(r, anim::id("lv.foot", static_cast<uint32_t>(k) + 1), b, kIcons[k], {h, pr, false, false});
+        if (footIcons_) kit::iconButton(r, anim::id("lv.foot", static_cast<uint32_t>(k) + 1), b, kIcons[k], {h, pr, false, false});
         else kit::button(r, anim::id("lv.foot", static_cast<uint32_t>(k) + 1), b, kLabels[k], false, {h, pr, false, false}, kIcons[k], kBody);
-        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kItems[k]) || (h && compact_));
+        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kItems[k]) || (h && footIcons_));
         kit::tooltip(r, anim::id("lv.tipf", static_cast<uint32_t>(k) + 1), b, kBarNames[kItems[k]], true, show);
     }
     const float left = safe_.l + (pixel_ ? 6.0f : 10.0f);
@@ -3199,7 +3220,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
         const bool pr = pressDown_ && pressBar_ == kBarReady && h;
         const uint32_t id = anim::id("lv.foot", 9);
-        if (compact_) kit::iconButton(r, id, b, onlyReady_ ? Icon::Check : Icon::List, {h, pr, false, false}, onlyReady_);
+        if (footIcons_) kit::iconButton(r, id, b, onlyReady_ ? Icon::Check : Icon::List, {h, pr, false, false}, onlyReady_);
         else {
             kit::button(r, id, b, "", false, {h, pr, false, false}, Icon::None, kBody);  // the pill (hover / press look)
             kit::textMid(r, kReadyLabel, b.x + 6, b.y, b.h, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
@@ -3222,7 +3243,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
         const bool pr = pressDown_ && pressBar_ == kBarThemes && h;
         const uint32_t id = anim::id("lv.foot", 11);
-        if (compact_) kit::iconButton(r, id, b, showMissing_ ? Icon::Check : Icon::List, {h, pr, false, false}, showMissing_);
+        if (footIcons_) kit::iconButton(r, id, b, showMissing_ ? Icon::Check : Icon::List, {h, pr, false, false}, showMissing_);
         else {
             kit::button(r, id, b, "", false, {h, pr, false, false}, Icon::None, kBody);
             kit::textMid(r, kShowMissingLabel, b.x + 6, b.y, b.h, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
