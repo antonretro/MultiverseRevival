@@ -4,6 +4,7 @@
 // Spring,PixelArt,MapObjectTiles}.h; this file places the objects from the level data, runs their contact rules against
 // Mario, runs the three stage-ending sequences and draws them.
 #include "engine/core/Prof.h"
+#include "game/objects/HitRules.h"
 #include "game/states/LevelViewer.h"
 #include "game/ui/LevelText.h"
 #include <string_view>
@@ -241,6 +242,15 @@ void LevelViewer::updateBatch2() {
         for (Item& it : items_)
             if (it.state() == Item::State::Active && !it.sinkingInLiquid() && inLiquid(it.x() - 8.0f, it.y() - 16.0f, it.x() + 8.0f, it.y()))
                 it.sinkInLiquid();
+        // Every other enemy list: the Liquid kind (HitRules) through attackEnemies, silent and pointless, under liquidKill_
+        // (their death ghost sinks, then burns). Lists with their own knocked-away state (Bros, Dry Bones, Chain Chomp, the
+        // bumpDefeat walkers) and the bosses show that defeat instead of a sink [I]. The zone's top pixel row is left out,
+        // as for the main list.
+        safeKill_ = liquidKill_ = true;
+        for (const auto* zones : {&b.lava, &b.hurt})
+            for (const WaterRect& z : *zones)
+                attackEnemies(z.left, z.top + 1.0f, z.right, z.bottom, hit::Liquid, (z.left + z.right) * 0.5f, AttackLists::NoMain);
+        safeKill_ = liquidKill_ = false;
     }
     // Liquids that hurt: Poison Water 1024, Lava 1025, and a River 1014 with CanHurt. The zones are pixel rects; test
     // Mario's centre so only a real dip counts. Lava kills outright, poison takes the usual hit (inferred; the original

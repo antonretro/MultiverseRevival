@@ -37,6 +37,11 @@ enum Kind : int {
     // 357 is ProcessHurtByStarBlock FUN_005aa3a0 (61 classes, bosses included; Pokey has its own) -> star dust, state 0xaa
     // "Dead", no knock-back, no points [C]. So every rule but Never (items, gizmos) takes it.
     SafeBlock = 0x100,
+    // Revival-only id: lava / poison (0x4e FallIntoLava, FUN_00564970, slot 43 of every class but Banzai Bill's no-op). Its
+    // gates (slots 230 / 231) only refuse dying states [C]; the objects with no tile body in Revival (Podoboo lives in lava,
+    // Boo, Roto Disc, Ball 'n' Chain, Thwomp, Lakitu on its cloud) are left out [I: 2.1 also skips objects with no collider
+    // (+0x5c == 0), not mapped per class].
+    Liquid = 0x101,
 };
 
 // One entry per distinct slot-254 body. The comment names the classes that use it [C].
@@ -105,6 +110,9 @@ constexpr bool in(int k, std::initializer_list<int> ks) {
 // Slot 254 [C], simplified only where the state is Revival's own (see Target).
 constexpr bool canBeHit(Rule r, int k, const Target& t = {}) {
     if (k == SafeBlock) return r != Rule::Never;
+    if (k == Liquid)
+        return r != Rule::Never && r != Rule::BanzaiBill && r != Rule::Podoboo && r != Rule::Boo && r != Rule::RotoDisc &&
+               r != Rule::BallNChain && r != Rule::Thwomp && r != Rule::Lakitu;
     switch (r) {
         case Rule::Never: return false;
         case Rule::Base: return !t.dying;

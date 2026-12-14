@@ -369,6 +369,28 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         std::printf("  lava: goomba sank %d (%.2f -> %.2f), mushroom sank %d\n", goombaSank, goombaY0, goombaY1, shroomSank);
         CHECK(goombaSank && goombaY1 > goombaY0 && shroomSank, "Lava: a Goomba and a Mushroom sink in it (0x4e, vy +0.15)");
 
+        // In play: a Rex dropped into the same Lava pool sinks too (every class's slot 43, FUN_00564970) [C]: its picture sinks
+        // upright as a death ghost, no points.
+        v.newLevel("imlava2");
+        for (int tx = 12; tx <= 19; ++tx)
+            for (int ty = 13; ty < v.level().heightTiles; ++ty) v.editTile(tx, ty, 0);
+        for (int ty = 9; ty < v.level().heightTiles; ++ty) v.editTile(20, ty, ground);
+        put(v, "MapObject", {{"Type", 1025}, {"X", 12}, {"Y", 11}});
+        put(v, "Enemy", {{"Type", 3083}, {"X", 230.0}, {"Y", 150.0}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        const int lavaScore0 = v.score();
+        bool rexSank = false;
+        int rexShot = -1;
+        for (int i = 0; i < 200; ++i) {
+            play(PlayerInput{}, 1);
+            for (const auto& g : v.batch3().deathGhosts)
+                if (g.type == 3083 && g.sink && !rexSank) { rexSank = true; rexShot = i + 8; }
+            if (i == rexShot) shot(r, v, shots, "lava_rex_sinks");
+        }
+        std::printf("  lava rex: sank %d, score %d -> %d\n", rexSank, lavaScore0, v.score());
+        CHECK(rexSank && v.score() == lavaScore0, "Lava: a Rex sinks in it too, no points (0x4e)");
+
         // In play: a Rex and Boom Boom standing on Safe Blocks (tile 138) are gone in a puff of star dust, with no points (every
         // enemy class's slot 357 is FUN_005aa3a0 -> state 0xaa "Dead", bosses included) [C]; only the main list did it before.
         v.newLevel("imsafe");

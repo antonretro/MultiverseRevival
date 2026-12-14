@@ -1001,7 +1001,8 @@ private:
     std::vector<DonutLiftState> donuts_;
     std::vector<FlipBlockState> flipBlocks_;
     std::vector<StarDust> starDusts_;  // Safe Block kill puffs (effect 5012, game/objects/StarDust.h)
-    bool safeKill_ = false;  // a Safe Block kill is running (updateBlockTiles): no sound, no points, no knocked-away ghost
+    bool safeKill_ = false;  // a Safe Block or liquid kill is running: no sound, no points, no knocked-away ghost
+    bool liquidKill_ = false;  // ... a liquid one (sinkOthersInLiquid): the death ghost sinks, then burns at the floor
     std::vector<FlyingCostume> flyingCostumes_;  // costume fly-off on a hit (Effects.h, ours)
     void flingCostume();
     std::vector<Effect> fx_;  // Dust / Twinkle / Hit / FireBoom / Moon3Up (game/objects/Effects.h)

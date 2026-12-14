@@ -97,7 +97,8 @@ struct Batch3State {
     struct CratePiece { float x, y, vx, vy, angle, spin; int frame, age; bool bounce, bounced, onGround; float lastBounceY; };
     std::vector<CratePiece> cratePieces;
     // A defeated Batch 3 enemy flying off (LevelViewer::spawnDeathGhost): knocked up (vy -3), upside down, falling off the screen.
-    struct DeathGhost { int type; const char* anim; int frame; float x, y, vx, vy; bool flip; int age; float scale = 1.0f; };
+    // sink: sinking in lava / poison (0x4e, vy +0.15, upright) until its feet meet a solid tile, then burnt (vy -3.0) [C].
+    struct DeathGhost { int type; const char* anim; int frame; float x, y, vx, vy; bool flip; int age; float scale = 1.0f; bool sink = false; };
     std::vector<DeathGhost> deathGhosts;
     WeatherEffect weather;
 

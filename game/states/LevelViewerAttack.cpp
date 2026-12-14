@@ -43,9 +43,9 @@ int LevelViewer::attackBatch3Walkers(float l, float t, float r, float b, int kin
         // Chargin' Chuck has 75 HP in 2.1 (factory case 0xbd7) and takes hit::bossDamage per hit like a boss (FUN_004a1420) [C];
         // kind 0x10 zeroes it [C]. One hit per 60-tick flash (ChargingChuck::canHurt).
         for (ChargingChuck& cc : b3_.chucks)
-            if (!cc.defeated() && (kind == hit::Giant || kind == hit::Explosion || kind == hit::SafeBlock || cc.canHurt()) && feetTouch(cc.x(), cc.y())) {
+            if (!cc.defeated() && (kind == hit::Giant || kind == hit::Explosion || kind == hit::SafeBlock || kind == hit::Liquid || cc.canHurt()) && feetTouch(cc.x(), cc.y())) {
                 ++n;
-                if (kind == hit::Giant || kind == hit::Explosion || kind == hit::SafeBlock) cc.bumpDefeat();  // 0x10 sent: HP zeroed
+                if (kind == hit::Giant || kind == hit::Explosion || kind == hit::SafeBlock || kind == hit::Liquid) cc.bumpDefeat();  // 0x10 sent: HP zeroed
                 else if (!cc.hurt(hit::bossDamage(kind, false))) { se("HitBlock"); continue; }  // "HitBlock" while he lives [C]
                 spawnDeathGhost(3031, "Run", 0x5c, cc.x(), cc.y(), cc.faceLeft(), fromX);
                 pts(1900);  // 2000 in all [C]; the ghost gives 100
@@ -101,8 +101,10 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     each(b1_.boomerangBros, hit::Rule::Base);
     each(b1_.sledgeBros, hit::Rule::Base);
     each(iceBros_, hit::Rule::Base);
-    each(b1_.bloopers, hit::Rule::Base);
-    each(b1_.cheepCheeps, hit::Rule::Base);
+    if (kind != hit::Liquid) {  // swimmers: no lava / poison sinking [I]
+        each(b1_.bloopers, hit::Rule::Base);
+        each(b1_.cheepCheeps, hit::Rule::Base);
+    }
     each(b1_.lakitus, hit::Rule::Lakitu);
     if (allLists && can(hit::Rule::Base))
         for (HeavyBrothers& h : b1_.heavyBros)
@@ -241,7 +243,7 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     // so he takes hit::bossDamage unscaled.
     if (allLists) {
         // The blast sends 0x10 too (bosses refuse its 0xc gate); a Safe Block kills any boss outright (state 0xaa) [C].
-        const bool zero = kind == hit::Giant || kind == hit::Explosion || kind == hit::SafeBlock;
+        const bool zero = kind == hit::Giant || kind == hit::Explosion || kind == hit::SafeBlock || kind == hit::Liquid;
         const int dmg = hit::bossDamage(kind, false) * 100;  // Bowser::hurt halves it himself with PowerUp
         for (std::vector<Bowser>* list : {&b2_.bowsers, &b3_.dryBowsers}) {
             const hit::Rule rule = list == &b3_.dryBowsers ? hit::Rule::DryBowser : hit::Rule::Bowser;
@@ -262,7 +264,7 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
         }
         if (can(hit::Rule::BoomBoom))  // he refuses the tail and the blast's 0xc gate (HitRules)
             for (BoomBoom& bb : b3_.boomBooms) {
-                if (bb.defeated() || (bb.spiked() && kind != hit::SafeBlock) || (!zero && bb.flash() > 0)) continue;  // state 3 refuses every kind (FUN_00491690); the Safe Block does not ask
+                if (bb.defeated() || (bb.spiked() && kind != hit::SafeBlock && kind != hit::Liquid) || (!zero && bb.flash() > 0)) continue;  // state 3 refuses every kind (FUN_00491690); the Safe Block does not ask
                 if (!touch(bb.x(), bb.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight)) continue;
                 ++n;
                 if (zero ? bb.knockOut() : bb.hurt(hit::bossDamage(kind, false))) { se("Kicked"); pts(BoomBoom::kKillPoints); }

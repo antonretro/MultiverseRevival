@@ -160,5 +160,7 @@ landing hit: 4 ticks with no landing hit and no bump.
 5. Done: Star Mario knocks away every Batch 3 enemy he touches (kind 0x10, Batch 3 lists only; the other lists keep their own
    star code) [I: 2.1's star sender not found]. Lava / poison: main enemies and items sink (see Other touches); spikes do not hurt objects in 2.1 [C]. (Items hopping on a bump: fixed.)
 6. Done: the Safe Block (138) on every enemy list (FUN_005aa3a0 is slot 357 of 61 enemy classes, bosses included: state 0xaa
-   Dead, no points) [C]. Open: lava / poison sinking for the other enemy lists; the stage-wide LiquidLayer lava / poison zone
-   (BgLava / BgPoison: no zone in Revival at all, so it hurts nobody, Mario included).
+   Dead, no points) [C]. Done: lava / poison sinking for the other enemy lists (HitRules Liquid through attackEnemies: death
+   ghosts sink upright then burn; lists with their own knocked-away state and the bosses show that instead [I]; Podoboo, Boo,
+   Roto Disc, Ball 'n' Chain, Thwomp, Lakitu, Banzai Bill and the swimmers are left out [I]). Open: the stage-wide LiquidLayer
+   lava / poison zone (BgLava / BgPoison: no zone in Revival at all, so it hurts nobody, Mario included).

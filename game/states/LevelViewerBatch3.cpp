@@ -1049,7 +1049,11 @@ void LevelViewer::tickCratePieces() {
 // classes just flipped a "gone" flag on a bump: they vanished on the spot (Anthony, rows 56 / 73). One shared path: the body keeps the
 // frame it had, turned upside down, flies up and falls off the screen; the kick sound and 100 points (the stage's combo chain).
 void LevelViewer::spawnDeathGhost(int type, const char* anim, int frame, float x, float feetY, bool faceLeft, float fromX) {
-    if (safeKill_) return;  // a Safe Block kill: the enemy is just gone, in a puff of star dust (updateBlockTiles) [C]
+    if (safeKill_) {  // a Safe Block kill: the enemy is just gone, in a puff of star dust (updateBlockTiles) [C]
+        // A liquid kill: the picture sinks upright where it is (0x4e: vx 0, vy +0.15), no points [C].
+        if (liquidKill_) b3_.deathGhosts.push_back({type, anim, frame, x, feetY, 0.0f, Enemy::kLiquidSinkVy, !faceLeft, 0, 1.0f, true});
+        return;
+    }
     b3_.deathGhosts.push_back({type, anim, frame, x, feetY, x >= fromX ? 1.0f : -1.0f, -3.0f, !faceLeft, 0});
     playSE("Kicked");
     awardKill(100);
@@ -1059,6 +1063,13 @@ void LevelViewer::tickDeathGhosts() {
     auto& gs = b3_.deathGhosts;
     for (auto& g : gs) {
         ++g.age;
+        if (g.sink) {  // sinking: burnt once its feet meet a solid tile (Enemy::tick's sink branch) [C]
+            g.y += g.vy;
+            const int tx = static_cast<int>(std::floor(g.x / 16.0f)), ty = static_cast<int>(std::floor(g.y / 16.0f));
+            if (collisionAt(tx, ty) == TileCollision::Solid) { g.sink = false; g.vx = 0.0f; g.vy = -3.0f; }
+            else if (g.y > static_cast<float>(level_.heightTiles * 16 + 64)) g.age = 601;
+            continue;
+        }
         g.x += g.vx;
         g.vy = std::min(g.vy + 0.3f, 4.0f);
         g.y += g.vy;
@@ -1068,7 +1079,7 @@ void LevelViewer::tickDeathGhosts() {
 }
 
 void LevelViewer::drawDeathGhosts(int cx, int cy) {
-    for (const auto& g : b3_.deathGhosts) drawEnemyTypeFrame(g.type, g.anim, g.frame, g.x, g.y, g.flip, cx, cy, 180.0, g.scale);
+    for (const auto& g : b3_.deathGhosts) drawEnemyTypeFrame(g.type, g.anim, g.frame, g.x, g.y, g.flip, cx, cy, g.sink ? 0.0 : 180.0, g.scale);
 }
 
 void LevelViewer::drawCratePieces(int cx, int cy) {
