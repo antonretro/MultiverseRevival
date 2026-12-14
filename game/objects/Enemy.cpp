@@ -223,6 +223,7 @@ void Enemy::kick(float marioX) {
     state_ = State::ShellSliding;
     vx_ = (x_ >= marioX) ? kShellSpeed : -kShellSpeed;
     kickGrace_ = kKickGraceTicks;
+    shellKills_ = 0;
 }
 
 void Enemy::releaseKick(bool right) {
@@ -235,6 +236,7 @@ void Enemy::releaseKick(bool right) {
     vx_ = right ? kShellSpeed : -kShellSpeed;  // 3.3 (DAT_007a22f0) [C]
     vy_ = -2.0f;                               // DAT_00790eb4 [C]
     kickGrace_ = 16;                           // the carrier's no-touch window +0xc = 0x10 [C value, role I]
+    shellKills_ = 0;
 }
 
 void Enemy::iceThawToward(bool right, bool turnNow) {

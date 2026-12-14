@@ -25,6 +25,8 @@ void Intro::update(const UiInput& in) {
         a.config.character = pick;
         a.viewer.setCharacter(pick);
     }
+    // Demo 2.1 FUN_0065de60 state 8 (the card leaves for the stage) plays "StageIntroCurtainOpen" [C].
+    if (act == mvr::StageIntroCard::Action::Done) a.audio.playSE("StageIntroCurtainOpen");
     if (act == mvr::StageIntroCard::Action::Done)
         a.transition(Fx::FadeOut, mvr::StageIntroCard::kTransitionFrames, [&] { a.screen = ScreenId::Play; });
 }

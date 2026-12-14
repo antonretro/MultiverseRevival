@@ -838,7 +838,8 @@ void AppContext::showIntro(bool afterDeath) {
                         (viewer.stageAllowsCharacter(character::normalize(config.character)) ? " is not in this style" : " is not in this level"));
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;
     // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).
-    if (screen == ScreenId::Intro) fx.start(Fx::FadeIn, 40);
+    // Demo 2.1 GameStateStageIntro FUN_0065de60: its first state (1) plays "StageIntroTitle" as the card opens [C].
+    if (screen == ScreenId::Intro) { fx.start(Fx::FadeIn, 40); audio.playSE("StageIntroTitle"); }
     else fx.clear();
 }
 

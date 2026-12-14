@@ -195,7 +195,9 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
         // #65b: shrink back with the NSMB flash between the giant and the big body + the power-down sound (the world holds
         // for the shape change, like any size change) [guess, verify vs 2.1]
         beginShapeChange(true, powerup::Form::None);
-        playSE("PowerDown");
+        // Demo 2.1 FUN_005d4be0: leaving power-up 0xe ("Giant" in the power-up name table, _global.c:28834) plays
+        // "PowerDownMega" (and 0xf0 safe ticks) instead of the plain power-down [C].
+        playSE("PowerDownMega");
     }
 
     const int dir = player_.facing();

@@ -78,6 +78,14 @@ public:
     bool stomp(float marioX);
     // Mario touched a resting shell from the side: kick it away from him.
     void kick(float marioX);
+    // The sound of this sliding shell's next kill. Demo 2.1 FUN_00573ae0: the attacker's chain counter (word +0x78) clamped to
+    // 1..8; 1 = "Kicked", n = "Combo%d" with n - 1 (format string at 0xc136f8) [C]. The counter restarts on each kick [I].
+    const char* nextShellKillSound() {
+        static constexpr const char* kNames[8] = {"Kicked", "Combo1", "Combo2", "Combo3", "Combo4", "Combo5", "Combo6", "Combo7"};
+        shellKills_ = std::min(shellKills_ + 1, 8);
+        return kNames[shellKills_ - 1];
+    }
+    int shellKills() const { return shellKills_; }
     // Carrying (ability card 0x1, LevelViewerAbilities.cpp). A resting Koopa / Buzzy shell can be picked up once it has rested
     // kCarryAfterStomp ticks (Turtle::vfunction181: a stomped shell, state 0x24, says no below timer 0x20 [C; 0x24 = stomped is I]).
     static constexpr int kCarryAfterStomp = 32;
@@ -406,6 +414,7 @@ private:
     int layer_ = 0;
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
+    int shellKills_ = 0;  // kills since this shell was last kicked (nextShellKillSound)
     bool thrown_ = false;  // a stunned Galoomba in flight (galoombaKick)
     int frozenTicks_ = 0;
     float thawVx_ = 0;  // the speed it had when it froze: back on thaw (a carried / thrown block moved it)

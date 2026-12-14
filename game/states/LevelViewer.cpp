@@ -4072,9 +4072,9 @@ void LevelViewer::updateEnemies() {
                 const bool otherSliding = e.state() == Enemy::State::ShellSliding && !e.frozen() && !e.held() && !galoombaShot;
                 const float ex = e.x();
                 e.knockAway(s.x());
-                if (otherSliding) { s.knockAway(ex); score_ += 200; playSE("Kicked"); break; }
+                if (otherSliding) { s.knockAway(ex); score_ += 200; playSE(s.nextShellKillSound()); break; }
                 score_ += 200;
-                playSE("Kicked");
+                playSE(s.nextShellKillSound());  // "Kicked", then "Combo1".."Combo7" down the chain (FUN_00573ae0) [C]
                 hitAny = true;
             }
         }

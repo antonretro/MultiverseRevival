@@ -150,6 +150,16 @@ int main() {
         CHECK(koopa.frame(0) == 7, "Resting green shell is frame 7");
         koopa.kick(90);
         CHECK(koopa.frame(0) == 9 && koopa.frame(9) == 12, "Kicked green shell spins 9..12");
+        // Batch 7: a sliding shell's kill chain sounds (Demo 2.1 FUN_00573ae0: "Kicked", then "Combo%d" with count - 1, capped at 8).
+        {
+            std::string chain;
+            for (int i = 0; i < 9; ++i) chain += std::string(koopa.nextShellKillSound()) + " ";
+            CHECK(chain == "Kicked Combo1 Combo2 Combo3 Combo4 Combo5 Combo6 Combo7 Combo7 ",
+                  "Shell kill chain: Kicked, Combo1..Combo7, then stays on Combo7 (FUN_00573ae0)");
+            koopa.stomp(90);
+            koopa.kick(90);
+            CHECK(std::string(koopa.nextShellKillSound()) == "Kicked", "Shell kill chain restarts when the shell is kicked again");
+        }
         Enemy muncher(Enemy::Kind::Piranha, 100, 160);
         muncher.setType(3020);
         CHECK(muncher.frame(0) == 51, "Muncher is 51/52");
