@@ -916,21 +916,26 @@ void AppContext::startLevel(size_t index) {
     if (!clearCheck && run == Run::None) viewer.setStopAtGoal(false);  // a stop-at-goal left by the editor playtest must not leak into free play
     viewer.setPlaceholderDrawer(nullptr);
     if (!openLevelOrToast(index)) { backFromFailedLoad(); return; }  // missing / damaged file: a toast, back to the list
-    // Beta 7 (Anthony): costumes are downloads. A level that uses some the player does not have asks (once per level file)
-    // to fetch them from the server; without them the level plays with Tomataro, the built-in costume.
-    if (const std::vector<int> missing = mvr::costume::missingFor(args.dataDirs, viewer.level().raw);
-        !missing.empty() && !clearCheck && costumeAsked.insert(viewer.currentFile()).second) {
-        std::string names;
-        for (size_t i = 0; i < missing.size() && i < 3; ++i) names += (i ? ", " : "") + std::string(mvr::costume::name(missing[i]));
-        if (missing.size() > 3) names += " and " + std::to_string(missing.size() - 3) + " more";
-        const std::string q = "This level uses " + std::string(missing.size() == 1 ? "a costume" : "costumes") +
-                              " you don't have yet: " + names + ". Download from the server?";
-        askYesNo(q, "Play without", "Download", [this, missing](bool yes) {
-            if (yes) {
-                std::vector<std::string> ids;
-                for (int id : missing) ids.push_back(mvr::costume::packId(id));
-                if (packFetch.start(ids)) gameToasts.push(missing.size() == 1 ? "Downloading the costume..." : "Downloading the costumes...", false);
-            }
+    // Beta 7 missing-pack prompt (Anthony): each pack the level uses that is not installed, marked Needed (its style: the
+    // level can't play without it) or Optional (a costume: looks only, the level plays without it, no costume shown).
+    // Asked once per level file; Download fetches them from the server (PackFetch, mounted as each arrives).
+    const std::string style = viewer.level().gameTheme;
+    const bool styleMissing = !style.empty() && mvr::StyleCatalog::styleFolders(args.dataDirs, style).empty();
+    const std::vector<int> missing = mvr::costume::missingFor(args.dataDirs, viewer.level().raw);
+    if ((styleMissing || !missing.empty()) && !clearCheck && (styleMissing || costumeAsked.insert(viewer.currentFile()).second)) {
+        std::string q = "This level uses packs you don't have:\n";
+        if (styleMissing) q += "Needed: " + mvr::StyleCatalog::displayName(style) + " style\n";
+        for (size_t i = 0; i < missing.size() && i < 3; ++i)
+            q += "Optional: " + std::string(mvr::costume::name(missing[i])) + " costume (you can play without it)\n";
+        if (missing.size() > 3) q += "Optional: " + std::to_string(missing.size() - 3) + " more costumes\n";
+        q += "Download from the server?";
+        std::vector<std::string> ids;
+        if (styleMissing) ids.push_back(style);  // a style pack's id is its style name (tools/make_theme_packs.py)
+        for (int id : missing) ids.push_back(mvr::costume::packId(id));
+        askYesNo(q, styleMissing ? "Back" : "Play without", "Download", [this, ids, styleMissing](bool yes) {
+            if (yes && packFetch.start(ids))
+                gameToasts.push(styleMissing ? "Downloading... play the level again when it is done." : "Downloading...", false);
+            if (styleMissing) { backFromFailedLoad(); return; }  // its style comes first: back to the list meanwhile
             beginLevelPlay();
         }, mvr::kit::Icon::Cloud);
         return;

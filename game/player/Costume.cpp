@@ -386,11 +386,6 @@ bool isInstalled(const std::vector<std::string>& dataDirs, int id) {
     return false;
 }
 
-int orDefault(const std::vector<std::string>& dataDirs, int id) {
-    if (id < 0 || isInstalled(dataDirs, id)) return id;
-    return isInstalled(dataDirs, kPaintra) ? kPaintra : -1;
-}
-
 std::vector<int> missingFor(const std::vector<std::string>& dataDirs, const nlohmann::json& level) {
     std::set<int> want;
     auto items = [&](const nlohmann::json& stage) {

@@ -574,7 +574,15 @@ void ConfirmDialog::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const bool badge = cv.w >= 150;
     const float badgeD = pixel ? 20.0f : 24.0f, tsz = pixel ? pane::kBody : 6.0f;
     const float maxTextW = std::min(pixel ? 250.0f : 190.0f, cv.w - 2 * pad - 24 - (badge ? badgeD + 8 : 0));
-    const auto lines = pane::wrap(question_, tsz, maxTextW, 4, kit::Weight::Heavy);
+    // A '\n' starts a new line (Beta 7's missing-pack prompt lists one pack per line); a plain question wraps to 4 lines.
+    std::vector<std::string> lines;
+    for (size_t at = 0; at <= question_.size();) {
+        const size_t nl = std::min(question_.find('\n', at), question_.size());
+        for (std::string& l : pane::wrap(std::string_view(question_).substr(at, nl - at), tsz, maxTextW, 4, kit::Weight::Heavy))
+            lines.push_back(std::move(l));
+        at = nl + 1;
+    }
+    if (lines.size() > 9) lines.resize(9);
     float tw = 0;
     for (const std::string& l : lines) tw = std::max(tw, kit::textW(l, tsz, kit::Weight::Heavy));
     const float lh = kit::lineH(tsz) + 1.5f, textH = lh * static_cast<float>(lines.size());
