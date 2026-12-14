@@ -1,0 +1,4739 @@
+{
+  "schema_version": 1,
+  "reference_build": "SFMB-DEMO2.1 (Mario.exe FileVersion 8.3.2.101)",
+  "tick_rate_hz": 60,
+  "default_stage_gravity": 0.33,
+  "constants": [
+    {
+      "name": "Mario.accelWalk",
+      "address": "0x0055db15 (imm 0x3d4ccccd)",
+      "value": 0.05000000074505806,
+      "meaning": "Walk ground acceleration (px/tick^2)",
+      "decomp": "FUN_0055d800 (_global.c:258272)"
+    },
+    {
+      "name": "Mario.accelRun",
+      "address": "0x0055db1f (imm 0x3d99999a)",
+      "value": 0.07500000298023224,
+      "meaning": "Run ground acceleration (px/tick^2)",
+      "decomp": "FUN_0055d800 (_global.c:258273)"
+    },
+    {
+      "name": "Mario.maxWalkSpeed",
+      "address": "0x0055db29 (imm 0x3fc00000)",
+      "value": 1.5,
+      "meaning": "Max walk speed (px/tick)",
+      "decomp": "FUN_0055d800 (_global.c:258274)"
+    },
+    {
+      "name": "Mario.maxRunSpeedClassic",
+      "address": "0x0055db33 (imm 0x40400000)",
+      "value": 3.0,
+      "meaning": "Max run speed in Classic pack (px/tick)",
+      "decomp": "FUN_0055d800 (_global.c:258275)"
+    },
+    {
+      "name": "Mario.maxRunSpeedNonClassic",
+      "address": "0x0055db3d (imm 0x40480000)",
+      "value": 3.125,
+      "meaning": "Max run speed outside Classic pack (px/tick)",
+      "decomp": "FUN_0055d800 (_global.c:258276)"
+    },
+    {
+      "name": "Mario.maxRunSpeedInvincible",
+      "address": "0x0055db47 (imm 0x40600000)",
+      "value": 3.5,
+      "meaning": "Max run speed with Star (px/tick)",
+      "decomp": "FUN_0055d800 (_global.c:258277)"
+    },
+    {
+      "name": "Mario.decelWalk",
+      "address": "0x0055db6b (imm 0x3d99999a)",
+      "value": 0.07500000298023224,
+      "meaning": "Mario walk deceleration (base ControllableObject 0.05)",
+      "decomp": "FUN_0055d800 (_global.c:258281)"
+    },
+    {
+      "name": "Mario.accelSkid",
+      "address": "0x0055db61 (imm 0x3e4ccccd)",
+      "value": 0.20000000298023224,
+      "meaning": "Mario skid deceleration (base ControllableObject 0.13)",
+      "decomp": "FUN_0055d800 (_global.c:258280)"
+    },
+    {
+      "name": "Mario.jumpSpeed",
+      "address": "0x0055db51 (imm 0xc0800000)",
+      "value": -4.0,
+      "meaning": "Mario standing jump initial vy (px/tick)",
+      "decomp": "FUN_0055d800 (_global.c:258278)"
+    },
+    {
+      "name": "Mario.jumpHoldTicks",
+      "address": "0x0055db5b (imm 0x1b)",
+      "value": 27,
+      "meaning": "Jump hold window in ticks (+1 per speed tier)",
+      "decomp": "FUN_0055d800 (_global.c:258279)"
+    },
+    {
+      "name": "Base.accelOnAirClassic",
+      "address": "0x005ce8e0 (imm 0x3d4ccccd)",
+      "value": 0.05000000074505806,
+      "meaning": "Classic pack air horizontal accel",
+      "decomp": "FUN_005ce840 (_global.c:345233)"
+    },
+    {
+      "name": "Base.maxSpeedOnAirClassic",
+      "address": "0x005ce8ea (imm 0x3f800000)",
+      "value": 1.0,
+      "meaning": "Classic pack air horizontal max speed",
+      "decomp": "FUN_005ce840 (_global.c:345234)"
+    },
+    {
+      "name": "Base.maxSpeedOnAirSpinJump",
+      "address": "0x005ce8f4 (imm 0x3f8ccccd)",
+      "value": 1.100000023841858,
+      "meaning": "Spin jump air horizontal max speed",
+      "decomp": "FUN_005ce840 (_global.c:345235)"
+    },
+    {
+      "name": "Base.maxSpeedOnAirNormalJump",
+      "address": "0x005ce8fe (imm 0x3fa00000)",
+      "value": 1.25,
+      "meaning": "Normal jump air horizontal max speed",
+      "decomp": "FUN_005ce840 (_global.c:345236)"
+    },
+    {
+      "name": "Base.maxAccelOnAir",
+      "address": "0x005ce908 (imm 0x3da3d70a)",
+      "value": 0.07999999821186066,
+      "meaning": "Non-Classic air max horizontal accel",
+      "decomp": "FUN_005ce840 (_global.c:345237)"
+    },
+    {
+      "name": "Base.goBackOnAirFactor",
+      "address": "0x005ce912 (imm 0x3f800000)",
+      "value": 1.0,
+      "meaning": "Air reverse steering multiplier (Classic)",
+      "decomp": "FUN_005ce840 (_global.c:345238)"
+    },
+    {
+      "name": "Base.goBackOnAirFactorFree",
+      "address": "0x005ce91c (imm 0x3fa00000)",
+      "value": 1.25,
+      "meaning": "Air reverse steering multiplier (SMB3/SMW)",
+      "decomp": "FUN_005ce840 (_global.c:345239)"
+    },
+    {
+      "name": "Luigi.decelWalk",
+      "address": "0x00606fd0 (imm 0x3ccccccd)",
+      "value": 0.02500000037252903,
+      "meaning": "Luigi slippery walk deceleration",
+      "decomp": "FUN_00606f20 (_global.c:388334)"
+    },
+    {
+      "name": "Luigi.accelSkid",
+      "address": "0x00606fc6 (imm 0x3e19999a)",
+      "value": 0.15000000596046448,
+      "meaning": "Luigi skid deceleration",
+      "decomp": "FUN_00606f20 (_global.c:388333)"
+    },
+    {
+      "name": "Luigi.jumpSpeed",
+      "address": "0x00606fb2 (imm 0xc0900000)",
+      "value": -4.5,
+      "meaning": "Luigi standing jump initial vy",
+      "decomp": "FUN_00606f20 (_global.c:388331)"
+    },
+    {
+      "name": "Toad.maxWalkSpeed",
+      "address": "0x0055dc08 (imm 0x3fe00000)",
+      "value": 1.75,
+      "meaning": "Toad max walk speed",
+      "decomp": "FUN_0055d800 (_global.c:258312)"
+    },
+    {
+      "name": "Toad.maxRunSpeedNonClassic",
+      "address": "0x0055dc1c (imm 0x4049999a)",
+      "value": 3.1500000953674316,
+      "meaning": "Toad max run speed (non-Classic)",
+      "decomp": "FUN_0055d800 (_global.c:258314)"
+    },
+    {
+      "name": "Toad.maxRunSpeedInvincible",
+      "address": "0x0055dc26 (imm 0x40700000)",
+      "value": 3.75,
+      "meaning": "Toad max run speed with Star",
+      "decomp": "FUN_0055d800 (_global.c:258315)"
+    },
+    {
+      "name": "Toad.accelSkid",
+      "address": "0x0055dc44 (imm 0x3e800000)",
+      "value": 0.25,
+      "meaning": "Toad skid deceleration",
+      "decomp": "FUN_0055d800 (_global.c:258318)"
+    },
+    {
+      "name": "Toad.jumpSpeed",
+      "address": "0x0055dc30 (imm 0xc0600000)",
+      "value": -3.5,
+      "meaning": "Toad standing jump initial vy",
+      "decomp": "FUN_0055d800 (_global.c:258316)"
+    },
+    {
+      "name": "Ground.turnAround",
+      "address": "0x005d8460 (imm 0x3e4ccccd)",
+      "value": 0.2,
+      "meaning": "Forward-held reversal acceleration",
+      "decomp": "FUN_005d80a0 (_global.c:352155)"
+    },
+    {
+      "name": "Ground.curveCap",
+      "address": "0x00c3275c",
+      "value": 3.0,
+      "meaning": "Accel curve speed clamp (3.0)",
+      "decomp": "FUN_005d80a0 (_global.c:352164)"
+    },
+    {
+      "name": "Ground.curveHalf",
+      "address": "0x00c325e4",
+      "value": 0.5,
+      "meaning": "Accel curve half multiplier (0.5)",
+      "decomp": "FUN_005d80a0 (_global.c:352162)"
+    },
+    {
+      "name": "Ground.curveDiv",
+      "address": "0x00c327f0",
+      "value": 7.5,
+      "meaning": "Accel curve divisor (7.5)",
+      "decomp": "FUN_005d80a0 (_global.c:352168)"
+    },
+    {
+      "name": "Ground.stopBelow",
+      "address": "0x00c32590",
+      "value": 0.1,
+      "meaning": "Stop threshold when drifting backward (0.1)",
+      "decomp": "FUN_005d80a0 (_global.c:352120)"
+    },
+    {
+      "name": "Ground.driftExtra",
+      "address": "0x00c325ec",
+      "value": 0.6,
+      "meaning": "Extra decel factor when drifting backward (0.6)",
+      "decomp": "FUN_005d80a0 (_global.c:352125)"
+    },
+    {
+      "name": "Ground.driftSkid",
+      "address": "0x00c32654",
+      "value": 1.25,
+      "meaning": "Backward drift skid threshold (1.25)",
+      "decomp": "FUN_005d80a0 (_global.c:352086)"
+    },
+    {
+      "name": "Ground.smb3Decel",
+      "address": "0x00c325f8",
+      "value": 0.725,
+      "meaning": "SMB3 PhysicsMode decel multiplier (0.725)",
+      "decomp": "FUN_005d80a0 (_global.c:352094)"
+    },
+    {
+      "name": "Ground.smb3Skid",
+      "address": "0x00c325ec",
+      "value": 0.6,
+      "meaning": "SMB3 PhysicsMode skid multiplier (0.6)",
+      "decomp": "FUN_005dbb70 (_global.c:354564)"
+    },
+    {
+      "name": "Ground.smb3DriftSkid",
+      "address": "0x00c32728",
+      "value": 2.5,
+      "meaning": "SMB3 backward drift skid threshold (2.5)",
+      "decomp": "FUN_005d80a0 (_global.c:352095)"
+    },
+    {
+      "name": "Ground.smb3TurnSkid",
+      "address": "0x00c326e0",
+      "value": 2.0,
+      "meaning": "SMB3 turn skid threshold (2.0)",
+      "decomp": "FUN_005d80a0 (_global.c:352140)"
+    },
+    {
+      "name": "Ground.pMeterStep",
+      "address": "0x005d8520 (imm 3)",
+      "value": 3,
+      "meaning": "P-meter increment per tick above max run speed",
+      "decomp": "FUN_005d80a0 (_global.c:352174)"
+    },
+    {
+      "name": "Ground.pMeterMax",
+      "address": "0x005d2390 (imm 0x50)",
+      "value": 80,
+      "meaning": "P-meter cap (decays -1/tick)",
+      "decomp": "FUN_005d2330 (_global.c:348142)"
+    },
+    {
+      "name": "Friction.iceBlock",
+      "address": "0x00c325b0",
+      "value": 0.2,
+      "meaning": "Ice tile 0x78 friction factor (0.2)",
+      "decomp": "FUN_00569930 (_global.c:266747)"
+    },
+    {
+      "name": "Friction.iceBlockInIceStage",
+      "address": "0x00c32598",
+      "value": 0.125,
+      "meaning": "Ice tile 0x78 in ice stage (0.125)",
+      "decomp": "FUN_00569930 (_global.c:266749)"
+    },
+    {
+      "name": "Friction.iceStage",
+      "address": "0x00c325e4",
+      "value": 0.5,
+      "meaning": "Normal tile in ice stage (0.5)",
+      "decomp": "FUN_00569930 (_global.c:266753)"
+    },
+    {
+      "name": "Jump.speedTierBonus",
+      "address": "0x00c325b8",
+      "value": 0.25,
+      "meaning": "Extra jump vy per speed tier |vx|>1, |vx|>1.5 (0.25)",
+      "decomp": "FUN_005d2b50 (_global.c:348706)"
+    },
+    {
+      "name": "Jump.releaseFactor",
+      "address": "0x00c325e4",
+      "value": 0.5,
+      "meaning": "Upward vy multiplier on jump release (0.5)",
+      "decomp": "FUN_005dbcb0 (_global.c:354673)"
+    },
+    {
+      "name": "Jump.riseGravityScale",
+      "address": "0x005dbeb0 (imm 0x3ec00000)",
+      "value": 0.375,
+      "meaning": "ApplyGravity scale while rising in Jump state",
+      "decomp": "FUN_005dbcb0 (_global.c:354664)"
+    },
+    {
+      "name": "Jump.fallGravityScale",
+      "address": "0x005dde00 (imm 0x3f800000)",
+      "value": 1.0,
+      "meaning": "ApplyGravity scale in Fall state",
+      "decomp": "FUN_005ddbc0 (_global.c:355939)"
+    },
+    {
+      "name": "Jump.maxFallSpeed",
+      "address": "0x005dde05 (imm 0x40800000)",
+      "value": 4.0,
+      "meaning": "Terminal fall speed (px/tick)",
+      "decomp": "FUN_005ddbc0 (_global.c:355939)"
+    },
+    {
+      "name": "Jump.maxJumpStateTicks",
+      "address": "0x005dbf20 (imm 0x21)",
+      "value": 33,
+      "meaning": "Max Jump state timer before switching to Fall",
+      "decomp": "FUN_005dbcb0 (_global.c:354688)"
+    },
+    {
+      "name": "Jump.spinJumpVy",
+      "address": "0x00c32b1c",
+      "value": -4.0,
+      "meaning": "Spin jump initial vy (-4.0)",
+      "decomp": "FUN_005d2b50 (_global.c:348942)"
+    },
+    {
+      "name": "Jump.spinJumpHoldTicks",
+      "address": "0x005d3b20 (imm 10)",
+      "value": 10,
+      "meaning": "Spin jump hold window (ticks)",
+      "decomp": "FUN_005d2b50 (_global.c:348945)"
+    },
+    {
+      "name": "Wall.slideVy",
+      "address": "0x00c325fc",
+      "value": 0.75,
+      "meaning": "Wall slide fall speed (0.75)",
+      "decomp": "FUN_005d2b50 (_global.c:348850)"
+    },
+    {
+      "name": "Wall.kickVx",
+      "address": "0x005d3930 (imm 0x40000000)",
+      "value": 2.0,
+      "meaning": "Wall jump horizontal kick speed (2.0)",
+      "decomp": "FUN_005d2b50 (_global.c:348854)"
+    },
+    {
+      "name": "Wall.kickVy",
+      "address": "0x005d3937 (imm -0x3f800000)",
+      "value": -4.0,
+      "meaning": "Wall jump vertical launch speed (-4.0)",
+      "decomp": "FUN_005d2b50 (_global.c:348855)"
+    },
+    {
+      "name": "Wall.kickHoldTicks",
+      "address": "0x005d3955 (imm 8)",
+      "value": 8,
+      "meaning": "Wall jump hold window (ticks)",
+      "decomp": "FUN_005d2b50 (_global.c:348861)"
+    },
+    {
+      "name": "Air.accelPerSpeed",
+      "address": "0x00c328ec",
+      "value": 100.0,
+      "meaning": "Air accel speed divisor (100.0)",
+      "decomp": "FUN_005e42d0 (_global.c:360233)"
+    },
+    {
+      "name": "Air.smwFactor",
+      "address": "0x00c32664",
+      "value": 1.5,
+      "meaning": "SMW air max & accel multiplier (1.5)",
+      "decomp": "FUN_005e42d0 (_global.c:360239)"
+    },
+    {
+      "name": "Water.gravityScale",
+      "address": "0x00c325b8",
+      "value": 0.25,
+      "meaning": "ApplyGravity scale multiplier in water (0.25)",
+      "decomp": "FUN_005663a0 (_global.c:264073)"
+    },
+    {
+      "name": "Water.maxFallScale",
+      "address": "0x00c325e4",
+      "value": 0.5,
+      "meaning": "ApplyGravity max fall multiplier in water (0.5)",
+      "decomp": "FUN_005663a0 (_global.c:264074)"
+    },
+    {
+      "name": "Water.swimMax",
+      "address": "0x00c32638",
+      "value": 1.0,
+      "meaning": "Swim horizontal max speed (1.0)",
+      "decomp": "FUN_005de020 (_global.c:356056)"
+    },
+    {
+      "name": "Water.swimMaxFrog",
+      "address": "0x00c32674",
+      "value": 1.75,
+      "meaning": "Frog swim horizontal max speed (1.75)",
+      "decomp": "FUN_005de020 (_global.c:356058)"
+    },
+    {
+      "name": "Water.strokeClassic",
+      "address": "0x00c329f8",
+      "value": -2.0,
+      "meaning": "Classic swim stroke vy (-2.0)",
+      "decomp": "FUN_005d2b50 (_global.c:348869)"
+    },
+    {
+      "name": "Water.strokeUp",
+      "address": "0x00c329e4",
+      "value": -1.6,
+      "meaning": "SMB3/SMW swim stroke Up vy (-1.6)",
+      "decomp": "FUN_005d2b50 (_global.c:348874)"
+    },
+    {
+      "name": "Water.strokeDown",
+      "address": "0x00c329c4",
+      "value": -0.75,
+      "meaning": "SMB3/SMW swim stroke Down vy (-0.75)",
+      "decomp": "FUN_005d2b50 (_global.c:348877)"
+    },
+    {
+      "name": "Water.strokeNeutral",
+      "address": "0x00c329dc",
+      "value": -1.43,
+      "meaning": "SMB3/SMW swim stroke neutral vy (-1.43)",
+      "decomp": "FUN_005d2b50 (_global.c:348890)"
+    },
+    {
+      "name": "Water.strokeGroundUp",
+      "address": "0x00c32a30",
+      "value": -2.5,
+      "meaning": "SMB3/SMW swim stroke from bottom + Up (-2.5)",
+      "decomp": "FUN_005d2b50 (_global.c:348887)"
+    },
+    {
+      "name": "Water.exitBoost",
+      "address": "0x00c327c8",
+      "value": 4.5,
+      "meaning": "Water surface exit impulse (4.5)",
+      "decomp": "FUN_005de560 (_global.c:356208)"
+    },
+    {
+      "name": "Water.exitBoostMax",
+      "address": "0x00c32b2c",
+      "value": -5.5,
+      "meaning": "Water surface exit vy cap (-5.5)",
+      "decomp": "FUN_005de560 (_global.c:356205)"
+    },
+    {
+      "name": "Water.exitBoostTicks",
+      "address": "0x005de590 (imm 0xc)",
+      "value": 12,
+      "meaning": "Max ticks since stroke for surface exit boost",
+      "decomp": "FUN_005de560 (_global.c:356207)"
+    },
+    {
+      "name": "Hitbox.width",
+      "address": "0x00c32814",
+      "value": 12.0,
+      "meaning": "Default player hitbox width (12 px)",
+      "decomp": "FUN_0061c7d0 (_global.c:405761)"
+    },
+    {
+      "name": "Hitbox.duckHeight",
+      "address": "0x00c32820",
+      "value": 14.0,
+      "meaning": "Crouch hitbox height (14 px)",
+      "decomp": "FUN_0061c7d0 (_global.c:405768)"
+    },
+    {
+      "name": "Hitbox.marioSpecialHeight",
+      "address": "0x00c32884",
+      "value": 31.0,
+      "meaning": "Mario/Luigi state 0xe hitbox height (31 px)",
+      "decomp": "FUN_0061c7d0 (_global.c:405760)"
+    },
+    {
+      "name": "Hitbox.toadPeachSpecialHeight",
+      "address": "0x00c32844",
+      "value": 24.0,
+      "meaning": "Toad/Peach state 0xe hitbox height (24 px)",
+      "decomp": "FUN_006071c0 (_global.c:388458)"
+    },
+    {
+      "name": "Collision.headCornerMin",
+      "address": "0x00c32814",
+      "value": 12.0,
+      "meaning": "Ceiling corner nudge min |d| (12 px)",
+      "decomp": "FUN_00562a80 (_global.c:261612)"
+    },
+    {
+      "name": "Collision.headCornerMax",
+      "address": "0x00c32834",
+      "value": 16.0,
+      "meaning": "Ceiling corner nudge max |d| (16 px)",
+      "decomp": "FUN_00562a80 (_global.c:261613)"
+    },
+    {
+      "name": "Collision.landSnapNormal",
+      "address": "0x00c327b8",
+      "value": 4.0,
+      "meaning": "Fall landing floor tolerance (4 px)",
+      "decomp": "FUN_005ddbc0 (_global.c:355929)"
+    },
+    {
+      "name": "Collision.landSnapPlatform",
+      "address": "0x00c327d0",
+      "value": 6.0,
+      "meaning": "Fall landing tolerance on moving platform (6 px)",
+      "decomp": "FUN_005ddbc0 (_global.c:355930)"
+    },
+    {
+      "name": "Camera.deadZoneRatio",
+      "address": "0x00c32584",
+      "value": 0.0625,
+      "meaning": "Camera dead zone half-width/height ratio (0.0625)",
+      "decomp": "FUN_0059eaa0 (_global.c:308183)"
+    },
+    {
+      "name": "Camera.easeFactor",
+      "address": "0x00c32598",
+      "value": 0.125,
+      "meaning": "Camera per-frame easing factor (0.125)",
+      "decomp": "FUN_0059eaa0 (_global.c:308251)"
+    },
+    {
+      "name": "Camera.maxDX",
+      "address": "0x00c3298c",
+      "value": 1024.0,
+      "meaning": "Camera max horizontal delta (1024 px)",
+      "decomp": "FUN_0059eaa0 (_global.c:308158)"
+    },
+    {
+      "name": "Camera.maxDY",
+      "address": "0x00c328bc",
+      "value": 64.0,
+      "meaning": "Camera max vertical delta (64 px)",
+      "decomp": "FUN_0059eaa0 (_global.c:308231)"
+    },
+    {
+      "name": "Camera.noBackStartOffset",
+      "address": "0x00c328a8",
+      "value": 48.0,
+      "meaning": "Camera start X offset when CanGoBack=false (48 px)",
+      "decomp": "FUN_005c9430 (_global.c:341156)"
+    },
+    {
+      "name": "Timer.framesPerUnit",
+      "address": "0x005b16f0 (imm 0x18)",
+      "value": 24,
+      "meaning": "Frames per 1 stage timer unit",
+      "decomp": "FUN_005b15d0 (_global.c:322232)"
+    },
+    {
+      "name": "Timer.hurryUpThreshold",
+      "address": "0x005b1640 (imm 0x65)",
+      "value": 101,
+      "meaning": "HurryUp triggers when time < 101",
+      "decomp": "FUN_005b15d0 (_global.c:322194)"
+    },
+    {
+      "name": "GameState.dieWaitFrames",
+      "address": "0x006305d0 (imm 300)",
+      "value": 300,
+      "meaning": "GameStateDie wait before fade/GameOver",
+      "decomp": "FUN_00630570 (_global.c:420439)"
+    },
+    {
+      "name": "GameState.loseHpFreezeFrames",
+      "address": "0x006301c5 (imm 0x28)",
+      "value": 40,
+      "meaning": "GameStateLoseHP world freeze duration",
+      "decomp": "FUN_006301c0 (_global.c:420255)"
+    },
+    {
+      "name": "Star.musicRestoreTicks",
+      "address": "0x005d2350 (imm 0xc0)",
+      "value": 192,
+      "meaning": "Star remaining ticks when stage BGM resumes",
+      "decomp": "FUN_005d2330 (_global.c:348125)"
+    },
+    {
+      "name": "Goal.goalBoxHoldFrames",
+      "address": "0x00639d50 (imm 0xdc)",
+      "value": 220,
+      "meaning": "GameStateHitGoalBox hold frames",
+      "decomp": "FUN_00639d10 (_global.c:428626)"
+    },
+    {
+      "name": "Goal.goalPostHoldFrames",
+      "address": "0x00639fe0 (imm 0x100)",
+      "value": 256,
+      "meaning": "GameStateHitGoalPost hold frames (Demo 2.1)",
+      "decomp": "FUN_00639fa0 (_global.c:428705)"
+    },
+    {
+      "name": "Goal.goalOrbHoldFrames",
+      "address": "0x0063a3e0 (imm 0x100)",
+      "value": 256,
+      "meaning": "GameStateHitGoalOrb hold frames",
+      "decomp": "FUN_0063a230 (_global.c:428885)"
+    },
+    {
+      "name": "Goal.fireworkIntervalFrames",
+      "address": "0x0063ac50 (imm 0x1e)",
+      "value": 30,
+      "meaning": "GameStateGoal firework spacing (frames)",
+      "decomp": "FUN_0063a8c0 (_global.c:429394)"
+    }
+  ],
+  "predictions": {
+    "mario_jump_standing_full_hold": {
+      "character": "Mario",
+      "init_vx": 0.0,
+      "hold_frames": 60,
+      "classic_pack": false,
+      "physics_mode": 0,
+      "apex_height_px": 62.66,
+      "apex_tick": 32,
+      "airtime_ticks": 55,
+      "horizontal_distance_px": 0.0,
+      "frames": [
+        {
+          "tick": 1,
+          "state": "jump",
+          "x": 0.0,
+          "y": -3.87625,
+          "vx": 0.0,
+          "vy": -3.87625,
+          "hold_ticks": 26
+        },
+        {
+          "tick": 2,
+          "state": "jump",
+          "x": 0.0,
+          "y": -7.62875,
+          "vx": 0.0,
+          "vy": -3.7525,
+          "hold_ticks": 25
+        },
+        {
+          "tick": 3,
+          "state": "jump",
+          "x": 0.0,
+          "y": -11.2575,
+          "vx": 0.0,
+          "vy": -3.62875,
+          "hold_ticks": 24
+        },
+        {
+          "tick": 4,
+          "state": "jump",
+          "x": 0.0,
+          "y": -14.7625,
+          "vx": 0.0,
+          "vy": -3.505,
+          "hold_ticks": 23
+        },
+        {
+          "tick": 5,
+          "state": "jump",
+          "x": 0.0,
+          "y": -18.14375,
+          "vx": 0.0,
+          "vy": -3.38125,
+          "hold_ticks": 22
+        },
+        {
+          "tick": 6,
+          "state": "jump",
+          "x": 0.0,
+          "y": -21.40125,
+          "vx": 0.0,
+          "vy": -3.2575,
+          "hold_ticks": 21
+        },
+        {
+          "tick": 7,
+          "state": "jump",
+          "x": 0.0,
+          "y": -24.535,
+          "vx": 0.0,
+          "vy": -3.13375,
+          "hold_ticks": 20
+        },
+        {
+          "tick": 8,
+          "state": "jump",
+          "x": 0.0,
+          "y": -27.545,
+          "vx": 0.0,
+          "vy": -3.01,
+          "hold_ticks": 19
+        },
+        {
+          "tick": 9,
+          "state": "jump",
+          "x": 0.0,
+          "y": -30.43125,
+          "vx": 0.0,
+          "vy": -2.88625,
+          "hold_ticks": 18
+        },
+        {
+          "tick": 10,
+          "state": "jump",
+          "x": 0.0,
+          "y": -33.19375,
+          "vx": 0.0,
+          "vy": -2.7625,
+          "hold_ticks": 17
+        },
+        {
+          "tick": 11,
+          "state": "jump",
+          "x": 0.0,
+          "y": -35.8325,
+          "vx": 0.0,
+          "vy": -2.63875,
+          "hold_ticks": 16
+        },
+        {
+          "tick": 12,
+          "state": "jump",
+          "x": 0.0,
+          "y": -38.3475,
+          "vx": 0.0,
+          "vy": -2.515,
+          "hold_ticks": 15
+        },
+        {
+          "tick": 13,
+          "state": "jump",
+          "x": 0.0,
+          "y": -40.73875,
+          "vx": 0.0,
+          "vy": -2.39125,
+          "hold_ticks": 14
+        },
+        {
+          "tick": 14,
+          "state": "jump",
+          "x": 0.0,
+          "y": -43.00625,
+          "vx": 0.0,
+          "vy": -2.2675,
+          "hold_ticks": 13
+        },
+        {
+          "tick": 15,
+          "state": "jump",
+          "x": 0.0,
+          "y": -45.15,
+          "vx": 0.0,
+          "vy": -2.14375,
+          "hold_ticks": 12
+        },
+        {
+          "tick": 16,
+          "state": "jump",
+          "x": 0.0,
+          "y": -47.17,
+          "vx": 0.0,
+          "vy": -2.02,
+          "hold_ticks": 11
+        },
+        {
+          "tick": 17,
+          "state": "jump",
+          "x": 0.0,
+          "y": -49.06625,
+          "vx": 0.0,
+          "vy": -1.89625,
+          "hold_ticks": 10
+        },
+        {
+          "tick": 18,
+          "state": "jump",
+          "x": 0.0,
+          "y": -50.83875,
+          "vx": 0.0,
+          "vy": -1.7725,
+          "hold_ticks": 9
+        },
+        {
+          "tick": 19,
+          "state": "jump",
+          "x": 0.0,
+          "y": -52.4875,
+          "vx": 0.0,
+          "vy": -1.64875,
+          "hold_ticks": 8
+        },
+        {
+          "tick": 20,
+          "state": "jump",
+          "x": 0.0,
+          "y": -54.0125,
+          "vx": 0.0,
+          "vy": -1.525,
+          "hold_ticks": 7
+        },
+        {
+          "tick": 21,
+          "state": "jump",
+          "x": 0.0,
+          "y": -55.41375,
+          "vx": 0.0,
+          "vy": -1.40125,
+          "hold_ticks": 6
+        },
+        {
+          "tick": 22,
+          "state": "jump",
+          "x": 0.0,
+          "y": -56.69125,
+          "vx": 0.0,
+          "vy": -1.2775,
+          "hold_ticks": 5
+        },
+        {
+          "tick": 23,
+          "state": "jump",
+          "x": 0.0,
+          "y": -57.84501,
+          "vx": 0.0,
+          "vy": -1.15375,
+          "hold_ticks": 4
+        },
+        {
+          "tick": 24,
+          "state": "jump",
+          "x": 0.0,
+          "y": -58.87501,
+          "vx": 0.0,
+          "vy": -1.03,
+          "hold_ticks": 3
+        },
+        {
+          "tick": 25,
+          "state": "jump",
+          "x": 0.0,
+          "y": -59.78126,
+          "vx": 0.0,
+          "vy": -0.90625,
+          "hold_ticks": 2
+        },
+        {
+          "tick": 26,
+          "state": "jump",
+          "x": 0.0,
+          "y": -60.56376,
+          "vx": 0.0,
+          "vy": -0.7825,
+          "hold_ticks": 1
+        },
+        {
+          "tick": 27,
+          "state": "jump",
+          "x": 0.0,
+          "y": -61.22251,
+          "vx": 0.0,
+          "vy": -0.65875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 28,
+          "state": "jump",
+          "x": 0.0,
+          "y": -61.75751,
+          "vx": 0.0,
+          "vy": -0.535,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 29,
+          "state": "jump",
+          "x": 0.0,
+          "y": -62.16876,
+          "vx": 0.0,
+          "vy": -0.41125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 30,
+          "state": "jump",
+          "x": 0.0,
+          "y": -62.45626,
+          "vx": 0.0,
+          "vy": -0.2875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 31,
+          "state": "jump",
+          "x": 0.0,
+          "y": -62.62001,
+          "vx": 0.0,
+          "vy": -0.16375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 32,
+          "state": "jump",
+          "x": 0.0,
+          "y": -62.66002,
+          "vx": 0.0,
+          "vy": -0.04,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 33,
+          "state": "jump",
+          "x": 0.0,
+          "y": -62.57627,
+          "vx": 0.0,
+          "vy": 0.08375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 34,
+          "state": "jump",
+          "x": 0.0,
+          "y": -62.16252,
+          "vx": 0.0,
+          "vy": 0.41375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 35,
+          "state": "jump",
+          "x": 0.0,
+          "y": -61.41877,
+          "vx": 0.0,
+          "vy": 0.74375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 36,
+          "state": "jump",
+          "x": 0.0,
+          "y": -60.34502,
+          "vx": 0.0,
+          "vy": 1.07375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 37,
+          "state": "jump",
+          "x": 0.0,
+          "y": -58.94127,
+          "vx": 0.0,
+          "vy": 1.40375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 38,
+          "state": "jump",
+          "x": 0.0,
+          "y": -57.20752,
+          "vx": 0.0,
+          "vy": 1.73375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 39,
+          "state": "fall",
+          "x": 0.0,
+          "y": -55.47377,
+          "vx": 0.0,
+          "vy": 1.73375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 40,
+          "state": "fall",
+          "x": 0.0,
+          "y": -53.41003,
+          "vx": 0.0,
+          "vy": 2.06375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 41,
+          "state": "fall",
+          "x": 0.0,
+          "y": -51.01628,
+          "vx": 0.0,
+          "vy": 2.39375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 42,
+          "state": "fall",
+          "x": 0.0,
+          "y": -48.29253,
+          "vx": 0.0,
+          "vy": 2.72375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 43,
+          "state": "fall",
+          "x": 0.0,
+          "y": -45.23878,
+          "vx": 0.0,
+          "vy": 3.05375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 44,
+          "state": "fall",
+          "x": 0.0,
+          "y": -41.85503,
+          "vx": 0.0,
+          "vy": 3.38375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 45,
+          "state": "fall",
+          "x": 0.0,
+          "y": -38.14128,
+          "vx": 0.0,
+          "vy": 3.71375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 46,
+          "state": "fall",
+          "x": 0.0,
+          "y": -34.14128,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 47,
+          "state": "fall",
+          "x": 0.0,
+          "y": -30.14128,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 48,
+          "state": "fall",
+          "x": 0.0,
+          "y": -26.14128,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 49,
+          "state": "fall",
+          "x": 0.0,
+          "y": -22.14128,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 50,
+          "state": "fall",
+          "x": 0.0,
+          "y": -18.14128,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 51,
+          "state": "fall",
+          "x": 0.0,
+          "y": -14.14128,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 52,
+          "state": "fall",
+          "x": 0.0,
+          "y": -10.14128,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 53,
+          "state": "fall",
+          "x": 0.0,
+          "y": -6.14128,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 54,
+          "state": "fall",
+          "x": 0.0,
+          "y": -2.14128,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 55,
+          "state": "idle",
+          "x": 0.0,
+          "y": 0.0,
+          "vx": 0.0,
+          "vy": 0.0,
+          "hold_ticks": 0
+        }
+      ]
+    },
+    "mario_jump_walking_full_hold": {
+      "character": "Mario",
+      "init_vx": 1.5,
+      "hold_frames": 60,
+      "classic_pack": false,
+      "physics_mode": 0,
+      "apex_height_px": 70.8688,
+      "apex_tick": 34,
+      "airtime_ticks": 59,
+      "horizontal_distance_px": 90.0,
+      "frames": [
+        {
+          "tick": 1,
+          "state": "jump",
+          "x": 3.0,
+          "y": -4.12625,
+          "vx": 1.5,
+          "vy": -4.12625,
+          "hold_ticks": 27
+        },
+        {
+          "tick": 2,
+          "state": "jump",
+          "x": 4.5,
+          "y": -8.12875,
+          "vx": 1.5,
+          "vy": -4.0025,
+          "hold_ticks": 26
+        },
+        {
+          "tick": 3,
+          "state": "jump",
+          "x": 6.0,
+          "y": -12.0075,
+          "vx": 1.5,
+          "vy": -3.87875,
+          "hold_ticks": 25
+        },
+        {
+          "tick": 4,
+          "state": "jump",
+          "x": 7.5,
+          "y": -15.7625,
+          "vx": 1.5,
+          "vy": -3.755,
+          "hold_ticks": 24
+        },
+        {
+          "tick": 5,
+          "state": "jump",
+          "x": 9.0,
+          "y": -19.39375,
+          "vx": 1.5,
+          "vy": -3.63125,
+          "hold_ticks": 23
+        },
+        {
+          "tick": 6,
+          "state": "jump",
+          "x": 10.5,
+          "y": -22.90125,
+          "vx": 1.5,
+          "vy": -3.5075,
+          "hold_ticks": 22
+        },
+        {
+          "tick": 7,
+          "state": "jump",
+          "x": 12.0,
+          "y": -26.285,
+          "vx": 1.5,
+          "vy": -3.38375,
+          "hold_ticks": 21
+        },
+        {
+          "tick": 8,
+          "state": "jump",
+          "x": 13.5,
+          "y": -29.545,
+          "vx": 1.5,
+          "vy": -3.26,
+          "hold_ticks": 20
+        },
+        {
+          "tick": 9,
+          "state": "jump",
+          "x": 15.0,
+          "y": -32.68125,
+          "vx": 1.5,
+          "vy": -3.13625,
+          "hold_ticks": 19
+        },
+        {
+          "tick": 10,
+          "state": "jump",
+          "x": 16.5,
+          "y": -35.69375,
+          "vx": 1.5,
+          "vy": -3.0125,
+          "hold_ticks": 18
+        },
+        {
+          "tick": 11,
+          "state": "jump",
+          "x": 18.0,
+          "y": -38.5825,
+          "vx": 1.5,
+          "vy": -2.88875,
+          "hold_ticks": 17
+        },
+        {
+          "tick": 12,
+          "state": "jump",
+          "x": 19.5,
+          "y": -41.3475,
+          "vx": 1.5,
+          "vy": -2.765,
+          "hold_ticks": 16
+        },
+        {
+          "tick": 13,
+          "state": "jump",
+          "x": 21.0,
+          "y": -43.98875,
+          "vx": 1.5,
+          "vy": -2.64125,
+          "hold_ticks": 15
+        },
+        {
+          "tick": 14,
+          "state": "jump",
+          "x": 22.5,
+          "y": -46.50625,
+          "vx": 1.5,
+          "vy": -2.5175,
+          "hold_ticks": 14
+        },
+        {
+          "tick": 15,
+          "state": "jump",
+          "x": 24.0,
+          "y": -48.9,
+          "vx": 1.5,
+          "vy": -2.39375,
+          "hold_ticks": 13
+        },
+        {
+          "tick": 16,
+          "state": "jump",
+          "x": 25.5,
+          "y": -51.17,
+          "vx": 1.5,
+          "vy": -2.27,
+          "hold_ticks": 12
+        },
+        {
+          "tick": 17,
+          "state": "jump",
+          "x": 27.0,
+          "y": -53.31625,
+          "vx": 1.5,
+          "vy": -2.14625,
+          "hold_ticks": 11
+        },
+        {
+          "tick": 18,
+          "state": "jump",
+          "x": 28.5,
+          "y": -55.33875,
+          "vx": 1.5,
+          "vy": -2.0225,
+          "hold_ticks": 10
+        },
+        {
+          "tick": 19,
+          "state": "jump",
+          "x": 30.0,
+          "y": -57.2375,
+          "vx": 1.5,
+          "vy": -1.89875,
+          "hold_ticks": 9
+        },
+        {
+          "tick": 20,
+          "state": "jump",
+          "x": 31.5,
+          "y": -59.0125,
+          "vx": 1.5,
+          "vy": -1.775,
+          "hold_ticks": 8
+        },
+        {
+          "tick": 21,
+          "state": "jump",
+          "x": 33.0,
+          "y": -60.66375,
+          "vx": 1.5,
+          "vy": -1.65125,
+          "hold_ticks": 7
+        },
+        {
+          "tick": 22,
+          "state": "jump",
+          "x": 34.5,
+          "y": -62.19125,
+          "vx": 1.5,
+          "vy": -1.5275,
+          "hold_ticks": 6
+        },
+        {
+          "tick": 23,
+          "state": "jump",
+          "x": 36.0,
+          "y": -63.595,
+          "vx": 1.5,
+          "vy": -1.40375,
+          "hold_ticks": 5
+        },
+        {
+          "tick": 24,
+          "state": "jump",
+          "x": 37.5,
+          "y": -64.875,
+          "vx": 1.5,
+          "vy": -1.28,
+          "hold_ticks": 4
+        },
+        {
+          "tick": 25,
+          "state": "jump",
+          "x": 39.0,
+          "y": -66.03125,
+          "vx": 1.5,
+          "vy": -1.15625,
+          "hold_ticks": 3
+        },
+        {
+          "tick": 26,
+          "state": "jump",
+          "x": 40.5,
+          "y": -67.06375,
+          "vx": 1.5,
+          "vy": -1.0325,
+          "hold_ticks": 2
+        },
+        {
+          "tick": 27,
+          "state": "jump",
+          "x": 42.0,
+          "y": -67.9725,
+          "vx": 1.5,
+          "vy": -0.90875,
+          "hold_ticks": 1
+        },
+        {
+          "tick": 28,
+          "state": "jump",
+          "x": 43.5,
+          "y": -68.75751,
+          "vx": 1.5,
+          "vy": -0.785,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 29,
+          "state": "jump",
+          "x": 45.0,
+          "y": -69.41875,
+          "vx": 1.5,
+          "vy": -0.66125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 30,
+          "state": "jump",
+          "x": 46.5,
+          "y": -69.95625,
+          "vx": 1.5,
+          "vy": -0.5375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 31,
+          "state": "jump",
+          "x": 48.0,
+          "y": -70.37,
+          "vx": 1.5,
+          "vy": -0.41375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 32,
+          "state": "jump",
+          "x": 49.5,
+          "y": -70.66,
+          "vx": 1.5,
+          "vy": -0.29,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 33,
+          "state": "jump",
+          "x": 51.0,
+          "y": -70.82626,
+          "vx": 1.5,
+          "vy": -0.16625,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 34,
+          "state": "jump",
+          "x": 52.5,
+          "y": -70.86876,
+          "vx": 1.5,
+          "vy": -0.0425,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 35,
+          "state": "fall",
+          "x": 54.0,
+          "y": -70.78751,
+          "vx": 1.5,
+          "vy": 0.08125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 36,
+          "state": "fall",
+          "x": 55.5,
+          "y": -70.37626,
+          "vx": 1.5,
+          "vy": 0.41125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 37,
+          "state": "fall",
+          "x": 57.0,
+          "y": -69.63501,
+          "vx": 1.5,
+          "vy": 0.74125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 38,
+          "state": "fall",
+          "x": 58.5,
+          "y": -68.56376,
+          "vx": 1.5,
+          "vy": 1.07125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 39,
+          "state": "fall",
+          "x": 60.0,
+          "y": -67.16251,
+          "vx": 1.5,
+          "vy": 1.40125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 40,
+          "state": "fall",
+          "x": 61.5,
+          "y": -65.43126,
+          "vx": 1.5,
+          "vy": 1.73125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 41,
+          "state": "fall",
+          "x": 63.0,
+          "y": -63.37001,
+          "vx": 1.5,
+          "vy": 2.06125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 42,
+          "state": "fall",
+          "x": 64.5,
+          "y": -60.97876,
+          "vx": 1.5,
+          "vy": 2.39125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 43,
+          "state": "fall",
+          "x": 66.0,
+          "y": -58.25751,
+          "vx": 1.5,
+          "vy": 2.72125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 44,
+          "state": "fall",
+          "x": 67.5,
+          "y": -55.20626,
+          "vx": 1.5,
+          "vy": 3.05125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 45,
+          "state": "fall",
+          "x": 69.0,
+          "y": -51.82501,
+          "vx": 1.5,
+          "vy": 3.38125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 46,
+          "state": "fall",
+          "x": 70.5,
+          "y": -48.11376,
+          "vx": 1.5,
+          "vy": 3.71125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 47,
+          "state": "fall",
+          "x": 72.0,
+          "y": -44.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 48,
+          "state": "fall",
+          "x": 73.5,
+          "y": -40.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 49,
+          "state": "fall",
+          "x": 75.0,
+          "y": -36.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 50,
+          "state": "fall",
+          "x": 76.5,
+          "y": -32.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 51,
+          "state": "fall",
+          "x": 78.0,
+          "y": -28.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 52,
+          "state": "fall",
+          "x": 79.5,
+          "y": -24.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 53,
+          "state": "fall",
+          "x": 81.0,
+          "y": -20.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 54,
+          "state": "fall",
+          "x": 82.5,
+          "y": -16.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 55,
+          "state": "fall",
+          "x": 84.0,
+          "y": -12.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 56,
+          "state": "fall",
+          "x": 85.5,
+          "y": -8.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 57,
+          "state": "fall",
+          "x": 87.0,
+          "y": -4.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 58,
+          "state": "fall",
+          "x": 88.5,
+          "y": -0.11376,
+          "vx": 1.5,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 59,
+          "state": "walk",
+          "x": 90.0,
+          "y": 0.0,
+          "vx": 1.5,
+          "vy": 0.0,
+          "hold_ticks": 0
+        }
+      ]
+    },
+    "mario_jump_running_full_hold": {
+      "character": "Mario",
+      "init_vx": 3.125,
+      "hold_frames": 60,
+      "classic_pack": false,
+      "physics_mode": 0,
+      "apex_height_px": 79.5375,
+      "apex_tick": 35,
+      "airtime_ticks": 61,
+      "horizontal_distance_px": 193.75,
+      "frames": [
+        {
+          "tick": 1,
+          "state": "jump",
+          "x": 6.25,
+          "y": -4.37625,
+          "vx": 3.125,
+          "vy": -4.37625,
+          "hold_ticks": 28
+        },
+        {
+          "tick": 2,
+          "state": "jump",
+          "x": 9.375,
+          "y": -8.62875,
+          "vx": 3.125,
+          "vy": -4.2525,
+          "hold_ticks": 27
+        },
+        {
+          "tick": 3,
+          "state": "jump",
+          "x": 12.5,
+          "y": -12.7575,
+          "vx": 3.125,
+          "vy": -4.12875,
+          "hold_ticks": 26
+        },
+        {
+          "tick": 4,
+          "state": "jump",
+          "x": 15.625,
+          "y": -16.7625,
+          "vx": 3.125,
+          "vy": -4.005,
+          "hold_ticks": 25
+        },
+        {
+          "tick": 5,
+          "state": "jump",
+          "x": 18.75,
+          "y": -20.64375,
+          "vx": 3.125,
+          "vy": -3.88125,
+          "hold_ticks": 24
+        },
+        {
+          "tick": 6,
+          "state": "jump",
+          "x": 21.875,
+          "y": -24.40125,
+          "vx": 3.125,
+          "vy": -3.7575,
+          "hold_ticks": 23
+        },
+        {
+          "tick": 7,
+          "state": "jump",
+          "x": 25.0,
+          "y": -28.035,
+          "vx": 3.125,
+          "vy": -3.63375,
+          "hold_ticks": 22
+        },
+        {
+          "tick": 8,
+          "state": "jump",
+          "x": 28.125,
+          "y": -31.54499,
+          "vx": 3.125,
+          "vy": -3.51,
+          "hold_ticks": 21
+        },
+        {
+          "tick": 9,
+          "state": "jump",
+          "x": 31.25,
+          "y": -34.93124,
+          "vx": 3.125,
+          "vy": -3.38625,
+          "hold_ticks": 20
+        },
+        {
+          "tick": 10,
+          "state": "jump",
+          "x": 34.375,
+          "y": -38.19374,
+          "vx": 3.125,
+          "vy": -3.2625,
+          "hold_ticks": 19
+        },
+        {
+          "tick": 11,
+          "state": "jump",
+          "x": 37.5,
+          "y": -41.33249,
+          "vx": 3.125,
+          "vy": -3.13875,
+          "hold_ticks": 18
+        },
+        {
+          "tick": 12,
+          "state": "jump",
+          "x": 40.625,
+          "y": -44.34749,
+          "vx": 3.125,
+          "vy": -3.015,
+          "hold_ticks": 17
+        },
+        {
+          "tick": 13,
+          "state": "jump",
+          "x": 43.75,
+          "y": -47.23874,
+          "vx": 3.125,
+          "vy": -2.89125,
+          "hold_ticks": 16
+        },
+        {
+          "tick": 14,
+          "state": "jump",
+          "x": 46.875,
+          "y": -50.00624,
+          "vx": 3.125,
+          "vy": -2.7675,
+          "hold_ticks": 15
+        },
+        {
+          "tick": 15,
+          "state": "jump",
+          "x": 50.0,
+          "y": -52.64999,
+          "vx": 3.125,
+          "vy": -2.64375,
+          "hold_ticks": 14
+        },
+        {
+          "tick": 16,
+          "state": "jump",
+          "x": 53.125,
+          "y": -55.16999,
+          "vx": 3.125,
+          "vy": -2.52,
+          "hold_ticks": 13
+        },
+        {
+          "tick": 17,
+          "state": "jump",
+          "x": 56.25,
+          "y": -57.56624,
+          "vx": 3.125,
+          "vy": -2.39625,
+          "hold_ticks": 12
+        },
+        {
+          "tick": 18,
+          "state": "jump",
+          "x": 59.375,
+          "y": -59.83874,
+          "vx": 3.125,
+          "vy": -2.2725,
+          "hold_ticks": 11
+        },
+        {
+          "tick": 19,
+          "state": "jump",
+          "x": 62.5,
+          "y": -61.98749,
+          "vx": 3.125,
+          "vy": -2.14875,
+          "hold_ticks": 10
+        },
+        {
+          "tick": 20,
+          "state": "jump",
+          "x": 65.625,
+          "y": -64.01249,
+          "vx": 3.125,
+          "vy": -2.025,
+          "hold_ticks": 9
+        },
+        {
+          "tick": 21,
+          "state": "jump",
+          "x": 68.75,
+          "y": -65.91374,
+          "vx": 3.125,
+          "vy": -1.90125,
+          "hold_ticks": 8
+        },
+        {
+          "tick": 22,
+          "state": "jump",
+          "x": 71.875,
+          "y": -67.69124,
+          "vx": 3.125,
+          "vy": -1.7775,
+          "hold_ticks": 7
+        },
+        {
+          "tick": 23,
+          "state": "jump",
+          "x": 75.0,
+          "y": -69.34499,
+          "vx": 3.125,
+          "vy": -1.65375,
+          "hold_ticks": 6
+        },
+        {
+          "tick": 24,
+          "state": "jump",
+          "x": 78.125,
+          "y": -70.87498,
+          "vx": 3.125,
+          "vy": -1.53,
+          "hold_ticks": 5
+        },
+        {
+          "tick": 25,
+          "state": "jump",
+          "x": 81.25,
+          "y": -72.28123,
+          "vx": 3.125,
+          "vy": -1.40625,
+          "hold_ticks": 4
+        },
+        {
+          "tick": 26,
+          "state": "jump",
+          "x": 84.375,
+          "y": -73.56374,
+          "vx": 3.125,
+          "vy": -1.2825,
+          "hold_ticks": 3
+        },
+        {
+          "tick": 27,
+          "state": "jump",
+          "x": 87.5,
+          "y": -74.72249,
+          "vx": 3.125,
+          "vy": -1.15875,
+          "hold_ticks": 2
+        },
+        {
+          "tick": 28,
+          "state": "jump",
+          "x": 90.625,
+          "y": -75.75749,
+          "vx": 3.125,
+          "vy": -1.035,
+          "hold_ticks": 1
+        },
+        {
+          "tick": 29,
+          "state": "jump",
+          "x": 93.75,
+          "y": -76.66874,
+          "vx": 3.125,
+          "vy": -0.91125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 30,
+          "state": "jump",
+          "x": 96.875,
+          "y": -77.45624,
+          "vx": 3.125,
+          "vy": -0.7875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 31,
+          "state": "jump",
+          "x": 100.0,
+          "y": -78.11999,
+          "vx": 3.125,
+          "vy": -0.66375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 32,
+          "state": "jump",
+          "x": 103.125,
+          "y": -78.65999,
+          "vx": 3.125,
+          "vy": -0.54,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 33,
+          "state": "jump",
+          "x": 106.25,
+          "y": -79.07624,
+          "vx": 3.125,
+          "vy": -0.41625,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 34,
+          "state": "jump",
+          "x": 109.375,
+          "y": -79.36874,
+          "vx": 3.125,
+          "vy": -0.2925,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 35,
+          "state": "fall",
+          "x": 112.5,
+          "y": -79.53749,
+          "vx": 3.125,
+          "vy": -0.16875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 36,
+          "state": "fall",
+          "x": 115.625,
+          "y": -79.37624,
+          "vx": 3.125,
+          "vy": 0.16125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 37,
+          "state": "fall",
+          "x": 118.75,
+          "y": -78.88499,
+          "vx": 3.125,
+          "vy": 0.49125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 38,
+          "state": "fall",
+          "x": 121.875,
+          "y": -78.06374,
+          "vx": 3.125,
+          "vy": 0.82125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 39,
+          "state": "fall",
+          "x": 125.0,
+          "y": -76.91249,
+          "vx": 3.125,
+          "vy": 1.15125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 40,
+          "state": "fall",
+          "x": 128.125,
+          "y": -75.43124,
+          "vx": 3.125,
+          "vy": 1.48125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 41,
+          "state": "fall",
+          "x": 131.25,
+          "y": -73.62,
+          "vx": 3.125,
+          "vy": 1.81125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 42,
+          "state": "fall",
+          "x": 134.375,
+          "y": -71.47874,
+          "vx": 3.125,
+          "vy": 2.14125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 43,
+          "state": "fall",
+          "x": 137.5,
+          "y": -69.00749,
+          "vx": 3.125,
+          "vy": 2.47125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 44,
+          "state": "fall",
+          "x": 140.625,
+          "y": -66.20625,
+          "vx": 3.125,
+          "vy": 2.80125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 45,
+          "state": "fall",
+          "x": 143.75,
+          "y": -63.075,
+          "vx": 3.125,
+          "vy": 3.13125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 46,
+          "state": "fall",
+          "x": 146.875,
+          "y": -59.61375,
+          "vx": 3.125,
+          "vy": 3.46125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 47,
+          "state": "fall",
+          "x": 150.0,
+          "y": -55.8225,
+          "vx": 3.125,
+          "vy": 3.79125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 48,
+          "state": "fall",
+          "x": 153.125,
+          "y": -51.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 49,
+          "state": "fall",
+          "x": 156.25,
+          "y": -47.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 50,
+          "state": "fall",
+          "x": 159.375,
+          "y": -43.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 51,
+          "state": "fall",
+          "x": 162.5,
+          "y": -39.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 52,
+          "state": "fall",
+          "x": 165.625,
+          "y": -35.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 53,
+          "state": "fall",
+          "x": 168.75,
+          "y": -31.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 54,
+          "state": "fall",
+          "x": 171.875,
+          "y": -27.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 55,
+          "state": "fall",
+          "x": 175.0,
+          "y": -23.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 56,
+          "state": "fall",
+          "x": 178.125,
+          "y": -19.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 57,
+          "state": "fall",
+          "x": 181.25,
+          "y": -15.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 58,
+          "state": "fall",
+          "x": 184.375,
+          "y": -11.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 59,
+          "state": "fall",
+          "x": 187.5,
+          "y": -7.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 60,
+          "state": "fall",
+          "x": 190.625,
+          "y": -3.8225,
+          "vx": 3.125,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 61,
+          "state": "walk",
+          "x": 193.75,
+          "y": 0.0,
+          "vx": 3.125,
+          "vy": 0.0,
+          "hold_ticks": 0
+        }
+      ]
+    },
+    "mario_jump_standing_short_hop": {
+      "character": "Mario",
+      "init_vx": 0.0,
+      "hold_frames": 0,
+      "classic_pack": false,
+      "physics_mode": 0,
+      "apex_height_px": 6.6787,
+      "apex_tick": 6,
+      "airtime_ticks": 13,
+      "horizontal_distance_px": 0.0,
+      "frames": [
+        {
+          "tick": 1,
+          "state": "fall",
+          "x": 0.0,
+          "y": -1.93813,
+          "vx": 0.0,
+          "vy": -1.93813,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 2,
+          "state": "fall",
+          "x": 0.0,
+          "y": -3.54625,
+          "vx": 0.0,
+          "vy": -1.60812,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 3,
+          "state": "fall",
+          "x": 0.0,
+          "y": -4.82437,
+          "vx": 0.0,
+          "vy": -1.27812,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 4,
+          "state": "fall",
+          "x": 0.0,
+          "y": -5.7725,
+          "vx": 0.0,
+          "vy": -0.94812,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 5,
+          "state": "fall",
+          "x": 0.0,
+          "y": -6.39062,
+          "vx": 0.0,
+          "vy": -0.61812,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 6,
+          "state": "fall",
+          "x": 0.0,
+          "y": -6.67875,
+          "vx": 0.0,
+          "vy": -0.28812,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 7,
+          "state": "fall",
+          "x": 0.0,
+          "y": -6.63687,
+          "vx": 0.0,
+          "vy": 0.04188,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 8,
+          "state": "fall",
+          "x": 0.0,
+          "y": -6.265,
+          "vx": 0.0,
+          "vy": 0.37188,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 9,
+          "state": "fall",
+          "x": 0.0,
+          "y": -5.56312,
+          "vx": 0.0,
+          "vy": 0.70188,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 10,
+          "state": "fall",
+          "x": 0.0,
+          "y": -4.53125,
+          "vx": 0.0,
+          "vy": 1.03188,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 11,
+          "state": "fall",
+          "x": 0.0,
+          "y": -3.16937,
+          "vx": 0.0,
+          "vy": 1.36188,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 12,
+          "state": "fall",
+          "x": 0.0,
+          "y": -1.4775,
+          "vx": 0.0,
+          "vy": 1.69188,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 13,
+          "state": "idle",
+          "x": 0.0,
+          "y": 0.0,
+          "vx": 0.0,
+          "vy": 0.0,
+          "hold_ticks": 0
+        }
+      ]
+    },
+    "luigi_jump_standing_full_hold": {
+      "character": "Luigi",
+      "init_vx": 0.0,
+      "hold_frames": 60,
+      "classic_pack": false,
+      "physics_mode": 0,
+      "apex_height_px": 79.5375,
+      "apex_tick": 35,
+      "airtime_ticks": 61,
+      "horizontal_distance_px": 0.0,
+      "frames": [
+        {
+          "tick": 1,
+          "state": "jump",
+          "x": 0.0,
+          "y": -4.37625,
+          "vx": 0.0,
+          "vy": -4.37625,
+          "hold_ticks": 26
+        },
+        {
+          "tick": 2,
+          "state": "jump",
+          "x": 0.0,
+          "y": -8.62875,
+          "vx": 0.0,
+          "vy": -4.2525,
+          "hold_ticks": 25
+        },
+        {
+          "tick": 3,
+          "state": "jump",
+          "x": 0.0,
+          "y": -12.7575,
+          "vx": 0.0,
+          "vy": -4.12875,
+          "hold_ticks": 24
+        },
+        {
+          "tick": 4,
+          "state": "jump",
+          "x": 0.0,
+          "y": -16.7625,
+          "vx": 0.0,
+          "vy": -4.005,
+          "hold_ticks": 23
+        },
+        {
+          "tick": 5,
+          "state": "jump",
+          "x": 0.0,
+          "y": -20.64375,
+          "vx": 0.0,
+          "vy": -3.88125,
+          "hold_ticks": 22
+        },
+        {
+          "tick": 6,
+          "state": "jump",
+          "x": 0.0,
+          "y": -24.40125,
+          "vx": 0.0,
+          "vy": -3.7575,
+          "hold_ticks": 21
+        },
+        {
+          "tick": 7,
+          "state": "jump",
+          "x": 0.0,
+          "y": -28.035,
+          "vx": 0.0,
+          "vy": -3.63375,
+          "hold_ticks": 20
+        },
+        {
+          "tick": 8,
+          "state": "jump",
+          "x": 0.0,
+          "y": -31.54499,
+          "vx": 0.0,
+          "vy": -3.51,
+          "hold_ticks": 19
+        },
+        {
+          "tick": 9,
+          "state": "jump",
+          "x": 0.0,
+          "y": -34.93124,
+          "vx": 0.0,
+          "vy": -3.38625,
+          "hold_ticks": 18
+        },
+        {
+          "tick": 10,
+          "state": "jump",
+          "x": 0.0,
+          "y": -38.19374,
+          "vx": 0.0,
+          "vy": -3.2625,
+          "hold_ticks": 17
+        },
+        {
+          "tick": 11,
+          "state": "jump",
+          "x": 0.0,
+          "y": -41.33249,
+          "vx": 0.0,
+          "vy": -3.13875,
+          "hold_ticks": 16
+        },
+        {
+          "tick": 12,
+          "state": "jump",
+          "x": 0.0,
+          "y": -44.34749,
+          "vx": 0.0,
+          "vy": -3.015,
+          "hold_ticks": 15
+        },
+        {
+          "tick": 13,
+          "state": "jump",
+          "x": 0.0,
+          "y": -47.23874,
+          "vx": 0.0,
+          "vy": -2.89125,
+          "hold_ticks": 14
+        },
+        {
+          "tick": 14,
+          "state": "jump",
+          "x": 0.0,
+          "y": -50.00624,
+          "vx": 0.0,
+          "vy": -2.7675,
+          "hold_ticks": 13
+        },
+        {
+          "tick": 15,
+          "state": "jump",
+          "x": 0.0,
+          "y": -52.64999,
+          "vx": 0.0,
+          "vy": -2.64375,
+          "hold_ticks": 12
+        },
+        {
+          "tick": 16,
+          "state": "jump",
+          "x": 0.0,
+          "y": -55.16999,
+          "vx": 0.0,
+          "vy": -2.52,
+          "hold_ticks": 11
+        },
+        {
+          "tick": 17,
+          "state": "jump",
+          "x": 0.0,
+          "y": -57.56624,
+          "vx": 0.0,
+          "vy": -2.39625,
+          "hold_ticks": 10
+        },
+        {
+          "tick": 18,
+          "state": "jump",
+          "x": 0.0,
+          "y": -59.83874,
+          "vx": 0.0,
+          "vy": -2.2725,
+          "hold_ticks": 9
+        },
+        {
+          "tick": 19,
+          "state": "jump",
+          "x": 0.0,
+          "y": -61.98749,
+          "vx": 0.0,
+          "vy": -2.14875,
+          "hold_ticks": 8
+        },
+        {
+          "tick": 20,
+          "state": "jump",
+          "x": 0.0,
+          "y": -64.01249,
+          "vx": 0.0,
+          "vy": -2.025,
+          "hold_ticks": 7
+        },
+        {
+          "tick": 21,
+          "state": "jump",
+          "x": 0.0,
+          "y": -65.91374,
+          "vx": 0.0,
+          "vy": -1.90125,
+          "hold_ticks": 6
+        },
+        {
+          "tick": 22,
+          "state": "jump",
+          "x": 0.0,
+          "y": -67.69124,
+          "vx": 0.0,
+          "vy": -1.7775,
+          "hold_ticks": 5
+        },
+        {
+          "tick": 23,
+          "state": "jump",
+          "x": 0.0,
+          "y": -69.34499,
+          "vx": 0.0,
+          "vy": -1.65375,
+          "hold_ticks": 4
+        },
+        {
+          "tick": 24,
+          "state": "jump",
+          "x": 0.0,
+          "y": -70.87498,
+          "vx": 0.0,
+          "vy": -1.53,
+          "hold_ticks": 3
+        },
+        {
+          "tick": 25,
+          "state": "jump",
+          "x": 0.0,
+          "y": -72.28123,
+          "vx": 0.0,
+          "vy": -1.40625,
+          "hold_ticks": 2
+        },
+        {
+          "tick": 26,
+          "state": "jump",
+          "x": 0.0,
+          "y": -73.56374,
+          "vx": 0.0,
+          "vy": -1.2825,
+          "hold_ticks": 1
+        },
+        {
+          "tick": 27,
+          "state": "jump",
+          "x": 0.0,
+          "y": -74.72249,
+          "vx": 0.0,
+          "vy": -1.15875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 28,
+          "state": "jump",
+          "x": 0.0,
+          "y": -75.75749,
+          "vx": 0.0,
+          "vy": -1.035,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 29,
+          "state": "jump",
+          "x": 0.0,
+          "y": -76.66874,
+          "vx": 0.0,
+          "vy": -0.91125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 30,
+          "state": "jump",
+          "x": 0.0,
+          "y": -77.45624,
+          "vx": 0.0,
+          "vy": -0.7875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 31,
+          "state": "jump",
+          "x": 0.0,
+          "y": -78.11999,
+          "vx": 0.0,
+          "vy": -0.66375,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 32,
+          "state": "jump",
+          "x": 0.0,
+          "y": -78.65999,
+          "vx": 0.0,
+          "vy": -0.54,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 33,
+          "state": "jump",
+          "x": 0.0,
+          "y": -79.07624,
+          "vx": 0.0,
+          "vy": -0.41625,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 34,
+          "state": "jump",
+          "x": 0.0,
+          "y": -79.36874,
+          "vx": 0.0,
+          "vy": -0.2925,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 35,
+          "state": "fall",
+          "x": 0.0,
+          "y": -79.53749,
+          "vx": 0.0,
+          "vy": -0.16875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 36,
+          "state": "fall",
+          "x": 0.0,
+          "y": -79.37624,
+          "vx": 0.0,
+          "vy": 0.16125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 37,
+          "state": "fall",
+          "x": 0.0,
+          "y": -78.88499,
+          "vx": 0.0,
+          "vy": 0.49125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 38,
+          "state": "fall",
+          "x": 0.0,
+          "y": -78.06374,
+          "vx": 0.0,
+          "vy": 0.82125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 39,
+          "state": "fall",
+          "x": 0.0,
+          "y": -76.91249,
+          "vx": 0.0,
+          "vy": 1.15125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 40,
+          "state": "fall",
+          "x": 0.0,
+          "y": -75.43124,
+          "vx": 0.0,
+          "vy": 1.48125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 41,
+          "state": "fall",
+          "x": 0.0,
+          "y": -73.62,
+          "vx": 0.0,
+          "vy": 1.81125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 42,
+          "state": "fall",
+          "x": 0.0,
+          "y": -71.47874,
+          "vx": 0.0,
+          "vy": 2.14125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 43,
+          "state": "fall",
+          "x": 0.0,
+          "y": -69.00749,
+          "vx": 0.0,
+          "vy": 2.47125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 44,
+          "state": "fall",
+          "x": 0.0,
+          "y": -66.20625,
+          "vx": 0.0,
+          "vy": 2.80125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 45,
+          "state": "fall",
+          "x": 0.0,
+          "y": -63.075,
+          "vx": 0.0,
+          "vy": 3.13125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 46,
+          "state": "fall",
+          "x": 0.0,
+          "y": -59.61375,
+          "vx": 0.0,
+          "vy": 3.46125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 47,
+          "state": "fall",
+          "x": 0.0,
+          "y": -55.8225,
+          "vx": 0.0,
+          "vy": 3.79125,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 48,
+          "state": "fall",
+          "x": 0.0,
+          "y": -51.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 49,
+          "state": "fall",
+          "x": 0.0,
+          "y": -47.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 50,
+          "state": "fall",
+          "x": 0.0,
+          "y": -43.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 51,
+          "state": "fall",
+          "x": 0.0,
+          "y": -39.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 52,
+          "state": "fall",
+          "x": 0.0,
+          "y": -35.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 53,
+          "state": "fall",
+          "x": 0.0,
+          "y": -31.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 54,
+          "state": "fall",
+          "x": 0.0,
+          "y": -27.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 55,
+          "state": "fall",
+          "x": 0.0,
+          "y": -23.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 56,
+          "state": "fall",
+          "x": 0.0,
+          "y": -19.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 57,
+          "state": "fall",
+          "x": 0.0,
+          "y": -15.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 58,
+          "state": "fall",
+          "x": 0.0,
+          "y": -11.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 59,
+          "state": "fall",
+          "x": 0.0,
+          "y": -7.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 60,
+          "state": "fall",
+          "x": 0.0,
+          "y": -3.8225,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 61,
+          "state": "idle",
+          "x": 0.0,
+          "y": 0.0,
+          "vx": 0.0,
+          "vy": 0.0,
+          "hold_ticks": 0
+        }
+      ]
+    },
+    "toad_jump_standing_full_hold": {
+      "character": "Toad",
+      "init_vx": 0.0,
+      "hold_frames": 60,
+      "classic_pack": false,
+      "physics_mode": 0,
+      "apex_height_px": 47.7575,
+      "apex_tick": 28,
+      "airtime_ticks": 47,
+      "horizontal_distance_px": 0.0,
+      "frames": [
+        {
+          "tick": 1,
+          "state": "jump",
+          "x": 0.0,
+          "y": -3.37625,
+          "vx": 0.0,
+          "vy": -3.37625,
+          "hold_ticks": 26
+        },
+        {
+          "tick": 2,
+          "state": "jump",
+          "x": 0.0,
+          "y": -6.62875,
+          "vx": 0.0,
+          "vy": -3.2525,
+          "hold_ticks": 25
+        },
+        {
+          "tick": 3,
+          "state": "jump",
+          "x": 0.0,
+          "y": -9.7575,
+          "vx": 0.0,
+          "vy": -3.12875,
+          "hold_ticks": 24
+        },
+        {
+          "tick": 4,
+          "state": "jump",
+          "x": 0.0,
+          "y": -12.7625,
+          "vx": 0.0,
+          "vy": -3.005,
+          "hold_ticks": 23
+        },
+        {
+          "tick": 5,
+          "state": "jump",
+          "x": 0.0,
+          "y": -15.64375,
+          "vx": 0.0,
+          "vy": -2.88125,
+          "hold_ticks": 22
+        },
+        {
+          "tick": 6,
+          "state": "jump",
+          "x": 0.0,
+          "y": -18.40125,
+          "vx": 0.0,
+          "vy": -2.7575,
+          "hold_ticks": 21
+        },
+        {
+          "tick": 7,
+          "state": "jump",
+          "x": 0.0,
+          "y": -21.035,
+          "vx": 0.0,
+          "vy": -2.63375,
+          "hold_ticks": 20
+        },
+        {
+          "tick": 8,
+          "state": "jump",
+          "x": 0.0,
+          "y": -23.545,
+          "vx": 0.0,
+          "vy": -2.51,
+          "hold_ticks": 19
+        },
+        {
+          "tick": 9,
+          "state": "jump",
+          "x": 0.0,
+          "y": -25.93125,
+          "vx": 0.0,
+          "vy": -2.38625,
+          "hold_ticks": 18
+        },
+        {
+          "tick": 10,
+          "state": "jump",
+          "x": 0.0,
+          "y": -28.19375,
+          "vx": 0.0,
+          "vy": -2.2625,
+          "hold_ticks": 17
+        },
+        {
+          "tick": 11,
+          "state": "jump",
+          "x": 0.0,
+          "y": -30.3325,
+          "vx": 0.0,
+          "vy": -2.13875,
+          "hold_ticks": 16
+        },
+        {
+          "tick": 12,
+          "state": "jump",
+          "x": 0.0,
+          "y": -32.3475,
+          "vx": 0.0,
+          "vy": -2.015,
+          "hold_ticks": 15
+        },
+        {
+          "tick": 13,
+          "state": "jump",
+          "x": 0.0,
+          "y": -34.23875,
+          "vx": 0.0,
+          "vy": -1.89125,
+          "hold_ticks": 14
+        },
+        {
+          "tick": 14,
+          "state": "jump",
+          "x": 0.0,
+          "y": -36.00626,
+          "vx": 0.0,
+          "vy": -1.7675,
+          "hold_ticks": 13
+        },
+        {
+          "tick": 15,
+          "state": "jump",
+          "x": 0.0,
+          "y": -37.65001,
+          "vx": 0.0,
+          "vy": -1.64375,
+          "hold_ticks": 12
+        },
+        {
+          "tick": 16,
+          "state": "jump",
+          "x": 0.0,
+          "y": -39.17001,
+          "vx": 0.0,
+          "vy": -1.52,
+          "hold_ticks": 11
+        },
+        {
+          "tick": 17,
+          "state": "jump",
+          "x": 0.0,
+          "y": -40.56626,
+          "vx": 0.0,
+          "vy": -1.39625,
+          "hold_ticks": 10
+        },
+        {
+          "tick": 18,
+          "state": "jump",
+          "x": 0.0,
+          "y": -41.83876,
+          "vx": 0.0,
+          "vy": -1.2725,
+          "hold_ticks": 9
+        },
+        {
+          "tick": 19,
+          "state": "jump",
+          "x": 0.0,
+          "y": -42.98751,
+          "vx": 0.0,
+          "vy": -1.14875,
+          "hold_ticks": 8
+        },
+        {
+          "tick": 20,
+          "state": "jump",
+          "x": 0.0,
+          "y": -44.01251,
+          "vx": 0.0,
+          "vy": -1.025,
+          "hold_ticks": 7
+        },
+        {
+          "tick": 21,
+          "state": "jump",
+          "x": 0.0,
+          "y": -44.91376,
+          "vx": 0.0,
+          "vy": -0.90125,
+          "hold_ticks": 6
+        },
+        {
+          "tick": 22,
+          "state": "jump",
+          "x": 0.0,
+          "y": -45.69126,
+          "vx": 0.0,
+          "vy": -0.7775,
+          "hold_ticks": 5
+        },
+        {
+          "tick": 23,
+          "state": "jump",
+          "x": 0.0,
+          "y": -46.34501,
+          "vx": 0.0,
+          "vy": -0.65375,
+          "hold_ticks": 4
+        },
+        {
+          "tick": 24,
+          "state": "jump",
+          "x": 0.0,
+          "y": -46.87501,
+          "vx": 0.0,
+          "vy": -0.53,
+          "hold_ticks": 3
+        },
+        {
+          "tick": 25,
+          "state": "jump",
+          "x": 0.0,
+          "y": -47.28126,
+          "vx": 0.0,
+          "vy": -0.40625,
+          "hold_ticks": 2
+        },
+        {
+          "tick": 26,
+          "state": "jump",
+          "x": 0.0,
+          "y": -47.56376,
+          "vx": 0.0,
+          "vy": -0.2825,
+          "hold_ticks": 1
+        },
+        {
+          "tick": 27,
+          "state": "jump",
+          "x": 0.0,
+          "y": -47.72251,
+          "vx": 0.0,
+          "vy": -0.15875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 28,
+          "state": "jump",
+          "x": 0.0,
+          "y": -47.75751,
+          "vx": 0.0,
+          "vy": -0.035,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 29,
+          "state": "jump",
+          "x": 0.0,
+          "y": -47.66876,
+          "vx": 0.0,
+          "vy": 0.08875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 30,
+          "state": "jump",
+          "x": 0.0,
+          "y": -47.25001,
+          "vx": 0.0,
+          "vy": 0.41875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 31,
+          "state": "jump",
+          "x": 0.0,
+          "y": -46.50126,
+          "vx": 0.0,
+          "vy": 0.74875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 32,
+          "state": "jump",
+          "x": 0.0,
+          "y": -45.42251,
+          "vx": 0.0,
+          "vy": 1.07875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 33,
+          "state": "jump",
+          "x": 0.0,
+          "y": -44.01376,
+          "vx": 0.0,
+          "vy": 1.40875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 34,
+          "state": "jump",
+          "x": 0.0,
+          "y": -42.27501,
+          "vx": 0.0,
+          "vy": 1.73875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 35,
+          "state": "fall",
+          "x": 0.0,
+          "y": -40.53626,
+          "vx": 0.0,
+          "vy": 1.73875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 36,
+          "state": "fall",
+          "x": 0.0,
+          "y": -38.46751,
+          "vx": 0.0,
+          "vy": 2.06875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 37,
+          "state": "fall",
+          "x": 0.0,
+          "y": -36.06876,
+          "vx": 0.0,
+          "vy": 2.39875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 38,
+          "state": "fall",
+          "x": 0.0,
+          "y": -33.34002,
+          "vx": 0.0,
+          "vy": 2.72875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 39,
+          "state": "fall",
+          "x": 0.0,
+          "y": -30.28127,
+          "vx": 0.0,
+          "vy": 3.05875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 40,
+          "state": "fall",
+          "x": 0.0,
+          "y": -26.89252,
+          "vx": 0.0,
+          "vy": 3.38875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 41,
+          "state": "fall",
+          "x": 0.0,
+          "y": -23.17377,
+          "vx": 0.0,
+          "vy": 3.71875,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 42,
+          "state": "fall",
+          "x": 0.0,
+          "y": -19.17377,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 43,
+          "state": "fall",
+          "x": 0.0,
+          "y": -15.17377,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 44,
+          "state": "fall",
+          "x": 0.0,
+          "y": -11.17377,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 45,
+          "state": "fall",
+          "x": 0.0,
+          "y": -7.17377,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 46,
+          "state": "fall",
+          "x": 0.0,
+          "y": -3.17377,
+          "vx": 0.0,
+          "vy": 4.0,
+          "hold_ticks": 0
+        },
+        {
+          "tick": 47,
+          "state": "idle",
+          "x": 0.0,
+          "y": 0.0,
+          "vx": 0.0,
+          "vy": 0.0,
+          "hold_ticks": 0
+        }
+      ]
+    },
+    "mario_walk_accel_from_rest": [
+      {
+        "tick": 1,
+        "x": 0.04333,
+        "vx": 0.04333,
+        "p_meter": 0
+      },
+      {
+        "tick": 2,
+        "x": 0.13014,
+        "vx": 0.08681,
+        "p_meter": 0
+      },
+      {
+        "tick": 3,
+        "x": 0.26058,
+        "vx": 0.13043,
+        "p_meter": 0
+      },
+      {
+        "tick": 4,
+        "x": 0.43478,
+        "vx": 0.1742,
+        "p_meter": 0
+      },
+      {
+        "tick": 5,
+        "x": 0.6529,
+        "vx": 0.21812,
+        "p_meter": 0
+      },
+      {
+        "tick": 6,
+        "x": 0.91507,
+        "vx": 0.26218,
+        "p_meter": 0
+      },
+      {
+        "tick": 7,
+        "x": 1.22146,
+        "vx": 0.30638,
+        "p_meter": 0
+      },
+      {
+        "tick": 8,
+        "x": 1.57219,
+        "vx": 0.35074,
+        "p_meter": 0
+      },
+      {
+        "tick": 9,
+        "x": 1.96743,
+        "vx": 0.39524,
+        "p_meter": 0
+      },
+      {
+        "tick": 10,
+        "x": 2.40733,
+        "vx": 0.43989,
+        "p_meter": 0
+      },
+      {
+        "tick": 11,
+        "x": 2.89202,
+        "vx": 0.48469,
+        "p_meter": 0
+      },
+      {
+        "tick": 12,
+        "x": 3.42166,
+        "vx": 0.52964,
+        "p_meter": 0
+      },
+      {
+        "tick": 13,
+        "x": 3.9964,
+        "vx": 0.57474,
+        "p_meter": 0
+      },
+      {
+        "tick": 14,
+        "x": 4.61638,
+        "vx": 0.61999,
+        "p_meter": 0
+      },
+      {
+        "tick": 15,
+        "x": 5.28177,
+        "vx": 0.66539,
+        "p_meter": 0
+      },
+      {
+        "tick": 16,
+        "x": 5.99271,
+        "vx": 0.71094,
+        "p_meter": 0
+      },
+      {
+        "tick": 17,
+        "x": 6.74935,
+        "vx": 0.75664,
+        "p_meter": 0
+      },
+      {
+        "tick": 18,
+        "x": 7.55185,
+        "vx": 0.8025,
+        "p_meter": 0
+      },
+      {
+        "tick": 19,
+        "x": 8.40036,
+        "vx": 0.84851,
+        "p_meter": 0
+      },
+      {
+        "tick": 20,
+        "x": 9.29503,
+        "vx": 0.89467,
+        "p_meter": 0
+      },
+      {
+        "tick": 21,
+        "x": 10.23601,
+        "vx": 0.94098,
+        "p_meter": 0
+      },
+      {
+        "tick": 22,
+        "x": 11.22346,
+        "vx": 0.98745,
+        "p_meter": 0
+      },
+      {
+        "tick": 23,
+        "x": 12.25754,
+        "vx": 1.03408,
+        "p_meter": 0
+      },
+      {
+        "tick": 24,
+        "x": 13.3384,
+        "vx": 1.08086,
+        "p_meter": 0
+      },
+      {
+        "tick": 25,
+        "x": 14.46619,
+        "vx": 1.12779,
+        "p_meter": 0
+      },
+      {
+        "tick": 26,
+        "x": 15.64108,
+        "vx": 1.17489,
+        "p_meter": 0
+      },
+      {
+        "tick": 27,
+        "x": 16.86322,
+        "vx": 1.22214,
+        "p_meter": 0
+      },
+      {
+        "tick": 28,
+        "x": 18.13276,
+        "vx": 1.26954,
+        "p_meter": 0
+      },
+      {
+        "tick": 29,
+        "x": 19.44987,
+        "vx": 1.31711,
+        "p_meter": 0
+      },
+      {
+        "tick": 30,
+        "x": 20.8147,
+        "vx": 1.36483,
+        "p_meter": 0
+      },
+      {
+        "tick": 31,
+        "x": 22.22742,
+        "vx": 1.41272,
+        "p_meter": 0
+      },
+      {
+        "tick": 32,
+        "x": 23.68818,
+        "vx": 1.46076,
+        "p_meter": 0
+      },
+      {
+        "tick": 33,
+        "x": 25.18714,
+        "vx": 1.49896,
+        "p_meter": 0
+      },
+      {
+        "tick": 34,
+        "x": 26.72443,
+        "vx": 1.53729,
+        "p_meter": 0
+      },
+      {
+        "tick": 35,
+        "x": 28.25172,
+        "vx": 1.52729,
+        "p_meter": 0
+      },
+      {
+        "tick": 36,
+        "x": 29.76901,
+        "vx": 1.51729,
+        "p_meter": 0
+      },
+      {
+        "tick": 37,
+        "x": 31.2763,
+        "vx": 1.50729,
+        "p_meter": 0
+      },
+      {
+        "tick": 38,
+        "x": 32.77359,
+        "vx": 1.49729,
+        "p_meter": 0
+      },
+      {
+        "tick": 39,
+        "x": 34.3092,
+        "vx": 1.53561,
+        "p_meter": 0
+      },
+      {
+        "tick": 40,
+        "x": 35.83482,
+        "vx": 1.52561,
+        "p_meter": 0
+      }
+    ],
+    "mario_run_accel_from_rest": [
+      {
+        "tick": 1,
+        "x": 0.065,
+        "vx": 0.065,
+        "p_meter": 0
+      },
+      {
+        "tick": 2,
+        "x": 0.19533,
+        "vx": 0.13033,
+        "p_meter": 0
+      },
+      {
+        "tick": 3,
+        "x": 0.3913,
+        "vx": 0.19598,
+        "p_meter": 0
+      },
+      {
+        "tick": 4,
+        "x": 0.65326,
+        "vx": 0.26196,
+        "p_meter": 0
+      },
+      {
+        "tick": 5,
+        "x": 0.98152,
+        "vx": 0.32827,
+        "p_meter": 0
+      },
+      {
+        "tick": 6,
+        "x": 1.37643,
+        "vx": 0.39491,
+        "p_meter": 0
+      },
+      {
+        "tick": 7,
+        "x": 1.83831,
+        "vx": 0.46188,
+        "p_meter": 0
+      },
+      {
+        "tick": 8,
+        "x": 2.36751,
+        "vx": 0.52919,
+        "p_meter": 0
+      },
+      {
+        "tick": 9,
+        "x": 2.96434,
+        "vx": 0.59684,
+        "p_meter": 0
+      },
+      {
+        "tick": 10,
+        "x": 3.62917,
+        "vx": 0.66482,
+        "p_meter": 0
+      },
+      {
+        "tick": 11,
+        "x": 4.36231,
+        "vx": 0.73315,
+        "p_meter": 0
+      },
+      {
+        "tick": 12,
+        "x": 5.16412,
+        "vx": 0.80181,
+        "p_meter": 0
+      },
+      {
+        "tick": 13,
+        "x": 6.03494,
+        "vx": 0.87082,
+        "p_meter": 0
+      },
+      {
+        "tick": 14,
+        "x": 6.97512,
+        "vx": 0.94017,
+        "p_meter": 0
+      },
+      {
+        "tick": 15,
+        "x": 7.98499,
+        "vx": 1.00988,
+        "p_meter": 0
+      },
+      {
+        "tick": 16,
+        "x": 9.06492,
+        "vx": 1.07993,
+        "p_meter": 0
+      },
+      {
+        "tick": 17,
+        "x": 10.21524,
+        "vx": 1.15032,
+        "p_meter": 0
+      },
+      {
+        "tick": 18,
+        "x": 11.43632,
+        "vx": 1.22108,
+        "p_meter": 0
+      },
+      {
+        "tick": 19,
+        "x": 12.7285,
+        "vx": 1.29218,
+        "p_meter": 0
+      },
+      {
+        "tick": 20,
+        "x": 14.09214,
+        "vx": 1.36364,
+        "p_meter": 0
+      },
+      {
+        "tick": 21,
+        "x": 15.52761,
+        "vx": 1.43546,
+        "p_meter": 0
+      },
+      {
+        "tick": 22,
+        "x": 17.03524,
+        "vx": 1.50764,
+        "p_meter": 0
+      },
+      {
+        "tick": 23,
+        "x": 18.61542,
+        "vx": 1.58018,
+        "p_meter": 0
+      },
+      {
+        "tick": 24,
+        "x": 20.2685,
+        "vx": 1.65308,
+        "p_meter": 0
+      },
+      {
+        "tick": 25,
+        "x": 21.99484,
+        "vx": 1.72634,
+        "p_meter": 0
+      },
+      {
+        "tick": 26,
+        "x": 23.79482,
+        "vx": 1.79997,
+        "p_meter": 0
+      },
+      {
+        "tick": 27,
+        "x": 25.66879,
+        "vx": 1.87397,
+        "p_meter": 0
+      },
+      {
+        "tick": 28,
+        "x": 27.61713,
+        "vx": 1.94834,
+        "p_meter": 0
+      },
+      {
+        "tick": 29,
+        "x": 29.64022,
+        "vx": 2.02309,
+        "p_meter": 0
+      },
+      {
+        "tick": 30,
+        "x": 31.73842,
+        "vx": 2.0982,
+        "p_meter": 0
+      },
+      {
+        "tick": 31,
+        "x": 33.91211,
+        "vx": 2.17369,
+        "p_meter": 0
+      },
+      {
+        "tick": 32,
+        "x": 36.16167,
+        "vx": 2.24956,
+        "p_meter": 0
+      },
+      {
+        "tick": 33,
+        "x": 38.48748,
+        "vx": 2.32581,
+        "p_meter": 0
+      },
+      {
+        "tick": 34,
+        "x": 40.88992,
+        "vx": 2.40244,
+        "p_meter": 0
+      },
+      {
+        "tick": 35,
+        "x": 43.36937,
+        "vx": 2.47945,
+        "p_meter": 0
+      },
+      {
+        "tick": 36,
+        "x": 45.92622,
+        "vx": 2.55685,
+        "p_meter": 0
+      },
+      {
+        "tick": 37,
+        "x": 48.56085,
+        "vx": 2.63463,
+        "p_meter": 0
+      },
+      {
+        "tick": 38,
+        "x": 51.27366,
+        "vx": 2.7128,
+        "p_meter": 0
+      },
+      {
+        "tick": 39,
+        "x": 54.06503,
+        "vx": 2.79137,
+        "p_meter": 0
+      },
+      {
+        "tick": 40,
+        "x": 56.93536,
+        "vx": 2.87033,
+        "p_meter": 0
+      },
+      {
+        "tick": 41,
+        "x": 59.88503,
+        "vx": 2.94968,
+        "p_meter": 0
+      },
+      {
+        "tick": 42,
+        "x": 62.91446,
+        "vx": 3.02943,
+        "p_meter": 0
+      },
+      {
+        "tick": 43,
+        "x": 66.02389,
+        "vx": 3.10943,
+        "p_meter": 0
+      },
+      {
+        "tick": 44,
+        "x": 69.19831,
+        "vx": 3.17443,
+        "p_meter": 2
+      },
+      {
+        "tick": 45,
+        "x": 72.35773,
+        "vx": 3.15943,
+        "p_meter": 4
+      },
+      {
+        "tick": 46,
+        "x": 75.50216,
+        "vx": 3.14443,
+        "p_meter": 6
+      },
+      {
+        "tick": 47,
+        "x": 78.63158,
+        "vx": 3.12943,
+        "p_meter": 8
+      },
+      {
+        "tick": 48,
+        "x": 81.74601,
+        "vx": 3.11442,
+        "p_meter": 10
+      },
+      {
+        "tick": 49,
+        "x": 84.92544,
+        "vx": 3.17942,
+        "p_meter": 12
+      },
+      {
+        "tick": 50,
+        "x": 88.08986,
+        "vx": 3.16442,
+        "p_meter": 14
+      },
+      {
+        "tick": 51,
+        "x": 91.23928,
+        "vx": 3.14942,
+        "p_meter": 16
+      },
+      {
+        "tick": 52,
+        "x": 94.3737,
+        "vx": 3.13442,
+        "p_meter": 18
+      },
+      {
+        "tick": 53,
+        "x": 97.49313,
+        "vx": 3.11942,
+        "p_meter": 20
+      },
+      {
+        "tick": 54,
+        "x": 100.67755,
+        "vx": 3.18442,
+        "p_meter": 22
+      },
+      {
+        "tick": 55,
+        "x": 103.84698,
+        "vx": 3.16942,
+        "p_meter": 24
+      },
+      {
+        "tick": 56,
+        "x": 107.0014,
+        "vx": 3.15442,
+        "p_meter": 26
+      },
+      {
+        "tick": 57,
+        "x": 110.14083,
+        "vx": 3.13942,
+        "p_meter": 28
+      },
+      {
+        "tick": 58,
+        "x": 113.26525,
+        "vx": 3.12442,
+        "p_meter": 30
+      },
+      {
+        "tick": 59,
+        "x": 116.45467,
+        "vx": 3.18942,
+        "p_meter": 32
+      },
+      {
+        "tick": 60,
+        "x": 119.6291,
+        "vx": 3.17442,
+        "p_meter": 34
+      }
+    ],
+    "mario_decel_from_run": {
+      "character": "Mario",
+      "start_vx": 3.125,
+      "stop_ticks": 31,
+      "slide_distance_px": 38.25,
+      "frames": [
+        {
+          "tick": 1,
+          "state": "walk",
+          "x": 2.975,
+          "vx": 2.975
+        },
+        {
+          "tick": 2,
+          "state": "walk",
+          "x": 5.8,
+          "vx": 2.825
+        },
+        {
+          "tick": 3,
+          "state": "walk",
+          "x": 8.475,
+          "vx": 2.675
+        },
+        {
+          "tick": 4,
+          "state": "walk",
+          "x": 11.0,
+          "vx": 2.525
+        },
+        {
+          "tick": 5,
+          "state": "walk",
+          "x": 13.375,
+          "vx": 2.375
+        },
+        {
+          "tick": 6,
+          "state": "walk",
+          "x": 15.6,
+          "vx": 2.225
+        },
+        {
+          "tick": 7,
+          "state": "walk",
+          "x": 17.675,
+          "vx": 2.075
+        },
+        {
+          "tick": 8,
+          "state": "walk",
+          "x": 19.6,
+          "vx": 1.925
+        },
+        {
+          "tick": 9,
+          "state": "walk",
+          "x": 21.375,
+          "vx": 1.775
+        },
+        {
+          "tick": 10,
+          "state": "walk",
+          "x": 23.0,
+          "vx": 1.625
+        },
+        {
+          "tick": 11,
+          "state": "walk",
+          "x": 24.47499,
+          "vx": 1.475
+        },
+        {
+          "tick": 12,
+          "state": "walk",
+          "x": 25.87499,
+          "vx": 1.4
+        },
+        {
+          "tick": 13,
+          "state": "walk",
+          "x": 27.19999,
+          "vx": 1.325
+        },
+        {
+          "tick": 14,
+          "state": "walk",
+          "x": 28.44999,
+          "vx": 1.25
+        },
+        {
+          "tick": 15,
+          "state": "walk",
+          "x": 29.62499,
+          "vx": 1.175
+        },
+        {
+          "tick": 16,
+          "state": "walk",
+          "x": 30.72499,
+          "vx": 1.1
+        },
+        {
+          "tick": 17,
+          "state": "walk",
+          "x": 31.74999,
+          "vx": 1.025
+        },
+        {
+          "tick": 18,
+          "state": "walk",
+          "x": 32.69999,
+          "vx": 0.95
+        },
+        {
+          "tick": 19,
+          "state": "walk",
+          "x": 33.57499,
+          "vx": 0.875
+        },
+        {
+          "tick": 20,
+          "state": "walk",
+          "x": 34.37499,
+          "vx": 0.8
+        },
+        {
+          "tick": 21,
+          "state": "walk",
+          "x": 35.09999,
+          "vx": 0.725
+        },
+        {
+          "tick": 22,
+          "state": "walk",
+          "x": 35.74998,
+          "vx": 0.65
+        },
+        {
+          "tick": 23,
+          "state": "walk",
+          "x": 36.32499,
+          "vx": 0.575
+        },
+        {
+          "tick": 24,
+          "state": "walk",
+          "x": 36.82499,
+          "vx": 0.5
+        },
+        {
+          "tick": 25,
+          "state": "walk",
+          "x": 37.24998,
+          "vx": 0.425
+        },
+        {
+          "tick": 26,
+          "state": "walk",
+          "x": 37.59998,
+          "vx": 0.35
+        },
+        {
+          "tick": 27,
+          "state": "walk",
+          "x": 37.87498,
+          "vx": 0.275
+        },
+        {
+          "tick": 28,
+          "state": "walk",
+          "x": 38.07498,
+          "vx": 0.2
+        },
+        {
+          "tick": 29,
+          "state": "walk",
+          "x": 38.19998,
+          "vx": 0.125
+        },
+        {
+          "tick": 30,
+          "state": "walk",
+          "x": 38.24998,
+          "vx": 0.05
+        },
+        {
+          "tick": 31,
+          "state": "idle",
+          "x": 38.24998,
+          "vx": 0.0
+        }
+      ]
+    },
+    "luigi_decel_from_run": {
+      "character": "Luigi",
+      "start_vx": 3.125,
+      "stop_ticks": 93,
+      "slide_distance_px": 117.8502,
+      "frames": [
+        {
+          "tick": 1,
+          "state": "walk",
+          "x": 3.075,
+          "vx": 3.075
+        },
+        {
+          "tick": 2,
+          "state": "walk",
+          "x": 6.1,
+          "vx": 3.025
+        },
+        {
+          "tick": 3,
+          "state": "walk",
+          "x": 9.075,
+          "vx": 2.975
+        },
+        {
+          "tick": 4,
+          "state": "walk",
+          "x": 12.0,
+          "vx": 2.925
+        },
+        {
+          "tick": 5,
+          "state": "walk",
+          "x": 14.875,
+          "vx": 2.875
+        },
+        {
+          "tick": 6,
+          "state": "walk",
+          "x": 17.7,
+          "vx": 2.825
+        },
+        {
+          "tick": 7,
+          "state": "walk",
+          "x": 20.475,
+          "vx": 2.775
+        },
+        {
+          "tick": 8,
+          "state": "walk",
+          "x": 23.2,
+          "vx": 2.725
+        },
+        {
+          "tick": 9,
+          "state": "walk",
+          "x": 25.875,
+          "vx": 2.675
+        },
+        {
+          "tick": 10,
+          "state": "walk",
+          "x": 28.5,
+          "vx": 2.625
+        },
+        {
+          "tick": 11,
+          "state": "walk",
+          "x": 31.075,
+          "vx": 2.575
+        },
+        {
+          "tick": 12,
+          "state": "walk",
+          "x": 33.6,
+          "vx": 2.525
+        },
+        {
+          "tick": 13,
+          "state": "walk",
+          "x": 36.075,
+          "vx": 2.475
+        },
+        {
+          "tick": 14,
+          "state": "walk",
+          "x": 38.5,
+          "vx": 2.425
+        },
+        {
+          "tick": 15,
+          "state": "walk",
+          "x": 40.875,
+          "vx": 2.375
+        },
+        {
+          "tick": 16,
+          "state": "walk",
+          "x": 43.2,
+          "vx": 2.325
+        },
+        {
+          "tick": 17,
+          "state": "walk",
+          "x": 45.47501,
+          "vx": 2.275
+        },
+        {
+          "tick": 18,
+          "state": "walk",
+          "x": 47.70001,
+          "vx": 2.225
+        },
+        {
+          "tick": 19,
+          "state": "walk",
+          "x": 49.87501,
+          "vx": 2.175
+        },
+        {
+          "tick": 20,
+          "state": "walk",
+          "x": 52.00001,
+          "vx": 2.125
+        },
+        {
+          "tick": 21,
+          "state": "walk",
+          "x": 54.07501,
+          "vx": 2.075
+        },
+        {
+          "tick": 22,
+          "state": "walk",
+          "x": 56.10001,
+          "vx": 2.025
+        },
+        {
+          "tick": 23,
+          "state": "walk",
+          "x": 58.07501,
+          "vx": 1.975
+        },
+        {
+          "tick": 24,
+          "state": "walk",
+          "x": 60.00002,
+          "vx": 1.925
+        },
+        {
+          "tick": 25,
+          "state": "walk",
+          "x": 61.87502,
+          "vx": 1.875
+        },
+        {
+          "tick": 26,
+          "state": "walk",
+          "x": 63.70002,
+          "vx": 1.825
+        },
+        {
+          "tick": 27,
+          "state": "walk",
+          "x": 65.47501,
+          "vx": 1.775
+        },
+        {
+          "tick": 28,
+          "state": "walk",
+          "x": 67.20001,
+          "vx": 1.725
+        },
+        {
+          "tick": 29,
+          "state": "walk",
+          "x": 68.87502,
+          "vx": 1.675
+        },
+        {
+          "tick": 30,
+          "state": "walk",
+          "x": 70.50002,
+          "vx": 1.625
+        },
+        {
+          "tick": 31,
+          "state": "walk",
+          "x": 72.07502,
+          "vx": 1.575
+        },
+        {
+          "tick": 32,
+          "state": "walk",
+          "x": 73.60002,
+          "vx": 1.525
+        },
+        {
+          "tick": 33,
+          "state": "walk",
+          "x": 75.07502,
+          "vx": 1.475
+        },
+        {
+          "tick": 34,
+          "state": "walk",
+          "x": 76.52502,
+          "vx": 1.45
+        },
+        {
+          "tick": 35,
+          "state": "walk",
+          "x": 77.95003,
+          "vx": 1.425
+        },
+        {
+          "tick": 36,
+          "state": "walk",
+          "x": 79.35003,
+          "vx": 1.4
+        },
+        {
+          "tick": 37,
+          "state": "walk",
+          "x": 80.72503,
+          "vx": 1.375
+        },
+        {
+          "tick": 38,
+          "state": "walk",
+          "x": 82.07503,
+          "vx": 1.35
+        },
+        {
+          "tick": 39,
+          "state": "walk",
+          "x": 83.40003,
+          "vx": 1.325
+        },
+        {
+          "tick": 40,
+          "state": "walk",
+          "x": 84.70004,
+          "vx": 1.3
+        },
+        {
+          "tick": 41,
+          "state": "walk",
+          "x": 85.97504,
+          "vx": 1.275
+        },
+        {
+          "tick": 42,
+          "state": "walk",
+          "x": 87.22504,
+          "vx": 1.25
+        },
+        {
+          "tick": 43,
+          "state": "walk",
+          "x": 88.45004,
+          "vx": 1.225
+        },
+        {
+          "tick": 44,
+          "state": "walk",
+          "x": 89.65004,
+          "vx": 1.2
+        },
+        {
+          "tick": 45,
+          "state": "walk",
+          "x": 90.82504,
+          "vx": 1.175
+        },
+        {
+          "tick": 46,
+          "state": "walk",
+          "x": 91.97504,
+          "vx": 1.15
+        },
+        {
+          "tick": 47,
+          "state": "walk",
+          "x": 93.10004,
+          "vx": 1.125
+        },
+        {
+          "tick": 48,
+          "state": "walk",
+          "x": 94.20004,
+          "vx": 1.1
+        },
+        {
+          "tick": 49,
+          "state": "walk",
+          "x": 95.27505,
+          "vx": 1.075
+        },
+        {
+          "tick": 50,
+          "state": "walk",
+          "x": 96.32505,
+          "vx": 1.05
+        },
+        {
+          "tick": 51,
+          "state": "walk",
+          "x": 97.35005,
+          "vx": 1.025
+        },
+        {
+          "tick": 52,
+          "state": "walk",
+          "x": 98.35005,
+          "vx": 1.0
+        },
+        {
+          "tick": 53,
+          "state": "walk",
+          "x": 99.32505,
+          "vx": 0.975
+        },
+        {
+          "tick": 54,
+          "state": "walk",
+          "x": 100.27505,
+          "vx": 0.95
+        },
+        {
+          "tick": 55,
+          "state": "walk",
+          "x": 101.20006,
+          "vx": 0.925
+        },
+        {
+          "tick": 56,
+          "state": "walk",
+          "x": 102.10006,
+          "vx": 0.9
+        },
+        {
+          "tick": 57,
+          "state": "walk",
+          "x": 102.97506,
+          "vx": 0.875
+        },
+        {
+          "tick": 58,
+          "state": "walk",
+          "x": 103.82506,
+          "vx": 0.85
+        },
+        {
+          "tick": 59,
+          "state": "walk",
+          "x": 104.65006,
+          "vx": 0.825
+        },
+        {
+          "tick": 60,
+          "state": "walk",
+          "x": 105.45007,
+          "vx": 0.8
+        },
+        {
+          "tick": 61,
+          "state": "walk",
+          "x": 106.22507,
+          "vx": 0.775
+        },
+        {
+          "tick": 62,
+          "state": "walk",
+          "x": 106.97507,
+          "vx": 0.75
+        },
+        {
+          "tick": 63,
+          "state": "walk",
+          "x": 107.70007,
+          "vx": 0.725
+        },
+        {
+          "tick": 64,
+          "state": "walk",
+          "x": 108.40008,
+          "vx": 0.7
+        },
+        {
+          "tick": 65,
+          "state": "walk",
+          "x": 109.07508,
+          "vx": 0.675
+        },
+        {
+          "tick": 66,
+          "state": "walk",
+          "x": 109.72508,
+          "vx": 0.65
+        },
+        {
+          "tick": 67,
+          "state": "walk",
+          "x": 110.35008,
+          "vx": 0.625
+        },
+        {
+          "tick": 68,
+          "state": "walk",
+          "x": 110.95009,
+          "vx": 0.6
+        },
+        {
+          "tick": 69,
+          "state": "walk",
+          "x": 111.52509,
+          "vx": 0.575
+        },
+        {
+          "tick": 70,
+          "state": "walk",
+          "x": 112.0751,
+          "vx": 0.55
+        },
+        {
+          "tick": 71,
+          "state": "walk",
+          "x": 112.6001,
+          "vx": 0.525
+        },
+        {
+          "tick": 72,
+          "state": "walk",
+          "x": 113.1001,
+          "vx": 0.5
+        },
+        {
+          "tick": 73,
+          "state": "walk",
+          "x": 113.5751,
+          "vx": 0.475
+        },
+        {
+          "tick": 74,
+          "state": "walk",
+          "x": 114.02511,
+          "vx": 0.45
+        },
+        {
+          "tick": 75,
+          "state": "walk",
+          "x": 114.45011,
+          "vx": 0.425
+        },
+        {
+          "tick": 76,
+          "state": "walk",
+          "x": 114.85011,
+          "vx": 0.4
+        },
+        {
+          "tick": 77,
+          "state": "walk",
+          "x": 115.22511,
+          "vx": 0.375
+        },
+        {
+          "tick": 78,
+          "state": "walk",
+          "x": 115.57512,
+          "vx": 0.35
+        },
+        {
+          "tick": 79,
+          "state": "walk",
+          "x": 115.90012,
+          "vx": 0.325
+        },
+        {
+          "tick": 80,
+          "state": "walk",
+          "x": 116.20013,
+          "vx": 0.3
+        },
+        {
+          "tick": 81,
+          "state": "walk",
+          "x": 116.47513,
+          "vx": 0.275
+        },
+        {
+          "tick": 82,
+          "state": "walk",
+          "x": 116.72513,
+          "vx": 0.25
+        },
+        {
+          "tick": 83,
+          "state": "walk",
+          "x": 116.95013,
+          "vx": 0.225
+        },
+        {
+          "tick": 84,
+          "state": "walk",
+          "x": 117.15014,
+          "vx": 0.2
+        },
+        {
+          "tick": 85,
+          "state": "walk",
+          "x": 117.32514,
+          "vx": 0.175
+        },
+        {
+          "tick": 86,
+          "state": "walk",
+          "x": 117.47514,
+          "vx": 0.15
+        },
+        {
+          "tick": 87,
+          "state": "walk",
+          "x": 117.60014,
+          "vx": 0.125
+        },
+        {
+          "tick": 88,
+          "state": "walk",
+          "x": 117.70015,
+          "vx": 0.1
+        },
+        {
+          "tick": 89,
+          "state": "walk",
+          "x": 117.77515,
+          "vx": 0.075
+        },
+        {
+          "tick": 90,
+          "state": "walk",
+          "x": 117.82516,
+          "vx": 0.05
+        },
+        {
+          "tick": 91,
+          "state": "walk",
+          "x": 117.85016,
+          "vx": 0.025
+        },
+        {
+          "tick": 92,
+          "state": "walk",
+          "x": 117.85016,
+          "vx": 0.0
+        },
+        {
+          "tick": 93,
+          "state": "idle",
+          "x": 117.85016,
+          "vx": 0.0
+        }
+      ]
+    }
+  }
+}

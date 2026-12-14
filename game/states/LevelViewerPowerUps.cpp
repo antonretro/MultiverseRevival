@@ -14,6 +14,7 @@
 #include "engine/platform/Screen.h"
 #include "game/player/Character.h"
 #include "game/objects/HammerBro.h"
+#include "game/objects/HitRules.h"
 
 namespace mvr {
 
@@ -252,19 +253,19 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
         if (tailTicks_ > 0) attackCrates(px - 24.0f, py - ph - 4.0f, px + 24.0f, py + 4.0f, 1);
     }
 
-    // Tail attack: every enemy close to Mario is knocked away (RaccoonAttack window).
+    // Tail attack (RaccoonAttack window): attack kind 1 to every enemy list near Mario (FUN_004584b0 collects the enemy, item and
+    // map object lists and asks each canBeHit(1) [C]). Only enemies_ used to be hit; Bros, Rex, Chuck, Dry Bones ... were
+    // immune, and a Muncher (which refuses it) was knocked away. docs/interaction_matrix.md.
     if (tailTicks_ > 0) {
         const float px = player_.x(), py = player_.y(), ph = player_.height();
-        for (Enemy& e : enemies_) {
-            if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway ||
-                e.state() == Enemy::State::Squashed) continue;
-            if (std::fabs(e.x() - px) < 24.0f && py > e.y() - e.height() - 4 && py - ph < e.y() + 4) {
-                e.knockAway(px);
-                score_ += 200;
-                playSE("Kicked");
-            }
-        }
+        attackEnemies(px - 24.0f, py - ph - 4.0f, px + 24.0f, py + 4.0f, hit::Tail, px);
     }
+    // Giant Mario's touch: message 0x4a kind 0x10 to every object he overlaps (FUN_00590150 asks canBeHit(0x10)) [C]; nearly
+    // every class takes it and is knocked away. Run before the enemy contact (updateEnemies), so what he touches is gone before
+    // it can hurt him; it used to shrink him instead. His box grown 1 px, as for crates.
+    if (form_ == powerup::Form::Giant && player_.giant())
+        attackEnemies(player_.x() - player_.halfWidth() - 1.0f, player_.y() - player_.height() - 1.0f,
+                      player_.x() + player_.halfWidth() + 1.0f, player_.y() + 1.0f, hit::Giant, player_.x());
 
     updateFormProjectiles();
 }
@@ -356,18 +357,11 @@ void LevelViewer::updateFormProjectiles() {
         // not Metal; the hammer flies on [I].
         attackCrates(h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight, h.x() + ThrownHammer::kHalfWidth,
                      h.y() + ThrownHammer::kHalfHeight, 7);
-        for (Enemy& e : enemies_) {
-            if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway ||
-                e.state() == Enemy::State::Squashed) continue;
-            if (std::fabs(e.x() - h.x()) < e.halfWidth() + ThrownHammer::kHalfWidth &&
-                h.y() + ThrownHammer::kHalfHeight > e.y() - e.height() && h.y() - ThrownHammer::kHalfHeight < e.y()) {
-                e.knockAway(h.x());
-                score_ += 200;
-                playSE("Kicked");
-                h.pop();
-                break;
-            }
-        }
+        // Every enemy list: kind 7 is taken by almost every class, Thwomp, Boo and Banzai Bill too; a Muncher refuses it and
+        // the hammer flies on (HitRules.h) [C].
+        if (attackEnemies(h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight, h.x() + ThrownHammer::kHalfWidth,
+                          h.y() + ThrownHammer::kHalfHeight, hit::Hammer, h.x()) > 0)
+            h.pop();
     }
     marioHammers_.erase(std::remove_if(marioHammers_.begin(), marioHammers_.end(),
                                        [](const ThrownHammer& h) { return !h.alive(); }),
