@@ -377,10 +377,11 @@ std::string oursDir() {
         SDL_free(base);
     }
     tries.push_back(fs::path("data") / "ours");
-    for (const auto& t : tries) {
-        std::error_code ec;
-        if (vfs::exists(costumeDir(t.string()) / (fileStem(kPaintra) + ".png"))) return t.string();
-    }
+    // Beta 7: each of ours can be its own costume pack (mounted over the game folder), so any one of them marks the folder.
+    // (164-167: the Beta 5 names, e.g. Yumetaro's Costume166 sheet; oursStem reads them.)
+    for (const auto& t : tries)
+        for (int id : {kPaintra, kHotelMario, kYumetaro, kNoob, kSmiley, 164, 165, 166, 167})
+            if (vfs::exists(costumeDir(t.string()) / (fileStem(id) + ".png"))) return t.string();
     return {};
 }
 

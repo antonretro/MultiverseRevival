@@ -228,7 +228,30 @@ def plan_groups(play, base_styles, stages=False):
         groups.append(Group('Stages Demo 2.1', 'levels', 'Stages: Demo 2.1 levels', loose, [], ['neoarc']))
     if exists('Music'):
         groups.append(Group('Music', 'music', FULL_NAMES['Music'], ['Music'], [], []))
+    # Costumes (Anthony, Dec 14): one small pack per custom costume, Costumes tab on the site and the Theme Packs screen.
+    # The game reads Ours/Resources/Sprite/Costumes/Costume<id> (or its Beta 5 name, see Costume.cpp oursStem).
+    cdir = 'Ours/Resources/Sprite/Costumes'
+    for pid, name, stems, creds, desc in COSTUME_PACKS:
+        for st in stems:
+            if exists(cdir + '/' + st + '.png') or os.path.isfile(os.path.join(play, cdir, st + '.png')):
+                files = [cdir + '/' + st + e for e in ('.png', '.sprite') if os.path.isfile(os.path.join(play, cdir, st + e))]
+                if len(files) == 2:
+                    groups.append(Group(pid, 'costume', name, files, [], creds, desc))
+                break
     return groups
+
+
+# (pack id, name, file stems newest first, credits, description). Noob = #165 and Yumetaro = #166 in Beta 5 numbering.
+COSTUME_PACKS = [
+    ('CostumeNoob', 'Costume: Noob', ['Costume1003', 'Costume165'], ['Anthony (AntonRetro)'], 'Play as the Noob.'),
+    ('CostumeYumetaro', 'Costume: Yumetaro', ['Costume1002', 'Costume166'], ['Anthony (AntonRetro)'],
+     'Yumetaro from Gimmick!, sheet by Anthony (AntonRetro).'),
+]
+
+# The tabs of the site and the in-game Theme Packs screen, in order (packs.json "kinds").
+KIND_TABS = [{'kind': 'style', 'label': 'Styles'}, {'kind': 'costume', 'label': 'Costumes'},
+             {'kind': 'music', 'label': 'Music'}, {'kind': 'levels', 'label': 'Stages'},
+             {'kind': 'language', 'label': 'Languages'}]
 
 class PakWriter:
     """Streams an MVRPACK1 file: blobs are written as they come (identical blobs once), the index and footer at close.
@@ -318,6 +341,10 @@ def make_icon(play, g, out_path, size=96):
                 break
         if bg is not None and player is not None:
             break
+    if g.kind == 'costume':  # the costume's own first frame (os.walk above does not open single files)
+        pngs = [f for f in g.folders if f.lower().endswith('.png')]
+        if pngs:
+            player = _sprite_frame0(os.path.join(play, pngs[0]), os.path.join(play, pngs[0][:-4] + '.sprite'))
     if bg is None and player is None:
         h = int(hashlib.sha1(g.id.encode()).hexdigest()[:6], 16)
         icon = Image.new('RGBA', (size, size), ((h >> 16) & 255 | 64, (h >> 8) & 255 | 64, h & 255 | 64, 255))
@@ -427,6 +454,34 @@ def write_json(path, obj):
     os.replace(path + '.part', path)
 
 
+def pak_manifest(path):
+    """The pack.json inside a finished pak (reads only the index and that one file), or None."""
+    import struct
+    try:
+        with open(path, 'rb') as fh:
+            fh.seek(-32, 2)
+            start, ioff, isize = struct.unpack('<QQQ', fh.read(24))
+            if fh.read(8) != b'MVRPACK1':
+                return None
+            fh.seek(ioff)
+            idx = fh.read(isize)
+            (count,) = struct.unpack_from('<I', idx, 0)
+            p = 4
+            for _ in range(count):
+                (n,) = struct.unpack_from('<H', idx, p)
+                name = idx[p + 2:p + 2 + n].decode('utf-8')
+                p += 2 + n
+                off, stored, raw, method = struct.unpack_from('<QQQB', idx, p)
+                p += 25
+                if name.startswith('ThemePacks/') and name.endswith('/pack.json'):
+                    fh.seek(start + off)
+                    blob = fh.read(stored)
+                    return json.loads(zlib.decompress(blob) if method == 1 else blob)
+    except (OSError, ValueError, struct.error, zlib.error):
+        return None
+    return None
+
+
 def write_lists(out, by_id, key=None):
     """packs.json, wii/packs.json and (with a key) their .sig files. A 3DS/Wii build identical to the main file points at
     the main file and its copy in packs/3ds is removed (stored once)."""
@@ -443,7 +498,7 @@ def write_lists(out, by_id, key=None):
                 c['urls'] = list(p['urls'])
     packs = sorted(by_id.values(), key=lambda p: (p['kind'] != 'core', p['id'].lower()))
     listing_path = os.path.join(out, 'packs.json')
-    write_json(listing_path, {'format': 1, 'updated': today, 'packs': packs})
+    write_json(listing_path, {'format': 1, 'updated': today, 'kinds': KIND_TABS, 'packs': packs})
     wii = []
     for p in packs:
         c = (p.get('platforms') or {}).get('wii')
@@ -451,7 +506,7 @@ def write_lists(out, by_id, key=None):
             q = {k: v for k, v in p.items() if k not in ('platforms', 'sourceBytes')}
             q.update(size=c['size'], sha256=c['sha256'], urls=c['urls'])
             wii.append(q)
-    write_json(os.path.join(out, 'wii', 'packs.json'), {'format': 1, 'updated': today, 'platform': 'wii', 'packs': wii})
+    write_json(os.path.join(out, 'wii', 'packs.json'), {'format': 1, 'updated': today, 'platform': 'wii', 'kinds': KIND_TABS, 'packs': wii})
     if key:
         pub = sign_file(listing_path, key)
         sign_file(os.path.join(out, 'wii', 'packs.json'), key)
@@ -470,6 +525,7 @@ def main():
     # Link entries (method 2) need a Beta 7 game: an older one would read the link's path as the file. Version.h may
     # still say Beta 6 while Beta 7 is being made.
     ap.add_argument('--game-version', default='1.0 Beta 7')
+    ap.add_argument('--resume', action='store_true', help='keep pack files a stopped run already finished (their own pack.json)')
     ap.add_argument('--console', action='store_true', help='also build the shrunk 3DS / Wii packs (packs/3ds/)')
     ap.add_argument('--wii-max-mb', type=float, default=88.0, help='console packs bigger than this are not offered on the Wii')
     ap.add_argument('--sign', help='ed25519 key file (64 hex chars, the 32-byte seed): writes packs.json.sig and wii/packs.json.sig')
@@ -519,8 +575,11 @@ def main():
             out = os.path.join(args.out, 'packs', '3ds' if console else '', name)
             if not write:  # MarioCore only to fill core_links: reuse the built file's index is not enough, so rebuild to a temp
                 out = os.path.join(args.cache, 'tmp_' + ('3ds_' if console else '') + name)
-            man, info = build(args.play, g, core_links[console], args, png_cache, out, console,
-                              stats if not console else None)
+            if args.resume and write and os.path.isfile(out) and pak_manifest(out):
+                man, info = pak_manifest(out), {'links': 0, 'dropped': []}  # finished by a stopped run (written as .part, then renamed)
+            else:
+                man, info = build(args.play, g, core_links[console], args, png_cache, out, console,
+                                  stats if not console else None)
             if not write:
                 os.remove(out)
                 continue
