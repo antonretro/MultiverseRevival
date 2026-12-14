@@ -20,7 +20,10 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     const auto can = [&](hit::Rule rule, const hit::Target& tg = {}) { return hit::canBeHit(rule, kind, tg); };
     const auto hitOne = [&](int score) { ++n; playSE("Kicked"); awardKill(score); };
 
-    // The main walkers (Goomba, Koopas, Buzzy, Spiny, Piranha, Bullet Bill, Spike Top).
+    // The main walkers (Goomba, Koopas, Buzzy, Spiny, Piranha, Bullet Bill, Spike Top). Held enemies are Mario's own; a frozen
+    // one is an ice block, and Frozen Ice takes only kinds 5 and 0xd (FUN_004f5a70, HitRules FrozenIce) [C].
+    // Not fed yet [I]: the Koopa fresh-shell window and the Buzzy spin window (Target.freshShell / spinningShell) have no
+    // Revival state that matches them, so those shells are hit as plain shells.
     for (Enemy& e : enemies_) {
         if (!withMain) break;
         if (!e.active() || e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway ||
@@ -61,7 +64,7 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     for (ChainChomp& c : b2_.chomps) {
         hit::Target tg;
         tg.onStake = c.chained();
-        if (c.gone() || !can(hit::Rule::ChainChomp, tg) || !feetTouch(c.x(), c.y())) continue;
+        if (c.gone() || c.dying() || !can(hit::Rule::ChainChomp, tg) || !feetTouch(c.x(), c.y())) continue;
         c.knockAway(fromX);
         hitOne(200);
     }
@@ -71,7 +74,9 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
         for (auto& e : list)
             if (!e.gone() && feetTouch(e.x(), e.y())) { e.bumpDefeat(); hitOne(200); }
     };
-    defeat(b3_.montyMoles, hit::Rule::Base);
+    if (can(hit::Rule::Base))  // a squashed mole stays 30 ticks before it goes: hit it once, not every tick
+        for (MontyMole& m : b3_.montyMoles)
+            if (!m.gone() && !m.squashed() && feetTouch(m.x(), m.y())) { m.bumpDefeat(); hitOne(200); }
     defeat(b3_.rockyWrenches, hit::Rule::Always);
     defeat(b3_.magikoopas, hit::Rule::Base);
     for (VariantEnemy& ve : b3_.variants) {

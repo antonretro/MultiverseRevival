@@ -255,7 +255,7 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
 
     // Tail attack (RaccoonAttack window): attack kind 1 to every enemy list near Mario (FUN_004584b0 collects the enemy, item and
     // map object lists and asks each canBeHit(1) [C]). Only enemies_ used to be hit; Bros, Rex, Chuck, Dry Bones ... were
-    // immune, and a Muncher or a spinning Buzzy shell (which refuse it) was knocked away. docs/interaction_matrix.md.
+    // immune, and a Muncher (which refuses it) was knocked away. docs/interaction_matrix.md.
     if (tailTicks_ > 0) {
         const float px = player_.x(), py = player_.y(), ph = player_.height();
         attackEnemies(px - 24.0f, py - ph - 4.0f, px + 24.0f, py + 4.0f, hit::Tail, px);
@@ -305,24 +305,11 @@ void LevelViewer::updateFormProjectiles() {
         // not Metal; the hammer flies on [I].
         attackCrates(h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight, h.x() + ThrownHammer::kHalfWidth,
                      h.y() + ThrownHammer::kHalfHeight, 7);
-        // The other enemy lists: kind 7 is taken by almost every class, Thwomp, Boo and Banzai Bill too (HitRules.h) [C].
+        // Every enemy list: kind 7 is taken by almost every class, Thwomp, Boo and Banzai Bill too; a Muncher refuses it and
+        // the hammer flies on (HitRules.h) [C].
         if (attackEnemies(h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight, h.x() + ThrownHammer::kHalfWidth,
-                          h.y() + ThrownHammer::kHalfHeight, hit::Hammer, h.x(), false) > 0) {
+                          h.y() + ThrownHammer::kHalfHeight, hit::Hammer, h.x()) > 0)
             h.pop();
-            continue;
-        }
-        for (Enemy& e : enemies_) {
-            if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway ||
-                e.state() == Enemy::State::Squashed) continue;
-            if (std::fabs(e.x() - h.x()) < e.halfWidth() + ThrownHammer::kHalfWidth &&
-                h.y() + ThrownHammer::kHalfHeight > e.y() - e.height() && h.y() - ThrownHammer::kHalfHeight < e.y()) {
-                e.knockAway(h.x());
-                score_ += 200;
-                playSE("Kicked");
-                h.pop();
-                break;
-            }
-        }
     }
     marioHammers_.erase(std::remove_if(marioHammers_.begin(), marioHammers_.end(),
                                        [](const ThrownHammer& h) { return !h.alive(); }),

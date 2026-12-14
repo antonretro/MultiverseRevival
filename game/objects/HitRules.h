@@ -142,7 +142,7 @@ constexpr bool canBeHit(Rule r, int k, const Target& t = {}) {
         case Rule::DryBowser: return k != Fireball && k != Explosion && !t.dying;
         case Rule::FishBone: return k != Fireball;
         case Rule::FrozenIce: return k == Shell || k == Skewer;
-        case Rule::Lakitu: return true;
+        case Rule::Lakitu: return true;  // the +0x160 / +0x15c exception is not modelled: Revival's Lakitu has no such state [I]
         case Rule::Podoboo: return in(k, {Shell, Hammer, Kind10, Explosion, EnemyHit, Giant, ObjectHit});
         case Rule::Always: return true;
         case Rule::RotoDisc: return k == Hammer || k == Giant;
