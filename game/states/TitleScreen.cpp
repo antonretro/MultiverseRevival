@@ -563,15 +563,13 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     float size = pix ? 4.4f : 4.8f;
     const char* label = modeName(item);
     const float w = kit::textW(label, size, kit::Weight::Heavy), room = art.w - 2.0f;
-    if (w > room && w > 0) {
-        if (pix) {
-            // 3DS 320px bottom screen: use a compact label that fits instead of leaving the strip blank.
-            if (item == kNewGame) label = "ADVENT";
-            else if (item == kStagePack) label = "PACKS";
-            else if (item == kChallenge) label = "CHALL";
-        } else {
-            size *= room / w;
-        }
+    if (!pix && w > room && w > 0) size *= room / w;
+    // Small screens (Beta 6.5 row 168): text never goes under the readable minimum (kit::glyphSize), so when the longest name
+    // does not fit its card even at that size, NO card shows a name (not some, not cut-down ones like "CHALL"): the cards are
+    // their pictures and the caption under the row names the focused mode in full.
+    if (pix) {
+        for (const TitleScreen::Item m : kModes)
+            if (kit::textW(modeName(m), 0.1f, kit::Weight::Display) > room - 1.0f) return;  // 0.1: the smallest it can draw
     }
     // The card title in the header font (Mario V3), thin outline, soft shadow; the strip + title slide out of the highlighted card.
     kit::cardNameStrip(r, art, strip, lit, col, anim::id("title.strip", static_cast<uint32_t>(item)), [&](float dy, float alpha) {
@@ -905,22 +903,26 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::text(r, s, x + 0.3f, y + 0.5f, fs, kit::argb(0x000000, 0x90), al);
             kit::text(r, s, x, y, fs, c, al);
         };
+        // Small screens draw this text at the readable minimum (9 px, kit::glyphSize): lines 9 u apart, and the left lines stop
+        // short of the Credits pill in the middle (Beta 6.5 row 168: they overlapped at 320x240).
+        const float step = pix ? 9.0f : 6.0f;
+        const float leftW = pix ? W / 2 - 34.0f : std::min(W * 0.5f, W - 12.0f);
         float y = H - 8.5f;
         if (!version_.empty()) {
             std::string v = version_;
             if (pix) v = v.substr(0, v.find(" (build"));  // the small screens have no room for the build hash
-            line(v, 6, y, kit::Align::Left, ink);
-            y -= 6.0f;
+            line(kit::fit(v, fs, leftW), 6, y, kit::Align::Left, ink);
+            y -= step;
         }
         if (!stageName_.empty()) {  // #90: the title's attract stage, "<name> by <author>", just above the build text, ellipsised
-            line(kit::fit(stageName_, fs, std::min(W * 0.5f, W - 12.0f)), 6, y, kit::Align::Left, ink);
-            y -= 6.0f;
+            line(kit::fit(stageName_, fs, leftW), 6, y, kit::Align::Left, ink);
+            y -= step;
         }
         if (!notice_.empty()) {
             const std::string shown = notice_ + "  (" + Prompt::label(Prompt::Alt2, "U") + ")";
             line(shown, 6, y, kit::Align::Left, L.warn);
             noticeRect_ = {0, y - 1, kit::textW(shown, fs) + 12, 7.5f};
-            y -= 6.0f;
+            y -= step;
         } else {
             noticeRect_ = {};
         }
@@ -940,8 +942,8 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             graphicsBtn_ = {};
         }
         // No key hints in the footer (Anthony, 2026-12-01): Stats is the player card; the workshop is a dev tool (dev builds only).
-        line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by AntonRetro", W - 6, H - 14.5f, kit::Align::Right, ink);
-        line(pix ? "Original game (c) 1985 Nintendo" : "Original game \xC2\xA9 1985 Nintendo", W - 6, H - 8.5f, kit::Align::Right, ink);
+        line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by AntonRetro", W - 6, H - 8.5f - step, kit::Align::Right, ink);
+        line(pix ? "\xC2\xA9 1985 Nintendo" : "Original game \xC2\xA9 1985 Nintendo", W - 6, H - 8.5f, kit::Align::Right, ink);
         if (!pressStart_ && leave_ >= kLeaveFrames) {
             const bool hov = hoverX_ >= 0 && footRect_.contains(hoverX_, hoverY_);
             const bool foc = zone_ == Zone::Foot;

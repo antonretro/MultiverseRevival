@@ -269,7 +269,8 @@ const TrueTypeFont* face(Weight w) {
 bool pixelText() {
     State& g = st();
     if (g.forceSmooth && !g.forcePixel && face(Weight::Regular)) return false;
-    return g.forcePixel || g.canvas.pixel || !face(Weight::Regular);
+    // The pixel font only when chosen (Options > Menu font: Pixel) or when no smooth face loaded; small canvases stay smooth.
+    return g.forcePixel || g.menuFont == 2 || !face(Weight::Regular);
 }
 bool pixelText(Weight w) {
     State& g = st();
@@ -537,7 +538,10 @@ Canvas begin(SDL_Renderer* r, int outW, int outH) {
     g.canvas.w = ow / s;
     g.canvas.h = oh / s;
     // Auto = the smooth font at every size (Anthony Dec 10: the pixel fallback in small windows was "really ugly"); Pixel stays a choice.
-    g.canvas.pixel = g.forcePixel || g.menuFont == 2;
+    // canvas.pixel is the SMALL-SCREEN layout (under 2 px per u: the 3DS / 400x240 / 480p sizes the compact layouts were made
+    // for); the font itself stays smooth there (pixelText) and never draws under kMinSmoothPx (Beta 6.5 rows 168 / 176: 5 px
+    // smooth text was unreadable at 320x240).
+    g.canvas.pixel = g.forcePixel || g.menuFont == 2 || s < 2;
     look();
     return g.canvas;
 }
@@ -679,9 +683,14 @@ int menuFont() { return st().menuFont; }
 void setMinTextScale(float pxPerUnit) { st().minTextScale = pxPerUnit; }
 
 namespace {
+// Smooth text on a small canvas never draws under this many device pixels (its size, ~ the em; caps ~6.5 px, about the
+// pixel font's 7). The compact layouts were made for the 8 px pixel-font cell, which this fits.
+constexpr float kMinSmoothPx = 9.0f;
 float glyphSize(float size) {  // the size glyphs are drawn at (setMinTextScale)
     const float m = st().minTextScale, sc = st().canvas.scale;
-    return m > sc && sc > 0 ? size * m / sc : size;
+    float g = m > sc && sc > 0 ? size * m / sc : size;
+    if (st().canvas.pixel && sc > 0) g = std::max(g, kMinSmoothPx / sc);
+    return g;
 }
 }  // namespace
 
@@ -721,6 +730,8 @@ float textW(std::string_view s, float size, Weight w) {
 
 float lineH(float size) {
     if (pixelText()) return static_cast<float>(BitmapFont::kCell);
+    // Small canvas: the compact layouts' 8 u cell, so the raised minimum (glyphSize) sits centred in the rows made for it.
+    if (st().canvas.pixel) return std::max(static_cast<float>(BitmapFont::kCell), size * 1.35f);
     return size * 1.35f;
 }
 
@@ -1821,7 +1832,8 @@ void icon(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, bool 
     loadIcons();
     Fonts& f = st().fonts;
     const float scale = st().canvas.scale;
-    const int px = std::max(1, static_cast<int>(std::lround(size * scale)));
+    // Small canvases: icons never under 7 px (a 4 px magnifier or reset arrow was a dot at 320x240, Beta 6.5 row 176).
+    const int px = std::max(st().canvas.pixel ? 7 : 1, static_cast<int>(std::lround(size * scale)));
     // Fill when on; at rest the outline, or the bold outline below 14 px so thin strokes don't break up.
     IconFont* font = on && f.iconFill ? f.iconFill.get() : px < 14 && f.iconBold ? f.iconBold.get() : f.iconOutline.get();
     const uint32_t cp = iconCodepoint(i);
