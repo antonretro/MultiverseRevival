@@ -427,6 +427,39 @@ def write_json(path, obj):
     os.replace(path + '.part', path)
 
 
+def write_lists(out, by_id, key=None):
+    """packs.json, wii/packs.json and (with a key) their .sig files. A 3DS/Wii build identical to the main file points at
+    the main file and its copy in packs/3ds is removed (stored once)."""
+    import datetime
+    today = datetime.date.today().isoformat()
+    for p in by_id.values():
+        for plat in ('3ds', 'wii'):
+            c = (p.get('platforms') or {}).get(plat)
+            if c and c.get('sha256') == p.get('sha256') and c.get('urls') != p.get('urls'):
+                for u in c['urls']:
+                    f = os.path.join(out, *u.split('/'))
+                    if u.startswith('packs/3ds/') and os.path.isfile(f) and sha256_file(f) == p['sha256']:
+                        os.remove(f)
+                c['urls'] = list(p['urls'])
+    packs = sorted(by_id.values(), key=lambda p: (p['kind'] != 'core', p['id'].lower()))
+    listing_path = os.path.join(out, 'packs.json')
+    write_json(listing_path, {'format': 1, 'updated': today, 'packs': packs})
+    wii = []
+    for p in packs:
+        c = (p.get('platforms') or {}).get('wii')
+        if c:
+            q = {k: v for k, v in p.items() if k not in ('platforms', 'sourceBytes')}
+            q.update(size=c['size'], sha256=c['sha256'], urls=c['urls'])
+            wii.append(q)
+    write_json(os.path.join(out, 'wii', 'packs.json'), {'format': 1, 'updated': today, 'platform': 'wii', 'packs': wii})
+    if key:
+        pub = sign_file(listing_path, key)
+        sign_file(os.path.join(out, 'wii', 'packs.json'), key)
+        print('signed with public key', pub.hex())
+    print(f'packs.json: {len(packs)} packs, {len(wii)} on the Wii')
+    return packs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--play', required=True)
@@ -444,7 +477,12 @@ def main():
     ap.add_argument('--stages', action='store_true', help='also build the stage packs (normally they go to the levels server)')
     ap.add_argument('--cache', help='cache folder (default <out>/.cache); keep it outside the upload folder')
     ap.add_argument('--dry-run', action='store_true', help='list the packs and their folders, write nothing')
+    ap.add_argument('--finalize', action='store_true', help='only rewrite (and sign) the lists from the packs.json already in --out')
     args = ap.parse_args()
+    if args.finalize:
+        by_id = {p['id']: p for p in json.load(open(os.path.join(args.out, 'packs.json'), encoding='utf-8'))['packs']}
+        write_lists(args.out, by_id, args.sign)
+        return
     groups = plan_groups(args.play, set(args.base), args.stages)
     if args.dry_run:
         for g in groups:
@@ -497,37 +535,16 @@ def main():
                 print(f'{g.id:24s} {before / 1e6:9.1f} MB -> {size / 1e6:8.1f} MB  ({info["links"]} links, {len(info["dropped"])} non-game files out)', flush=True)
             else:
                 c = {'size': size, 'sha256': sha, 'urls': ['packs/3ds/' + name]}
+                if sha == entry.get('sha256'):  # nothing to shrink: the console takes the very same file (stored once)
+                    os.remove(out)
+                    c['urls'] = list(entry['urls'])
                 entry['platforms'] = {'3ds': c, 'wii': c if size <= args.wii_max_mb * 1e6 else None}
                 print(f'{"":24s} 3DS/Wii build {size / 1e6:8.1f} MB', flush=True)
         if write:
             old[g.id] = entry
-    import datetime
-    today = datetime.date.today().isoformat()
-    packs = sorted(old.values(), key=lambda p: (p['kind'] != 'core', p['id'].lower()))
-    write_json(listing_path, {'format': 1, 'updated': today, 'packs': packs})
-    wii = []
-    for p in packs:
-        c = (p.get('platforms') or {}).get('wii')
-        if c:
-            q = {k: v for k, v in p.items() if k not in ('platforms', 'sourceBytes')}
-            q.update(size=c['size'], sha256=c['sha256'], urls=c['urls'])
-            wii.append(q)
-    write_json(os.path.join(args.out, 'wii', 'packs.json'), {'format': 1, 'updated': today, 'platform': 'wii', 'packs': wii})
-    if args.sign:
-        pub = sign_file(listing_path, args.sign)
-        sign_file(os.path.join(args.out, 'wii', 'packs.json'), args.sign)
-        print('signed with public key', pub.hex())
-    # identical files in two or more packs that MarioCore doesn't have (left as they are: a link needs its target pack
-    # installed, so a second shared pack would make every download bigger for the people who want one style)
-    dup = 0
-    for v in stats.values():
-        n = len({pid for pid, _ in v})
-        if n > 1:
-            dup += v[0][1] * (n - 1)
+    write_lists(args.out, old, args.sign)
     tb, ta = sum(r[1] for r in report), sum(r[2] for r in report)
-    print(f'packs.json: {len(packs)} packs, {len(wii)} on the Wii. Built this run: {tb / 1e9:.2f} GB -> {ta / 1e9:.2f} GB; '
-          f'files shared by 2+ packs outside MarioCore: {dup / 1e6:.1f} MB')
-
+    print(f'Built this run: {tb / 1e9:.2f} GB of files -> {ta / 1e9:.2f} GB of packs')
 
 if __name__ == '__main__':
     main()
