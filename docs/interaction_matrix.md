@@ -82,17 +82,17 @@ Y = takes it. - = refuses. Rules for stateful classes are in `HitRules.h`.
 | Boo (3033) | no | - | - | - | Y | Y | - | - | Y | fixed: hammer, Giant |
 | Fish Bone (3034) | Y | Y | - | Y | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
 | Wiggler (3039) | Y | Y | - | - | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant. Skewer: after b65-play |
-| Thwomp (3024) | no | - | - | - | - | Y | - | - | Y | gap: hammer, Giant (no knock-away code yet) |
-| Podoboo (3007) | Y | - | - | - | Y | Y | Y | - | Y | gap: shell, hammer, blast, Giant |
-| Stretch (3044) | Y | Y | - | - | Y | Y | Y | Y | Y | gap: not hit by anything |
-| Boulder (3075) | Y | Y | - | Y | Y | Y | - | - | Y | gap |
-| Rugby Ball (3076) | Y | Y | Y | Y | Y | Y | - | - | Y | gap |
-| Banzai Bill (3069) | Y | - | - | - | - | Y | - | - | Y | gap: hammer, Giant |
-| Roto Disc (3064), Ball 'n' Chain (3056) | no | - | - | - | - | Y/- | - | - | Y | gap: Giant (Roto Disc also hammer) |
-| Bowser (3008) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball (damage). gap: other kinds |
-| Bowser Jr. (3032) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball. gap: other kinds |
-| Dry Bowser (3082) | Y | Y | - | Y | Y | Y | - | Y | Y | fixed: fireballs bounce off. gap: other kinds |
-| Boom Boom (3042) | Y | - | Y | Y | Y | Y | - | Y | Y | gap |
+| Thwomp (3024) | no | - | - | - | - | Y | - | - | Y | fixed: hammer, Giant (base 0x4a knock-away via FUN_004801b0) |
+| Podoboo (3007) | Y | - | - | - | Y | Y | Y | - | Y | fixed: hammer, Giant. gap: shell, blast |
+| Stretch (3044) | Y | Y | - | - | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant (while out of the ground). gap: shell, blast, Skewer |
+| Boulder (3075) | Y | Y | - | Y | Y | Y | - | - | Y | fixed: tail, hammer, Giant. gap: shell |
+| Rugby Ball (3076) | Y | Y | Y | Y | Y | Y | - | - | Y | fixed: tail, hammer, Giant (own knock-away, vy -5). gap: fireball, shell |
+| Banzai Bill (3069) | Y | - | - | - | - | Y | - | - | Y | gap: hammer, Giant (its 4x picture needs a scaled death ghost) |
+| Roto Disc (3064), Ball 'n' Chain (3056) | no | - | - | - | - | Y/- | - | - | Y | fixed: Roto Disc hammer, Giant. gap: Ball 'n' Chain Giant |
+| Bowser (3008) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball (damage). fixed: Giant defeats him (HP zeroed). needs decomp: tail / hammer damage on 2.1's HP scale |
+| Bowser Jr. (3032) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball. fixed: Giant. needs decomp: tail / hammer damage |
+| Dry Bowser (3082) | Y | Y | - | Y | Y | Y | - | Y | Y | fixed: fireballs bounce off; Giant. needs decomp: tail / hammer damage |
+| Boom Boom (3042) | Y | - | Y | Y | Y | Y | - | Y | Y | fixed: Giant. needs decomp: hammer / fireball damage |
 | Custom Enemy / Eerie (3068/3085) | Y | Y | Y* | Y | Y | Y | Y | Y | Y | partly: Custom Enemy has its own hit kinds. *fire setting 3 refuses |
 | Spike Top (3049) | Y | Y | - | Y | Y | Y | - | Y | Y | not in Demo 2.1: played as a fireproof Buzzy [I] |
 
@@ -143,7 +143,10 @@ landing hit: 4 ticks with no landing hit and no bump.
 0. After b65-play merges: the Skewer calls `attackEnemies` (kind 0xd), and the fireball loop asks `hit::canBeHit`
    (Muncher, Dry Bones), so one table rules every source.
 1. Fireball against the Batch 3 enemies (Rex, Chuck, Pokey, Monty Mole, Magikoopa, Rocky Wrench): Demo 2.1 lets it hit them.
-2. Thwomp, Podoboo, Stretch, Boulder, Rugby Ball, Banzai Bill, Roto Disc: no knock-away code in Revival yet.
-3. Bosses against kinds other than the fireball (damage rules per boss).
+2. Banzai Bill (needs a scaled death ghost) and Ball 'n' Chain against Giant Mario. (Thwomp, Podoboo, Stretch, Boulder,
+   Rugby Ball and Roto Disc are done.)
+3. Boss damage from the tail and hammer: 2.1's damage function FUN_005acda0 gives 17 (5 in Mario state 0x23; 8 for type 4001,
+   6 for 4009; half for a Big boss), but on 2.1's boss HP scale. Revival's boss HP uses v7.8 numbers (Bowser 10000, fireball
+   1700), so 2.1's boss HP has to be read first. Giant Mario is done (kind 0x10 zeroes the HP).
 4. The Bob-omb blast against enemies (sender not read yet).
-5. Items hopping on a bump; Star Mario on Batch 3 enemies; lava and spikes for objects.
+5. Star Mario on Batch 3 enemies; lava and spikes for objects. (Items hopping on a bump: fixed, vy -4.0.)

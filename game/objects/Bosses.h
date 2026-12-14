@@ -74,6 +74,15 @@ public:
         return true;
     }
 
+    // Giant Mario's touch: message 0x4a kind 0x10 sets HP (+0x128) to 0 before the damage call FUN_00486180, so he falls
+    // whatever his HP or flash (FUN_00485140) [C]. Returns false if he was already down.
+    bool knockOut() {
+        if (defeated()) return false;
+        hp_ = 0;
+        flash_ = 0;
+        return hurt(0);
+    }
+
     // A fireball or other hit. Returns true if it was the killing blow.
     bool hurt(int damage = kFireDamage) {
         if (defeated() || flash_ > 0) return false;
@@ -274,6 +283,17 @@ public:
         }
         state_ = State::SpikedShell;
         shellTimer_ = kShellTicks;
+        return true;
+    }
+
+    // Giant Mario's touch: message 0x4a kind 0x10 zeroes his HP, then the damage call FUN_00491550 defeats him: vy -3.0, vx 1.0
+    // by his facing, 2000 points (FUN_00490260) [C; the vx here is away from Mario, as stomp() does]. False if already down.
+    bool knockOut() {
+        if (defeated()) return false;
+        state_ = State::Defeated;
+        flash_ = 0;
+        vy_ = kDeathVy;
+        vx_ = (lastMarioX_ > x_) ? -1.0f : 1.0f;
         return true;
     }
 

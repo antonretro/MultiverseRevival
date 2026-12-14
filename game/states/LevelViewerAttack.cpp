@@ -128,6 +128,73 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     if (can(hit::Rule::Bobomb))
         for (Bobomb& bo : b3_.bobombs)
             if (!bo.defeated() && feetTouch(bo.x(), bo.y()) && bo.knockAway(fromX)) hitOne(200);
+
+    // Hazards with no knocked-away state of their own. Demo 2.1: Thwomp (FUN_004801b0), Podoboo (FUN_0046f070), Boulder
+    // (FUN_004a26f0), Roto Disc (FUN_00499820) and Stretch (FUN_00494c90) pass message 0x4a to the base enemy handler
+    // FUN_005aabf0, which knocks them away (FUN_005ab5e0) [C]; Rugby Ball's own FUN_004a3cc0 does it too, vy -5.0 and vx 0.5
+    // away from the attacker [C]. Here the object leaves its list and its picture falls as a death ghost, the same as the
+    // Batch3 walkers above. (Banzai Bill takes kinds 7 / 0x10 too, but its picture is drawn 4x and a ghost has no scale yet.)
+    const auto knockOut = [&](auto& list, hit::Rule rule, auto alive, auto box, auto ghost) {
+        if (!can(rule)) return;
+        for (size_t i = 0; i < list.size();) {
+            float bl = 0, bt = 0, br = 0, bb = 0;
+            box(list[i], bl, bt, br, bb);
+            if (alive(list[i]) && br >= l && bl <= r && bb >= t && bt <= b) {
+                ghost(list[i]);
+                list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
+                ++n;
+            } else {
+                ++i;
+            }
+        }
+    };
+    const auto feetBox = [](float halfW, float h) {
+        return [halfW, h](const auto& o, float& bl, float& bt, float& br, float& bb) {
+            bl = o.x() - halfW; br = o.x() + halfW; bt = o.y() - h; bb = o.y();
+        };
+    };
+    const auto always = [](const auto&) { return true; };
+    knockOut(b1_.thwomps, hit::Rule::Thwomp, always,
+             [](const Thwomp& o, float& bl, float& bt, float& br, float& bb) { o.box(bl, bt, br, bb); },
+             [&](const Thwomp& o) { spawnDeathGhost(3024, "Idle", o.frame(), o.x(), o.y(), o.direction() != 3, fromX); });
+    knockOut(b1_.podoboos, hit::Rule::Podoboo, always, feetBox(8.0f, 16.0f),
+             [&](const Podoboo& o) { spawnDeathGhost(3007, "Idle", o.frame(), o.x(), o.y(), true, fromX); });
+    knockOut(b3_.boulders, hit::Rule::Boulder, [](const BoulderEnemy& o) { return !o.gone(); }, feetBox(8.0f, 16.0f),
+             [&](const BoulderEnemy& o) { spawnDeathGhost(3075, "Idle", 0xb5, o.x(), o.y(), false, fromX); });
+    knockOut(rotoDiscs_, hit::Rule::RotoDisc, always, feetBox(8.0f, 16.0f),
+             [&](const RotoDisc& o) { spawnDeathGhost(3064, "Idle", o.frame(tick_), o.x(), o.y(), false, fromX); });
+    knockOut(b3_.stretches, hit::Rule::Stretch, [](const StretchEnemy& o) { return o.emerged(); }, feetBox(8.0f, 16.0f),
+             [&](const StretchEnemy& o) { spawnDeathGhost(3044, "Idle", 172, o.x(), o.y(), player_.x() > o.x(), fromX); });
+    knockOut(b3_.rugbyBalls, hit::Rule::RugbyBall, [](const RugbyBallEnemy& o) { return !o.gone(); }, feetBox(6.0f, 8.0f),
+             [&](const RugbyBallEnemy& o) {
+                 spawnDeathGhost(3076, "PassinBall", 20, o.x(), o.y(), false, fromX);
+                 auto& g = b3_.deathGhosts.back();
+                 g.vy = -5.0f;
+                 g.vx = o.x() > fromX ? 0.5f : -0.5f;
+             });
+
+    // Bosses (Bowser and Dry Bowser FUN_00470ae0, Bowser Jr FUN_00485140, Boom Boom FUN_00490260): message 0x4a calls the
+    // boss's damage function (slot 221: HP -= FUN_005acda0's amount, flash 60, down below 1 HP) [C]; kind 0x10 zeroes the HP
+    // first, so Giant Mario's touch defeats any boss at once [C]. The tail / hammer amounts (17, or 5 in Mario state 0x23; half
+    // for a Big boss) are on 2.1's HP scale, which Revival's boss HP (v7.8 numbers, Bowser.h) does not share yet: needs decomp
+    // of 2.1's boss HP before those kinds hurt a boss here.
+    if (kind == hit::Giant) {
+        const auto bossTouch = [&](float x, float feet, float halfW, float h) { return touch(x, feet, halfW, h); };
+        for (std::vector<Bowser>* list : {&b2_.bowsers, &b3_.dryBowsers})
+            for (Bowser& bw : *list)
+                if (bw.harmful() && !bw.held() && can(hit::Rule::Bowser) && bossTouch(bw.x(), bw.y(), bw.halfWidth(), bw.height()) &&
+                    bw.hurt(bw.hp() * 2 + 2)) {  // more than his HP, PowerUp halving included
+                    ++n; playSE("Kicked"); score_ += 5000;
+                }
+        for (BowserJr& bj : b3_.bowserJrs)
+            if (!bj.defeated() && bossTouch(bj.x(), bj.y(), BowserJr::kHalfWidth, BowserJr::kHeight) && bj.knockOut()) {
+                ++n; playSE("Kicked"); score_ += BowserJr::kDeathPoints;
+            }
+        for (BoomBoom& bb : b3_.boomBooms)
+            if (!bb.defeated() && bossTouch(bb.x(), bb.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight) && bb.knockOut()) {
+                ++n; playSE("Kicked"); score_ += BoomBoom::kKillPoints;
+            }
+    }
     return n;
 }
 
