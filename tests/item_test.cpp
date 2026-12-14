@@ -245,7 +245,7 @@ int main() {
     }
 
     // B8 Weird form: the Player's jump is higher while the form is on, and back to normal once it is off (a hit
-    // clears the form through LevelViewer::setForm(None), which calls setWeird(false)). Numbers are [guess].
+    // clears the form through LevelViewer::setForm(None), which calls setWeird(false)). Demo 2.1 jump state 0x1e [C].
     {
         auto apexAfterJump = [&](bool weird) {
             Player p;
@@ -270,8 +270,28 @@ int main() {
         p.setWeird(true);
         p.setWeird(false);
         CHECK(!p.weird() && std::fabs(apexAfterJump(false) - plain) < 0.01f, "setWeird(false) restores the plain jump");
-        CHECK(std::fabs(Player::kWeirdJumpScale - 1.25f) < 1e-6f && std::fabs(Player::kWeirdGravityScale - 0.78f) < 1e-6f,
-              "Weird form numbers: jump x1.25, gravity x0.78 ([guess], same as WeirdMarioForm)");
+        CHECK(Player::kWeirdKick == 0.6f && Player::kWeirdCutVy == -1.0f && Player::kWeirdLateGravity == 0.2f &&
+                  Player::kWeirdLateMax == 3.0f && Player::kWeirdFallGravity == 0.5f && Player::kWeirdFallMax == 4.0f &&
+                  Player::kWeirdCutCounter == -27 && Player::kWeirdLateTick == 33,
+              "Weird jump numbers are Demo 2.1's (FUN_005df630, DAT_00c325ec / 00c329d0)");
+        {  // the rise has no gravity: same speed until the first +0.6 kick; JumpWeirdTop once, when vy crosses -1.0
+            Player w;
+            w.setWeird(true);
+            w.spawn(100, 160);
+            PlayerInput hold;
+            for (int i = 0; i < 2; ++i) w.tick(hold, room, g);
+            hold.jump = true;
+            w.tick(hold, room, g);
+            const float v0 = w.vy();
+            w.tick(hold, room, g);
+            CHECK(w.vy() == v0 && v0 < 0.0f, "Weird rise: no gravity between kicks");
+            int tops = 0;
+            for (int t = 0; t < 120; ++t) {
+                w.tick(hold, room, g);
+                if (w.takeWeirdTop()) ++tops;
+            }
+            CHECK(tops == 1, "JumpWeirdTop fires once per Weird jump");
+        }
     }
 
     // Rising out of a block: nothing drawn below the block's bottom edge, even while the block is bumped up.

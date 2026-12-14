@@ -4995,6 +4995,7 @@ void LevelViewer::tick() {
         // Wall kick (7.8 ControllableObject state 0x13: new vx / vy, facing flipped, then "JumpBig" / "JumpSmall" by size
         // [C]; Demo 2.1 has no wall jump). The ground-jump test below never saw it, so it was silent (AccAppsBlued, Beta 6).
         if (player_.takeWallKick()) playSE(player_.big() ? "JumpBig" : "JumpSmall");
+        if (player_.takeWeirdTop()) playSE("JumpWeirdTop");  // the Weird jump's top (FUN_005df630, vy crosses -1.0 [C])
         if (player_.swimming() || player_.inWater()) {
             player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
@@ -5030,6 +5031,7 @@ void LevelViewer::tick() {
             }
             // Propeller jump (Up + Jump, state 0x1f): its entry plays "PropellerFly" instead of the jump sound (Demo 2.1 [C]).
             if (player_.spinning() && form_ == powerup::Form::Propeller) playSE("PropellerFly");
+            else if (player_.weird()) playSE("JumpWeird");  // Weird jump state 0x1e entry (Demo 2.1 FUN_005d2b50 [C])
             else playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
         } else if (player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
