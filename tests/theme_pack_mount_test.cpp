@@ -1,0 +1,134 @@
+// Theme packs, Beta 7 step 3 (game/packs/PackMount.h): installed .mvrpack files mount over the base data in dependency
+// order (core first, then what requires it, so the later pack's copy of a file wins), unusable packs stay out, unpacked
+// folder packs put their Data/<folder> in front of the same data folder, and an earlier ThemePacks folder wins a duplicate id.
+// build/mvr_theme_pack_mount_tests
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "engine/platform/Vfs.h"
+#include "game/packs/PackMount.h"
+
+namespace fs = std::filesystem;
+using namespace mvr::packs;
+
+static int failures = 0;
+#define CHECK(c, what) do { if (!(c)) { std::printf("FAIL: %s\n", what); ++failures; } } while (0)
+
+static void writeFile(const fs::path& p, const std::string& text) {
+    fs::create_directories(p.parent_path());
+    std::ofstream f(p, std::ios::binary | std::ios::trunc);
+    f.write(text.data(), static_cast<std::streamsize>(text.size()));
+}
+
+static void put(std::string& s, uint64_t v, int n) {
+    for (int i = 0; i < n; ++i) s.push_back(static_cast<char>((v >> (8 * i)) & 0xFF));
+}
+
+// MVRPACK1, stored entries (tools/make_pack.py layout).
+static void writePak(const fs::path& p, const std::vector<std::pair<std::string, std::string>>& files) {
+    std::string out, index;
+    put(index, files.size(), 4);
+    for (const auto& [path, data] : files) {
+        const uint64_t off = out.size();
+        out += data;
+        put(index, path.size(), 2);
+        index += path;
+        put(index, off, 8);
+        put(index, data.size(), 8);
+        put(index, data.size(), 8);
+        index.push_back(0);
+    }
+    const uint64_t indexOff = out.size();
+    out += index;
+    put(out, 0, 8);
+    put(out, indexOff, 8);
+    put(out, index.size(), 8);
+    out += "MVRPACK1";
+    writeFile(p, out);
+}
+
+static std::string manifest(const std::string& id, const std::string& extra = "") {
+    return "{\"format\":1,\"id\":\"" + id + "\"" + extra + "}";
+}
+
+int main() {
+    const fs::path base = fs::temp_directory_path() / "mvr_theme_pack_mount_test";
+    std::error_code ec;
+    fs::remove_all(base, ec);
+    const fs::path packsDir = base / "ThemePacks";
+    const fs::path userPacks = base / "user" / "ThemePacks";
+
+    // "Aaa" requires "Zcore" (a core pack) and sorts first by id: it must still mount after it, so its a.txt wins.
+    writePak(packsDir / "Aaa.mvrpack", {{"ThemePacks/Aaa/pack.json", manifest("Aaa", ",\"requires\":[\"Zcore\"]")},
+                                        {"Data/Shared/a.txt", "from Aaa"},
+                                        {"Data/StyleA/Resources/GameThemes/StyleA/ThemeSettings.json", "{}"}});
+    writePak(packsDir / "Zcore.pak", {{"ThemePacks/Zcore/pack.json", manifest("Zcore", ",\"kind\":\"core\"")},
+                                      {"Data/Shared/a.txt", "from Zcore"},
+                                      {"Data/Shared/core.txt", "core only"}});
+    // Not usable: needs a newer game, and needs a pack that is not installed.
+    writePak(packsDir / "Future.mvrpack", {{"ThemePacks/Future/pack.json", manifest("Future", ",\"gameVersion\":\"9.0\"")},
+                                           {"Data/Shared/future.txt", "x"}});
+    writePak(packsDir / "Orphan.mvrpack", {{"ThemePacks/Orphan/pack.json", manifest("Orphan", ",\"requires\":[\"Nope\"]")},
+                                           {"Data/Shared/orphan.txt", "x"}});
+    // An unpacked folder pack with its own copy of Data/v7.8, and a legacy Data/Styles pack.
+    writeFile(packsDir / "Loose" / "pack.json", manifest("Loose"));
+    writeFile(packsDir / "Loose" / "Data" / "v7.8" / "Resources" / "x.txt", "loose");
+    writeFile(packsDir / "OldFan" / "ThemeSettings.json", "{}");
+    // The same id in the second (user) folder: the first folder wins.
+    writePak(userPacks / "Zcore.mvrpack", {{"ThemePacks/Zcore/pack.json", manifest("Zcore", ",\"kind\":\"core\",\"version\":\"9\"")},
+                                           {"Data/Shared/a.txt", "from user Zcore"}});
+
+    // Order alone.
+    {
+        std::vector<Installed> v(3);
+        v[0].manifest.id = "B";
+        v[0].manifest.needs = {"C"};
+        v[1].manifest.id = "C";
+        v[2].manifest.id = "A";
+        v[2].manifest.kind = Kind::Core;
+        const auto order = mountOrder(v);
+        CHECK(order.size() == 3 && order[0]->manifest.id == "A" && order[1]->manifest.id == "C" && order[2]->manifest.id == "B",
+              "mountOrder: core first, requirement before its user");
+    }
+
+    ScanOptions opt;
+    opt.gameVersion = "1.0 Beta 7";
+    const MountResult r = mountInstalled({packsDir, userPacks, base / "missing"}, base, opt);
+    for (const Installed& p : r.packs)
+        std::printf("  %-16s %-8s %s %s\n", p.path.filename().string().c_str(), kindName(p.manifest.kind), statusName(p.status),
+                    p.problem.c_str());
+    std::string ids;
+    for (const std::string& id : r.mountedIds) ids += id + " ";
+    std::printf("  mounted: %s\n", ids.c_str());
+
+    CHECK(r.mountedIds.size() == 4, "OldFan, Zcore, Aaa, Loose joined");
+    CHECK(ids.find("Zcore") < ids.find("Aaa"), "core mounted before the pack that requires it");
+    std::string text;
+    CHECK(mvr::vfs::readText(base / "Data" / "Shared" / "a.txt", text) && text == "from Aaa", "later pack's file wins");
+    CHECK(mvr::vfs::readText(base / "Data" / "Shared" / "core.txt", text) && text == "core only", "core file readable");
+    CHECK(mvr::vfs::isDir(base / "Data" / "StyleA" / "Resources" / "GameThemes"), "pack folders listed through vfs");
+    CHECK(!mvr::vfs::exists(base / "Data" / "Shared" / "future.txt"), "newer-game pack not mounted");
+    CHECK(!mvr::vfs::exists(base / "Data" / "Shared" / "orphan.txt"), "pack with a missing requirement not mounted");
+    CHECK(mvr::vfs::addonCount() == 1, "two packs mounted (the first counts as the main one)");
+
+    bool userDup = false;
+    for (const Installed& p : r.packs)
+        if (p.path.parent_path() == userPacks && p.status == Status::Duplicate) userDup = true;
+    CHECK(userDup, "same id in the user folder is a duplicate");
+    CHECK(r.legacyDirs.size() == 1 && r.legacyDirs[0] == packsDir, "legacy folder handed to the style catalog");
+    CHECK(r.folderPacks.size() == 1 && r.folderPacks[0].filename() == "Loose", "folder pack noted");
+    CHECK(lastMount().mountedIds == r.mountedIds, "lastMount");
+
+    const std::vector<std::string> dirs = {(base / "Data" / "Demo 2.1").string(), (base / "Data" / "v7.8").string()};
+    const std::vector<std::string> with = withFolderPacks(dirs, base.string(), r.folderPacks);
+    CHECK(with.size() == 3 && fs::path(with[1]) == packsDir / "Loose" / "Data" / "v7.8" && with[2] == dirs[1],
+          "folder pack's Data/v7.8 goes in front of Data/v7.8");
+    CHECK(withFolderPacks(dirs, base.string(), {}) == dirs, "no folder packs: unchanged");
+
+    if (failures == 0) std::printf("theme pack mount tests passed\n");
+    return failures == 0 ? 0 : 1;
+}

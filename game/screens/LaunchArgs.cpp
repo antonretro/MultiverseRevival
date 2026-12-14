@@ -10,6 +10,8 @@
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
 #include "engine/ui/Anim.h"
+#include "app/Version.h"
+#include "game/packs/PackMount.h"
 #ifdef __3DS__
 #include "platform/3ds/N3dsSystem.h"
 #endif
@@ -18,6 +20,17 @@ namespace mvr {
 
 LaunchArgs parseLaunchArgs(int argc, char** argv) {
     LaunchArgs la;
+    {
+        // Beta 7 theme packs (game/packs/PackMount.h): ThemePacks/*.mvrpack join over the base data first, so a data folder
+        // that only a pack has (Data/v7.8 from SMB3.mvrpack) is found below. main() calls this right after vfs::mountSelf(),
+        // on the same thread (vfs::mount's rule).
+        packs::ScanOptions packOpt;
+        packOpt.gameVersion = MVR_VERSION;
+#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__)
+        packOpt.measureFolders = false;  // one stat per file on SD cards
+#endif
+        packs::mountInstalled(packs::themePacksDirs(), vfs::baseDir(), packOpt);
+    }
     std::vector<std::string>& dataDirs = la.dataDirs;
     std::string& snapshotDir = la.snapshotDir;
     bool& startInEditor = la.startInEditor;
@@ -112,6 +125,8 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
                 }
             }
         }
+    // Unpacked theme packs (ThemePacks/<id>/Data/<folder>): each copy goes in front of the same data folder.
+    dataDirs = packs::withFolderPacks(dataDirs, mvr::vfs::baseDir(), packs::lastMount().folderPacks);
     // A "Styles" line (a folder of community style packs) is not a game folder: hand it to the style catalog.
     for (auto it = dataDirs.begin(); it != dataDirs.end();)
         if (mvr::StyleCatalog::looksLikePackDir(*it)) { mvr::StyleCatalog::addPackDir(*it); it = dataDirs.erase(it); }
