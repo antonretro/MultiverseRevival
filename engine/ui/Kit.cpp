@@ -574,6 +574,14 @@ void setOpacity(float a) { st().alpha = std::clamp(a, 0.0f, 1.0f); }
 
 // ================================================================ text
 
+// Our own UI fonts (Noto Sans, OFL, data/ours/Resources/Font/ui*.ttf; Beta 6.5): found in every font folder (fontFile: the exe's
+// folder, Ours/ - where the 3DS / Wii / Android packs keep data/ours - and the data folders), not only next to the exe. Without
+// them every build off Windows had no smooth face and drew the pixel font by default (Anthony: Pixel is only an Options choice).
+static std::string ownUiFont(const char* file) {
+    const std::string p = fontFile(file);
+    return p.empty() ? vfs::baseDir() + "Resources/Font/" + file : p;
+}
+
 static void loadDisplayFace(SDL_Renderer* r) {
     State& g = st();
     if (!r) return;
@@ -596,14 +604,22 @@ static void loadDisplayFace(SDL_Renderer* r) {
         g.fonts.customDisplay = static_cast<bool>(g.fonts.display);
     }
     if (!g.fonts.customDisplay) {
-        g.fonts.display = TrueTypeFont::load(r, {dir + "seguibl.ttf", own + "ui-black.ttf", dir + "segoeuib.ttf", own + "ui-bold.ttf", own + "ui.ttf"}, 56);
+        g.fonts.display = TrueTypeFont::load(r, {dir + "seguibl.ttf", ownUiFont("ui-black.ttf"), dir + "segoeuib.ttf", ownUiFont("ui-bold.ttf"), ownUiFont("ui.ttf")}, 56);
     }
 }
 
 void setFontSearchDirs(std::vector<std::string> dirs) {
     st().fonts.fontSearchDirs = std::move(dirs);
     if (!st().fonts.iconOutline) st().fonts.iconsTried = false;  // the Phosphor icons look in these too (fontDirs)
-    if (st().fontsTried && st().fonts.renderer) loadDisplayFace(st().fonts.renderer);
+    if (st().fontsTried && st().fonts.renderer) {
+        if (!st().fonts.regular) {  // the UI faces were looked for before the data folders were known: again, with them
+            SDL_Renderer* r = st().fonts.renderer;
+            st().fontsTried = false;
+            loadFonts(r);
+        } else {
+            loadDisplayFace(st().fonts.renderer);
+        }
+    }
 }
 
 void setHeaderFont(int style) {
@@ -623,10 +639,9 @@ void loadFonts(SDL_Renderer* r) {
     g.fonts.renderer = r;
     std::string dir;
     if (const char* win = std::getenv("WINDIR")) dir = std::string(win) + "/Fonts/";
-    const std::string own = vfs::baseDir() + "Resources/Font/";
-    g.fonts.regular = TrueTypeFont::load(r, {dir + "segoeui.ttf", own + "ui.ttf", dir + "arial.ttf"}, 56);
-    g.fonts.bold = TrueTypeFont::load(r, {dir + "seguisb.ttf", own + "ui-semibold.ttf", dir + "segoeuib.ttf", own + "ui.ttf"}, 56);
-    g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", own + "ui-bold.ttf", dir + "seguisb.ttf", own + "ui.ttf"}, 56);
+    g.fonts.regular = TrueTypeFont::load(r, {dir + "segoeui.ttf", ownUiFont("ui.ttf"), dir + "arial.ttf"}, 56);
+    g.fonts.bold = TrueTypeFont::load(r, {dir + "seguisb.ttf", ownUiFont("ui-semibold.ttf"), dir + "segoeuib.ttf", ownUiFont("ui.ttf")}, 56);
+    g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", ownUiFont("ui-bold.ttf"), dir + "seguisb.ttf", ownUiFont("ui.ttf")}, 56);
     // Menu headers (Anthony, 2026-12-01 & 2026-12-03 row 46): Default / Mario / Mario Maker / Pixel.
     loadDisplayFace(r);
     if (g.fonts.bold) g.fonts.bold->setBold(true);
@@ -872,15 +887,19 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     int n = std::max(1, static_cast<int>(std::lround(height * scale / BitmapFont::kCell)));
     if (maxW > 0)
         while (n > 1 && static_cast<float>(textPx * n) > maxW * scale) --n;
+    // Still too wide at 1 device pixel per font pixel (a long card name on a small screen, Beta 6.5 row 168): shrink below 1
+    // so the line always stays inside maxW instead of running past its card.
+    float ns = static_cast<float>(n);
+    if (maxW > 0 && textPx > 0 && static_cast<float>(textPx) * ns > maxW * scale) ns = maxW * scale / static_cast<float>(textPx);
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r, &sx, &sy);
-    SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
-    const int x0 = static_cast<int>(std::lround(cx * scale / n - textPx / 2.0f));
+    SDL_RenderSetScale(r, ns, ns);
+    const int x0 = static_cast<int>(std::lround(cx * scale / ns - textPx / 2.0f));
     // The cell top in device pixels with the ink's middle on cy; whole font pixels for the draw, the rest (0..n-1 device
     // pixels) as a viewport shift in every pass, so the letters sit exactly centred at any scale.
-    const float topDev = cy * scale - (inkTop + inkBottom) * n / 2.0f;
-    const int y0 = static_cast<int>(std::floor(topDev / n));
-    const int yFix = static_cast<int>(std::lround(topDev - static_cast<float>(y0 * n)));
+    const float topDev = cy * scale - (inkTop + inkBottom) * ns / 2.0f;
+    const int y0 = static_cast<int>(std::floor(topDev / ns));
+    const int yFix = static_cast<int>(std::lround(topDev - static_cast<float>(y0) * ns));
     auto withA = [&](unsigned rgb, float a) {
         const unsigned al = static_cast<unsigned>(std::lround(255.0f * std::clamp(a * g.alpha, 0.0f, 1.0f)));
         return (std::max(1u, al) << 24) | (rgb & 0xFFFFFF);
@@ -895,7 +914,7 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
         SDL_RenderSetScale(r, 1.0f, 1.0f);
         const SDL_Rect dev{dx, dy + yFix, ow, oh};
         SDL_RenderSetViewport(r, &dev);
-        SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
+        SDL_RenderSetScale(r, ns, ns);
         int x = x0, k = 0;
         for (const Pick& p : picks) {
             const std::string_view ch = std::string_view(up).substr(p.at, p.len);
@@ -921,7 +940,7 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     SDL_RenderSetScale(r, 1.0f, 1.0f);
     SDL_RenderSetViewport(r, nullptr);
     SDL_RenderSetScale(r, sx, sy);
-    return static_cast<float>(textPx * n) / scale;
+    return static_cast<float>(textPx) * ns / scale;
 }
 
 void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Align a, Argb c) {
