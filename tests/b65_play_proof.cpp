@@ -228,6 +228,23 @@ int main(int argc, char** argv) {
         for (const Enemy& e : es) if (e.type() == 3001) goombaDown = e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone;
         CHECK(goombaDown, "a Goomba still burns");
         s.save("buzzy_fire");
+
+        // Dry Bones ignores fireballs too (2.1 FUN_00483850 has no case for kind 2).
+        blank(v, "SMB3", "fire");
+        v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3025}, {"X", 14 * 16}, {"Y", g * 16}}});
+        v.applySettings();
+        v.startPlaytest(9 * 16, static_cast<float>(g * 16));
+        v.setPowerState(true, static_cast<int>(powerup::Form::Fire));
+        Strip d;
+        run(v, PlayerInput{}, 20);
+        for (int k = 0; k < 6; ++k) { run(v, fire, 2); run(v, PlayerInput{}, 6); if (k == 1) d.add(v); }
+        run(v, PlayerInput{}, 10);
+        d.add(v);
+        const auto& db = v.batch1().dryBones;
+        const bool dryAlive = !db.empty() && db[0].state() == DryBone::State::Walk;
+        std::printf("fire: Dry Bones state %d\n", db.empty() ? -1 : static_cast<int>(db[0].state()));
+        CHECK(dryAlive, "Dry Bones survives fireballs");
+        d.save("drybones_fire");
     }
 
     // ---- Toad chosen plays as Toad (#10) ----

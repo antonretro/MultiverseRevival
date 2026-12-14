@@ -40,6 +40,9 @@ public:
     int timer() const { return timer_; }  // ticks in the current state
     bool harmful() const { return state_ == State::Walk; }
     bool stompable() const { return state_ == State::Walk; }
+    // Fireballs fizzle on it (row 172): Demo 2.1's "can be hit" for Dry Bones, FUN_00483850, takes kinds 1, 4-8, 10, 0xd, 0xe,
+    // 0x10, 0x11 and not 2 (FireBall) [C]. Swap for hit::canBeHit(kind 2) once HitRules.h lands.
+    bool fireproof() const { return true; }
     float halfWidth() const { return 7.0f; }
     float height() const { return state_ == State::Walk ? 24.0f : 8.0f; }
     void setLevelBottom(float y) { levelBottom_ = y; }

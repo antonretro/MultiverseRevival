@@ -271,10 +271,15 @@ void LevelViewer::updateBatch1() {
         d.tick(collide, stageGravity_);
         if (!alive || d.state() == DryBone::State::KnockedAway || d.state() == DryBone::State::Gone) continue;
         if (fireballHit(d.x(), d.y(), d.halfWidth(), d.height())) {
-            d.knockAway(d.x() - 1);
-            score_ += 200;
-            playSE("Kicked");  // vf45 case 0x38 with source 3: "Kicked" (confirmed)
-            continue;
+            if (d.fireproof()) {
+                playSE("HitBlock");  // the fireball fizzles, as on a Buzzy (row 172)
+                spawnEffect(FxKind::FireBoom, d.x(), d.y() - d.height() * 0.5f);
+            } else {
+                d.knockAway(d.x() - 1);
+                score_ += 200;
+                playSE("Kicked");  // vf45 case 0x38 with source 3: "Kicked" (confirmed)
+                continue;
+            }
         }
         if (!boxesOverlap(ml, mt, mr, mb, d.x() - d.halfWidth(), d.y() - d.height(), d.x() + d.halfWidth(), d.y()) || !d.harmful()) continue;
         if (starTicks_ > 0) { d.knockAway(px); awardKill(200); playSE("Kicked"); continue; }

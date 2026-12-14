@@ -215,9 +215,10 @@ public:
     int layer() const { return layer_; }
     bool harmful() const;
     bool stompable() const { return kind_ != Kind::SpikeTop && kind_ != Kind::Spiny && kind_ != Kind::Piranha; }
-    // Fireballs fizzle on these (a "HitBlock" pop, no kill). Buzzy Beetle in EVERY state, walking too (Beta 6.5 row 172: the
-    // classic SMB1 / SMB3 rule; before, only its shell was safe, so a walking Buzzy burned) [I, classic rule]. Spiny is not
-    // fireproof (SMB1 / SMB3: fire kills it). Dry Bones is its own class (LevelViewerBatch1.cpp: 2.1 vf45 0x38 kills it [C]).
+    // Fireballs fizzle on these (a "HitBlock" pop, no kill). The one fire-immunity check for this class (row 172): swap for
+    // hit::canBeHit(kind 2) once HitRules.h lands. Demo 2.1's "can be hit" vtable slot 254 has no case for hit kind 2 (sent by
+    // FireBall) in Buzzy Beetle's FUN_00478690, in every state, walking too [C]; before, only its shell was safe. Spiny's
+    // table takes kind 2, so fire kills it [C]. Dry Bones is its own class (DryBone::fireproof).
     bool fireproof() const { return kind_ == Kind::SpikeTop || kind_ == Kind::BulletBill || kind_ == Kind::Buzzy; }
     bool isShell() const { return state_ == State::Shell || state_ == State::ShellSliding; }
     // Piranha Plants (FUN_0046d530 [C]): 32, behind the tiles and pipes, while moving in or out (or hidden); 46, in front of the
