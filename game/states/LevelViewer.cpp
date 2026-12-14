@@ -336,6 +336,33 @@ void LevelViewer::useTextures(const std::string& key, std::vector<std::vector<st
     pipeArt_.valid = false;
 }
 
+// Is <dir>/YellowToadSmall.png only the Toad standing in for him? The original data ships "Yellow Toad" sheets whose
+// pixels are exactly the Toad's (v7.8 / 2019 MarioInKA, WL2, WarioLand; v7.25 SML2 [C], compared pixel by pixel): under the
+// roster rule that is no Yellow Toad (release coordinator, Dec 14). Only the visible pixels are compared.
+static bool yellowIsToadCopy(const fs::path& dir) {
+    SDL_Surface* a = vfs::loadSurface(dir / "ToadSmall.png");
+    SDL_Surface* b = vfs::loadSurface(dir / "YellowToadSmall.png");
+    bool same = false;
+    if (a && b && a->w == b->w && a->h == b->h) {
+        SDL_Surface* ca = SDL_ConvertSurfaceFormat(a, SDL_PIXELFORMAT_RGBA32, 0);
+        SDL_Surface* cb = SDL_ConvertSurfaceFormat(b, SDL_PIXELFORMAT_RGBA32, 0);
+        if (ca && cb) {
+            same = true;
+            for (int y = 0; y < ca->h && same; ++y) {
+                const auto* pa = static_cast<const uint8_t*>(ca->pixels) + static_cast<ptrdiff_t>(y) * ca->pitch;
+                const auto* pb = static_cast<const uint8_t*>(cb->pixels) + static_cast<ptrdiff_t>(y) * cb->pitch;
+                for (int x = 0; x < ca->w; ++x, pa += 4, pb += 4)
+                    if ((pa[3] || pb[3]) && (pa[0] != pb[0] || pa[1] != pb[1] || pa[2] != pb[2] || pa[3] != pb[3])) { same = false; break; }
+            }
+        }
+        if (ca) SDL_FreeSurface(ca);
+        if (cb) SDL_FreeSurface(cb);
+    }
+    if (a) SDL_FreeSurface(a);
+    if (b) SDL_FreeSurface(b);
+    return same;
+}
+
 void LevelViewer::setupLevel() {
     SetupLaps laps;
     if (texturesResets_ != gRenderResets) reloadStyleTextures(false);  // the renderer's device was reset (3D: loaded below)
@@ -454,7 +481,14 @@ void LevelViewer::setupLevel() {
             bool sharedYellow = false;
             for (const auto& root : roots)
                 if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / "YellowToadSmall.sprite")) sharedYellow = true;
-            const bool ownToad = ownArt("ToadSmall"), ownYellow = ownArt("YellowToadSmall");
+            // The first folder that has his sheet is the one drawn: a sheet that is the Toad's own pixels is no Yellow Toad.
+            const auto realYellowIn = [&](const std::vector<std::string>& dirs) {
+                for (const std::string& d : dirs)
+                    if (vfs::exists(fs::path(d) / "YellowToadSmall.sprite")) return !yellowIsToadCopy(d);
+                return false;
+            };
+            const bool ownToad = ownArt("ToadSmall");
+            const bool ownYellow = in(ownDirs, "YellowToadSmall") ? realYellowIn(ownDirs) : realYellowIn(lift.heroDirs);
             lift.noYellowToad = style == "Wonder" || playStyle == "Wonder" || (ownToad ? !ownYellow : !sharedYellow);
             if (!styleRules_.allCharacters) {
                 static const char* const kSuits[] = {"Shell", "Raccoon", "Weird", "Propeller", "Frog", "Hammer",
