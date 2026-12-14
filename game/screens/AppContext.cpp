@@ -809,6 +809,12 @@ void AppContext::showIntro(bool afterDeath) {
     // style stands in for it (StyleCatalog::canonical picks the nearest one). Once per level open: this intro also runs after
     // every death and time-up, the note does not (LevelViewer::takeMissingPackNote).
     if (const std::string note = viewer.takeMissingPackNote(); !note.empty()) gameToasts.push(note);
+    // Skip Stage Intro hides the card that says why another hero plays (the level's list or the style's own hero list, e.g.
+    // NSMBU: "Mario,Costume"): say it in a toast instead of a silent swap (Beta 6.5, GitHub #10 "picking Toad plays as Mario").
+    if (config.skipStageIntro && !afterDeath && character::normalize(config.character) != viewer.character())
+        gameToasts.push(std::string("Playing as ") + character::displayName(viewer.character()) + ": " +
+                        character::displayName(character::normalize(config.character)) +
+                        (viewer.stageAllowsCharacter(character::normalize(config.character)) ? " is not in this style" : " is not in this level"));
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;
     // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).
     if (screen == ScreenId::Intro) fx.start(Fx::FadeIn, 40);
