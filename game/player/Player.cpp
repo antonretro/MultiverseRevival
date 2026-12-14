@@ -7,6 +7,7 @@ namespace mvr {
 static constexpr int T = 16;
 
 void Player::setGiant(bool on) {
+    if (on && !giant_) widenedBy_ = halfW_;  // the box just doubled in width: tick() pushes him out of a wall he now overlaps
     giant_ = on;
     curH_ = standHeight();
 }

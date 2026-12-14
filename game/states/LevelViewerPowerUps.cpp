@@ -275,11 +275,14 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
 // (a used block, a Flip block) is smashed too, so he walks straight through. Ground, pipes and hard blocks stay (the NSMB
 // rule). The floor under his feet is never smashed (he would sink). Demo 2.1 sends attack 0x10 to the objects he touches
 // (FUN_005cfa00 [C]); the tile side is ours [I]. Returns the number of tiles hit (tests).
-int LevelViewer::megaSmash() {
+int LevelViewer::megaSmash(float aheadX, float aheadY) {
     if (form_ != powerup::Form::Giant || !player_.giant() || dyingTicks_ > 0) return 0;
     const float hw = player_.halfWidth(), px = player_.x(), py = player_.y();
-    const int x0 = static_cast<int>(std::floor((px - hw - 1.0f) / T)), x1 = static_cast<int>(std::floor((px + hw + 1.0f) / T));
-    const int y0 = static_cast<int>(std::floor((py - player_.height() - 1.0f) / T)), y1 = static_cast<int>(std::floor((py - 1.0f) / T));
+    // aheadX / aheadY: this tick's move, so the blocks in his way break before the move (he plows on without stopping at
+    // each column); 0 after the move (what he touches now).
+    const int x0 = static_cast<int>(std::floor((px - hw - 1.0f + std::min(aheadX, 0.0f)) / T));
+    const int x1 = static_cast<int>(std::floor((px + hw + 1.0f + std::max(aheadX, 0.0f)) / T));
+    const int y0 = static_cast<int>(std::floor((py - player_.height() - 1.0f + std::min(aheadY, 0.0f)) / T)), y1 = static_cast<int>(std::floor((py - 1.0f) / T));
     int hit = 0;
     for (int ty = y0; ty <= y1; ++ty)
         for (int tx = x0; tx <= x1; ++tx) {

@@ -5018,6 +5018,8 @@ void LevelViewer::tick() {
             if (pounding_ || poundLandAge_ >= 0) in = PlayerInput{};
             // The propeller jump needs empty hands (+0x44 == 0 [C]): carrying, Up + Jump is a normal jump.
             if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
+            // Mega Mushroom: the blocks in this tick's path break first, so the wall never stops him (row 175).
+            megaSmash(player_.vx() + (in.right ? 1.0f : in.left ? -1.0f : 0.0f), std::min(player_.vy(), 0.0f));
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             // Skid dust: the cadence stays [I]. Demo 2.1 (checked Beta 6): entering the skid state 6 plays "RunBreak" once when
             // vx > 2.0 (FUN_005d2b50 case 6, DAT_00c326e0) [C] and spawns no Dust there; the only per-tick "RunBreak" + Dust loop
