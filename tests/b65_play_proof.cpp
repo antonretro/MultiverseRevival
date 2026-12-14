@@ -304,6 +304,23 @@ int main(int argc, char** argv) {
                       "%s: %s plays as %s in his own art (roster rule, #10)", style, who, who);
             }
         s.save("toad_pick");
+        // Borrowed heroes (kHeroBorrow): SMBLL wears the SMB1 Luigi / Toads, NSMBW the NSMBWii Toads (never the SMB 8-bit one).
+        Strip b;
+        for (const char* style : {"SMBLL", "NSMBW"})
+            for (const char* who : {"Luigi", "Toad", "YellowToad"}) {
+                blank(v, style, "toad");
+                v.setCharacter(who);
+                v.startPlaytest(6 * 16, static_cast<float>(groundTop(v) * 16));
+                run(v, PlayerInput{}, 20);
+                b.add(v);
+                const std::string img = v.lastPlayerPicture().image;
+                const std::string src = v.textures() ? v.textures()->pathOf(img) : std::string();
+                std::printf("borrow %s %s: character %s picture %s from %s\n", style, who, v.character().c_str(), img.c_str(), src.c_str());
+                CHECK(v.character() == who && img.find("Mario") == std::string::npos, "%s: %s plays in borrowed real art", style, who);
+                if (std::string(style) == "NSMBW" && who != std::string("Luigi"))
+                    CHECK(src.find("NSMBWii") != std::string::npos, "NSMBW: %s picture comes from NSMBWii (%s)", who, src.c_str());
+            }
+        b.save("toad_borrow");
         // A plain-JSON NSMBU level for the real exe's intro-card shot (--intro <file> with Toad picked).
         blank(v, "NSMBU", "toadcard");
         v.applySettings();
