@@ -162,5 +162,6 @@ landing hit: 4 ticks with no landing hit and no bump.
 6. Done: the Safe Block (138) on every enemy list (FUN_005aa3a0 is slot 357 of 61 enemy classes, bosses included: state 0xaa
    Dead, no points) [C]. Done: lava / poison sinking for the other enemy lists (HitRules Liquid through attackEnemies: death
    ghosts sink upright then burn; lists with their own knocked-away state and the bosses show that instead [I]; Podoboo, Boo,
-   Roto Disc, Ball 'n' Chain, Thwomp, Lakitu, Banzai Bill and the swimmers are left out [I]). Open: the stage-wide LiquidLayer
-   lava / poison zone (BgLava / BgPoison: no zone in Revival at all, so it hurts nobody, Mario included).
+   Roto Disc, Ball 'n' Chain, Thwomp, Lakitu, Banzai Bill and the swimmers are left out [I]). Done: the stage-wide LiquidLayer
+   lava / poison zone (BgLiquidBase FUN_0060c630 puts its rect FUN_0060ce80 in the stage's lava / poison list [C]; it was drawn
+   only, so it hurt nobody): Mario, enemies and items now meet it like a pool.

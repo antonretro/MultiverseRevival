@@ -391,6 +391,28 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         std::printf("  lava rex: sank %d, score %d -> %d\n", rexSank, lavaScore0, v.score());
         CHECK(rexSank && v.score() == lavaScore0, "Lava: a Rex sinks in it too, no points (0x4e)");
 
+        // In play: the stage-wide LiquidLayer 4 (Lava) fills a pit; a Goomba dropped into it sinks (BgLava's rect goes in the
+        // stage's lava list, FUN_0060c630 / FUN_0060ce80) [C]. It used to be drawn only.
+        v.newLevel("imlavalayer");
+        for (int tx = 12; tx <= 19; ++tx)
+            for (int ty = 13; ty < v.level().heightTiles; ++ty) v.editTile(tx, ty, 0);
+        for (int ty = 9; ty < v.level().heightTiles; ++ty) v.editTile(20, ty, ground);
+        v.levelData()["LiquidLayer"] = 4;
+        v.levelData()["LiquidLayerHeight"] = 1;
+        put(v, "Enemy", {{"Type", 3001}, {"X", 230.0}, {"Y", 150.0}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        bool layerSank = false;
+        int layerShot = -1;
+        for (int i = 0; i < 300; ++i) {
+            play(PlayerInput{}, 1);
+            for (const Enemy& e : v.enemies())
+                if (e.type() == 3001 && e.sinkingInLiquid() && !layerSank) { layerSank = true; layerShot = i + 4; }
+            if (i == layerShot) shot(r, v, shots, "lava_layer_goomba_sinks");
+        }
+        std::printf("  lava layer: goomba sank %d\n", layerSank);
+        CHECK(layerSank, "LiquidLayer Lava: a Goomba falling into it sinks (BgLava in the lava list)");
+
         // In play: a Rex and Boom Boom standing on Safe Blocks (tile 138) are gone in a puff of star dust, with no points (every
         // enemy class's slot 357 is FUN_005aa3a0 -> state 0xaa "Dead", bosses included) [C]; only the main list did it before.
         v.newLevel("imsafe");

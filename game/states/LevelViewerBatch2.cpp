@@ -187,6 +187,20 @@ void LevelViewer::spawnBatch2() {
             }
         }
     }
+    // The stage-wide liquid (LiquidLayer 3 Poison / 4 Lava, or an Environment 3 theme's own lava: the same choice as
+    // drawLiquids). Demo 2.1 BgLiquidBase setup FUN_0060c630 [C] puts its rect (FUN_0060ce80: x -16 .. (width + 2) * 16,
+    // y (height - max(1, depth)) * 16 - 8 .. height * 16 + 24) in the stage's poison (+0x3dc) or lava (+0x3d0) list, the
+    // lists the pools above fill, so Mario and every object meet it the same way. Not a swim zone (only BgWater's kind 0
+    // goes in the water list) [C]. It used to be drawn only, so it hurt nobody.
+    int layer = level_.raw.value("LiquidLayer", 0), depth = 0;
+    if (layer >= 2 && layer <= 4) depth = level_.raw.value("LiquidLayerHeight", 1);
+    else if (layer != 1 && theme_.environment == 3 && missingPack_.empty()) layer = 4;
+    else layer = 0;
+    if (layer == 3 || layer == 4) {
+        const float H = static_cast<float>(level_.heightTiles), W = static_cast<float>(level_.widthTiles);
+        const WaterRect r{-16.0f, (H - static_cast<float>(std::max(1, depth))) * T - 8.0f, (W + 2.0f) * T, H * T + 24.0f};
+        (layer == 4 ? b.lava : b.hurt).push_back(r);
+    }
 }
 
 // The nearest bridge to the axe that is not being cut (GameStateCutBridge::vf3), or -1.
