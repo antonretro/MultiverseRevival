@@ -1,5 +1,8 @@
 #include "game/screens/BugReport.h"
 #include <SDL_image.h>
+#ifdef __ANDROID__
+#include <SDL_system.h>
+#endif
 #include <miniz.h>
 #include <cctype>
 #include <ctime>
@@ -70,14 +73,22 @@ std::string scrub(const std::string& text) {
 }
 
 std::string save(SDL_Renderer* r, const LevelViewer& v, const std::string& build, const std::string& screen) {
-#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__) || defined(__ANDROID__)
+#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__)
     (void)r; (void)v; (void)build; (void)screen;
     return {};
 #else
     std::error_code ec;
     fs::path dir;
+#ifdef __ANDROID__
+    // Discord report (Beta 6.5): on Android the button did nothing (the report was PC only). The app's own folder on the shared
+    // storage (Android/data/<app>/files/BugReports): reachable over USB and from file managers, no storage permission needed.
+    if (const char* ext = SDL_AndroidGetExternalStoragePath()) dir = fs::path(ext) / "BugReports";
+    else if (const char* in = SDL_AndroidGetInternalStoragePath()) dir = fs::path(in) / "BugReports";
+    else return {};
+#else
     if (char* base = SDL_GetBasePath()) { dir = fs::path(base) / "BugReports"; SDL_free(base); }
     else dir = fs::path("BugReports");
+#endif
     fs::create_directories(dir, ec);
     const std::time_t t = std::time(nullptr);
     std::tm tmv{};
