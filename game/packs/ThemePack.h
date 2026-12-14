@@ -22,7 +22,7 @@ namespace mvr::packs {
 
 constexpr int kManifestFormat = 1;  // the newest pack.json "format" this build reads
 
-enum class Kind { Style, Core, Music, Language, Legacy };
+enum class Kind { Style, Core, Music, Language, Legacy, Levels };  // Levels: a stage pack download (no style)
 enum class Status {
     Ok,                  // can be used
     NeedsNewerGame,      // format, gameVersion or a feature is newer than this build
@@ -30,7 +30,7 @@ enum class Status {
     Duplicate,           // another installed pack has the same id and wins (the higher version, then the first by name)
     Broken,              // unreadable: bad JSON, bad id, not a real .pak, no manifest ...
 };
-const char* kindName(Kind k);      // "style", "core", "music", "language", "legacy"
+const char* kindName(Kind k);      // "style", "core", "music", "language", "legacy", "levels"
 const char* statusName(Status s);  // "ok", "needs-newer-game", "missing-requirement", "duplicate", "broken"
 
 struct Credit {

@@ -146,6 +146,8 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                 return self._send(200, got[1], got[0], hd)
             if path == "/styles":
                 return self._send(200, {"styles": store.styles()})
+            if path == "/collections":  # the game's former built-in stage packs (admin.py import-official)
+                return self._send(200, {"collections": store.collections()}, headers={"Cache-Control": "public, max-age=300"})
             if path == "/levels":
                 try:
                     limit = max(1, min(100, int(q.get("limit", ["50"])[0])))
@@ -154,7 +156,8 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                     return self._err(400, "bad number")
                 quiet = q.get("list", ["browse"])[0] == "new"  # the quiet list: approved + waiting-for-review levels
                 return self._send(200, {"levels": store.list(q.get("q", [""])[0][:100], limit, offset, q.get("sort", ["new"])[0], quiet,
-                                                             q.get("style", [""])[0][:64], q.get("icons", ["0"])[0] == "1")})
+                                                             q.get("style", [""])[0][:64], q.get("icons", ["0"])[0] == "1",
+                                                             q.get("collection", [""])[0][:64])})
             m = re.fullmatch(r"/levels/by-code/([^/]{1,40})", path)
             if m:
                 return self._by_code(ip, unquote(m.group(1)))

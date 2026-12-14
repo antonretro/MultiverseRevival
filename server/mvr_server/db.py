@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS reserved_owners(name_key TEXT PRIMARY KEY, name TEXT,
 """
 
 META = ("id,public_code,title,creator,description,game_theme,theme,version,likes,downloads,created,updated,"
-        "length(code) AS code_chars,clear_ms,status,"
+        "length(code) AS code_chars,clear_ms,status,collection,source,collection_order,"
         "EXISTS(SELECT 1 FROM thumbs t WHERE t.level_id=levels.id) AS has_thumb,"
         "EXISTS(SELECT 1 FROM creator_icons c WHERE c.level_id=levels.id) AS has_creator_icon,"
         "(SELECT c.bg FROM creator_icons c WHERE c.level_id=levels.id) AS creator_bg,"
@@ -92,7 +92,9 @@ class Store:
         add = {"public_code": "TEXT", "content_hash": "TEXT", "description": "TEXT DEFAULT ''", "level_crc": "TEXT",
                "creator_id": "TEXT", "edit_key_hash": "TEXT", "version": "INTEGER DEFAULT 1", "clear_ms": "INTEGER",
                "proof": "TEXT", "status": "TEXT DEFAULT 'approved'", "updated": "REAL", "uploader_ip": "TEXT",
-               "code_version": "INTEGER", "uploader_id": "TEXT"}
+               "code_version": "INTEGER", "uploader_id": "TEXT",
+               # Beta 7: the game's own stages, moved out of the game (Anthony, Dec 14): which stage pack, from which version
+               "collection": "TEXT", "source": "TEXT", "collection_order": "INTEGER"}
         for col, typ in add.items():
             if col not in have:
                 self.db.execute(f"ALTER TABLE levels ADD COLUMN {col} {typ}")
@@ -242,7 +244,20 @@ class Store:
     def _vis(self, statuses):
         return "(" + ",".join(f"'{s}'" for s in statuses) + ")"
 
-    def list(self, q="", limit=50, offset=0, sort="new", include_pending=False, style="", icons=False):
+    def set_collection(self, lid, collection, source, order):
+        with self.lock:
+            self.db.execute("UPDATE levels SET collection=?, source=?, collection_order=? WHERE id=?", (collection, source, order, lid))
+            self.db.commit()
+
+    def collections(self):
+        """The official stage collections (the game's former built-in stages): [{collection, count, source}]."""
+        with self.lock:
+            rows = self.db.execute(
+                f"SELECT collection, COUNT(*) AS count, MIN(source) AS source FROM levels WHERE status IN {self._vis((APPROVED,))} "
+                "AND collection IS NOT NULL GROUP BY collection ORDER BY collection COLLATE NOCASE").fetchall()
+        return [dict(r) for r in rows]
+
+    def list(self, q="", limit=50, offset=0, sort="new", include_pending=False, style="", icons=False, collection=""):
         order = {"new": "created DESC, id DESC", "updated": "updated DESC, id DESC", "likes": "likes DESC, id DESC",
                  "downloads": "downloads DESC, id DESC",
                  "popular": "likes DESC, downloads DESC, id DESC"}.get(sort, "created DESC, id DESC")
@@ -251,7 +266,8 @@ class Store:
         with self.lock:
             rows = self.db.execute(
                 f"SELECT {META} FROM levels WHERE status IN {vis} AND (title LIKE ? OR creator LIKE ? OR description LIKE ?) "
-                f"AND (?='' OR game_theme=?) ORDER BY {order} LIMIT ? OFFSET ?", (like, like, like, style, style, limit, offset)).fetchall()
+                f"AND (?='' OR game_theme=?) AND (?='' OR collection=?) ORDER BY {'collection_order, id' if collection else order} "
+                "LIMIT ? OFFSET ?", (like, like, like, style, style, collection, collection, limit, offset)).fetchall()
         return [self._out(r, icons) for r in rows]
 
     def _out(self, r, icons=False):

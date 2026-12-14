@@ -152,6 +152,7 @@ bool parseKind(const std::string& s, Kind& k) {
     else if (l == "core") k = Kind::Core;
     else if (l == "music") k = Kind::Music;
     else if (l == "language") k = Kind::Language;
+    else if (l == "levels") k = Kind::Levels;
     else return false;
     return true;
 }
@@ -320,6 +321,7 @@ const char* kindName(Kind k) {
         case Kind::Music: return "music";
         case Kind::Language: return "language";
         case Kind::Legacy: return "legacy";
+        case Kind::Levels: return "levels";
     }
     return "style";
 }

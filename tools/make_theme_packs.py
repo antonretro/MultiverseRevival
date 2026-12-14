@@ -99,7 +99,9 @@ def read_theme_settings(folder):
 
 
 def walk(root, rel_root):
-    """(relative path with '/', absolute path) for every file under root, sorted."""
+    """(relative path with '/', absolute path) for every file under root, sorted (root may be one file)."""
+    if os.path.isfile(root):
+        return [(rel_root.replace('\\', '/'), root)]
     out = []
     for dp, dn, fn in os.walk(root):
         dn.sort()
@@ -137,22 +139,27 @@ def credits_of(folder, extra=()):
     return out
 
 
-def plan_groups(play, base_styles):
+def plan_groups(play, base_styles, stages=False):
+    """Every pack stands alone (Anthony, Dec 14: "every style will be separate"): a Mario style pack carries the shared
+    Resources it falls back on (sounds, jingles, music, soundfonts, fonts, text, shared sprites) and the SMB art every
+    style falls back to, so it needs no other pack. Stages are their own downloads (one per stage pack), never inside a
+    style. Identical files inside one pack are stored once."""
     def exists(rel):
         return os.path.isdir(os.path.join(play, rel))
     groups = []
-    core = []
+    shared, smb = [], []
     for f in NINTENDO_FOLDERS:
         res = f + '/Resources'
         if not exists(res):
             continue
         for top in sorted(os.listdir(os.path.join(play, res))):
-            if top != 'GameThemes':
-                core.append(res + '/' + top)
+            if top not in ('GameThemes', 'Map') and exists(res + '/' + top):
+                shared.append(res + '/' + top)
         for s in ('SMB', 'SMB1E'):
             if exists(res + '/GameThemes/' + s):
-                core.append(res + '/GameThemes/' + s)
-    groups.append(Group('MarioCore', 'core', FULL_NAMES['MarioCore'], core, ['SMB'], ['neoarc']))
+                smb.append(res + '/GameThemes/' + s)
+    base_files = shared + smb  # what any Mario style needs to work alone
+    groups.append(Group('SMB', 'style', FULL_NAMES['SMB'], smb + shared, ['SMB'], ['neoarc']))
 
     styles_dir = os.path.join(play, 'Data', 'Styles')
     fan = sorted(os.listdir(styles_dir)) if os.path.isdir(styles_dir) else []
@@ -180,10 +187,10 @@ def plan_groups(play, base_styles):
         for c in extra:
             if c not in creds:
                 creds.append(c)
-        groups.append(Group(s, 'style', FULL_NAMES.get(s, s), folders, [s], creds))
+        groups.append(Group(s, 'style', FULL_NAMES.get(s, s), folders + base_files, [s], creds))
     for pid, rel in OWN_DATA_PACKS.items():
         if exists(rel) and pid not in base_styles:
-            groups.append(Group(pid, 'style', FULL_NAMES.get(pid, pid), [rel], [pid], ['Anthony (AntonRetro)']))
+            groups.append(Group(pid, 'style', FULL_NAMES.get(pid, pid), [rel] + base_files, [pid], ['Anthony (AntonRetro)']))
     for fp in fan:
         if fp in used_fan or fp.endswith(' DEMO2') or fp in base_styles or not os.path.isdir(os.path.join(styles_dir, fp)):
             continue
@@ -194,14 +201,34 @@ def plan_groups(play, base_styles):
         except Exception:
             pass
         style = meta.get('style') or fp
-        groups.append(Group(safe_id(fp), 'style', meta.get('name') or fp, ['Data/Styles/' + fp], [style], credits_of(folder),
-                            meta.get('description', '')))
+        groups.append(Group(safe_id(fp), 'style', meta.get('name') or fp, ['Data/Styles/' + fp] + base_files, [style],
+                            credits_of(folder), meta.get('description', '')))
+
+    # Stages: one download per stage pack folder (all its copies from 2.1 / 7.8 / 2019 together), and the loose 2.1
+    # demo stages as one more. They are not in any style pack.
+    stage_folders = {}
+    loose = []
+    for f in NINTENDO_FOLDERS:
+        m = f + '/Resources/Map'
+        if not exists(m):
+            continue
+        for n in sorted(os.listdir(os.path.join(play, m))):
+            if n.startswith('.'):  # .AutoSave: the original editor's own scratch files
+                continue
+            if exists(m + '/' + n):
+                stage_folders.setdefault(n, []).append(m + '/' + n)
+            else:
+                loose.append(m + '/' + n)
+    # Stages go to the levels server (Anthony, Dec 14: tools/make_level_upload.py), so they are only built as packs on request.
+    if not stages:
+        stage_folders, loose = {}, []
+    for n, folders in sorted(stage_folders.items()):
+        groups.append(Group(safe_id('Stages ' + n), 'levels', 'Stages: ' + n, folders, [], ['neoarc']))
+    if loose:
+        groups.append(Group('Stages Demo 2.1', 'levels', 'Stages: Demo 2.1 levels', loose, [], ['neoarc']))
     if exists('Music'):
         groups.append(Group('Music', 'music', FULL_NAMES['Music'], ['Music'], [], []))
     return groups
-
-
-
 
 class PakWriter:
     """Streams an MVRPACK1 file: blobs are written as they come (identical blobs once), the index and footer at close.
@@ -367,9 +394,7 @@ def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
     manifest = {
         'format': 1, 'id': g.id, 'kind': g.kind, 'name': g.name, 'version': args.version,
         'gameVersion': args.game_version, 'styles': g.styles,
-        # MarioCore: every pack that links into it, and every Mario style (their art falls back to SMB's). Our ROM-built
-        # data folders and Music need it only when they link.
-        'requires': [] if g.id == 'MarioCore' else ['MarioCore'] if links or (g.kind == 'style' and g.id not in OWN_DATA_PACKS) else [],
+        'requires': [],  # every pack works alone
         'credits': g.credits, 'description': g.description,
     }
     icon = os.path.join(args.out, 'icons', g.id + '.png')
@@ -416,10 +441,11 @@ def main():
     ap.add_argument('--wii-max-mb', type=float, default=88.0, help='console packs bigger than this are not offered on the Wii')
     ap.add_argument('--sign', help='ed25519 key file (64 hex chars, the 32-byte seed): writes packs.json.sig and wii/packs.json.sig')
     ap.add_argument('--no-png-opt', action='store_true')
+    ap.add_argument('--stages', action='store_true', help='also build the stage packs (normally they go to the levels server)')
     ap.add_argument('--cache', help='cache folder (default <out>/.cache); keep it outside the upload folder')
     ap.add_argument('--dry-run', action='store_true', help='list the packs and their folders, write nothing')
     args = ap.parse_args()
-    groups = plan_groups(args.play, set(args.base))
+    groups = plan_groups(args.play, set(args.base), args.stages)
     if args.dry_run:
         for g in groups:
             print(f'{g.id:24s} {g.kind:6s} {len(g.folders):2d} folder(s)  {", ".join(g.folders)[:150]}')
@@ -435,7 +461,7 @@ def main():
             old = {p['id']: p for p in json.load(open(listing_path, encoding='utf-8')).get('packs', [])}
         except Exception:
             pass
-    ordered = sorted(groups, key=lambda g: g.id != 'MarioCore')  # MarioCore first: links point into it
+    ordered = groups
     variants = [False, True] if args.console else [False]
     core_links = {False: {}, True: {}}
     stats, report = {}, []

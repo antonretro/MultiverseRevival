@@ -36,6 +36,29 @@ class AdminCli(unittest.TestCase):
         self.assertEqual(self.run_admin("reserve-owner", "AntonRetro", "nothex")[0], 2)
         self.assertEqual(self.run_admin("unreserve-owner", "AntonRetro")[1].strip(), "done")
 
+    def test_import_official(self):
+        # Beta 7: the game's own stages go to the server tagged with their stage pack and source version.
+        import json
+        sys.path.insert(0, HERE)
+        from test_server import make_code
+        rows = [{"collection": "Classic", "order": 1, "file": "1-1.sfmb_map", "sources": ["Demo 2.1", "v7.8"], "code": make_code()},
+                {"collection": "Classic", "order": 2, "file": "1-2.sfmb_map", "sources": ["Demo 2.1"], "code": make_code()},
+                {"collection": "Classic", "order": 3, "file": "bad.map", "sources": ["2019"], "code": "MVR2-AAAA"}]
+        path = os.path.join(self.tmp, "levels.jsonl")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.writelines(json.dumps(r) + "\n" for r in rows)
+        self.assertIn("would add 1, already here 1, unreadable 1", self.run_admin("import-official", path, "--dry-run")[1])
+        code, out = self.run_admin("import-official", path)
+        self.assertEqual(code, 0, out)
+        self.assertIn("added 1, already here 1, unreadable 1", out)  # the second row is the same level: skipped
+        self.assertIn("added 0, already here 2", self.run_admin("import-official", path)[1])  # safe to repeat
+        s = dbm.Store(self.db)
+        self.assertEqual(s.collections(), [{"collection": "Classic", "count": 1, "source": "Demo 2.1,v7.8"}])
+        listed = s.list(collection="Classic")
+        self.assertEqual(len(listed), 1)
+        self.assertEqual((listed[0]["collection"], listed[0]["collection_order"]), ("Classic", 1))
+        s.db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

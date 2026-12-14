@@ -680,6 +680,12 @@ target_link_libraries(mvr_theme_pack_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_theme_pack_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Beta 7: the built-in stages as level codes for the levels server (tools/make_level_upload.py --tool): build/mvr_level_codes
+add_executable(mvr_level_codes tools/cpp/level_codes.cpp)
+target_link_libraries(mvr_level_codes PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_level_codes PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Theme packs, Beta 7 step 3 (mount installed packs in dependency order, folder packs, legacy): build/mvr_theme_pack_mount_tests
 add_executable(mvr_theme_pack_mount_tests tests/theme_pack_mount_test.cpp)
 target_link_libraries(mvr_theme_pack_mount_tests PRIVATE mvr_game)

@@ -19,6 +19,8 @@
   ban-ip IP / unban-ip IP / ban-creator NAME / unban-creator NAME
   export FILE.json[.gz] [--with-keys] [--all]    dump every approved level (+ preview, icon, proof) for another server
   import FILE.json[.gz] [--pending] [--with-keys] [--keep-stats]    load such a dump here (validated again, safe to repeat)
+  import-official LEVELS.jsonl [--dry-run]   the game's own stages (tools/make_level_upload.py): approved, credited to
+                          each file's creator, tagged with collection + source version; a level already here is skipped
   version show | clear | import FILE.json | set --version "1.0 Beta 4" [--build N] [--date D] [--title T] [--page URL]
           [--download windows=URL ...] [--change "line" ...]   the update notice at /version.json (no game files live on the server)
 """
@@ -162,6 +164,40 @@ elif cmd in ("ban-ip", "unban-ip", "ban-creator", "unban-creator"):
         print("this command needs a value"); sys.exit(2)
     s.ban("ip" if cmd.endswith("ip") else "creator", rest[0], on=cmd.startswith("ban"))
     print("done")
+elif cmd == "import-official":
+    import json
+    from mvr_server import levelcode
+    files = [a for a in rest if not a.startswith("--")]
+    if len(files) != 1:
+        print("usage: admin.py import-official LEVELS.jsonl [--dry-run]"); sys.exit(2)
+    added = skipped = bad = 0
+    seen = set()  # the same level twice in the file (2.1 and 7.8 copies) counts once, also in a dry run
+    for line in open(files[0], encoding="utf-8"):
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        if not r.get("code"):
+            bad += 1
+            continue
+        try:
+            info = levelcode.parse(r["code"])
+        except levelcode.LevelCodeError as e:
+            print(f"  bad {r.get('collection')}/{r.get('file')}: {e}")
+            bad += 1
+            continue
+        if info.content_hash in seen or s.find_duplicate(info.content_hash):
+            skipped += 1
+            continue
+        seen.add(info.content_hash)
+        info.title = (info.title or os.path.splitext(r.get("file", ""))[0])[:80]
+        info.creator = (info.creator or "neoarc")[:40]
+        if "--dry-run" in rest:
+            added += 1
+            continue
+        lid, code, _ = s.import_level(info, "", {"clear_ms": 0, "official": True}, dbm.APPROVED)
+        s.set_collection(lid, r.get("collection"), ",".join(r.get("sources") or []), int(r.get("order") or 0))
+        added += 1
+    print(f"{'would add' if '--dry-run' in rest else 'added'} {added}, already here {skipped}, unreadable {bad}")
 elif cmd in ("export", "import"):
     from mvr_server import transfer
     flags = {a for a in rest if a.startswith("--")}
