@@ -71,6 +71,11 @@ void LevelViewer::fitBoxToSprites() {
     const float bIdle = bigSheet ? costume::headHeight(*bigSheet, "Idle", spriteDirs_) : 0.0f;
     // Toad's 24 px is the decomp's own (Toad::vfunction232 @005c1610): it stays, whatever his sprite measures.
     if (bIdle > 0 && character::baseName(character_) != "Toad") big = std::clamp(bIdle - costume::kBoxBelowSprite, small, 30.0f);
+    // ...unless his big / suit form draws his SMALL sheet (NSMBU, NSMBWii, NSMB, NSMBR, NSMB DS, City and CandyArcade ship only
+    // ToadSmall): then the box follows the sprite actually drawn (hitbox per sprite): the small form's box, never a 24 px box
+    // around a small Toad.
+    else if (bigSheet && !mario_.frames.empty() && bigSheet->image == mario_.image)
+        big = small;
     player_.setSmallHeight(small);
     player_.setBigHeight(big);
 }

@@ -65,6 +65,9 @@ public:
     static bool hasHdPartner(SDL_Texture* tex);  // an @2x partner is registered for this picture (audits / proof logs)
     bool exists(const std::string& name) const;  // a <name>.png in any search folder (no loading)
     std::string pathOf(const std::string& name) const;  // the <name>.png get() would load ("" if none)
+    // One picture looked up in `dir` before the search folders (a style borrowing another style's hero sheet: NSMBW wears
+    // NSMBWii's ToadSmall, not the SMB folder's 8-bit one of the same name). Set before the picture is first drawn.
+    void pin(const std::string& name, const std::string& dir) { pinned_[name] = dir; exists_.erase(name); }
 
     // A themed sheet image, the original's way (Demo FUN_00613950 -> FUN_00613c90 / FUN_00613210, confirmed):
     // for each folder group: <base><suffix> for every suffix in order, then <base>Overworld, then <plain> (the sheet's
@@ -86,6 +89,14 @@ private:
     std::vector<std::string> dirs_;
     std::vector<std::vector<std::string>> tiers_;
     std::unordered_map<std::string, SDL_Texture*> cache_;
+    std::unordered_map<std::string, std::string> pinned_;  // pin(): picture name -> the folder it comes from first
+    std::vector<std::string> dirsFor(const std::string& name) const {
+        auto it = pinned_.find(name);
+        if (it == pinned_.end()) return dirs_;
+        std::vector<std::string> d{it->second};
+        d.insert(d.end(), dirs_.begin(), dirs_.end());
+        return d;
+    }
     mutable std::unordered_map<std::string, bool> exists_;
     mutable std::unordered_map<std::string, Found> themed_;  // findThemed answers (it is asked per tile per frame)
     bool hd_ = false;
@@ -116,6 +127,43 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
 void setWorldFree(bool on, SDL_Texture* worldTarget);
 bool worldFree();                                  // the free transform is set up (any target)
 void setWorldSubpixel(double ox, double oy);       // world px added to every free-mode picture (-camera fraction)
+// Options > Rough movement "On" (Demo 2.1 RoughMovement, FUN_0059caf0 [C]): while playing, each free-mode picture's spot
+// (with its interpolation offset) is cut down to a whole game pixel before the camera fraction; tiles already sit on one.
+void setWorldRough(bool on);
+// Options > Limit sprite count "On" (Demo 2.1 LimitSpriteCount 2 = 196 sprites, FUN_0058ee50 / FUN_0059caf0 [C]): with n
+// sprites this frame over the limit, each sprite of priority 36 / 40 / 46 / 47 / 59 / 70 / 71 / 77 (hazards, gizmos, items,
+// enemies, projectiles, pipes) is skipped when rand() % 100 < (n - limit) / n * 100 (DAT_00c328ec = 100.0): the old
+// consoles' flicker. Ours: n is the world pictures drawn inside SpriteFlicker scopes on the frame before. limit 0 = off.
+void beginSpriteFrame(int limit);
+struct SpriteFlicker {  // the pictures drawn while one lives are counted, and skipped by chance when `flicker`
+    explicit SpriteFlicker(bool flicker);
+    ~SpriteFlicker();
+    SpriteFlicker(const SpriteFlicker&) = delete;
+    SpriteFlicker& operator=(const SpriteFlicker&) = delete;
+    int prev;
+};
+int spriteFrameCount();  // the count beginSpriteFrame used (tests, the FPS overlay)
+// Options > Object shadow (Demo 2.1 ObjectShadow, RenderManager add-sprite FUN_005a6590 [C]): every sprite of an object
+// drawn with the flag gets a copy 3 game px right and down at priority 16, under the tile layers, coloured 0xA0555555
+// (grey) when the stage background is black, else 0x47000000. Ours, to keep the draw order: at the priority-16 point the
+// world target is swapped for a same-size layer (beginShadowLayer); the rest of the level draws into it as usual, and the
+// pictures drawn inside a ShadowScope are noted. endShadowLayer draws those notes as shadows onto the world target, then
+// the layer over them: one pass, nothing drawn twice by the game, no lag. False: not started (no world target).
+bool beginShadowLayer(SDL_Renderer* r, bool greyOnBlack);
+void endShadowLayer(SDL_Renderer* r);
+bool shadowLayerActive();
+// Frees the layer (made lazily by beginShadowLayer). Window calls it when the world target is resized or closed;
+// LevelViewer calls it every frame shadows are off (one null check), so Off costs nothing: no target, no swap.
+void releaseShadowLayer();
+struct ShadowScope {  // the pictures drawn while one (on) lives cast a shadow
+    explicit ShadowScope(bool on = true);
+    ~ShadowScope();
+    ShadowScope(const ShadowScope&) = delete;
+    ShadowScope& operator=(const ShadowScope&) = delete;
+
+private:
+    bool on_;
+};
 void worldSubpixel(double& ox, double& oy);
 // A world-space destination: the whole-pixel rect the pixel-perfect path has always used (lround(x) - cx) and the
 // float one the free path uses (x - cx). drawTexture picks one.

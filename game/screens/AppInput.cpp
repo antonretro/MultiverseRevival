@@ -417,6 +417,7 @@ bool AppContext::pollEvents() {
             }
             return false;
         }
+        if (e.type == SDL_WINDOWEVENT) noteWindowSpot(e.window.event);  // window memory (Demo 2.1 WindowRect); not consumed
         if (e.type == SDL_APP_WILLENTERBACKGROUND) {  // Android: SDL keeps pumping until this has been read, then blocks
             enterBackground();
             continue;
@@ -425,7 +426,10 @@ bool AppContext::pollEvents() {
             mvr::abilities::forgetCardTextures();
             // Device lost (every texture gone): the viewers and the editor make theirs again. A targets reset (D3D9
             // resize / alt-tab) keeps ordinary textures, so the style caches stay.
-            if (e.type == SDL_RENDER_DEVICE_RESET) LevelViewer::renderReset();
+            if (e.type == SDL_RENDER_DEVICE_RESET) {
+                LevelViewer::renderReset();
+                mvr::releaseShadowLayer();  // the Object shadow layer target is gone too: made again on the next shadow frame
+            }
             continue;
         }
         // A pad (or, on Android, a TV remote / handheld key) hides the touch overlay until the next touch. Not the phone's own
