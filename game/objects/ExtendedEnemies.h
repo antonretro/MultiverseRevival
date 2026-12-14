@@ -994,6 +994,18 @@ public:
 
     void bumpDefeat() { hp_ = 0; }  // [I]
 
+    // An attack (message 0x4a): his damage call FUN_004a1420 takes `damage` (hit::bossDamage: 8 fireball, 17 tail / hammer) of the
+    // 75, half with PowerUp (+0x7c) [C]. True when it brought him down (2000 points there [C]). No stun: that is the stomp's.
+    // [I] the 60-tick flash gates the next attack (2.1 sets it; which check reads it is not traced).
+    // While the flash after the last attack lasts (60 ticks [C]) another one is ignored: canHurt() false.
+    bool canHurt() const { return !defeated() && attackFlash_ == 0; }
+    bool hurt(int damage) {
+        if (!canHurt()) return false;
+        hp_ -= powerUp_ ? damage / 2 : damage;
+        attackFlash_ = 60;
+        return defeated();
+    }
+
     // A stomp: one hit (25 of 75, 12 with PowerUp) unless he is still in the hit stun [C]. Returns true when it took HP.
     bool stomp() {
         if (defeated() || state_ == State::Hit) return false;
@@ -1017,6 +1029,7 @@ public:
     // Returns what he throws this tick.
     template <typename SolidFn>
     Throw tick(const SolidFn& solid, float floorY, float marioX, float marioY, int footballsOut = 0, int rocksOut = 0) {
+        if (attackFlash_ > 0) --attackFlash_;
         if (defeated()) return Throw::None;
         if (state_ == State::Idle) {
             if (std::fabs(marioX - x_) > kActivateRange) return Throw::None;
@@ -1112,6 +1125,7 @@ private:
     bool clapped_ = false;
     bool runSE_ = false, clapSE_ = false;
     int hp_ = kHitPoints;
+    int attackFlash_ = 0;  // ticks left of the 60-tick flash after an attack (+0x4d = 0x3c, FUN_004a1420) [C]
     int hits_ = 0;
     int thrown_ = 0;
 };

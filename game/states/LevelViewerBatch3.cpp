@@ -1067,7 +1067,7 @@ void LevelViewer::tickDeathGhosts() {
 }
 
 void LevelViewer::drawDeathGhosts(int cx, int cy) {
-    for (const auto& g : b3_.deathGhosts) drawEnemyTypeFrame(g.type, g.anim, g.frame, g.x, g.y, g.flip, cx, cy, 180.0);
+    for (const auto& g : b3_.deathGhosts) drawEnemyTypeFrame(g.type, g.anim, g.frame, g.x, g.y, g.flip, cx, cy, 180.0, g.scale);
 }
 
 void LevelViewer::drawCratePieces(int cx, int cy) {
@@ -1490,6 +1490,11 @@ void LevelViewer::updateBatch3() {
     if (dyingTicks_ > 0) return;
     const float px = player_.x(), py = player_.y(), ph = player_.height();
     const float ml = px - player_.halfWidth(), mr = px + player_.halfWidth(), mt = py - ph, mb = py;
+    // Star Mario: every Batch 3 enemy he touches is knocked away, before its contact can hurt him. These lists had no star code.
+    // [I]: the rule the other lists use (Batch1 / Batch2: knocked away
+    // on touch); 2.1's star sender was not found in ProcessOverlappedEnemy (FUN_005cfa00), so the kind is Giant Mario's 0x10,
+    // the touch nearly every class takes (HitRules.h). Bosses keep their own rules (not in this call).
+    if (starTicks_ > 0) attackEnemies(ml - 1.0f, mt - 1.0f, mr + 1.0f, mb + 1.0f, hit::Giant, px, false);
     const float camL = static_cast<float>(camX_), camT = static_cast<float>(camY_);
     const float camR = camL + screenLayout().worldW, camB = camT + screenLayout().worldH;
     const float stageW = static_cast<float>(level_.widthTiles * T);
@@ -2090,6 +2095,11 @@ void LevelViewer::updateBatch3() {
             // The blast, Demo FUN_0047dd70 [C]: its box (vf328) grown 16 px (DAT_00c32834) each side; a crate (or POW) in it gets
             // attack kind 0xc -> class 0xd: Metal 0, Ice 6, others 3. The Bob-omb's box is 16 x 16 above its feet [I].
             attackCrates(b.x() - 8.0f - 16.0f, b.y() - 16.0f - 16.0f, b.x() + 8.0f + 16.0f, b.y() + 16.0f, 0xc);
+            // Enemies in the same box: every type 3000-3999 but itself that says yes gets message 0x4a with attack kind 0x10
+            // (uStack_3c, set just before the send, FUN_0047dd70 l.87584) [C]. The canBeHit argument is lost in the decompile; it is
+            // 0xc [I]: nothing else sends 0xc, yet Bowser, Dry Bowser, Bowser Jr, Boom Boom and Thwomp refuse exactly 0xc. So hit::
+            // Explosion gates it, and what takes it is knocked away / zeroed like a 0x10 hit. It used to pass through enemies.
+            attackEnemies(b.x() - 8.0f - 16.0f, b.y() - 16.0f - 16.0f, b.x() + 8.0f + 16.0f, b.y() + 16.0f, hit::Explosion, b.x());
         }
         if (heldBobomb_ < 0 && heldEnemy_ < 0 && carryCooldown_ == 0 && b.isIgnited() && !b.isCarried() && canCarry() &&
             std::fabs(b.x() - px) < player_.halfWidth() + 8.0f && b.y() > py - ph - 2.0f && b.y() - 16.0f < py) {

@@ -1641,9 +1641,9 @@ public:
     // attacker's +0x7c flag, shoe = a Goomba's Shoe attacker. True when a crate took the attack (vf254 said yes).
     bool attackCrates(float l, float t, float r, float b, int kind, bool big = false, bool shoe = false);
     // Message 0x4a with attack kind `kind` (game/objects/HitRules.h) to every enemy whose box touches [l, r] x [t, b], each
-    // list gated by its Demo 2.1 canBeHit rule; the ones that take it are knocked away from fromX. withMain = false skips
-    // enemies_ (for callers that keep their own loop for it). Returns how many were hit. (LevelViewerAttack.cpp)
-    int attackEnemies(float l, float t, float r, float b, int kind, float fromX, bool withMain = true);
+    // list gated by its Demo 2.1 canBeHit rule; the ones that take it are knocked away from fromX. allLists = false hits only
+    // the Batch 3 lists (Star Mario; the other lists have their own star code). Returns how many were hit. (LevelViewerAttack.cpp)
+    int attackEnemies(float l, float t, float r, float b, int kind, float fromX, bool allLists = true);  // false: Batch 3 lists only
     int attackBatch3Walkers(float l, float t, float r, float b, int kind, float fromX);  // Monty, Rocky, Magikoopa, Rex, Chuck, Pokey
     size_t crateOtherCount() const { return b3_.crateOthers.size(); }  // tests: held objects of the other lists
     // Adds what broken crates gave back to the stage lists (run once at the end of every tick; tests call it after damageCrate).

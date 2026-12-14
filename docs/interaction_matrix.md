@@ -87,12 +87,12 @@ Y = takes it. - = refuses. Rules for stateful classes are in `HitRules.h`.
 | Stretch (3044) | Y | Y | - | - | Y | Y | Y | Y | Y | fixed: tail, hammer, Giant (while out of the ground). gap: shell, blast, Skewer |
 | Boulder (3075) | Y | Y | - | Y | Y | Y | - | - | Y | fixed: tail, hammer, Giant. gap: shell |
 | Rugby Ball (3076) | Y | Y | Y | Y | Y | Y | - | - | Y | fixed: tail, hammer, Giant (own knock-away, vy -5). gap: fireball, shell |
-| Banzai Bill (3069) | Y | - | - | - | - | Y | - | - | Y | gap: hammer, Giant (its 4x picture needs a scaled death ghost) |
+| Banzai Bill (3069) | Y | - | - | - | - | Y | - | - | Y | fixed: hammer, Giant (real sprite drawn 4x as it falls) |
 | Roto Disc (3064), Ball 'n' Chain (3056) | no | - | - | - | - | Y/- | - | - | Y | fixed: Roto Disc hammer, Giant. gap: Ball 'n' Chain Giant |
-| Bowser (3008) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball (damage). fixed: Giant defeats him (HP zeroed). needs decomp: tail / hammer damage on 2.1's HP scale |
-| Bowser Jr. (3032) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball. fixed: Giant. needs decomp: tail / hammer damage |
+| Bowser (3008) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball (damage). fixed: Giant defeats him (HP zeroed). fixed: tail / hammer / Skewer take 17 of 2.1's 100 (1700 of 10000); fixed: Bob-omb blast refused (0xc) |
+| Bowser Jr. (3032) | Y | Y | Y | Y | Y | Y | - | Y | Y | ok for fireball. fixed: Giant. fixed: tail / hammer / Skewer take 17 of 2.1's 50 (1700 of 5000) |
 | Dry Bowser (3082) | Y | Y | - | Y | Y | Y | - | Y | Y | fixed: fireballs bounce off; Giant. needs decomp: tail / hammer damage |
-| Boom Boom (3042) | Y | - | Y | Y | Y | Y | - | Y | Y | fixed: Giant. needs decomp: hammer / fireball damage |
+| Boom Boom (3042) | Y | - | Y | Y | Y | Y | - | Y | Y | fixed: Giant. gap [I]: hammer / fireball damage (Revival keeps v7.8's stomp counter, not 2.1's 75 HP) |
 | Custom Enemy / Eerie (3068/3085) | Y | Y | Y* | Y | Y | Y | Y | Y | Y | partly: Custom Enemy has its own hit kinds. *fire setting 3 refuses |
 | Spike Top (3049) | Y | Y | - | Y | Y | Y | - | Y | Y | not in Demo 2.1: played as a fireproof Buzzy [I] |
 
@@ -143,10 +143,16 @@ landing hit: 4 ticks with no landing hit and no bump.
 0. Done: the Skewer calls `attackEnemies` (kind 0xd); the main fireball loop asks `hit::canBeHit` (Muncher refuses);
    fireballs take Rex, Chuck, Pokey, Monty Mole, Magikoopa and Rocky Wrench (`attackBatch3Walkers`).
 1. Fireballs on the other lists still use each list's own fire code (Bros, Ice Bros, bosses, variants): one shared call later.
-2. Banzai Bill (needs a scaled death ghost) and Ball 'n' Chain against Giant Mario. (Thwomp, Podoboo, Stretch, Boulder,
-   Rugby Ball and Roto Disc are done.)
-3. Boss damage from the tail and hammer: 2.1's damage function FUN_005acda0 gives 17 (5 in Mario state 0x23; 8 for type 4001,
-   6 for 4009; half for a Big boss), but on 2.1's boss HP scale. Revival's boss HP uses v7.8 numbers (Bowser 10000, fireball
-   1700), so 2.1's boss HP has to be read first. Giant Mario is done (kind 0x10 zeroes the HP).
-4. The Bob-omb blast against enemies (sender not read yet).
-5. Star Mario on Batch 3 enemies; lava and spikes for objects. (Items hopping on a bump: fixed, vy -4.0.)
+2. Done: Banzai Bill is knocked away by the hammer and Giant Mario; its death picture is the real Banzai sprite drawn 4x at draw
+   time (`DeathGhost::scale`). Still open: Ball 'n' Chain against Giant Mario.
+3. Done: boss damage on 2.1's scale (`hit::bossDamage`). 2.1 HP [C]: Bowser 100 (ctor FUN_00470620), Bowser Jr 50, Boom Boom 75,
+   Chargin' Chuck 75 (factory FUN_00461130). Tail / hammer / Skewer take 17, fireball 8, half with PowerUp (FUN_005acda0).
+   Revival's Bowser and Bowser Jr use v7.8's HP x100 (10000 / 5000), so the 17 becomes 1700 there: same share as 2.1. One hit
+   per 60-tick flash. Boom Boom keeps v7.8's stomp counter, so only kind 0x10 reaches him [I]. Chuck now takes 17 of 75 per
+   hit (he went down at once before). Mario state 0x23 (5 damage) is not modelled.
+   Open: Bowser's fireball damage is still v7.8's 1700 (17 of 100); 2.1 gives a fireball 8 (FUN_005acda0, type 4001), so 2.1
+   takes about twice as many fireballs. Not changed yet: it is the fireball loop's own code, flagged for a decision.
+4. Done: the Bob-omb blast (FUN_0047dd70) sends 0x4a kind 0x10 to every enemy 3000-3999 in its box (16 px round it) [C]. The
+   canBeHit gate is taken as 0xc [I], since only the bosses and Thwomp refuse 0xc and nothing else sends it.
+5. Done: Star Mario knocks away every Batch 3 enemy he touches (kind 0x10, Batch 3 lists only; the other lists keep their own
+   star code) [I: 2.1's star sender not found]. Still open: lava and spikes for objects. (Items hopping on a bump: fixed.)
