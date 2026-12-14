@@ -263,7 +263,8 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
 
         hazards("imboss6", hit::Hammer, {3042});
         CHECK(!v.batch3().boomBooms.empty() && v.batch3().boomBooms[0].hp() == 75 - 17, "Hammer on Boom Boom: 17 of 2.1's 75 HP");
-        ticks(3);  // an odd tick of his hit flash: drawn (even ones blink)
+        ticks(18);  // after his 16-tick hit flash, so he is drawn every frame
+        std::printf("  boom boom hp after the hammer: %d / %d\n", v.batch3().boomBooms.empty() ? -1 : v.batch3().boomBooms[0].hp(), BoomBoom::kHp);
         shot(r, v, shots, "hammer_boom_boom");
 
         // Banzai Bill: hammer or Giant knocks it away; its death picture falls at its own 4x size.
@@ -339,6 +340,34 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             if (i == bncShot) shot(r, v, shots, "giant_ball_n_chain");
         }
         CHECK(bncShot >= 0 && v.dyingTicksForTests() == 0, "Giant Mario walks into a Ball 'n' Chain: knocked away, Mario unhurt");
+
+        // In play: a Goomba and a Mushroom drop into a Lava pool (map object 1025): they sink (0x4e FallIntoLava, vy +0.15,
+        // FUN_00564970 / FUN_005aad60) [C]; they used to walk on through the lava untouched.
+        v.newLevel("imlava");
+        for (int tx = 12; tx <= 19; ++tx)
+            for (int ty = 13; ty < v.level().heightTiles; ++ty) v.editTile(tx, ty, 0);  // a pit
+        const int ground = v.level().tileAt(0, 13);
+        for (int ty = 9; ty < v.level().heightTiles; ++ty) v.editTile(20, ty, ground);  // its right wall
+        put(v, "MapObject", {{"Type", 1025}, {"X", 12}, {"Y", 11}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 230.0}, {"Y", 150.0}});
+        put(v, "Item", {{"Index", 8 * v.level().widthTiles + 17}, {"Type", 2002}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        bool goombaSank = false, shroomSank = false;
+        float goombaY0 = 0, goombaY1 = 0;
+        int lavaShot = -1;
+        for (int i = 0; i < 200; ++i) {
+            play(PlayerInput{}, 1);
+            for (const Enemy& e : v.enemies())
+                if (e.type() == 3001 && e.sinkingInLiquid()) {
+                    if (!goombaSank) { goombaSank = true; goombaY0 = e.y(); lavaShot = i + 6; }
+                    goombaY1 = e.y();
+                }
+            for (const Item& it : v.items()) shroomSank = shroomSank || it.sinkingInLiquid();
+            if (i == lavaShot) shot(r, v, shots, "lava_goomba_sinks");
+        }
+        std::printf("  lava: goomba sank %d (%.2f -> %.2f), mushroom sank %d\n", goombaSank, goombaY0, goombaY1, shroomSank);
+        CHECK(goombaSank && goombaY1 > goombaY0 && shroomSank, "Lava: a Goomba and a Mushroom sink in it (0x4e, vy +0.15)");
 
         // In play: a Down Skewer comes down on a Goomba walking under it (kind 0xd, FUN_00498050 [C]; it used to pass through).
         v.newLevel("imskewer");

@@ -2643,9 +2643,13 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
     for (const BoomBoom& bm : band(b3_.boomBooms, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.boomBooms, bm);
         if (bm.gone() || (bm.flash() > 0 && (bm.flash() & 2))) continue;
+        // Demo 2.1's frame pick FUN_004917f0 [C]: E_BoomBoom "Walk" / "Crouch" (state 3, the spiked shell) / "Stomped" (0x48 / 0x4a);
+        // with the shared Enemy.sprite (EnemySpriteVersion 1, e.g. SMB) walk 0x9c + (age % 32) / 8, shell 0x9a, stomped
+        // 0xa0 + (age % 8) / 4. (It drew Goomba frames 0xa9.. and a Dry Bones frame 0xb1 before.)
         const bool shell = bm.spiked();
-        const int fi = shell ? 0xb1 : (0xa9 + static_cast<int>((tick_ / 6) % 4));
-        enemyFrame(3042, shell ? "Shell" : "Walk", fi, bm.x(), bm.y(), player_.x() > bm.x(), bm.flipY() ? 180.0 : 0.0);
+        const char* anim = bm.defeated() ? "Stomped" : shell ? "Crouch" : "Walk";
+        const int fi = bm.defeated() ? 0xa0 + static_cast<int>((tick_ % 8) / 4) : shell ? 0x9a : 0x9c + static_cast<int>((tick_ % 32) / 8);
+        enemyFrame(3042, anim, fi, bm.x(), bm.y(), player_.x() > bm.x(), bm.flipY() ? 180.0 : 0.0);
     }
     for (const Bowser& db : band(b3_.dryBowsers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.dryBowsers, db);
         if (db.gone() || (db.flash() > 0 && (db.flash() & 2))) continue;

@@ -55,6 +55,20 @@ public:
     // boxes: solid boxes off the tile grid (crates, TileCollision.h SolidBox): a moving item lands on them and bounces off
     // their sides like a wall (Demo 2.1: every object moves through the same sweep, which the Crate blocks) [C].
     void tick(const CollisionFn& collisionAt, float stageGravity, const std::vector<SolidBox>* boxes = nullptr);
+    // Lava or poison (Demo 2.1 FUN_00564970: the Mushroom is one of its classes -> 0x4e, vx 0, vy +0.15) [C]: it sinks; at a
+    // solid tile under the liquid it is gone (2.1 burns it; the item's own burnt look is not read) [I]. Only an item that moves:
+    // a "stays still" item stays where the stage author put it [I].
+    void sinkInLiquid() {
+        // Only the walkers / bouncers (Mushrooms, 1-Up, Star): an item that stands where it is put (coins, Key, Big Coin,
+        // flowers, suits, Heart Container, Clock) stays, so a Key in a lava room cannot be lost (review) [I].
+        const bool mover = kind_ == Kind::Mushroom || kind_ == Kind::OneUp || kind_ == Kind::PoisonMushroom ||
+                           kind_ == Kind::RottenMushroom || kind_ == Kind::Star;
+        if (liquidSink_ || state_ != State::Active || still_ || !mover) return;
+        liquidSink_ = true;
+        vx_ = 0;
+        vy_ = 0.15f;
+    }
+    bool sinkingInLiquid() const { return liquidSink_; }
     // Rotten Mushroom: where Mario is, and whether it should run away (star).
     void setTarget(float marioX, bool flee) { targetX_ = marioX; flee_ = flee; }
     void setWinged(bool w) { winged_ = w; }
@@ -134,6 +148,7 @@ private:
     int hopCount_ = 0;  // winged hop: 0, 1 small, 2 big (tick)
     bool onGround_ = false, blocked_ = false;
     bool winged_ = false, flee_ = false;
+    bool liquidSink_ = false;  // in lava / poison (sinkInLiquid)
     bool placed_ = false;  // placed()
     bool still_ = false;   // placed(still): no walk, no fall until collected (the level's "MVRStill", ours)
     float targetX_ = 0;
