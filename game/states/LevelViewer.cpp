@@ -25,6 +25,7 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "game/objects/HitRules.h"
 #include "game/objects/NonPlayerCharacter.h"
 #include "game/objects/ObjectSprites.h"
 #include "game/objects/Platforms.h"
@@ -1724,7 +1725,12 @@ void LevelViewer::updateFireballs(bool runPressed) {
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - f.x()) < e.halfWidth() + 4 && f.y() > e.y() - e.height() - 4 && f.y() < e.y() + 4) {
-                if (!e.fireproof()) { e.knockAway(f.x()); score_ += 200; playSE("Kicked"); }  // knocked out: Goomba::vfunction54 "Kicked" (confirmed)
+                // Demo 2.1's "can be hit" table for kind 2 (HitRules.h, slot 254) [C]: Buzzy, Spike Top, Bullet Bill and the Muncher
+                // refuse it (the Muncher used to burn).
+                hit::Target tg;
+                tg.winged = e.winged();
+                tg.muncher = e.kind() == Enemy::Kind::Piranha && e.type() == 3020;
+                if (hit::canBeHit(hit::ruleForType(e.type()), hit::Fireball, tg)) { e.knockAway(f.x()); score_ += 200; playSE("Kicked"); }  // Goomba::vfunction54 "Kicked" (confirmed)
                 else playSE("HitBlock");  // FireBall::vfunction62 "HitBlock" (confirmed name; this use inferred)
                 spawnEffect(FxKind::FireBoom, f.x(), f.y());  // [I] spawn point; frames / life [C] (Effects.h)
                 f.pop();
@@ -1732,6 +1738,13 @@ void LevelViewer::updateFireballs(bool runPressed) {
             }
         }
         if (!f.alive()) continue;
+        // Monty Mole, Rocky Wrench, Magikoopa, Rex, Chargin' Chuck, Pokey: their rule takes kind 2 (base class) [C]; they had no
+        // fire code, so fireballs flew through them.
+        if (attackBatch3Walkers(f.x() - 4.0f, f.y() - 4.0f, f.x() + 4.0f, f.y() + 4.0f, hit::Fireball, f.x()) > 0) {
+            spawnEffect(FxKind::FireBoom, f.x(), f.y());
+            f.pop();
+            continue;
+        }
         // Bob-ombs (Demo 2.1 FireBall 0xfa1, enemy contact FUN_0044f2a0) [C]: canBeHit(2) through the hurt gate FUN_0047ee10;
         // a walking Bob-omb takes it (message 0x4a, type 2: knocked away, vx = fireball vx x 0.2, vy -1.0, state 9, no fuse,
         // no explosion), the fireball makes FireBoom (0x138c) and is destroyed (state 0xaa). A lit one (0x97) takes only type 6:
@@ -4047,11 +4060,37 @@ void LevelViewer::updateEnemies() {
         // on / off blocks trigger. Plain ground just bounces.
         if (e.takeWallBump()) {
             const int tx = e.wallTx(), ty = e.wallTy();
-            const uint16_t id = level_.tileAt(tx, ty);
-            const bool block = !solidCovers(tx, ty) &&  // under a Solid 1027: ground (hitBlock)
-                               (id == 1 || id == 2 || id == 0xB0 || id == 152 || noteKind(id) != NoteKind::None || custom_.def(id) != nullptr);
-            if (block && tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) hitBlock(tx, ty, true);
-            else playSE("HitBlock");
+            auto isBlock = [&](int bx, int by) {
+                if (bx < 0 || by < 0 || bx >= level_.widthTiles || by >= level_.heightTiles) return false;
+                const uint16_t id = level_.tileAt(bx, by);
+                return !solidCovers(bx, by) &&  // under a Solid 1027: ground (hitBlock)
+                       (id == 1 || id == 2 || id == 0xB0 || id == 152 || noteKind(id) != NoteKind::None || custom_.def(id) != nullptr);
+            };
+            // A big shell (Big Koopa / Size 2: 32 px tall) meets the wall along its whole height: every block in that column
+            // within its box is hit, not just the first one (Beta 6.5 row 174, Anthony: "big shells should plow through").
+            // It still bounces back off the wall after the hit, as every shell does (the bounce is 2.1's whole wall rule [C],
+            // see above); "plow" here = the full height breaks, not that the shell keeps going. A head bump (tx / ty from
+            // moveY, wallTx = the shell's own column) stays one tile. Ours, like the rule above. On / Off switches flip the
+            // whole stage, so a column of them is hit once per bump (two hits = no change).
+            int hit = 0;
+            if (e.sizeScale() > 1.0f && ty >= 0 && tx != static_cast<int>(std::floor(e.x() / T))) {
+                const int r0 = static_cast<int>(std::floor((e.y() - e.height() + 1.0f) / T));
+                const int r1 = static_cast<int>(std::floor((e.y() - 1.0f) / T));
+                bool switched = false;
+                for (int by = r0; by <= r1; ++by) {
+                    if (!isBlock(tx, by)) continue;
+                    if (level_.tileAt(tx, by) == 0xB0) {
+                        if (switched) continue;
+                        switched = true;
+                    }
+                    hitBlock(tx, by, true);
+                    ++hit;
+                }
+            } else if (isBlock(tx, ty)) {
+                hitBlock(tx, ty, true);
+                ++hit;
+            }
+            if (hit == 0) playSE("HitBlock");
         }
         // A thrown ice block that hit a wall breaks: "FrozenBlockBreak", the enemy inside is defeated (Enemy.h freeze).
         if (e.takeIceBreak()) {
@@ -5006,6 +5045,8 @@ void LevelViewer::tick() {
             if (pounding_ || poundLandAge_ >= 0) in = PlayerInput{};
             // The propeller jump needs empty hands (+0x44 == 0 [C]): carrying, Up + Jump is a normal jump.
             if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
+            // Mega Mushroom: the blocks in this tick's path break first, so the wall never stops him (row 175).
+            megaSmash(player_.vx() + (in.right ? 1.0f : in.left ? -1.0f : 0.0f), std::min(player_.vy(), 0.0f));
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             // Skid dust: the cadence stays [I]. Demo 2.1 (checked Beta 6): entering the skid state 6 plays "RunBreak" once when
             // vx > 2.0 (FUN_005d2b50 case 6, DAT_00c326e0) [C] and spawns no Dust there; the only per-tick "RunBreak" + Dust loop
@@ -5129,6 +5170,7 @@ void LevelViewer::tick() {
         if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
         if (hitFlashTicks_ > 0) --hitFlashTicks_;
         for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
+        megaSmash();  // Mega Mushroom: the blocks he touches break (row 175)
         ++playClock_;  // Options > Show realtime timer: the stage's play time in ticks
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
@@ -5198,7 +5240,12 @@ void LevelViewer::updateMusic() {
 std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dyingTicks_ > 0) return "DieFreeze";
     // Sliding down the goal pole: "Climb" (Demo 2.1 picker FUN_00659f00, state 0x30); sheets without it keep the air pose.
-    if (goal_ == Goal::Slide && look.animation("Climb")) return "Climb";
+    // Beta 6.5 row 171: many style sheets (v7.8 SMW Luigi, SMB2 Toads, ...) have "ClimbIdle" but no "Climb"; they slid in the
+    // jump pose. The still climb pose holds the pole there instead [I: a sheet the Demo picker finds nothing in].
+    if (goal_ == Goal::Slide) {
+        if (look.animation("Climb")) return "Climb";
+        if (look.animation("ClimbIdle")) return "ClimbIdle";
+    }
     if (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0) {
         if (pipeAnimHorz_) return "Walk";
         // A costume may have its own "PipeIn" / "PipeOut" (Hotel Mario faces the camera in pipes); others keep Crouch / Idle (ours).

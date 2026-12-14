@@ -891,6 +891,13 @@ target_link_libraries(mvr_b6_climb_proof PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_b6_climb_proof PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Beta 6.5 "play" bug proofs (goal walk per character, Mega smash, big shell, Buzzy vs fire, Toad, shoe in a block):
+# build/mvr_b65_play_proof <out folder> <game data folder>...
+add_executable(mvr_b65_play_proof tests/b65_play_proof.cpp)
+target_link_libraries(mvr_b65_play_proof PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_b65_play_proof PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Batch 2 objects (Boss Bridge + Axe, Bowser, Bill Blaster, Chain Chomp, Princess, Goal Post, Spring, Trampoline, Wall,
 # Water, Pixel Art): build/mvr_batch2_tests [game data folder ...] (the folders add the in-game checks)
 add_executable(mvr_batch2_tests tests/batch2_objects_test.cpp)

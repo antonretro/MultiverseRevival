@@ -73,7 +73,9 @@ public:
     // Classic Mario block bump: an active item on top of a hit brick/? block hops up and reverses away from the hit.
     void bumpFromBelow(float blockCenterX) {
         if (state_ != State::Active || kind_ == Kind::Coin || kind_ == Kind::BigCoin) return;
-        vy_ = -3.0f;
+        // Item state 0x33 (the block bump, base item handler FUN_00565770): vy -4.0 [C] (it was -3.0, the enemies' value). The
+        // sender FUN_0058a210 turns vx to point away from the block's centre [C], as below.
+        vy_ = -4.0f;
         onGround_ = false;
         if (vx_ != 0.0f) vx_ = (x_ < blockCenterX) ? -std::fabs(vx_) : std::fabs(vx_);
     }
