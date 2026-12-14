@@ -281,11 +281,17 @@ def costume_names():
         return {}
 
 
-# (pack id, name, file stems newest first, credits, description). Noob = #165 and Yumetaro = #166 in Beta 5 numbering.
+# (pack id, name, file stems newest first, credits, description). Beta 5 numbering: Noob #165, Yumetaro #166, Hotel Mario #167.
+# Anthony (Dec 14): "No costumes are in by default except for Tomataro. That's the default costume." Tomataro (Costume1000,
+# from his game Paintra) stays in the base game's Ours folder; every other costume is one of these downloads.
+BASE_COSTUMES = ['Costume1000', 'Costume164']  # Tomataro (and its Beta 5 name)
 COSTUME_PACKS = [
     ('CostumeNoob', 'Costume: Noob', ['Costume1003', 'Costume165'], ['Anthony (AntonRetro)'], 'Play as the Noob.'),
     ('CostumeYumetaro', 'Costume: Yumetaro', ['Costume1002', 'Costume166'], ['Anthony (AntonRetro)'],
      'Yumetaro from Gimmick!, sheet by Anthony (AntonRetro).'),
+    ('CostumeHotelMario', 'Costume: Hotel Mario', ['Costume1001', 'Costume167'], ['Anthony (AntonRetro)'],
+     'Mario as he looks in Hotel Mario.'),
+    ('CostumeSmiley', 'Costume: Smiley', ['Costume1004'], ['Anthony (AntonRetro)'], 'Play as Smiley.'),
 ]
 
 # The tabs of the site and the in-game Theme Packs screen, in order (packs.json "kinds").
@@ -592,6 +598,13 @@ def main():
         return
     for sub in ('packs', 'packs/3ds', 'icons', 'wii'):
         os.makedirs(os.path.join(args.out, sub), exist_ok=True)
+    # The base game's Ours keeps only Tomataro: every Ours costume file now in a costume pack is left out of the release
+    # (make_release.ps1 reads this list).
+    ours_out = sorted(f for g in groups if g.kind == 'costume' for f in g.folders
+                      if f.startswith('Ours/') and os.path.splitext(os.path.basename(f))[0] not in BASE_COSTUMES)
+    with open(os.path.join(args.out, 'base_leave_out.txt'), 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write('# Ours files that ship as costume packs, not in the base game (Tomataro stays)\n')
+        fh.writelines(f + '\n' for f in ours_out)
     args.cache = args.cache or os.path.join(args.out, '.cache')
     png_cache = os.path.join(args.cache, 'png')
     listing_path = os.path.join(args.out, 'packs.json')

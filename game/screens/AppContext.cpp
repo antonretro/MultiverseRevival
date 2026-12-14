@@ -916,6 +916,29 @@ void AppContext::startLevel(size_t index) {
     if (!clearCheck && run == Run::None) viewer.setStopAtGoal(false);  // a stop-at-goal left by the editor playtest must not leak into free play
     viewer.setPlaceholderDrawer(nullptr);
     if (!openLevelOrToast(index)) { backFromFailedLoad(); return; }  // missing / damaged file: a toast, back to the list
+    // Beta 7 (Anthony): costumes are downloads. A level that uses some the player does not have asks (once per level file)
+    // to fetch them from the server; without them the level plays with Tomataro, the built-in costume.
+    if (const std::vector<int> missing = mvr::costume::missingFor(args.dataDirs, viewer.level().raw);
+        !missing.empty() && !clearCheck && costumeAsked.insert(viewer.currentFile()).second) {
+        std::string names;
+        for (size_t i = 0; i < missing.size() && i < 3; ++i) names += (i ? ", " : "") + std::string(mvr::costume::name(missing[i]));
+        if (missing.size() > 3) names += " and " + std::to_string(missing.size() - 3) + " more";
+        const std::string q = "This level uses " + std::string(missing.size() == 1 ? "a costume" : "costumes") +
+                              " you don't have yet: " + names + ". Download from the server?";
+        askYesNo(q, "Play without", "Download", [this, missing](bool yes) {
+            if (yes) {
+                std::vector<std::string> ids;
+                for (int id : missing) ids.push_back(mvr::costume::packId(id));
+                if (packFetch.start(ids)) gameToasts.push(missing.size() == 1 ? "Downloading the costume..." : "Downloading the costumes...", false);
+            }
+            beginLevelPlay();
+        }, mvr::kit::Icon::Cloud);
+        return;
+    }
+    beginLevelPlay();
+}
+
+void AppContext::beginLevelPlay() {
     viewer.setPlaying(true);
     viewer.releaseInput();
     attractFx.clear();

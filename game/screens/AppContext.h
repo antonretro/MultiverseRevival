@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -34,6 +35,7 @@
 #include "game/levels/PlayModes.h"
 #include "game/levels/Tutorial.h"
 #include "game/levels/WorldMap.h"
+#include "game/packs/PackFetch.h"
 #include "game/screens/AppScreen.h"
 #include "game/screens/BugReportDialog.h"
 #include "game/screens/Display.h"
@@ -122,6 +124,11 @@ struct AppContext {
     // afterDeath: the intro after a death / time-up (2.1 keeps the hero then: no character select).
     void showIntro(bool afterDeath = false);
     void startLevel(size_t index);
+    void beginLevelPlay();  // startLevel's second half (after the missing-costume question, if any)
+    // Beta 7 missing-pack prompt: a level naming costumes that are not installed asks once per level file to download them
+    // (game/packs/PackFetch.h); tick() mounts each as it arrives.
+    mvr::packs::PackFetch packFetch;
+    std::set<std::string> costumeAsked;
     void startFromTitle(size_t index);
     LevelViewer::Event clearCheckEvent(LevelViewer::Event ev);
     void ensurePacks();

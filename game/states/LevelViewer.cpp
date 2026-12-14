@@ -1535,8 +1535,14 @@ void LevelViewer::updateItems() {
             score_ += costume::kPoints;
             // ours: the stage's Random pool (editor), empty in original levels; read defensively (Costume.h)
             const std::vector<int> pool = costume::readPool(level_.raw);
-            const int id = costume::pickWithPool(it.type(), pool, costume::readPoolOnce(level_.raw), &poolPick_,
-                                                 [] { return std::rand(); });
+            int id = costume::pickWithPool(it.type(), pool, costume::readPoolOnce(level_.raw), &poolPick_,
+                                           [] { return std::rand(); });
+            // Beta 7 (Anthony): costumes are downloads, Tomataro is built in. A plain random shroom picks from the
+            // installed ones; a costume that is not installed gives Tomataro.
+            if (it.type() == costume::kMysteryType && pool.empty())
+                if (const std::vector<int> have = costume::installed(dataDirs_); !have.empty())
+                    id = have[static_cast<size_t>(std::rand()) % have.size()];
+            id = costume::orDefault(dataDirs_, id);
             if (costume_ != id) wearCostume(id);
             continue;
         }

@@ -369,6 +369,65 @@ std::vector<int> available(const std::vector<std::string>& dataDirs) {
     return {ids.begin(), ids.end()};
 }
 
+std::vector<int> installed(const std::vector<std::string>& dataDirs) {
+    std::vector<int> ids = available(dataDirs);
+    for (int id : oursAvailable()) ids.push_back(id);
+    return ids;
+}
+
+bool isInstalled(const std::vector<std::string>& dataDirs, int id) {
+    if (id < 0) return false;
+    if (isOurs(id)) {
+        const auto ours = oursAvailable();
+        return std::find(ours.begin(), ours.end(), id) != ours.end();
+    }
+    for (const auto& d : dataDirs)
+        if (vfs::exists(costumeDir(d) / (fileStem(id) + ".png"))) return true;
+    return false;
+}
+
+int orDefault(const std::vector<std::string>& dataDirs, int id) {
+    if (id < 0 || isInstalled(dataDirs, id)) return id;
+    return isInstalled(dataDirs, kPaintra) ? kPaintra : -1;
+}
+
+std::vector<int> missingFor(const std::vector<std::string>& dataDirs, const nlohmann::json& level) {
+    std::set<int> want;
+    auto items = [&](const nlohmann::json& stage) {
+        const auto it = stage.find("Item");
+        if (it == stage.end() || !it->is_array()) return;
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            if (const int ours = itemCostumeOf(o); ours >= 0) want.insert(ours);
+            else if (const int n = specificCostume(o.value("Type", 0)); n >= 0) want.insert(n);
+        }
+    };
+    if (!level.is_object()) return {};
+    items(level);
+    if (const auto subs = level.find("SubStage"); subs != level.end() && subs->is_array())
+        for (const auto& s : *subs)
+            if (s.is_object()) items(s);
+    for (int id : readPool(level)) want.insert(id);
+    std::vector<int> out;
+    for (int id : want)
+        if (!isInstalled(dataDirs, id) && !packId(id).empty()) out.push_back(id);
+    return out;
+}
+
+std::string packId(int id) {
+    switch (id) {  // tools/make_theme_packs.py COSTUME_PACKS
+        case kNoob: return "CostumeNoob";
+        case kYumetaro: return "CostumeYumetaro";
+        case kHotelMario: return "CostumeHotelMario";
+        case kSmiley: return "CostumeSmiley";
+        default: break;
+    }
+    if (id < 0 || isOurs(id)) return {};  // Tomataro is built in; an unknown one of ours has no pack
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "Costume%03d", id);
+    return buf;
+}
+
 std::string oursDir() {
     std::vector<fs::path> tries;
     if (char* base = SDL_GetBasePath()) {

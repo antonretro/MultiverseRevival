@@ -111,6 +111,16 @@ std::string animationFor(const std::string& marioAnim);
 // ---- sheets
 // Every CostumeNNN.png number in <data>/Resources/Sprite/Costumes of any data folder (sorted, unique).
 std::vector<int> available(const std::vector<std::string>& dataDirs);
+// Beta 7 (Anthony, Dec 14): "No costumes are in by default except for Tomataro. That's the default costume." Every other
+// costume is a download (one pack each). installed() = available() + oursAvailable(): what a random Mystery Mushroom
+// picks from. orDefault(): `id` when its sheet is installed, else Tomataro (or -1, no costume, without Tomataro either).
+std::vector<int> installed(const std::vector<std::string>& dataDirs);
+bool isInstalled(const std::vector<std::string>& dataDirs, int id);
+int orDefault(const std::vector<std::string>& dataDirs, int id);
+// The costumes a level names (set-costume items 2801+N, ours in "MVRCostume", the Random pool) that are not installed:
+// the missing-pack prompt offers their packs ("Costume%03d" / our pack ids, packId()).
+std::vector<int> missingFor(const std::vector<std::string>& dataDirs, const nlohmann::json& level);
+std::string packId(int id);  // "Costume042", "CostumeNoob", ...; "" for Tomataro (built in) and unknown numbers
 struct Sheet {
     int id = -1;
     SpriteSheet sheet;    // frames + named animations; sheet.image = absolute PNG path without ".png"

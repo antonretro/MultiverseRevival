@@ -178,6 +178,7 @@ add_library(mvr_game STATIC
     game/levels/ImportOld.cpp
     game/levels/PlayModes.cpp
     game/levels/PackMaker.cpp
+    game/packs/PackFetch.cpp
     game/levels/Adventure.cpp
     game/levels/Tutorial.cpp
     game/levels/WorldMap.cpp

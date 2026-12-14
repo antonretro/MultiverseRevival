@@ -101,6 +101,8 @@ static mvr::kit::Area areaFor(mvr::ScreenId id) {
 }
 
 void AppContext::tick() {
+    // Beta 7: a missing costume downloading in the background is mounted as soon as it arrives (wearable at the next shroom).
+    if (const mvr::packs::PackFetch::Done d = packFetch.poll(); d.finished) gameToasts.push(d.message, !d.ok);
     if (args.botWatch && screen == ScreenId::Editor && editor) {  // --bot-watch: "Watch bot play" at once, quit once it is over
         static int phase = 0, wait = 0, tries = 0;
         if (phase == 0 && ++wait > 30) {
