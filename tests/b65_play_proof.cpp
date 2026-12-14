@@ -1,0 +1,333 @@
+// Beta 6.5 "play" worker proof shots (offscreen, software). Each scenario builds a small stage in code, plays it and writes
+// a PNG strip; the numbers it prints are the checks.
+// Run: build/mvr_b65_play_proof <out folder> <game data folder> [more folders]
+//   goal_<style>_<character>.png  pole slide / walk / at the castle (rows 171 + Discord "Luigi ignores the castle")
+//   mega_smash.png                Mega Mario walking into a brick / ? block wall (row 175)
+//   big_shell.png                 a big (PowerUp) Koopa shell kicked into a 2-high brick wall (row 174)
+//   buzzy_fire.png                fireballs at a walking Buzzy Beetle and a Goomba (row 172)
+//   toad_pick.png                 Toad chosen: plays as Toad (#10)
+//   shoe_block.png                Kuribo's Shoe out of a ? block (#25)
+// The PNGs show the original art: keep them local.
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <vector>
+#include "game/states/LevelViewer.h"
+
+namespace fs = std::filesystem;
+using namespace mvr;
+
+static SDL_Renderer* gR = nullptr;
+static SDL_Texture* gWorld = nullptr;
+static std::string gOut;
+static int gFail = 0;
+#define CHECK(c, ...) do { if (!(c)) { ++gFail; std::printf("FAIL: " __VA_ARGS__); std::printf("\n"); } else { std::printf("ok: " __VA_ARGS__); std::printf("\n"); } } while (0)
+
+static SDL_Surface* frame(LevelViewer& v) {
+    SDL_SetRenderTarget(gR, gWorld);
+    v.render(1.0);
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(gR, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+    SDL_SetRenderTarget(gR, nullptr);
+    return s;
+}
+
+// A strip of whole frames, scaled 2x.
+struct Strip {
+    std::vector<SDL_Surface*> shots;
+    void add(LevelViewer& v) { shots.push_back(frame(v)); }
+    void save(const std::string& name) {
+        if (shots.empty()) return;
+        SDL_Surface* out = SDL_CreateRGBSurfaceWithFormat(0, 416 * 2 * static_cast<int>(shots.size()), 240 * 2, 32, SDL_PIXELFORMAT_ARGB8888);
+        for (size_t i = 0; i < shots.size(); ++i) {
+            SDL_Rect d{static_cast<int>(i) * 832, 0, 832, 480};
+            SDL_BlitScaled(shots[i], nullptr, out, &d);
+            SDL_FreeSurface(shots[i]);
+        }
+        shots.clear();
+        const std::string p = (fs::path(gOut) / (name + ".png")).string();
+        IMG_SavePNG(out, p.c_str());
+        SDL_FreeSurface(out);
+        std::printf("wrote %s\n", p.c_str());
+    }
+};
+
+static void run(LevelViewer& v, const PlayerInput& in, int ticks) {
+    for (int t = 0; t < ticks; ++t) {
+        v.setTestInput(in);
+        v.tick();
+        if (v.takeEvent() != LevelViewer::Event::None) {}
+    }
+}
+
+static int groundTop(LevelViewer& v) { return v.level().heightTiles - 3; }
+
+static void blank(LevelViewer& v, const std::string& style, const char* name) {
+    v.newLevel(name);
+    v.levelData()["GameTheme"] = style;
+    v.applySettings();
+}
+
+static void addEvent(LevelViewer& v, int type, float x, float y, nlohmann::json extra = nlohmann::json::object()) {
+    nlohmann::json o = {{"Type", type}, {"X", x}, {"Y", y}};
+    for (auto it = extra.begin(); it != extra.end(); ++it) o[it.key()] = it.value();
+    v.levelData()["EventObject"].push_back(o);
+}
+
+int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    if (argc < 3) { std::printf("usage: mvr_b65_play_proof <out folder> <data folder>...\n"); return 2; }
+    gOut = argv[1];
+    fs::create_directories(gOut);
+    const std::vector<std::string> dirs(argv + 2, argv + argc);
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("b65 play", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
+    gR = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    gWorld = SDL_CreateTexture(gR, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+    LevelViewer v(gR, dirs);
+    const std::string only = std::getenv("B65_ONLY") ? std::getenv("B65_ONLY") : "";
+    auto want = [&](const char* s) { return only.empty() || only.find(s) != std::string::npos; };
+
+    // ---- goal: every character, a few styles ----
+    if (want("goal")) {
+        const char* styles[] = {"SMB", "SMW", "SMB2", "SMB3"};
+        const char* chars[] = {"Mario", "Luigi", "Toad", "YellowToad"};
+        for (const char* style : styles)
+            for (const char* who : chars) {
+                blank(v, style, "goal");
+                const float gy = static_cast<float>(groundTop(v) * 16);
+                const float poleX = 20 * 16 + 8, castleX = 26 * 16 + 8;
+                addEvent(v, 6001, poleX, gy);
+                addEvent(v, 6002, castleX, gy);
+                v.applySettings();
+                v.setCharacter(who);
+                v.startPlaytest(poleX - 60, gy);
+                PlayerInput right; right.right = true;
+                PlayerInput none;
+                int t = 0;
+                while (!v.goalSequenceRunning() && t < 300) { run(v, right, 1); ++t; }
+                const bool grabbed = v.goalSequenceRunning();
+                Strip s;
+                run(v, none, 14);
+                s.add(v);  // sliding
+                const bool slidePic = v.lastPlayerPicture().valid;
+                const std::string slideImg = v.lastPlayerPicture().image;
+                run(v, none, 60);
+                s.add(v);  // walking
+                float lastX = v.playerX();
+                run(v, none, 240);
+                s.add(v);  // at the castle (hidden behind the door)
+                const float endX = v.playerX();
+                const bool hidden = !v.lastPlayerPicture().valid;
+                run(v, none, 120);
+                const float endX2 = v.playerX();
+                std::printf("goal %s %s: grabbed %d slidePic %d (%s) walkX %.0f endX %.0f -> %.0f castleX %.0f hidden %d character %s\n", style, who,
+                            grabbed, slidePic, slideImg.c_str(), lastX, endX, endX2, castleX, hidden, v.character().c_str());
+                CHECK(grabbed && hidden && std::fabs(endX - castleX) < 4.0f && endX2 == endX, "%s %s stops at the castle and is hidden", style, who);
+                s.save(std::string("goal_") + style + "_" + who);
+            }
+        v.setCharacter("Mario");
+    }
+
+    // ---- Mega Mario smashes a wall (row 175) ----
+    if (want("mega")) {
+        blank(v, "SMB", "mega");
+        const int g = groundTop(v);
+        for (int ty = g - 6; ty < g; ++ty) {
+            v.editTile(14, ty, 1);  // bricks
+            v.editTile(15, ty, ty == g - 2 ? 2 : 1);  // one ? block
+            v.editTile(17, ty, 5);  // used blocks
+        }
+        v.applySettings();
+        v.startPlaytest(8 * 16, static_cast<float>(g * 16));
+        v.setPowerState(true, static_cast<int>(powerup::Form::Giant));
+        PlayerInput right; right.right = true;
+        Strip s;
+        run(v, PlayerInput{}, 30);
+        s.add(v);
+        run(v, right, 40);
+        s.add(v);
+        run(v, right, 50);
+        s.add(v);
+        int left = 0;
+        for (int ty = g - 6; ty < g; ++ty)
+            for (int tx : {14, 15, 17}) left += v.level().tileAt(tx, ty) != 0 ? 1 : 0;
+        std::printf("mega: x %.0f, blocks left in the wall %d\n", v.playerX(), left);
+        CHECK(v.playerX() > 18 * 16 && left <= 6, "Mega Mario walks through the brick / ? / used wall (the rows above his head may stay)");
+        s.save("mega_smash");
+    }
+
+    // ---- a big shell breaks a 2-high brick wall (row 174) ----
+    if (want("shell")) {
+        blank(v, "SMB", "shell");
+        const int g = groundTop(v);
+        for (int ty = g - 2; ty < g; ++ty) v.editTile(16, ty, 1);
+        v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3002}, {"X", 12 * 16 + 8}, {"Y", g * 16}, {"PowerUp", true}}});
+        v.applySettings();
+        v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+        v.setPowerState(true, 0);
+        const auto& es = v.enemies();
+        std::printf("shell: %zu enemies, big %d\n", es.size(), es.empty() ? 0 : es[0].sizeScale() > 1.0f);
+        // Stomp it, then kick it right.
+        PlayerInput right; right.right = true;
+        Strip s;
+        run(v, PlayerInput{}, 10);
+        int t = 0;
+        while (t < 400 && !es.empty() && es[0].state() == Enemy::State::Walk) {
+            PlayerInput in;
+            in.right = v.playerX() < es[0].x() - 2;
+            in.left = v.playerX() > es[0].x() + 2;
+            in.jump = (t / 30) % 2 == 0;
+            run(v, in, 1);
+            ++t;
+        }
+        s.add(v);
+        // Walk back left of the shell and run into it to kick it toward the wall.
+        PlayerInput left; left.left = true;
+        run(v, left, 40);
+        run(v, right, 60);
+        s.add(v);
+        run(v, PlayerInput{}, 30);
+        s.add(v);
+        const int bricks = (v.level().tileAt(16, g - 1) != 0) + (v.level().tileAt(16, g - 2) != 0);
+        std::printf("shell: state %d, bricks left %d\n", es.empty() ? -1 : static_cast<int>(es[0].state()), bricks);
+        CHECK(bricks == 0, "a big shell breaks both bricks of the 2-high wall");
+        s.save("big_shell");
+    }
+
+    // ---- fireballs vs Buzzy Beetle (row 172) ----
+    if (want("fire")) {
+        blank(v, "SMB", "fire");
+        const int g = groundTop(v);
+        v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3017}, {"X", 14 * 16}, {"Y", g * 16}}, {{"Type", 3001}, {"X", 30 * 16}, {"Y", g * 16}}});
+        v.applySettings();
+        v.startPlaytest(9 * 16, static_cast<float>(g * 16));
+        v.setPowerState(true, static_cast<int>(powerup::Form::Fire));
+        Strip s;
+        PlayerInput fire; fire.run = true;
+        run(v, PlayerInput{}, 20);
+        for (int k = 0; k < 6; ++k) { run(v, fire, 2); run(v, PlayerInput{}, 6); if (k == 1) s.add(v); }
+        run(v, PlayerInput{}, 10);
+        s.add(v);
+        const auto& es = v.enemies();
+        bool buzzyAlive = false;
+        for (const Enemy& e : es) if (e.type() == 3017) buzzyAlive = e.state() == Enemy::State::Walk;
+        CHECK(buzzyAlive, "a walking Buzzy Beetle survives fireballs");
+        // The Goomba still burns: walk over, throw.
+        v.startPlaytest(25 * 16, static_cast<float>(g * 16));
+        v.setPowerState(true, static_cast<int>(powerup::Form::Fire));
+        run(v, PlayerInput{}, 10);
+        for (int k = 0; k < 6; ++k) { run(v, fire, 2); run(v, PlayerInput{}, 8); }
+        bool goombaDown = false;
+        for (const Enemy& e : es) if (e.type() == 3001) goombaDown = e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone;
+        CHECK(goombaDown, "a Goomba still burns");
+        s.save("buzzy_fire");
+    }
+
+    // ---- Toad chosen plays as Toad (#10) ----
+    if (want("toad")) {
+        Strip s;
+        for (const char* style : {"SMB", "SMB3", "NSMBU"}) {
+            blank(v, style, "toad");
+            v.setCharacter("Toad");
+            v.startPlaytest(6 * 16, static_cast<float>(groundTop(v) * 16));
+            run(v, PlayerInput{}, 20);
+            s.add(v);
+            std::printf("toad %s: character %s picture %s\n", style, v.character().c_str(), v.lastPlayerPicture().image.c_str());
+            CHECK(v.character() == "Toad", "%s: Toad plays as Toad", style);
+        }
+        v.setCharacter("Mario");
+        s.save("toad_pick");
+    }
+
+    // ---- Kuribo's Shoe out of a ? block (#25) ----
+    if (want("shoe")) {
+        blank(v, "SMB", "shoe");
+        const int g = groundTop(v);
+        v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+        v.editTile(10, g - 4, 2);
+        v.setItemAt(10, g - 4, 8004);
+        Strip s;
+        s.add(v);
+        v.hitBlockForTests(10, g - 4);
+        run(v, PlayerInput{}, 30);
+        s.add(v);
+        CHECK(v.level().tileAt(10, g - 4) == 5, "the ? block is used after the hit");
+        s.save("shoe_block");
+    }
+
+    // ---- a Down skewer smashes the crate under its tip (#39: the crate box used the old direction table) ----
+    if (want("skewer")) {
+        blank(v, "SMB", "skewer");
+        const int g = groundTop(v);
+        // Skewer hanging from a ceiling block row at tile 4, Direction 0 (Down), Length 6; a 1x1 crate on the ground under it,
+        // a second crate 3 tiles to its right (the old box reached there).
+        for (int tx = 14; tx <= 22; ++tx) v.editTile(tx, g - 9, 4);
+        v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3045}, {"X", 16 * 16 + 8}, {"Y", (g - 8) * 16}, {"Direction", 0}, {"Length", 6}}});
+        v.levelData()["EventObject"] = nlohmann::json::array({{{"Type", 6065}, {"X", 16 * 16 + 8}, {"Y", g * 16}, {"Width", 1}, {"Height", 1}},
+                                                              {{"Type", 6065}, {"X", 21 * 16 + 8}, {"Y", g * 16}, {"Width", 1}, {"Height", 1}}});
+        v.applySettings();
+        v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+        auto crates = [&](float& underX) {
+            int n = 0;
+            underX = -1;
+            for (const auto& gz : v.batch3().gizmos)
+                if (gz.active && gz.type == 6065 && gz.crateHp >= 1) { ++n; if (gz.x < 18 * 16) underX = gz.x; }
+            return n;
+        };
+        float under = 0;
+        Strip s;
+        run(v, PlayerInput{}, 100);
+        s.add(v);
+        const int before = crates(under);
+        run(v, PlayerInput{}, 120);
+        s.add(v);
+        const int after = crates(under);
+        std::printf("skewer: crates %d -> %d (the one under it %s)\n", before, after, under < 0 ? "gone" : "still there");
+        CHECK(before == 2 && after == 1 && under < 0, "the Down skewer breaks the crate under it, not the one beside it");
+        s.save("skewer_crate");
+    }
+
+    // ---- #53: stomp a Koopa and pick up its shell (with the CarryObject card the stage allows) ----
+    if (want("carry")) {
+        blank(v, "SMB", "carry");
+        const int g = groundTop(v);
+        v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3002}, {"X", 9 * 16}, {"Y", g * 16}}});
+        v.applySettings();
+        v.startPlaytest(4 * 16, static_cast<float>(g * 16));
+        std::printf("carry: ability flags 0x%x carry %d\n", v.abilityFlags(), v.hasAbility(1));
+        const auto& es = v.enemies();
+        Strip s;
+        int t = 0;
+        while (t < 300 && !es.empty() && es[0].state() == Enemy::State::Walk) {  // hop on it
+            PlayerInput in;
+            in.right = v.playerX() < es[0].x() - 2;
+            in.left = v.playerX() > es[0].x() + 2;
+            in.jump = (t / 30) % 2 == 0;
+            run(v, in, 1);
+            ++t;
+        }
+        run(v, PlayerInput{}, 30);
+        s.add(v);
+        PlayerInput grab; grab.run = true;
+        grab.right = !es.empty() && es[0].x() > v.playerX();
+        grab.left = !grab.right;
+        for (int k = 0; k < 60 && v.heldEnemy() < 0; ++k) run(v, grab, 1);
+        PlayerInput hold; hold.run = true;
+        run(v, hold, 20);
+        s.add(v);
+        CHECK(v.heldEnemy() >= 0, "the stomped Koopa's shell is picked up with Run");
+        s.save("carry_shell");
+    }
+
+    SDL_DestroyRenderer(gR);
+    SDL_DestroyWindow(win);
+    SDL_Quit();
+    std::printf("%d failure(s)\n", gFail);
+    return gFail ? 1 : 0;
+}
