@@ -569,6 +569,25 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.objectShadow == 2, "ObjectShadow is saved and loaded");
         }
+        {  // Window memory (Demo 2.1 "WindowRect"): saved only once known, read back; a tiny or broken rect is ignored
+            GameConfig wc;
+            CHECK(wc.toJson().find("WindowRect") == std::string::npos, "no WindowRect is written before the window has a spot");
+            wc.windowX = -20;
+            wc.windowY = 64;
+            wc.windowW = 1280;
+            wc.windowH = 744;
+            wc.windowMaximized = true;
+            GameConfig back;
+            back.fromJson(wc.toJson());
+            CHECK(back.windowX == -20 && back.windowY == 64 && back.windowW == 1280 && back.windowH == 744 && back.windowMaximized,
+                  "WindowRect + WindowMaximized are saved and loaded");
+            GameConfig tiny;
+            tiny.fromJson(R"({"WindowRect": [10, 10, 40, 30], "WindowMaximized": true})");
+            CHECK(tiny.windowW == 0 && !tiny.windowMaximized, "a too-small WindowRect is ignored (the window opens centred)");
+            GameConfig bad;
+            bad.fromJson(R"({"WindowRect": [10, "x", 800, 600]})");
+            CHECK(bad.windowW == 0, "a broken WindowRect is ignored");
+        }
         o.update(press(&UiInput::down));  // HD textures
         const bool hdBefore = o.config.hdTextures;
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.hdTextures != hdBefore,

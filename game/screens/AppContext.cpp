@@ -486,6 +486,8 @@ void AppContext::runLoop() {
 }
 
 void AppContext::shutdown() {
+    // Window memory: the last spot / size goes to the config file (only if it changed; the profile sync is not needed here).
+    if (windowSpotDirty && !config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     mvr::loading::setPresenter({});  // the presenter captures this AppContext; nothing may call it after app.reset() (review)
     pads.shutdown();
     workshop.shutdown();
@@ -598,9 +600,63 @@ void AppContext::applyWindow() {
         SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
         if (args.hidden) SDL_HideWindow(w);  // --hidden: a screenshot run does not show a window on the desktop
     } else if (!config.fullscreen) {
-        SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
-        SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        // Window memory (Demo 2.1 "WindowRect"): at start the window opens where it was closed, if that spot is still on a
+        // screen (its top 40 px at least 100 x 20 px inside a display's usable area; too big = cut to that display).
+        // Afterwards an Options change keeps the window where the player put it; only a new Zoom sizes it again (ours:
+        // before, every Options change snapped the window back to the zoom size, centred).
+        bool placed = false;
+#if defined(__3DS__) || defined(__WIIU__)
+        constexpr bool kRememberSpot = false;  // a console screen has one fixed window
+#else
+        constexpr bool kRememberSpot = true;
+#endif
+        if (kRememberSpot && !windowPlaced && !args.hidden && config.windowW > 0 && config.windowH > 0) {
+            for (int d = 0, n = SDL_GetNumVideoDisplays(); d < n && !placed; ++d) {
+                SDL_Rect b{}, hit{};
+                if (SDL_GetDisplayUsableBounds(d, &b) != 0) continue;
+                const SDL_Rect top{config.windowX, config.windowY, config.windowW, 40};
+                if (!SDL_IntersectRect(&top, &b, &hit) || hit.w < 100 || hit.h < 20) continue;
+                SDL_SetWindowSize(w, std::min(config.windowW, b.w), std::min(config.windowH, b.h));
+                SDL_SetWindowPosition(w, config.windowX, config.windowY);
+                if (config.windowMaximized) SDL_MaximizeWindow(w);
+                placed = true;
+            }
+        }
+        if (!placed && (!windowPlaced || config.zoom != windowZoomApplied)) {
+            SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
+            SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        }
     }
+    windowPlaced = true;
+    windowZoomApplied = config.zoom;
+}
+
+void AppContext::noteWindowSpot(unsigned char ev) {
+#if !defined(__ANDROID__) && !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)
+    if (!windowPlaced || args.hidden || args.forceW > 0 || config.fullscreen) return;  // shots / tests never move the saved spot
+    SDL_Window* w = window.sdlWindow();
+    if (!w) return;
+    const Uint32 f = SDL_GetWindowFlags(w);
+    if (f & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) return;
+    if (ev == SDL_WINDOWEVENT_MAXIMIZED || ev == SDL_WINDOWEVENT_RESTORED) {
+        const bool maxed = (f & SDL_WINDOW_MAXIMIZED) != 0;
+        if (maxed != config.windowMaximized) windowSpotDirty = true;
+        config.windowMaximized = maxed;
+    }
+    if (f & SDL_WINDOW_MAXIMIZED) return;  // keep the normal size and spot to come back to
+    if (ev != SDL_WINDOWEVENT_MOVED && ev != SDL_WINDOWEVENT_SIZE_CHANGED && ev != SDL_WINDOWEVENT_RESTORED) return;
+    int x = 0, y = 0, ww = 0, wh = 0;
+    SDL_GetWindowPosition(w, &x, &y);
+    SDL_GetWindowSize(w, &ww, &wh);
+    if (ww < 200 || wh < 150) return;
+    if (x != config.windowX || y != config.windowY || ww != config.windowW || wh != config.windowH) windowSpotDirty = true;
+    config.windowX = x;
+    config.windowY = y;
+    config.windowW = ww;
+    config.windowH = wh;
+#else
+    (void)ev;
+#endif
 }
 
 void AppContext::openUpdate() {  // the "Update available" screen (title notice: U key or a click / tap on it)

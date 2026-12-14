@@ -22,6 +22,10 @@ struct GameConfig {
     int volumeSE = 100;    // 0..100
     int zoom = 3;          // window = 416x240 times this (1..kMaxZoom)
     bool fullscreen = false;
+    // "WindowRect" [x, y, w, h] + "WindowMaximized" (Demo 2.1, 2019 and 7.8 save MarioConfig "WindowRect" / "WindowPlacement"):
+    // the windowed game opens where and as big as it was. windowW 0 = none saved (centred at ZoomFactor). Desktop only.
+    int windowX = 0, windowY = 0, windowW = 0, windowH = 0;
+    bool windowMaximized = false;
     // UI size, a plain percentage (Options slider 50..125, steps of 5; Anthony: "why can't we just have a slider for
     // percentages" and "why does it keep changing the values"): saved as "UiScalePercent" and read back as is, never
     // remapped. 100 = the menus at a normal PC game's size (1080p: ~17 px body text), 125 = the largest (the menus' own

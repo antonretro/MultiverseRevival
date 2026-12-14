@@ -100,6 +100,10 @@ std::string GameConfig::toJson() const {
     j["VolumeSE"] = volumeSE;
     j["ZoomFactor"] = zoom;
     j["BorderlessWindow"] = fullscreen;
+    if (windowW > 0 && windowH > 0) {
+        j["WindowRect"] = {windowX, windowY, windowW, windowH};
+        j["WindowMaximized"] = windowMaximized;
+    }
     j["WallJump"] = wallJump;
     j["SpentBlocksVanish"] = spentBlocksVanish;
     j["UiScalePercent"] = uiScalePercent;  // a plain number, read back as is (the old "UiScale" is no longer written)
@@ -197,6 +201,21 @@ bool GameConfig::fromJson(std::string_view text) {
     num("VolumeSE", volumeSE, 0, 100);
     num("ZoomFactor", zoom, 1, kMaxZoom);
     flag("BorderlessWindow", fullscreen);
+    if (auto it = j.find("WindowRect"); it != j.end() && it->is_array() && it->size() == 4) {
+        int v[4] = {};
+        bool good = true;
+        for (int i = 0; i < 4; ++i) {
+            if (!(*it)[i].is_number_integer()) { good = false; break; }
+            v[i] = std::clamp((*it)[i].get<int>(), -100000, 100000);
+        }
+        if (good && v[2] >= 200 && v[3] >= 150) {  // a usable size; anything else is ignored (centred at ZoomFactor)
+            windowX = v[0];
+            windowY = v[1];
+            windowW = v[2];
+            windowH = v[3];
+            flag("WindowMaximized", windowMaximized);
+        }
+    }
     flag("WallJump", wallJump);
     flag("SpentBlocksVanish", spentBlocksVanish);
     if (j.contains("UiScalePercent")) {
