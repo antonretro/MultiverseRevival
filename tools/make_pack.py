@@ -71,7 +71,9 @@ def optimize_png(data, cache_dir):
     same mode, palette, transparency and pixels as the original; otherwise the original bytes are kept. Results are cached
     by content hash in cache_dir (the first pack is slow, later ones are fast)."""
     h = hashlib.sha1(data).hexdigest()
-    cached = os.path.join(cache_dir, h[:2], h + '.png') if cache_dir else None
+    # v2 (Dec 14, Anthony: "as small as possible, same result"): max zlib, no metadata chunks (text, ICC, EXIF); pixels
+    # identical or the original bytes stay. Older cache entries were made without stripping, hence the new name.
+    cached = os.path.join(cache_dir, h[:2], h + '.v2.png') if cache_dir else None
     if cached and os.path.isfile(cached):
         with open(cached, 'rb') as fh:
             return fh.read()
@@ -81,7 +83,7 @@ def optimize_png(data, cache_dir):
         from PIL import Image
         src = Image.open(io.BytesIO(data))
         src.load()
-        kw = {'optimize': True}
+        kw = {'optimize': True, 'compress_level': 9, 'icc_profile': None, 'exif': b''}
         if 'transparency' in src.info:
             kw['transparency'] = src.info['transparency']
         buf = io.BytesIO()
