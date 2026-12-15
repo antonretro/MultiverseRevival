@@ -18,7 +18,10 @@ struct AvatarPreset {
 bool blankAvatar(const pixelart::Bitmap& b);
 // The head of `character`'s small sheet ("Mario", "Luigi", ...) from the first sprite folder that has it; blank if none.
 pixelart::Bitmap characterFace(const std::vector<std::string>& spriteDirs, const std::string& character);
-// Character heads, then items (Mushroom, Fire Flower, Super Leaf, ...) that the sprite folders have.
+// Our profile icons: every 16 x 16 PNG in <sprite dir>/ProfileIcons (the built-in set, tools/make_profile_icons.py) and its
+// subfolders (one per installed icons pack), named from the file ("03_tongue.png" -> "Tongue").
+std::vector<AvatarPreset> profileIcons(const std::vector<std::string>& spriteDirs);
+// Our profile icons, then character heads, then items (Mushroom, Fire Flower, Super Leaf, ...) that the sprite folders have.
 std::vector<AvatarPreset> avatarPresets(const std::vector<std::string>& spriteDirs);
 // `painted` unless blank, else `fallback`.
 const pixelart::Bitmap& shownAvatar(const pixelart::Bitmap& painted, const pixelart::Bitmap& fallback);

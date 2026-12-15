@@ -154,6 +154,7 @@ bool parseKind(const std::string& s, Kind& k) {
     else if (l == "language") k = Kind::Language;
     else if (l == "levels") k = Kind::Levels;
     else if (l == "costume") k = Kind::Costume;
+    else if (l == "icons") k = Kind::Icons;
     else return false;
     return true;
 }
@@ -324,6 +325,7 @@ const char* kindName(Kind k) {
         case Kind::Legacy: return "legacy";
         case Kind::Levels: return "levels";
         case Kind::Costume: return "costume";
+        case Kind::Icons: return "icons";
     }
     return "style";
 }

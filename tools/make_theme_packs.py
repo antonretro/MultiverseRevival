@@ -266,6 +266,15 @@ def plan_groups(play, base_styles, stages=False):
                 if len(files) == 2:
                     groups.append(Group(pid, 'costume', name, files, [], creds, desc))
                 break
+    # Profile icon sets (Beta 7): the 28 built-in icons stay in the base game (Ours/.../ProfileIcons/*.png); each SUBFOLDER
+    # there is one more set, its own download (Icons tab), joining the avatar picker when installed.
+    idir = 'Ours/Resources/Sprite/ProfileIcons'
+    if os.path.isdir(os.path.join(play, idir)):
+        for sub in sorted(os.listdir(os.path.join(play, idir))):
+            if os.path.isdir(os.path.join(play, idir, sub)):
+                n = len([f for f in os.listdir(os.path.join(play, idir, sub)) if f.lower().endswith('.png')])
+                groups.append(Group(safe_id('Icons' + sub), 'icons', 'Icons: ' + sub.replace('_', ' '), [idir + '/' + sub], [],
+                                    ['Anthony (AntonRetro)'], '%d profile icons for your player card.' % n))
     return groups
 
 
@@ -294,7 +303,7 @@ COSTUME_PACKS = [
 ]
 
 # The tabs of the site and the in-game Theme Packs screen, in order (packs.json "kinds").
-KIND_TABS = [{'kind': 'style', 'label': 'Styles'}, {'kind': 'costume', 'label': 'Costumes'},
+KIND_TABS = [{'kind': 'style', 'label': 'Styles'}, {'kind': 'costume', 'label': 'Costumes'}, {'kind': 'icons', 'label': 'Icons'},
              {'kind': 'music', 'label': 'Music'}, {'kind': 'levels', 'label': 'Stages'},
              {'kind': 'language', 'label': 'Languages'}]
 
@@ -618,6 +627,7 @@ def main():
     # (make_release.ps1 reads this list).
     ours_out = sorted(f for g in groups if g.kind == 'costume' for f in g.folders
                       if f.startswith('Ours/') and os.path.splitext(os.path.basename(f))[0] not in BASE_COSTUMES)
+    ours_out += sorted(f for g in groups if g.kind == 'icons' for f in g.folders)  # icon set folders: downloads
     with open(os.path.join(args.out, 'base_leave_out.txt'), 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('# Ours files that ship as costume packs, not in the base game (Tomataro stays)\n')
         fh.writelines(f + '\n' for f in ours_out)

@@ -23,8 +23,9 @@ namespace mvr::packs {
 constexpr int kManifestFormat = 1;  // the newest pack.json "format" this build reads
 
 // Levels: a stage pack download (no style). Costume: one custom costume (Ours/Resources/Sprite/Costumes/CostumeNNNN.*),
-// its own small download (Anthony, Dec 14: Costumes tab on the site and the Theme Packs screen).
-enum class Kind { Style, Core, Music, Language, Legacy, Levels, Costume };
+// its own small download (Anthony, Dec 14: Costumes tab on the site and the Theme Packs screen). Icons: one set of profile
+// icons (Ours/Resources/Sprite/ProfileIcons/<set>/*.png), joining the avatar picker (Icons tab).
+enum class Kind { Style, Core, Music, Language, Legacy, Levels, Costume, Icons };
 enum class Status {
     Ok,                  // can be used
     NeedsNewerGame,      // format, gameVersion or a feature is newer than this build

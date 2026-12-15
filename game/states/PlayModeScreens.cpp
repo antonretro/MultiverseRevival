@@ -735,7 +735,7 @@ void ThemePacksScreen::setList(const std::vector<ThemePackRow>& rows, const std:
     rows_ = rows;
     checked_.assign(rows_.size(), false);
     tabs_ = tabs;
-    if (tabs_.empty()) tabs_ = {{"style", "Styles"}, {"costume", "Costumes"}, {"music", "Music"}, {"levels", "Stages"}};
+    if (tabs_.empty()) tabs_ = {{"style", "Styles"}, {"costume", "Costumes"}, {"icons", "Icons"}, {"music", "Music"}, {"levels", "Stages"}};
     tab_ = std::clamp(tab_, 0, static_cast<int>(tabs_.size()) - 1);
     loading_ = false;
     error_ = error;
