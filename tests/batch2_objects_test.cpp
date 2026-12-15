@@ -74,13 +74,13 @@ static void bridgeAxe() {
 
 static void bowser() {
     Bowser w(100, 208, false, false, false, 8, true, 5);
-    for (int i = 0; i < 5; ++i) CHECK(!w.hurt(), "Bowser survives a fireball");
-    CHECK(w.hp() == 10000 - 5 * 1700 && w.flash() == 16, "1700 per fireball, flashes 16 ticks");
-    CHECK(w.hurt() && w.dying(), "The sixth fireball kills him");
+    for (int i = 0; i < 12; ++i) CHECK(!w.hurt(), "Bowser survives a fireball");
+    CHECK(w.hp() == 10000 - 12 * 800 && w.flash() == 16, "800 per fireball (2.1's 8 of 100, x100), flashes 16 ticks");
+    CHECK(w.hurt() && w.dying(), "The thirteenth fireball kills him");
     Bowser p(100, 208, false, false, true, 8, true, 5);
     int n = 0;
     while (!p.hurt()) ++n;
-    CHECK(n == 11, "PowerUp: half damage, twelve fireballs");
+    CHECK(n == 24, "PowerUp: half damage, twenty-five fireballs");
 
     // Walking and hopping on the ground (classic).
     Bowser c(100, 208, false, false, false, 8, true, 7);

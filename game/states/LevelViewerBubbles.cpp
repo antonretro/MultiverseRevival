@@ -132,7 +132,7 @@ void LevelViewer::updateBubbles(bool runPressed) {
         if (b.empty()) {
             for (Enemy& e : enemies_) {
                 if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
-                if (e.bubbled() || e.held() || !e.active()) continue;
+                if (e.bubbled() || e.held() || !e.active() || e.sinkingInLiquid()) continue;  // a sinking one is past catching
                 if (e.kind() == Enemy::Kind::Piranha && !e.harmful()) continue;  // hidden in its pipe
                 const float r = b.radius();
                 if (e.x() + e.halfWidth() < b.cx() - r || e.x() - e.halfWidth() > b.cx() + r) continue;

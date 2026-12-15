@@ -51,12 +51,14 @@ const char* StyleRules::powerUpOf(int type) {
 }
 
 bool StyleRules::supportsPowerUp(const std::string& name, const std::string& character) const {
-    if (allPowerUps) return true;
-    const std::string base = character == "YellowToad" ? std::string("Toad") : character;  // Yellow Toad plays by Toad's list
+    // Yellow Toad plays by Toad's list, unless the engine listed his own suits (listedSuitsOnly).
+    const std::string base = character == "YellowToad" && !listedSuitsOnly.count(character) ? std::string("Toad") : character;
+    if (allPowerUps && !listedSuitsOnly.count(base)) return true;
     return powerUps.count(base == "Mario" ? name : base + ":" + name) > 0;
 }
 
 bool StyleRules::characterAllowed(const std::string& character) const {
+    if (character == "YellowToad" && noYellowToad) return false;
     return allCharacters || characters.count(character == "YellowToad" ? std::string("Toad") : character) > 0;  // Yellow Toad: Toad's permission
 }
 

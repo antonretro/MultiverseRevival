@@ -1719,7 +1719,8 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         // with "(not in this style)": the level then plays as Mario (StyleRules::characterAllowed).
         Field ch{"MVRCharacter", "Character", Field::Choice};
         for (const char* n : character::kNames) {
-            if (std::string_view(n) == "Peach" && !viewer_.characterAvailable(n)) continue;  // Beta 6 #24a: no Peach without real art
+            // Beta 6 #24a: no Peach without real art; Yellow Toad the same way (b65 review: not listed at all, no "(not in this style)")
+            if ((std::string_view(n) == "Peach" || std::string_view(n) == "YellowToad") && !viewer_.characterAvailable(n)) continue;
             ch.options.push_back(viewer_.styleRules().characterAllowed(n) && viewer_.characterAvailable(n) ? std::string(n) : std::string(n) + " (not in this style)");
         }
         add(std::move(ch));
@@ -1898,9 +1899,9 @@ std::vector<Editor::Field> Editor::customBlockFields() const {
     return f;
 }
 
-void Editor::openCustomBlocks() {
+void Editor::openCustomBlocks(int block) {
     if (viewer_.stage() != 0) switchStage(0);  // the blocks and the tile set belong to the main stage, like pixel art
-    cbView_ = customedit::viewOf(viewer_.levelData(), 0);
+    cbView_ = customedit::viewOf(viewer_.levelData(), std::clamp(block, 0, 7));
     cbView_["Tile"] = 1;
     cbView_["TileOverride"] = customedit::overrideOf(viewer_.levelData(), 1);
     cbFocus_ = 0;

@@ -12,6 +12,7 @@
 //   NPCs: NonPlayerCharacter (6032), NPC PixelArt (6052).
 #include "game/editor/Palette.h"
 #include "game/states/LevelViewer.h"
+#include "game/objects/HitRules.h"
 #include "game/ui/LevelText.h"
 #include "game/ui/MessageBox.h"
 #include <SDL.h>
@@ -439,7 +440,7 @@ void LevelViewer::spawnBatch3() {
                     b3_.bowserJrs.emplace_back(x, y);
                     b3_.bowserJrs.back().setAttacks(num(o, "CanFire", 1) != 0, num(o, "CanThrowHammer", 0) != 0, num(o, "PowerUp", 0) != 0);
                     break;
-                case 3042: b3_.boomBooms.emplace_back(x, y, num(o, "Winged", 0) != 0); break;
+                case 3042: b3_.boomBooms.emplace_back(x, y, num(o, "Winged", 0) != 0, num(o, "PowerUp", 0) != 0); break;
                 case 3082:  // Dry Bowser: the Bowser class, bones as hammers, fire breath [guess]
                     b3_.dryBowsers.emplace_back(x, y, true, true, false, 8, true, 3082u);
                     b3_.dryBowsers.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
@@ -596,6 +597,22 @@ void LevelViewer::spawnBatch3() {
                     break;
                 case 6033:
                     b3_.burners.emplace_back(x, y, num(o, "Direction", BurnerHazard::kDefaultDirection), 180, num(o, "Action", 0), num(o, "Bullet", 0));
+                    // The 16x16 base is solid on every side (#38) [C]: the 2019 Burner ctor @ 0x005a56e0 sets EventObjectBase +0x0 = 1
+                    // and Burner doesn't override slot 175, "solid from side N" (EventObjectBase::vfunction175 returns +0x0;
+                    // OneWayWall overrides it per side, CraftedCloud returns side == 1 only, i.e. a top-only cloud).
+                    // Every column the 16 px base covers (x is its centre, so an off-grid burner spans two); a cell that is already
+                    // semi-solid (2) keeps that value.
+                    {
+                        const int by = static_cast<int>(std::floor((y - 1.0f) / Level::kTileSize));
+                        const int bx0 = static_cast<int>(std::floor((x - 8.0f) / Level::kTileSize));
+                        const int bx1 = static_cast<int>(std::floor((x + 7.99f) / Level::kTileSize));
+                        for (int bx = bx0; bx <= bx1; ++bx) {
+                            if (bx < 0 || by < 0 || bx >= level_.widthTiles || by >= level_.heightTiles) continue;
+                            const size_t i = static_cast<size_t>(by) * level_.widthTiles + bx;
+                            if (i < structureSolid_.size() && structureSolid_[i] == 2) continue;
+                            setStructureSolid(bx, by, true);
+                        }
+                    }
                     break;
                 case 6054:
                     b3_.banzaiBlasters.emplace_back(x, y, num(o, "Interval", BanzaiBillBlaster::kDefaultIntervalSeconds));
@@ -1050,7 +1067,7 @@ void LevelViewer::tickDeathGhosts() {
 }
 
 void LevelViewer::drawDeathGhosts(int cx, int cy) {
-    for (const auto& g : b3_.deathGhosts) drawEnemyTypeFrame(g.type, g.anim, g.frame, g.x, g.y, g.flip, cx, cy, 180.0);
+    for (const auto& g : b3_.deathGhosts) drawEnemyTypeFrame(g.type, g.anim, g.frame, g.x, g.y, g.flip, cx, cy, 180.0, g.scale);
 }
 
 void LevelViewer::drawCratePieces(int cx, int cy) {
@@ -1473,6 +1490,11 @@ void LevelViewer::updateBatch3() {
     if (dyingTicks_ > 0) return;
     const float px = player_.x(), py = player_.y(), ph = player_.height();
     const float ml = px - player_.halfWidth(), mr = px + player_.halfWidth(), mt = py - ph, mb = py;
+    // Star Mario: every Batch 3 enemy he touches is knocked away, before its contact can hurt him. These lists had no star code.
+    // [I]: the rule the other lists use (Batch1 / Batch2: knocked away
+    // on touch); 2.1's star sender was not found in ProcessOverlappedEnemy (FUN_005cfa00), so the kind is Giant Mario's 0x10,
+    // the touch nearly every class takes (HitRules.h). Bosses keep their own rules (not in this call).
+    if (starTicks_ > 0) attackEnemies(ml - 1.0f, mt - 1.0f, mr + 1.0f, mb + 1.0f, hit::Giant, px, AttackLists::Batch3);
     const float camL = static_cast<float>(camX_), camT = static_cast<float>(camY_);
     const float camR = camL + screenLayout().worldW, camB = camT + screenLayout().worldH;
     const float stageW = static_cast<float>(level_.widthTiles * T);
@@ -1802,6 +1824,12 @@ void LevelViewer::updateBatch3() {
         for (BoomBoom& bm : b3_.boomBooms) {
             bm.tick(px, stageGravity_, stageH);
             if (bm.defeated()) continue;
+            // A fireball: his damage call takes 8 of 75 (FUN_00491550 / FUN_005acda0) [C]; "HitBlock" while he lives.
+            if (fireballHit(bm.x(), bm.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight)) {
+                if (bm.hurt(hit::bossDamage(hit::Fireball, false))) { score_ += BoomBoom::kKillPoints; playSE("Kicked"); }
+                else playSE("HitBlock");
+                continue;
+            }
             bool stomp = false;
             if (bossTouch(bm.x(), bm.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight, px, py, bossW, ph, isFalling, stomp)) {
                 if (stomp && !bm.spiked()) {
@@ -1825,8 +1853,9 @@ void LevelViewer::updateBatch3() {
             }
             if (out.hammer) b1_.hammers.emplace_back(db.handX(), db.handY(), db.facing());
             if (db.dying() || db.gone()) continue;
+            // Dry Bowser refuses fireballs: canBeHit FUN_00473160 says no to kinds 2 and 0xc [C]; the fireball bounces off.
             if (fireballHit(db.x(), db.y(), db.halfWidth(), db.height())) {
-                if (db.flash() == 0 && db.hurt()) { score_ += 5000; playSE("Kicked"); } else playSE("HitBlock");
+                playSE("HitBlock");
                 continue;
             }
             bool stomp = false;
@@ -1835,7 +1864,7 @@ void LevelViewer::updateBatch3() {
                     player_.bounce(input_.jump);
                     if (db.flash() == 0) {
                         playSE("Stomp");
-                        if (db.hurt(Bowser::kFireballDamage)) score_ += 5000;  // [guess] stomp damage
+                        if (db.hurt(Bowser::kHitDamage)) score_ += 5000;  // [guess] stomp damage: Mario's own hit, 17 of 100 (x100)
                     }
                 } else {
                     hurtPlayer();
@@ -2072,6 +2101,11 @@ void LevelViewer::updateBatch3() {
             // The blast, Demo FUN_0047dd70 [C]: its box (vf328) grown 16 px (DAT_00c32834) each side; a crate (or POW) in it gets
             // attack kind 0xc -> class 0xd: Metal 0, Ice 6, others 3. The Bob-omb's box is 16 x 16 above its feet [I].
             attackCrates(b.x() - 8.0f - 16.0f, b.y() - 16.0f - 16.0f, b.x() + 8.0f + 16.0f, b.y() + 16.0f, 0xc);
+            // Enemies in the same box: every type 3000-3999 but itself that says yes gets message 0x4a with attack kind 0x10
+            // (uStack_3c, set just before the send, FUN_0047dd70 l.87584) [C]. The canBeHit argument is lost in the decompile; it is
+            // 0xc [I]: nothing else sends 0xc, yet Bowser, Dry Bowser, Bowser Jr, Boom Boom and Thwomp refuse exactly 0xc. So hit::
+            // Explosion gates it, and what takes it is knocked away / zeroed like a 0x10 hit. It used to pass through enemies.
+            attackEnemies(b.x() - 8.0f - 16.0f, b.y() - 16.0f - 16.0f, b.x() + 8.0f + 16.0f, b.y() + 16.0f, hit::Explosion, b.x());
         }
         if (heldBobomb_ < 0 && heldEnemy_ < 0 && carryCooldown_ == 0 && b.isIgnited() && !b.isCarried() && canCarry() &&
             std::fabs(b.x() - px) < player_.halfWidth() + 8.0f && b.y() > py - ph - 2.0f && b.y() - 16.0f < py) {
@@ -2248,14 +2282,16 @@ void LevelViewer::updateBatch3() {
             playSE("Thwomp");
         }
         // Crates: the Skewer (FUN_00498050 from vf146) asks the stage for every object in its spike's box (FUN_0058e170) and
-        // sends attack kind 0xd [C]: class 0xf, 3 damage, not Metal. Box: the shaft from its base to the tip, 16 px wide [I].
-        {
-            const float ext = std::max(16.0f, sk.extension());
-            const int d = sk.direction();
-            const float dx = d == 0 ? 1.0f : d == 2 ? -1.0f : 0.0f, dy = d == 1 ? 1.0f : d == 3 ? -1.0f : 0.0f;
-            const float tx = sk.x() + dx * (ext + 8.0f), ty = sk.y() + dy * (ext + 8.0f);
-            attackCrates(std::min(sk.x(), tx) - (dx == 0.0f ? 8.0f : 0.0f), std::min(sk.y(), ty) - (dy == 0.0f ? 8.0f : 0.0f),
-                         std::max(sk.x(), tx) + (dx == 0.0f ? 8.0f : 0.0f), std::max(sk.y(), ty) + (dy == 0.0f ? 8.0f : 0.0f), 0xd);
+        // sends attack kind 0xd [C]: class 0xf, 3 damage, not Metal. Box: the pillar's own box (Skewer::getBounds, the same one
+        // that hurts Mario). Beta 6.5 (#39): this used the old direction table (0 right, 1 down ...), so a Down / Up skewer hit
+        // crates beside it and never the one under its tip.
+        if (sk.extension() > 4.0f) {
+            float l = 0, t = 0, r = 0, b = 0;
+            sk.getBounds(l, t, r, b);
+            attackCrates(l, t, r, b, 0xd);
+            // Enemies too: FUN_00498050 sends kind 0xd to every type 3000-3999 in the box that says yes [C] (Boo, Thwomp, Banzai
+            // Bill, a Chain Chomp on its stake ... refuse it: HitRules.h). It used to pass through every enemy.
+            attackEnemies(l, t, r, b, hit::Skewer, sk.x());
         }
         if (sk.checkMario(px, py, player_.halfWidth() * 2.0f, ph)) {
             hurtPlayer();
@@ -2607,9 +2643,13 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
     for (const BoomBoom& bm : band(b3_.boomBooms, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.boomBooms, bm);
         if (bm.gone() || (bm.flash() > 0 && (bm.flash() & 2))) continue;
+        // Demo 2.1's frame pick FUN_004917f0 [C]: E_BoomBoom "Walk" / "Crouch" (state 3, the spiked shell) / "Stomped" (0x48 / 0x4a);
+        // with the shared Enemy.sprite (EnemySpriteVersion 1, e.g. SMB) walk 0x9c + (age % 32) / 8, shell 0x9a, stomped
+        // 0xa0 + (age % 8) / 4. (It drew Goomba frames 0xa9.. and a Dry Bones frame 0xb1 before.)
         const bool shell = bm.spiked();
-        const int fi = shell ? 0xb1 : (0xa9 + static_cast<int>((tick_ / 6) % 4));
-        enemyFrame(3042, shell ? "Shell" : "Walk", fi, bm.x(), bm.y(), player_.x() > bm.x(), bm.flipY() ? 180.0 : 0.0);
+        const char* anim = bm.defeated() ? "Stomped" : shell ? "Crouch" : "Walk";
+        const int fi = bm.defeated() ? 0xa0 + static_cast<int>((tick_ % 8) / 4) : shell ? 0x9a : 0x9c + static_cast<int>((tick_ % 32) / 8);
+        enemyFrame(3042, anim, fi, bm.x(), bm.y(), player_.x() > bm.x(), bm.flipY() ? 180.0 : 0.0);
     }
     for (const Bowser& db : band(b3_.dryBowsers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.dryBowsers, db);
         if (db.gone() || (db.flash() > 0 && (db.flash() & 2))) continue;

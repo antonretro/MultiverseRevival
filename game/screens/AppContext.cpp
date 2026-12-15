@@ -216,6 +216,19 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     }
     boot.frame(60);
     editor = std::make_unique<mvr::Editor>(window.renderer(), viewer, skin, saveDir);
+    // Editor size (Beta 6.5 #1): one number, GameConfig "EditorScalePercent", shared by Options > Editor size and the editor's buttons.
+    // Once (review of #1): a config from before the percent has no EditorScalePercent: the editor's old Small / Medium /
+    // Large carries over as 85 / 100 / 120% instead of everyone dropping to 100%.
+    if (!config.editorScaleSaved && editor->legacyEditorPercent() > 0) {
+        config.editorScalePercent = editor->legacyEditorPercent();
+        config.editorScaleSaved = true;
+        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+    }
+    editor->setEditorSizeHooks([this] { return config.editorScalePercent; },
+                               [this](int pct) {
+                                   config.editorScalePercent = pct;
+                                   if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+                               });
     editor->setCharacterHooks([this] { return config.character; },
                               [this](const std::string& name) {  // the START marker's Character row = Options > Character
                                   config.character = name;
@@ -473,6 +486,8 @@ void AppContext::runLoop() {
 }
 
 void AppContext::shutdown() {
+    // Window memory: the last spot / size goes to the config file (only if it changed; the profile sync is not needed here).
+    if (windowSpotDirty && !config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     mvr::loading::setPresenter({});  // the presenter captures this AppContext; nothing may call it after app.reset() (review)
     pads.shutdown();
     workshop.shutdown();
@@ -557,6 +572,12 @@ void AppContext::applyWindow() {
     viewer.setPanAfterWarps(config.panAfterWarps);         // Options > Pan camera after warps (b6, default off = a cut)
     viewer.setShowRealtimeTimer(config.showRealtimeTimer);  // Options > Show realtime timer
     viewer.setShakeStrength(config.screenShakeStrength);     // Options > Screen shake
+    viewer.setShowInputs(config.showInputs, config.showInputsType, config.showInputsPosition);  // Options > Controls > Show inputs (Demo 2.1)
+    viewer.setSpinKeyTypes(config.spinJumpKeyType, config.airSpinKeyType);  // Options > Controls > Spin-jump / Mid-air spin key (Demo 2.1)
+    viewer.setRoughMovement(config.roughMovement);  // Options > Video > Rough movement (Demo 2.1)
+    viewer.setLimitSprites(config.limitSpriteCount);  // Options > Video > Limit sprite count (Demo 2.1)
+    viewer.setObjectShadow(config.objectShadow);      // Options > Video > Object shadow (Demo 2.1)
+    viewer.setWindowTitle(config.simpleTitleText, "Multiverse Revival " MVR_VERSION);  // Options > Video > Simple title text (Demo 2.1)
     viewer.setDustEffects(config.dustEffects);               // Options > Comfort > Dust effects (ours)
     viewer.setRunSpeedMeter(config.runSpeedMeter);           // Options > Video > Run speed meter (ours, #118)
     mvr::StyleCatalog::setShortNames(config.shortStyleNames); // Options > Look > Short style names (ours, row 109)
@@ -578,10 +599,68 @@ void AppContext::applyWindow() {
         SDL_SetWindowSize(w, args.forceW, args.forceH);
         SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
         if (args.hidden) SDL_HideWindow(w);  // --hidden: a screenshot run does not show a window on the desktop
+        windowPlaced = true;  // (noteWindowSpot ignores --size runs anyway)
+        windowZoomApplied = config.zoom;
     } else if (!config.fullscreen) {
-        SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
-        SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        // Window memory (Demo 2.1 "WindowRect"): at start the window opens where it was closed, if that spot is still on a
+        // screen (its top 40 px at least 100 x 20 px inside a display's usable area; too big = cut to that display).
+        // Afterwards an Options change keeps the window where the player put it; only a new Zoom sizes it again (ours:
+        // before, every Options change snapped the window back to the zoom size, centred).
+        bool placed = false;
+#if defined(__3DS__) || defined(__WIIU__)
+        constexpr bool kRememberSpot = false;  // a console screen has one fixed window
+#else
+        constexpr bool kRememberSpot = true;
+#endif
+        if (kRememberSpot && !windowPlaced && !args.hidden && config.windowW > 0 && config.windowH > 0) {
+            for (int d = 0, n = SDL_GetNumVideoDisplays(); d < n && !placed; ++d) {
+                SDL_Rect b{}, hit{};
+                if (SDL_GetDisplayUsableBounds(d, &b) != 0) continue;
+                const SDL_Rect top{config.windowX, config.windowY, config.windowW, 40};
+                if (!SDL_IntersectRect(&top, &b, &hit) || hit.w < 100 || hit.h < 20) continue;
+                SDL_SetWindowSize(w, std::min(config.windowW, b.w), std::min(config.windowH, b.h));
+                SDL_SetWindowPosition(w, config.windowX, config.windowY);
+                if (config.windowMaximized) SDL_MaximizeWindow(w);
+                placed = true;
+            }
+        }
+        if (!placed && (!windowPlaced || config.zoom != windowZoomApplied)) {
+            SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
+            SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        }
+        // Only here (review): a game started borderless has placed nothing yet, so leaving full screen later still opens the
+        // saved spot, and the exit save never writes the unplaced creation spot over it.
+        windowPlaced = true;
+        windowZoomApplied = config.zoom;
     }
+}
+
+void AppContext::noteWindowSpot(unsigned char ev) {
+#if !defined(__ANDROID__) && !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)
+    if (!windowPlaced || args.hidden || args.forceW > 0 || config.fullscreen) return;  // shots / tests never move the saved spot
+    SDL_Window* w = window.sdlWindow();
+    if (!w) return;
+    const Uint32 f = SDL_GetWindowFlags(w);
+    if (f & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) return;
+    if (ev == SDL_WINDOWEVENT_MAXIMIZED || ev == SDL_WINDOWEVENT_RESTORED) {
+        const bool maxed = (f & SDL_WINDOW_MAXIMIZED) != 0;
+        if (maxed != config.windowMaximized) windowSpotDirty = true;
+        config.windowMaximized = maxed;
+    }
+    if (f & SDL_WINDOW_MAXIMIZED) return;  // keep the normal size and spot to come back to
+    if (ev != SDL_WINDOWEVENT_MOVED && ev != SDL_WINDOWEVENT_SIZE_CHANGED && ev != SDL_WINDOWEVENT_RESTORED) return;
+    int x = 0, y = 0, ww = 0, wh = 0;
+    SDL_GetWindowPosition(w, &x, &y);
+    SDL_GetWindowSize(w, &ww, &wh);
+    if (ww < 200 || wh < 150) return;
+    if (x != config.windowX || y != config.windowY || ww != config.windowW || wh != config.windowH) windowSpotDirty = true;
+    config.windowX = x;
+    config.windowY = y;
+    config.windowW = ww;
+    config.windowH = wh;
+#else
+    (void)ev;
+#endif
 }
 
 void AppContext::openUpdate() {  // the "Update available" screen (title notice: U key or a click / tap on it)
@@ -782,10 +861,18 @@ void AppContext::showIntro(bool afterDeath) {
         selecting = plan.selecting;
         if (!plan.startAs.empty()) viewer.setCharacter(plan.startAs);  // 2.1 highlights (and starts as) the first listed hero
         intro.setRoster(roster);
-        // Only one hero can play here while another was chosen: say so on the card instead of a silent swap (Beta 5.1).
-        intro.setForcedNote(!afterDeath && roster.size() == 1 && character::normalize(config.character) != viewer.character()
-                                ? std::string("This level: ") + character::displayName(viewer.character()) + " only"
-                                : std::string());
+        // The chosen hero can't play here: say so on the card instead of a silent swap (Beta 5.1), with the real reason (#10:
+        // before, the note only showed when one hero was left and always blamed the level, so a style-locked Toad - NSMBU,
+        // NSMBW, SMBLL... 13 styles - could swap with no word). Not while selecting: there the player picks.
+        {
+            const std::string chosen = character::normalize(config.character);
+            std::string note;
+            if (!afterDeath && !selecting && chosen != viewer.character())
+                note = viewer.stageAllowsCharacter(chosen)
+                           ? std::string(character::displayName(chosen)) + " is not in this style: playing as " + character::displayName(viewer.character())
+                           : std::string("This level: ") + character::displayName(viewer.character()) + " only";
+            intro.setForcedNote(note);
+        }
         {  // a style with its own hero list (SMB1 Reimagined: Mario only): the others greyed under the hero, with the note
             std::vector<int> locked;
             if (!viewer.styleCharacterNote().empty())
@@ -809,6 +896,12 @@ void AppContext::showIntro(bool afterDeath) {
     // style stands in for it (StyleCatalog::canonical picks the nearest one). Once per level open: this intro also runs after
     // every death and time-up, the note does not (LevelViewer::takeMissingPackNote).
     if (const std::string note = viewer.takeMissingPackNote(); !note.empty()) gameToasts.push(note);
+    // Skip Stage Intro hides the card that says why another hero plays (the level's list or the style's own hero list, e.g.
+    // NSMBU: "Mario,Costume"): say it in a toast instead of a silent swap (Beta 6.5, GitHub #10 "picking Toad plays as Mario").
+    if (config.skipStageIntro && !afterDeath && character::normalize(config.character) != viewer.character())
+        gameToasts.push(std::string("Playing as ") + character::displayName(viewer.character()) + ": " +
+                        character::displayName(character::normalize(config.character)) +
+                        (viewer.stageAllowsCharacter(character::normalize(config.character)) ? " is not in this style" : " is not in this level"));
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;
     // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).
     if (screen == ScreenId::Intro) fx.start(Fx::FadeIn, 40);
@@ -1332,7 +1425,9 @@ void AppContext::openOptions(ScreenId from) {
     // from the title / main menu, when any installed style ships one (she is then played only in those styles).
     if (from == ScreenId::Pause) {
         options.peachAvailable = viewer.characterAvailable("Peach") && viewer.styleRules().characterAllowed("Peach");
+        options.yellowToadAvailable = viewer.characterAvailable("YellowToad");
     } else {
+        options.yellowToadAvailable = true;  // from the title: he plays in every style with his art
         if (peachInAnyStyle < 0) {
             peachInAnyStyle = 0;
             const StyleCatalog& cat = viewer.catalog();

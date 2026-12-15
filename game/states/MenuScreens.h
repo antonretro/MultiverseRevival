@@ -400,7 +400,7 @@ public:
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
                 kFrameRate, kVSync, kHudStyle, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
-                kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kMenuFont, kMenuAnim, kPerformance, kShowFps, kViewZoom, kWonder3D, kPauseMusic, kDustFx, kLogo, kLevelBot, kRunMeter, kShortStyleNames, kClassicPause, kPanWarps, kItemCount };  // kClassicPause: GameConfig "ClassicPauseMenus" (ours, Beta 6); kRunMeter: GameConfig "RunSpeedMeter" (ours, #118); kShortStyleNames: GameConfig "ShortStyleNames" (ours); kLogo: GameConfig "Logo" (game/ui/TitleLogos.h); kDustFx: GameConfig "DustEffects" (ours); kPauseMusic: GameConfig "PauseMusic" (engine/audio/PauseMusic.h); kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
+                kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kMenuFont, kMenuAnim, kPerformance, kShowFps, kViewZoom, kWonder3D, kPauseMusic, kDustFx, kLogo, kLevelBot, kRunMeter, kShortStyleNames, kClassicPause, kPanWarps, kEditorSize, kShowInputs, kShowInputsType, kShowInputsPos, kSpinJumpKey, kAirSpinKey, kSimpleTitle, kRoughMovement, kLimitSprites, kObjectShadow, kItemCount };  // kShowInputs..kSimpleTitle: Demo 2.1 MarioConfig keys (GameConfig.h)  // kEditorSize: GameConfig "EditorScalePercent" (ours, Beta 6.5 #1)  // kClassicPause: GameConfig "ClassicPauseMenus" (ours, Beta 6); kRunMeter: GameConfig "RunSpeedMeter" (ours, #118); kShortStyleNames: GameConfig "ShortStyleNames" (ours); kLogo: GameConfig "Logo" (game/ui/TitleLogos.h); kDustFx: GameConfig "DustEffects" (ours); kPauseMusic: GameConfig "PauseMusic" (engine/audio/PauseMusic.h); kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
     enum class Zone { Tabs, Rows, Footer, Search };
@@ -435,6 +435,7 @@ public:
     }
     // Peach on the Character row (Beta 6 #24a): only when the playing style has a real Peach sheet (the caller sets it on open).
     bool peachAvailable = true;
+    bool yellowToadAvailable = true;  // the pause menu in a style without real Yellow Toad art hides him (b65 review)
     std::vector<int> characterChoices() const;  // the row's heroes as indices into character::kNames
     int tab() const { return tab_; }
     void setTab(int t);
@@ -640,7 +641,10 @@ public:
     static int heroScaleFor(const std::vector<int>& frameHeights) {
         int tallest = 0;
         for (int h : frameHeights) tallest = std::max(tallest, h);
-        return tallest <= 20 ? 2 : 1;
+        // b65 (Anthony: "make sure they're all the same pixel density" on the hero select): ONE scale for every style, so a pixel
+        // is the same size in SMB3, NSMB, Mario Arcade... (before: x2 up to 20 px, x1 above, so the density changed per style).
+        // Only the big HD-like sheets (Wonder / SM64, 48 px) stay x1.
+        return tallest <= 40 ? 2 : 1;
     }
     // Demo 2.1's character select (character::introRoster [C]): call after open() with true on the first entry of a stage whose
     // roster has 2+ heroes. The card then waits for the pick: Left / Right (or the arrows) move around the row and wrap, the

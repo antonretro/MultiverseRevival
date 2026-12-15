@@ -420,6 +420,24 @@ int main(int, char**) {
             CHECK(both.uiScalePercent == 85, "UI size: once UiScalePercent exists, the old UiScale is never read again");
         }
         o.config.uiScalePercent = 100;
+        o.update(press(&UiInput::down));  // Editor size (Beta 6.5 #1)
+        CHECK(o.kind(OptionsScreen::kEditorSize) == OptionsScreen::Kind::Slider && o.config.editorScalePercent == 100 &&
+                  o.valueText(OptionsScreen::kEditorSize) == "100%" && !o.changed(OptionsScreen::kEditorSize),
+              "Editor size: a slider under UI size, 100% by default");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.editorScalePercent == 105,
+              "Editor size: Right adds 5%");
+        for (int i = 0; i < 20; ++i) o.update(press(&UiInput::right));
+        CHECK(o.config.editorScalePercent == 200, "Editor size: stops at 200%");
+        for (int i = 0; i < 40; ++i) o.update(press(&UiInput::left));
+        CHECK(o.config.editorScalePercent == 50, "Editor size: stops at 50%");
+        o.config.editorScalePercent = 200;
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.editorScalePercent == 200, "Editor size: saved as a plain EditorScalePercent and read back unchanged");
+        }
+        o.resetItem(OptionsScreen::kEditorSize);
+        CHECK(o.config.editorScalePercent == 100, "Editor size: the reset goes back to 100%");
         o.update(press(&UiInput::down));  // View
         CHECK(o.valueText(OptionsScreen::kView) == "Fill window", "View starts at Fill window (no side bars)");
         CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.viewMode == 0,
@@ -475,6 +493,36 @@ int main(int, char**) {
             CHECK(GameConfig().toJson().find("\"CameraMode\": 1") != std::string::npos || GameConfig().toJson().find("\"CameraMode\":1") != std::string::npos,
                   "Revival is what gets saved");
         }
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__ANDROID__))
+        o.update(press(&UiInput::down));  // Simple title text (desktop only, Demo 2.1 batch 11)
+        CHECK(o.config.simpleTitleText && o.valueText(OptionsScreen::kSimpleTitle) == "On", "Simple title text is on by default");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.simpleTitleText,
+              "Confirm turns Simple title text off");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(!back.simpleTitleText, "SimpleTitleText is saved and loaded");
+        }
+#endif
+        {
+            // Demo 2.1 "Controller Helper" keys (batch 11): defaults, a round trip, and clamping.
+            const GameConfig fresh;
+            CHECK(!fresh.showInputs && fresh.showInputsType == 0 && fresh.showInputsPosition == 0 && fresh.spinJumpKeyType == 0 &&
+                      fresh.airSpinKeyType == 0, "Controller Helper defaults: inputs hidden, Spin button for both spins");
+            GameConfig in;
+            in.fromJson(R"({"ShowInputs": true, "ShowInputsType": 2, "ShowInputsPosition": 4, "SpinJumpKeyType": 1, "AirSpinKeyType": 2})");
+            GameConfig back;
+            back.fromJson(in.toJson());
+            CHECK(back.showInputs && back.showInputsType == 2 && back.showInputsPosition == 4 && back.spinJumpKeyType == 1 &&
+                      back.airSpinKeyType == 2, "Controller Helper keys are saved and loaded");
+            GameConfig bad;
+            bad.fromJson(R"({"ShowInputsType": 9, "ShowInputsPosition": -3, "SpinJumpKeyType": 7})");
+            CHECK(bad.showInputsType == 2 && bad.showInputsPosition == 0 && bad.spinJumpKeyType == 2, "Controller Helper values are clamped");
+            OptionsScreen h;
+            CHECK(h.tabOf(OptionsScreen::kShowInputs) == OptionsScreen::kTabControls &&
+                      std::string(h.sectionOf(OptionsScreen::kShowInputs)) == "CONTROLLER HELPER",
+                  "Show inputs is a real row in Controls > Controller Helper");
+        }
         o.update(press(&UiInput::down));  // Pixel grid
         CHECK(o.config.pixelPerfect && o.valueText(OptionsScreen::kPixelPerfect) == "Retro", "Pixel grid is on (Retro) by default");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.pixelPerfect &&
@@ -487,6 +535,58 @@ int main(int, char**) {
             GameConfig old;
             old.fromJson("{\"PixelPerfect\": false}");
             CHECK(old.pixelPerfect, "An old PixelPerfect=false config moves to Retro once");
+        }
+        o.update(press(&UiInput::down));  // Rough movement (Demo 2.1 RoughMovement, batch 11)
+        CHECK(o.config.roughMovement == 1 && o.valueText(OptionsScreen::kRoughMovement) == "Style default",
+              "Rough movement starts at Style default (2.1's default)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.roughMovement == 2 &&
+                  o.valueText(OptionsScreen::kRoughMovement) == "On",
+              "Right picks Rough movement On");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            GameConfig bad;
+            bad.fromJson(R"({"RoughMovement": 7})");
+            CHECK(back.roughMovement == 2 && bad.roughMovement == 2, "RoughMovement is saved, loaded and clamped");
+        }
+        o.update(press(&UiInput::down));  // Limit sprite count (Demo 2.1 LimitSpriteCount, batch 11)
+        CHECK(o.config.limitSpriteCount == 1 && o.valueText(OptionsScreen::kLimitSprites) == "Style default",
+              "Limit sprite count starts at Style default (2.1's default)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.limitSpriteCount == 2,
+              "Right picks Limit sprite count On");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.limitSpriteCount == 2, "LimitSpriteCount is saved and loaded");
+        }
+        o.update(press(&UiInput::down));  // Object shadow (Demo 2.1 ObjectShadow, batch 11)
+        CHECK(o.config.objectShadow == 1 && o.valueText(OptionsScreen::kObjectShadow) == "Style default",
+              "Object shadow starts at Style default (2.1's default)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.objectShadow == 2,
+              "Right picks Object shadow On");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.objectShadow == 2, "ObjectShadow is saved and loaded");
+        }
+        {  // Window memory (Demo 2.1 "WindowRect"): saved only once known, read back; a tiny or broken rect is ignored
+            GameConfig wc;
+            CHECK(wc.toJson().find("WindowRect") == std::string::npos, "no WindowRect is written before the window has a spot");
+            wc.windowX = -20;
+            wc.windowY = 64;
+            wc.windowW = 1280;
+            wc.windowH = 744;
+            wc.windowMaximized = true;
+            GameConfig back;
+            back.fromJson(wc.toJson());
+            CHECK(back.windowX == -20 && back.windowY == 64 && back.windowW == 1280 && back.windowH == 744 && back.windowMaximized,
+                  "WindowRect + WindowMaximized are saved and loaded");
+            GameConfig tiny;
+            tiny.fromJson(R"({"WindowRect": [10, 10, 40, 30], "WindowMaximized": true})");
+            CHECK(tiny.windowW == 0 && !tiny.windowMaximized, "a too-small WindowRect is ignored (the window opens centred)");
+            GameConfig bad;
+            bad.fromJson(R"({"WindowRect": [10, "x", 800, 600]})");
+            CHECK(bad.windowW == 0, "a broken WindowRect is ignored");
         }
         o.update(press(&UiInput::down));  // HD textures
         const bool hdBefore = o.config.hdTextures;
@@ -744,7 +844,7 @@ int main(int, char**) {
         o.typeKey(SDLK_BACKSPACE, false);
         o.typeKey(SDLK_BACKSPACE, false);
         o.typeText("size");
-        CHECK(o.visibleItems().size() == 2 && o.visibleItems()[0] == OptionsScreen::kZoom, "\"size\" finds Window size and UI size");
+        CHECK(o.visibleItems().size() == 3 && o.visibleItems()[0] == OptionsScreen::kZoom, "\"size\" finds Window size, UI size and Editor size");
         o.typeKey(SDLK_RETURN, false);
         CHECK(!o.searching() && o.focusItem() == OptionsScreen::kZoom, "Enter goes to the first result");
         CHECK(o.update(press(&UiInput::cancel)) == OptionsScreen::Action::None && o.query().empty(), "Esc on a result clears the search first");
@@ -907,7 +1007,9 @@ int main(int, char**) {
             const auto dup = introPlan({"Mario", "Mario"}, all, "Mario", false, false);
             CHECK(!dup.selecting && dup.roster == V({0}), "intro plan: one hero listed twice: no select");
             // Beta 6 item 21: one scale for the whole row (NSMB: Mario 21, Luigi 20, Toad 23 px all draw x1, never Luigi x2 / Toad x1).
-            CHECK(StageIntroCard::heroScaleFor({21, 20, 23, 23}) == 1, "intro: a row with one tall hero draws everyone x1");
+            CHECK(StageIntroCard::heroScaleFor({21, 20, 23, 23}) == 2, "intro: NSMB-sized heroes draw x2, the same pixel size as SMB1 (b65)");
+            CHECK(StageIntroCard::heroScaleFor({32, 34, 33, 32}) == 2, "intro: Yoshi's Island / SML1-sized heroes still draw x2 (b65)");
+            CHECK(StageIntroCard::heroScaleFor({48, 48, 48}) == 1, "intro: the big HD-like sheets (Wonder / SM64) draw x1");
             CHECK(StageIntroCard::heroScaleFor({16, 16, 16, 16}) == 2, "intro: SMB1-sized heroes all draw x2");
             CHECK(StageIntroCard::heroScaleFor({20, 22, 20, 20}) == StageIntroCard::heroScaleFor({22, 20, 20, 20}), "intro: the scale does not depend on who is picked");
         }

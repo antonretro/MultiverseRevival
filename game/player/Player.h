@@ -38,7 +38,8 @@ public:
     bool takeWallKick() { const bool k = wallKicked_; wallKicked_ = false; return k; }
     void setSlopeSlide(bool on) { slopeSlide_ = on; if (!on) slopeSliding_ = false; }
     bool slopeSliding() const { return slopeSliding_; }
-    static constexpr float kWallSlideSpeed = 1.25f, kWallKickSpeed = 2.0f;
+    // Wall slide fall cap 0.75 = Demo 2.1 (Anthony 2026-12-14: "Match 2.1"; phys_reference Wall.slideVy) [C]
+    static constexpr float kWallSlideSpeed = 0.75f, kWallKickSpeed = 2.0f;
     static constexpr int kWallLockTicks = 8;
 
     // The "Classic pack": the level file sits in Resources/Map/Classic/ (stage+0x15c: +0x30 == 1 && +0x48 == 1, set by
@@ -73,15 +74,20 @@ public:
     // gravity x0.25 up to tick 18, then the normal fall (FUN_005dc9b0 [C]). Air control stays as in the fall [I].
     static constexpr int kAirSpinTicks = 18, kAirSpinFloatTicks = 12;
     static constexpr float kAirSpinGravity = 0.25f, kAirSpinVy = -0.5f;
-    void startAirSpin() { airSpinT_ = 0; vy_ = kAirSpinVy; jumpState_ = false; holdTicks_ = -1; }
+    void startAirSpin() { airSpinT_ = 0; vy_ = kAirSpinVy; jumpState_ = false; weirdJump_ = false; holdTicks_ = -1; }
     bool airSpinning() const { return airSpinT_ >= 0; }
-    //   Weird (2026 / 2103): lanky high-jump form. Ground and cloud jumps start at jumpSpeed x 1.25 and airborne
-    //         gravity is x 0.78 ("floaty"). Both numbers are [guess]: the original's Weird jump was not decoded (the
-    //         WeirdMushroom class only holds the item's frame and sound; ControllableObject's jump table is unread).
-    //         The values are the same ones WeirdMarioForm (game/objects/StageTiles.h) records.
+    //   Weird (2026 / 2103, power state 6): a jump enters jump state 0x1e instead of 7 (Demo 2.1 FUN_005d2b50 [C], entry
+    //         sound "JumpWeird"). Its tick FUN_005df630 [C]: same start speed as a normal jump; while rising NO gravity, only
+    //         +0.6 (DAT_00c325ec) at state ticks 5, 12, 21 and 28; after tick 33 gravity 0.2 / max fall 3.0; letting go of
+    //         Jump while the hold counter runs sets vy -1.0 and the counter -27 (the schedule jumps ahead); falling: gravity
+    //         0.5 / max fall 4.0 until landing. "JumpWeirdTop" plays the tick vy crosses -1.0 (DAT_00c329d0) upward.
     void setWeird(bool on) { weird_ = on; }
     bool weird() const { return weird_; }
-    static constexpr float kWeirdJumpScale = 1.25f, kWeirdGravityScale = 0.78f;
+    bool inWeirdJump() const { return weirdJump_; }  // in the Weird jump state 0x1e (tests)
+    bool takeWeirdTop() { const bool t = weirdTop_; weirdTop_ = false; return t; }  // "JumpWeirdTop" this tick
+    static constexpr float kWeirdKick = 0.6f, kWeirdCutVy = -1.0f, kWeirdLateGravity = 0.2f, kWeirdLateMax = 3.0f;
+    static constexpr float kWeirdFallGravity = 0.5f, kWeirdFallMax = 4.0f;
+    static constexpr int kWeirdCutCounter = -27, kWeirdLateTick = 33;
     //   Mega Mushroom: body doubles (the giant sheet is 2x); heights scale with it. Ours -> inferred.
     void setGiant(bool on);
     bool giant() const { return giant_; }
@@ -164,7 +170,10 @@ public:
         curH_ = crouching_ ? crouchHeight() : standHeight();
     }
     bool riding() const { return rideStand_ > 0; }
-    float halfWidth() const { return halfW_; }  // half the box width: 6 for Mario, the costume's own when worn
+    // Half the box width: 6 for Mario, the costume's own when worn. Mega: twice as wide, like the height (the Demo scales the
+    // whole box by the object's scale +0xf8, FUN_005e91f0 / FUN_0061c7d0 [C]); before Beta 6.5 only the height doubled, so the
+    // 2x giant had a 12 px wide box (row 175).
+    float halfWidth() const { return halfW_ * (giant_ ? 2.0f : 1.0f); }
     // Crouching (Down on the ground; also forced while a ceiling leaves no room to stand). The Demo's duck box is 12 x 14
     // for every form: FUN_0061c7d0 (0x530) returns obj[0x3d] * 12.0 x obj[0x3e] * 14.0 on the duck frame (FUN_0061bbd0), before
     // the 10 / 7 frame test [C; constants c32814 / c32820 read from the exe]. Never above one tile (16).
@@ -238,6 +247,7 @@ private:
     bool inWater_ = false;
     bool classicPack_ = false, invincible_ = false;
     bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false, weird_ = false;
+    bool weirdJump_ = false, weirdTop_ = false;  // in the Weird jump state 0x1e (until landing); its top sound is due
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
     int airSpinT_ = -1;  // air spin state timer (-1 = not spinning)
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, curH_ = kSmallHeight;

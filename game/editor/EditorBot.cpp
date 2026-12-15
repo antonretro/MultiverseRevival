@@ -166,7 +166,9 @@ std::vector<Editor::DockHit> Editor::botHits() const {
         ++row;
     };
     chips({"bot:char:Mario", "bot:char:Luigi"});  // two chips per row so every name fits whole in both looks
-    chips({"bot:char:Toad", "bot:char:YellowToad"});
+    // Yellow Toad's chip only where the style has real art of him (as Peach has none at all): no greyed-out chip.
+    if (viewer_.characterAvailable("YellowToad")) chips({"bot:char:Toad", "bot:char:YellowToad"});
+    else chips({"bot:char:Toad"});
     chips({"bot:power:0", "bot:power:1", "bot:power:2"});
     chips({"bot:power:3", "bot:power:4"});
     chips({"bot:skill:0", "bot:skill:1", "bot:skill:2"});

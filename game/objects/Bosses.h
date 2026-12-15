@@ -49,8 +49,9 @@ inline bool bossFall(float& y, float& vy, float stageGravity, float levelBottom)
 class BowserJr {
 public:
     enum class State { Patrol, ShellSpin, Defeated };
-    // kStompDamage / kFireDamage: both 1700 (the decomp hit amount, see above).
-    static constexpr int kHp = 5000, kStompDamage = 1700, kFireDamage = 1700, kFlash = 16, kCycle = 120, kChargeTicks = 60,
+    // kStompDamage 1700, kFireDamage 800: Demo 2.1 wins over the 2019 decomp's one 1700 (see above): 2.1's BowserJunior has HP
+    // 50 and takes FUN_005acda0's 17 from Mario, 8 from a FireBall (HitRules.h bossDamage) [C]; x100 on Revival's scale.
+    static constexpr int kHp = 5000, kStompDamage = 1700, kFireDamage = 800, kFlash = 16, kCycle = 120, kChargeTicks = 60,
                          kShellTicks = 90, kDeathPoints = 5000;
     static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalkAccel = 0.1f, kWalkMax = 1.8f, kCharge = 2.5f;
     static constexpr float kDeathVy = -3.0f, kDeathVx = 1.0f;  // [confirmed] DAT_007917dc, DAT_00785d2c
@@ -74,10 +75,19 @@ public:
         return true;
     }
 
+    // Giant Mario's touch: message 0x4a kind 0x10 sets HP (+0x128) to 0 before the damage call FUN_00486180, so he falls
+    // whatever his HP or flash (FUN_00485140) [C]. Returns false if he was already down.
+    bool knockOut() {
+        if (defeated()) return false;
+        hp_ = 0;
+        flash_ = 0;
+        return hurt(0);
+    }
+
     // A fireball or other hit. Returns true if it was the killing blow.
     bool hurt(int damage = kFireDamage) {
         if (defeated() || flash_ > 0) return false;
-        hp_ -= damage;
+        hp_ -= powerUp_ ? damage / 2 : damage;  // FUN_005acda0 halves it with PowerUp (+0x7c) [C]
         flash_ = kFlash;
         if (hp_ > 0) return false;
         state_ = State::Defeated;
@@ -216,7 +226,12 @@ private:
     float levelBottom_ = 4096.0f;
 };
 
-// 3042 Boom Boom: flailing fortress boss. Three stomps (six when Winged) finish him; between stomps he hides in a spiked
+// 3042 Boom Boom: flailing fortress boss. Demo 2.1 (wins over the 2019 notes below) [C]: HP 75 (factory FUN_00461130 case
+// 0xbe2); a stomp (FUN_00490260 case 0x48) takes 25, 12 with PowerUp (+0x7c), the whole HP for landing kind 6; an attack (0x4a)
+// or a block bump (0x33) goes to his damage call FUN_00491550, which takes FUN_005acda0's amount (17 Mario / hammer, 8 fireball,
+// half with PowerUp; HitRules.h bossDamage) and defeats him below 1 HP (vy -3.0, 2000 points). So three stomps, seven with
+// PowerUp; Winged (+0x7d) adds no HP in 2.1 (the 2019 limit doubled it). The 2019 notes:
+// Three stomps (six when Winged) finish him; between stomps he hides in a spiked
 // shell, which hurts Mario on a stomp. Original: BoomBoom (2019 class; EnemyFactory case 0xbe2, ctor @ 0x00580930).
 // Stomp vf45 event 0x38 @ 0x00580a70: hit counter +3, "Pressed", 100 points. Event 0x3a: counter +1 and flash 16 ("HitBlock")
 // until the limit, then "Kicked" and 2000 points. E1 pass (Haiku), with the decomp addresses below.
@@ -238,7 +253,8 @@ private:
 class BoomBoom {
 public:
     enum class State { Charge, SpikedShell, Defeated };
-    static constexpr int kStompStep = 3, kFlash = 16, kShellTicks = 60, kJumpAfter = 60, kStompPoints = 100, kKillPoints = 2000;
+    static constexpr int kHp = 75, kStompDamage = 25, kFlash = 16, kShellTicks = 60, kJumpAfter = 60, kStompPoints = 100,
+                         kKillPoints = 2000;  // HP / stomp: Demo 2.1 [C]
     // Walk speed by phase (vf52 l.697-705 [C]): 1.5 (DAT_00790e8c), 2.0 (DAT_007899f8), 2.5 (DAT_007b8d90); each stomp he survives
     // moves him to the next phase.
     float walkSpeed() const { return phase_ == 0 ? 1.5f : phase_ == 1 ? 2.0f : 2.5f; }
@@ -246,13 +262,13 @@ public:
     static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f;
     static constexpr float kChargeSpeed = 3.0f, kChargeVy = -6.0f, kGravity = 0.15f, kDeathVy = -3.0f;  // [confirmed]
 
-    BoomBoom(float x, float y, bool winged = false) : x_(x), y_(y), baseY_(y), winged_(winged) {}
+    BoomBoom(float x, float y, bool winged = false, bool powerUp = false) : x_(x), y_(y), baseY_(y), winged_(winged), powerUp_(powerUp) {}
 
     float x() const { return x_; }
     float y() const { return y_; }
     void setPosition(float x, float y) { baseY_ += y - y_; x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
-    int counter() const { return counter_; }
-    int limit() const { return winged_ ? 18 : 9; }
+    int hp() const { return hp_; }
+    bool powerUp() const { return powerUp_; }
     int flash() const { return flash_; }
     bool winged() const { return winged_; }
     State state() const { return state_; }
@@ -264,16 +280,38 @@ public:
     // Mario stomps him (not on the spiked shell, which hurts Mario instead). Returns true if the stomp counted.
     bool stomp() {
         if (state_ != State::Charge || flash_ > 0) return false;
-        counter_ += kStompStep;
+        hp_ -= powerUp_ ? kStompDamage / 2 : kStompDamage;  // 25, or 12 [C]
         flash_ = kFlash;
-        if (counter_ >= limit()) {
-            state_ = State::Defeated;
-            vy_ = kDeathVy;
-            vx_ = (lastMarioX_ > x_) ? -1.0f : 1.0f;  // flung away from Mario [direction inferred]
+        if (hp_ < 1) {  // [I] 2.1's stomp path does not check the HP itself; the stomp that empties it defeats him here
+            defeat();
             return true;
         }
         state_ = State::SpikedShell;
         shellTimer_ = kShellTicks;
+        return true;
+    }
+
+    // An attack (tail, hammer, fireball, Skewer: message 0x4a) through his damage call FUN_00491550: HP -= damage (half with
+    // PowerUp), defeated below 1 HP [C]. Not during the flash (one hit each flash, as the bosses in LevelViewerAttack). Returns
+    // true when it defeated him.
+    bool hurt(int damage) {
+        // The spiked shell turns attacks away too: 2.1's rule FUN_00491690 refuses every kind in his state 3 [C]; that state 3 is
+        // the shell [I].
+        if (defeated() || flash_ > 0 || spiked()) return false;
+        hp_ -= powerUp_ ? damage / 2 : damage;
+        flash_ = kFlash;
+        if (hp_ >= 1) return false;
+        defeat();
+        return true;
+    }
+
+    // Giant Mario's touch: message 0x4a kind 0x10 zeroes his HP, then the damage call FUN_00491550 defeats him: vy -3.0, vx 1.0
+    // by his facing, 2000 points (FUN_00490260) [C; the vx here is away from Mario, as stomp() does]. False if already down.
+    bool knockOut() {
+        if (defeated()) return false;
+        hp_ = 0;
+        defeat();
+        flash_ = 0;
         return true;
     }
 
@@ -320,12 +358,18 @@ private:
     float vx_ = 0;
     float vy_ = 0;
     float lastMarioX_ = 0;
-    int counter_ = 0;
+    int hp_ = kHp;
+    void defeat() {
+        state_ = State::Defeated;
+        vy_ = kDeathVy;
+        vx_ = (lastMarioX_ > x_) ? -1.0f : 1.0f;  // flung away from Mario [direction inferred]
+    }
     int flash_ = 0;
     int shellTimer_ = 0;
     int leapTimer_ = 0;
     int phase_ = 0;
     bool winged_ = false;
+    bool powerUp_ = false;  // the PowerUp key (+0x7c): halves every hit [C]
     bool gone_ = false;
     State state_ = State::Charge;
 };

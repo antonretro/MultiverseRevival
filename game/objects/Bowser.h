@@ -42,7 +42,9 @@ private:
 // (damage). Status: confirmed unless marked.
 //   properties   RealType (8 = Bowser; another number dresses him as that enemy when he falls), CanFire,
 //                CanThrowHammer, PowerUp, Winged                                                                         (confirmed names)
-//   HP           10000; a fireball takes 0x6a4 = 1700 (half with PowerUp): six hits; flashes 16 ticks per hit            (confirmed)
+//   HP           10000 (v7.8); its hit was 0x6a4 = 1700 for everything. Demo 2.1 wins (HitRules.h bossDamage): HP 100, a
+//                fireball 8 and Mario's own hits 17, so x100: a fireball takes 800, a stomp / tail / hammer 1700 (half with
+//                PowerUp): thirteen fireballs; flashes 16 ticks per hit                                         (2.1 [C], scale x100)
 //   box          24 x 24 (24 * scale; the sprite is 32 x 32, anchored 16, 32)                                             (confirmed)
 //   facing       toward Mario: x <= Mario x faces right                                                                  (confirmed)
 //   walk         +-0.4 (DAT_007c58f0). Every 4th tick of the walk (age % 4 == 0), relative to the post x
@@ -112,7 +114,7 @@ public:
     // Aim row for the next flame: y + 12, y - 4, y - 20 or y - 36.
     float nextFireTarget();
 
-    static constexpr int kHp = 10000, kFireballDamage = 0x6a4, kFlash = 16;
+    static constexpr int kHp = 10000, kFireballDamage = 800, kHitDamage = 1700, kFlash = 16;  // 2.1's 8 / 17 of 100, x100 [C]
     static constexpr float kWalkSpeed = 0.4f, kMaxFall = 4.0f, kClassicGravity = 0.08f;
     static constexpr int kPostLeft = 64, kPostRight = 16;
 

@@ -224,6 +224,7 @@ void AppContext::onPad(const mvr::PadEvent& p) {
     if (workshop.active()) {
         if(p.down){SDL_Keycode key=padDirKey(p.button);if(p.button==A)key=SDLK_RETURN;if(p.button==B||p.button==Back)key=SDLK_ESCAPE;if(p.button==LeftShoulder)key=SDLK_1;if(p.button==RightShoulder)key=SDLK_3;if(key!=SDLK_UNKNOWN)workshop.key(key);}return;
     }
+    if (p.down && fx.blocksInput()) return;  // #32: no presses while a screen change closes (releases still go through)
     if (current().pad(p)) return;  // the screen's own pad handling
     if (!p.down) return;
     ui.any = true;
@@ -302,6 +303,7 @@ void AppContext::tickEditorPad() {
 void AppContext::onTouch(const mvr::TouchEdge& t) {
     using mvr::TouchButton;
     using mvr::GameConfig;
+    if (t.down && fx.blocksInput()) return;  // #32: no presses while a screen change closes (releases still go through)
     if (current().touch(t)) return;  // the screen's own touch handling
     if (!t.down) return;
     using namespace mvr::PadButton;
@@ -415,6 +417,7 @@ bool AppContext::pollEvents() {
             }
             return false;
         }
+        if (e.type == SDL_WINDOWEVENT) noteWindowSpot(e.window.event);  // window memory (Demo 2.1 WindowRect); not consumed
         if (e.type == SDL_APP_WILLENTERBACKGROUND) {  // Android: SDL keeps pumping until this has been read, then blocks
             enterBackground();
             continue;
@@ -423,7 +426,10 @@ bool AppContext::pollEvents() {
             mvr::abilities::forgetCardTextures();
             // Device lost (every texture gone): the viewers and the editor make theirs again. A targets reset (D3D9
             // resize / alt-tab) keeps ordinary textures, so the style caches stay.
-            if (e.type == SDL_RENDER_DEVICE_RESET) LevelViewer::renderReset();
+            if (e.type == SDL_RENDER_DEVICE_RESET) {
+                LevelViewer::renderReset();
+                mvr::releaseShadowLayer();  // the Object shadow layer target is gone too: made again on the next shadow frame
+            }
             continue;
         }
         // A pad (or, on Android, a TV remote / handheld key) hides the touch overlay until the next touch. Not the phone's own
@@ -605,6 +611,12 @@ bool AppContext::pollEvents() {
             (e.type == SDL_KEYDOWN && !(e.key.keysym.sym >= SDLK_LCTRL && e.key.keysym.sym <= SDLK_RGUI) &&
              e.key.keysym.sym != SDLK_PRINTSCREEN))
             mvr::PadPrompts::keyboardUsed();
+        // GitHub #32: while a screen change closes (fade out / circle close), the screen behind takes no hover, click, wheel or
+        // key press: its update is already skipped then (AppFrame), so an event queued an action for after the switch (a level
+        // list hovered during Play's circle launched another level). Key and button releases still go through.
+        if (fx.blocksInput() && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL ||
+                                 e.type == SDL_KEYDOWN || e.type == SDL_TEXTINPUT))
+            continue;
         if (current().event(e)) continue;  // the screen's own input (game/screens/<Name>.cpp)
         if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
         const SDL_Keycode sym = e.key.keysym.sym;

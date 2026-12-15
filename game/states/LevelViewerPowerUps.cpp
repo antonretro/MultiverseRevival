@@ -14,6 +14,7 @@
 #include "engine/platform/Screen.h"
 #include "game/player/Character.h"
 #include "game/objects/HammerBro.h"
+#include "game/objects/HitRules.h"
 
 namespace mvr {
 
@@ -70,6 +71,11 @@ void LevelViewer::fitBoxToSprites() {
     const float bIdle = bigSheet ? costume::headHeight(*bigSheet, "Idle", spriteDirs_) : 0.0f;
     // Toad's 24 px is the decomp's own (Toad::vfunction232 @005c1610): it stays, whatever his sprite measures.
     if (bIdle > 0 && character::baseName(character_) != "Toad") big = std::clamp(bIdle - costume::kBoxBelowSprite, small, 30.0f);
+    // ...unless his big / suit form draws his SMALL sheet (NSMBU, NSMBWii, NSMB, NSMBR, NSMB DS, City and CandyArcade ship only
+    // ToadSmall): then the box follows the sprite actually drawn (hitbox per sprite): the small form's box, never a 24 px box
+    // around a small Toad.
+    else if (bigSheet && !mario_.frames.empty() && bigSheet->image == mario_.image)
+        big = small;
     player_.setSmallHeight(small);
     player_.setBigHeight(big);
 }
@@ -252,21 +258,73 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
         if (tailTicks_ > 0) attackCrates(px - 24.0f, py - ph - 4.0f, px + 24.0f, py + 4.0f, 1);
     }
 
-    // Tail attack: every enemy close to Mario is knocked away (RaccoonAttack window).
+    // Tail attack (RaccoonAttack window): attack kind 1 to every enemy list near Mario (FUN_004584b0 collects the enemy, item and
+    // map object lists and asks each canBeHit(1) [C]). Only enemies_ used to be hit; Bros, Rex, Chuck, Dry Bones ... were
+    // immune, and a Muncher (which refuses it) was knocked away. docs/interaction_matrix.md.
     if (tailTicks_ > 0) {
         const float px = player_.x(), py = player_.y(), ph = player_.height();
-        for (Enemy& e : enemies_) {
-            if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway ||
-                e.state() == Enemy::State::Squashed) continue;
-            if (std::fabs(e.x() - px) < 24.0f && py > e.y() - e.height() - 4 && py - ph < e.y() + 4) {
-                e.knockAway(px);
-                score_ += 200;
-                playSE("Kicked");
+        attackEnemies(px - 24.0f, py - ph - 4.0f, px + 24.0f, py + 4.0f, hit::Tail, px);
+    }
+    // Giant Mario's touch: message 0x4a kind 0x10 to every object he overlaps (FUN_00590150 asks canBeHit(0x10)) [C]; nearly
+    // every class takes it and is knocked away. Run before the enemy contact (updateEnemies), so what he touches is gone before
+    // it can hurt him; it used to shrink him instead. His box grown 1 px, as for crates.
+    if (form_ == powerup::Form::Giant && player_.giant())
+        attackEnemies(player_.x() - player_.halfWidth() - 1.0f, player_.y() - player_.height() - 1.0f,
+                      player_.x() + player_.halfWidth() + 1.0f, player_.y() + 1.0f, hit::Giant, player_.x());
+
+    updateFormProjectiles();
+}
+
+// Mega Mushroom (Beta 6.5 row 175, Anthony: "Mega Mario must reliably smash through bricks and blocks"): every block his
+// box touches on the sides and above (grown 1 px, as the crate rule in LevelViewerBatch3.cpp) is hit as a shell hits it:
+// a brick / ? block with contents gives them, an empty brick and a Weak custom brick break, and what is left after that
+// (a used block, a Flip block) is smashed too, so he walks straight through. Ground, pipes and hard blocks stay (the NSMB
+// rule). The floor under his feet is never smashed (he would sink). Demo 2.1 sends attack 0x10 to the objects he touches
+// (FUN_005cfa00 [C]); the tile side is ours [I]. Returns the number of tiles hit (tests).
+int LevelViewer::megaSmash(float aheadX, float aheadY) {
+    if (form_ != powerup::Form::Giant || !player_.giant() || dyingTicks_ > 0) return 0;
+    const float hw = player_.halfWidth(), px = player_.x(), py = player_.y();
+    // aheadX / aheadY: this tick's move, so the blocks in his way break before the move (he plows on without stopping at
+    // each column); 0 after the move (what he touches now).
+    const float top = py - player_.height();
+    // Rows his body overlaps reach 1 px past his sides (+ this tick's move); the row above his head only reaches across his
+    // own width (a block diagonally above him is not touched, review fix).
+    const int bodyY0 = static_cast<int>(std::floor(top / T)), y1 = static_cast<int>(std::floor((py - 1.0f) / T));
+    const int y0 = static_cast<int>(std::floor((top - 1.0f + std::min(aheadY, 0.0f)) / T));
+    // A used block that an item / enemy is still rising out of stays until it is out (else the item rises out of air).
+    const auto emptying = [&](int tx, int ty) {
+        for (const Item& it : items_)
+            if (it.state() == Item::State::Emerging && it.blockTy() == ty && static_cast<int>(std::floor(it.x() / T)) == tx) return true;
+        for (const EmergingEnemy& em : emergingEnemies_)
+            if (static_cast<int>(std::floor(em.enemy.x() / T)) == tx && static_cast<int>(std::floor((em.topY + 1.0f) / T)) == ty) return true;
+        return false;
+    };
+    int hit = 0;
+    for (int ty = y0; ty <= y1; ++ty) {
+        const float side = ty >= bodyY0 ? 1.0f : -0.01f;
+        const int x0 = static_cast<int>(std::floor((px - hw - side + std::min(aheadX, 0.0f)) / T));
+        const int x1 = static_cast<int>(std::floor((px + hw + side + std::max(aheadX, 0.0f)) / T));
+        for (int tx = x0; tx <= x1; ++tx) {
+            if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles || solidCovers(tx, ty)) continue;
+            const uint16_t id = level_.tileAt(tx, ty);
+            const CustomBlockDef* cb = custom_.def(id);
+            if (id == 1 || id == 2 || (cb && cb->strength == 1)) {
+                hitBlock(tx, ty, true);  // contents out / the brick breaks (byShell: at any size)
+                ++hit;
+            }
+            const uint16_t now = level_.tileAt(tx, ty);
+            if ((now == 5 || now == 152) && !emptying(tx, ty)) {  // used block / Flip block: smashed like a brick
+                setTile(tx, ty, 0);
+                playSE("BreakBlock");
+                for (int k = 0; k < 4; ++k)
+                    debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
+                knockEnemiesOnBlock(tx, ty);
+                collectCoinsOnBlock(tx, ty);
+                ++hit;
             }
         }
     }
-
-    updateFormProjectiles();
+    return hit;
 }
 
 void LevelViewer::updateFormProjectiles() {
@@ -304,18 +362,11 @@ void LevelViewer::updateFormProjectiles() {
         // not Metal; the hammer flies on [I].
         attackCrates(h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight, h.x() + ThrownHammer::kHalfWidth,
                      h.y() + ThrownHammer::kHalfHeight, 7);
-        for (Enemy& e : enemies_) {
-            if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway ||
-                e.state() == Enemy::State::Squashed) continue;
-            if (std::fabs(e.x() - h.x()) < e.halfWidth() + ThrownHammer::kHalfWidth &&
-                h.y() + ThrownHammer::kHalfHeight > e.y() - e.height() && h.y() - ThrownHammer::kHalfHeight < e.y()) {
-                e.knockAway(h.x());
-                score_ += 200;
-                playSE("Kicked");
-                h.pop();
-                break;
-            }
-        }
+        // Every enemy list: kind 7 is taken by almost every class, Thwomp, Boo and Banzai Bill too; a Muncher refuses it and
+        // the hammer flies on (HitRules.h) [C].
+        if (attackEnemies(h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight, h.x() + ThrownHammer::kHalfWidth,
+                          h.y() + ThrownHammer::kHalfHeight, hit::Hammer, h.x()) > 0)
+            h.pop();
     }
     marioHammers_.erase(std::remove_if(marioHammers_.begin(), marioHammers_.end(),
                                        [](const ThrownHammer& h) { return !h.alive(); }),

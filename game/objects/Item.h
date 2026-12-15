@@ -55,6 +55,20 @@ public:
     // boxes: solid boxes off the tile grid (crates, TileCollision.h SolidBox): a moving item lands on them and bounces off
     // their sides like a wall (Demo 2.1: every object moves through the same sweep, which the Crate blocks) [C].
     void tick(const CollisionFn& collisionAt, float stageGravity, const std::vector<SolidBox>* boxes = nullptr);
+    // Lava or poison (Demo 2.1 FUN_00564970: the Mushroom is one of its classes -> 0x4e, vx 0, vy +0.15) [C]: it sinks; at a
+    // solid tile under the liquid it is gone (2.1 burns it; the item's own burnt look is not read) [I]. Only an item that moves:
+    // a "stays still" item stays where the stage author put it [I].
+    void sinkInLiquid() {
+        // Only the walkers / bouncers (Mushrooms, 1-Up, Star): an item that stands where it is put (coins, Key, Big Coin,
+        // flowers, suits, Heart Container, Clock) stays, so a Key in a lava room cannot be lost (review) [I].
+        const bool mover = kind_ == Kind::Mushroom || kind_ == Kind::OneUp || kind_ == Kind::PoisonMushroom ||
+                           kind_ == Kind::RottenMushroom || kind_ == Kind::Star;
+        if (liquidSink_ || state_ != State::Active || still_ || !mover) return;
+        liquidSink_ = true;
+        vx_ = 0;
+        vy_ = 0.15f;
+    }
+    bool sinkingInLiquid() const { return liquidSink_; }
     // Rotten Mushroom: where Mario is, and whether it should run away (star).
     void setTarget(float marioX, bool flee) { targetX_ = marioX; flee_ = flee; }
     void setWinged(bool w) { winged_ = w; }
@@ -67,13 +81,24 @@ public:
     bool harmful() const { return kind_ == Kind::PoisonMushroom || kind_ == Kind::RottenMushroom; }
     int wingFrame(uint64_t tick) const;  // Rotten (winged) wing frame, or -1
     void collect() { state_ = State::Gone; }
+    // A touched KeyCoin pops up and vanishes like a coin out of a block (Demo 2.1 DoorKeyCoin state 7: vy -4.0, FUN_004bd380
+    // [C]); it is no longer collectable. It is gone once it falls back to the spot it was touched in [I].
+    void popUp() {
+        placed_ = still_ = falling_ = winged_ = false;
+        state_ = State::Active;
+        vy_ = -4.0f;
+        startY_ = y_ + 16.0f;  // the coin tick ends the pop at startY_ - one tile = here
+    }
+    bool popping() const { return kind_ == Kind::Coin && !placed_ && state_ == State::Active; }
     // A POW quake knocks a coin that hangs in its place loose: it falls and stays collectable (Demo 2.1 FUN_005836d0
     // case 5 [C]: coins on screen become falling coins).
     void shakeLoose() { if (placed_ && (kind_ == Kind::Coin || kind_ == Kind::BigCoin)) falling_ = true; }
     // Classic Mario block bump: an active item on top of a hit brick/? block hops up and reverses away from the hit.
     void bumpFromBelow(float blockCenterX) {
         if (state_ != State::Active || kind_ == Kind::Coin || kind_ == Kind::BigCoin) return;
-        vy_ = -3.0f;
+        // Item state 0x33 (the block bump, base item handler FUN_00565770): vy -4.0 [C] (it was -3.0, the enemies' value). The
+        // sender FUN_0058a210 turns vx to point away from the block's centre [C], as below.
+        vy_ = -4.0f;
         onGround_ = false;
         if (vx_ != 0.0f) vx_ = (x_ < blockCenterX) ? -std::fabs(vx_) : std::fabs(vx_);
     }
@@ -132,6 +157,7 @@ private:
     int hopCount_ = 0;  // winged hop: 0, 1 small, 2 big (tick)
     bool onGround_ = false, blocked_ = false;
     bool winged_ = false, flee_ = false;
+    bool liquidSink_ = false;  // in lava / poison (sinkInLiquid)
     bool placed_ = false;  // placed()
     bool still_ = false;   // placed(still): no walk, no fall until collected (the level's "MVRStill", ours)
     float targetX_ = 0;

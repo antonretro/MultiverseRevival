@@ -52,10 +52,14 @@ struct ScreenLayout {
     int playZoomPct = 100;
     bool playView = false;  // the editor sets it while it is play-testing (editorUi > 0 but the world is the game's)
     bool pixelPerfect = true;  // the struct default keeps the integer layout; the game sets it from Options
-    // Editor UI scale (ours: the modern editor layout, game/editor/Editor.h): 0 = off (the UI size above), 1 / 2 / 3 =
-    // Small / Medium / Large. Medium follows the window height: about one UI unit per 360th of it, whole pixels so the
-    // font stays sharp (720 lines: 2, 1080: 3, 1440: 4); Small is one less (at least 1), Large one more.
+    // Editor UI (ours: the modern editor layout, game/editor/Editor.h): 0 = off (the UI size above), any other value = the
+    // editor's own size, editorPercent below (GameConfig "EditorScalePercent", Options > Editor size and the editor's
+    // View > Editor size buttons). 100% = the window's height over 400 UI units, smooth with the window (no whole-number
+    // jump: F11 to 1080 looks like a windowed 900, Anthony Dec 10), in steps of 1/4 px; 1080p: 2.75 px per unit, the Beta 6
+    // default (3.25) two steps smaller ("every size should be 1 or 2 steps smaller").
     int editorUi = 0;
+    static constexpr int kEditorPercentMin = 50, kEditorPercentMax = 200, kEditorPercentStep = 5, kEditorPercentDefault = 100;
+    int editorPercent = kEditorPercentDefault;
     // The editor's fixed 416x240 pop-up screens (Esc menu, Manage, Open, Music, Custom blocks...): the editor size, made
     // only as small as lets the 416x240 menu area fit (quarter steps), so a narrow canvas never clips them (1024x768 at
     // Large is 3 px per unit = 341 units wide: 2.25 there). When it fits, the editor size is used unchanged.
@@ -255,17 +259,26 @@ private:
             // really big"; then of Small: "you can barely read text on it"): Large = the old Medium (about 270 lines),
             // Medium half a step smaller, Small a quarter step under that, and Small's text stays at Medium's size.
             // 1080p: 3.25 / 3.5 / 4 px per unit; 1440p: 4.25 / 4.5 / 5; 720p: 1.25 / 1.5 / 2.
-            // Keep these: his direct answer was "Keep 3.25 / 3.5 / 4". A fixed-pixel version (F11 = more canvas) was tried
-            // twice (row 33b, then Beta 5.2) and taken back both times; change it only when he asks in his own words.
-            // Dec 10 (his own words): F11 fullscreen "gets all messed up" (1080 jumped from 3 to 4), while the
-            // windowed size "looks pretty nice". /300 keeps every height up to 1139 at the windowed step, so F11 at
-            // 1080 looks the same as windowed. 720p and 1440p keep their old steps.
-            const int large = std::max(1, (outH + 60) / 300);
-            const float medium = std::max(1.0f, large - 0.5f);
-            uiScale = editorUi == 1 ? std::max(1.0f, large - 0.75f) : editorUi == 2 ? medium : static_cast<float>(large);
-            // Text never under Medium's size in Small, and never under 2 px per unit (12 px text: smaller, thin
-            // letters drop out, e.g. 720p's 1.5).
-            editorTextScale = std::max(editorUi == 1 ? medium : 0.0f, uiScale < 2 ? 2.0f : 0.0f);
+            // (History: "Keep 3.25 / 3.5 / 4" on Nov 30; a fixed-pixel version (F11 = more canvas) was tried twice and
+            // taken back. Dec 10: F11 fullscreen "gets all messed up" (1080 jumped a whole step), the windowed size
+            // "looks pretty nice", then he asked for percentages in his own words.)
+            // Beta 6.5 #1 (Dec 10, his own words: "why not just make it percentages for the whole thing? That way you can
+            // adjust whatever"): the Small / Medium / Large steps above are replaced by editorPercent, smooth in the window
+            // height, rounded to quarter pixels. 100% = outH / 480: 2.25 px per unit at 1080p, 1.5 at 720p, 3 at 1440p,
+            // the old Small, so the default is "1-2 steps smaller" than Beta 6's Medium (3.5 at 1080p) as he asked.
+            const int pct = std::clamp(editorPercent, kEditorPercentMin, kEditorPercentMax);
+            uiScale = std::max(1.0f, std::round(outH * pct / (480.0f * 100.0f) * 4.0f) / 4.0f);
+#if defined(__3DS__) || defined(__WII__)
+            // Small screens: the editor canvas never gets smaller than its 416x240 design size, whatever the percent
+            // (3DS at 190-200% was 1.25 px per unit = a 320x192 canvas; Wii 480i at 100% the same).
+            {
+                const float fitDesign = std::max(1.0f, std::floor(std::min(outW / static_cast<float>(kWorldW),
+                                                                           outH / static_cast<float>(kWorldH)) * 4.0f) / 4.0f);
+                if (uiScale > fitDesign) uiScale = fitDesign;
+            }
+#endif
+            // Text never under 2 px per unit (12 px text: smaller, thin letters drop out, e.g. 720p's 1.75).
+            editorTextScale = uiScale < 2 ? 2.0f : 0.0f;
             if (editorFitMenu) {
                 const float fit = std::floor(std::min(outW / static_cast<float>(kWorldW), outH / static_cast<float>(kWorldH)) * 4.0f) / 4.0f;
                 if (fit >= 1.0f && uiScale > fit) {

@@ -25,6 +25,7 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "game/objects/HitRules.h"
 #include "game/objects/NonPlayerCharacter.h"
 #include "game/objects/ObjectSprites.h"
 #include "game/objects/Platforms.h"
@@ -335,6 +336,78 @@ void LevelViewer::useTextures(const std::string& key, std::vector<std::vector<st
     pipeArt_.valid = false;
 }
 
+// Yellow Toad's art check (roster rule: never the Toad standing in for him). Two tests on the pictures the game draws:
+//  - the Toad must be a BLUE Toad: a red-capped (SMO, Mario Arcade, Candy Arcade), grey (SML2) or other hero (DELTARUNE,
+//    Wario Land) has no Yellow Toad, whatever sheet named YellowToad is in its folder. The same rule as
+//    tools/make_yellow_toad.py blue_share() (b65 review: those folders hold sheets an earlier generator run made from them);
+//  - the Yellow Toad sheet must not be the Toad's own pixels (v7.8 / 2019 MarioInKA, WL2, WarioLand; v7.25 SML2: exact copies).
+namespace {
+SDL_Surface* loadRgba(const fs::path& p) {
+    SDL_Surface* s = vfs::loadSurface(p);
+    if (!s) return nullptr;
+    SDL_Surface* c = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(s);
+    return c;
+}
+
+// The share of the visible pixels that are Toad blue (saturation > 0.3, value > 0.2, hue 0.5-0.72); 0 when red (hue < 0.04
+// or > 0.93) outnumbers blue (a red cap with a blue vest is not a Blue Toad). Python's colorsys hue, in 0..1.
+float toadBlueShare(const SDL_Surface* s) {
+    long seen = 0, blue = 0, red = 0;
+    for (int y = 0; y < s->h; ++y) {
+        const auto* p = static_cast<const uint8_t*>(s->pixels) + static_cast<ptrdiff_t>(y) * s->pitch;
+        for (int x = 0; x < s->w; ++x, p += 4) {
+            if (p[3] == 0) continue;
+            ++seen;
+            const int r = p[0], g = p[1], b = p[2];
+            const int hi = std::max({r, g, b}), lo = std::min({r, g, b});
+            if (hi == 0) continue;
+            const float sat = static_cast<float>(hi - lo) / static_cast<float>(hi), val = static_cast<float>(hi) / 255.0f;
+            if (sat <= 0.3f || val <= 0.2f) continue;
+            const float d = static_cast<float>(hi - lo);
+            float h = hi == r ? (static_cast<float>(g - b) / d) : hi == g ? 2.0f + static_cast<float>(b - r) / d : 4.0f + static_cast<float>(r - g) / d;
+            h /= 6.0f;
+            if (h < 0) h += 1.0f;
+            if (h > 0.5f && h < 0.72f) ++blue;
+            else if (h < 0.04f || h > 0.93f) ++red;
+        }
+    }
+    if (seen == 0 || red > blue) return 0.0f;
+    return static_cast<float>(blue) / static_cast<float>(seen);
+}
+
+bool sameVisiblePixels(const SDL_Surface* a, const SDL_Surface* b) {
+    if (a->w != b->w || a->h != b->h) return false;
+    for (int y = 0; y < a->h; ++y) {
+        const auto* pa = static_cast<const uint8_t*>(a->pixels) + static_cast<ptrdiff_t>(y) * a->pitch;
+        const auto* pb = static_cast<const uint8_t*>(b->pixels) + static_cast<ptrdiff_t>(y) * b->pitch;
+        for (int x = 0; x < a->w; ++x, pa += 4, pb += 4)
+            if ((pa[3] || pb[3]) && (pa[0] != pb[0] || pa[1] != pb[1] || pa[2] != pb[2] || pa[3] != pb[3])) return false;
+    }
+    return true;
+}
+}  // namespace
+
+// Is there a real Yellow Toad, given the folders the game draws this style's heroes from (in its lookup order: the style,
+// its BaseTheme, then the borrowed sibling folders)? The first folder holding each sheet is the one drawn.
+bool LevelViewer::realYellowToadArt(const std::vector<std::string>& dirs) {
+    constexpr float kMinBlue = 0.03f;  // tools/make_yellow_toad.py MIN_BLUE
+    const auto first = [&](const char* sheet) -> std::string {
+        for (const std::string& d : dirs)
+            if (vfs::exists(fs::path(d) / (std::string(sheet) + ".sprite"))) return d;
+        return {};
+    };
+    const std::string toadDir = first("ToadSmall"), yellowDir = first("YellowToadSmall");
+    if (yellowDir.empty()) return false;
+    SDL_Surface* yellow = loadRgba(fs::path(yellowDir) / "YellowToadSmall.png");
+    SDL_Surface* toad = toadDir.empty() ? nullptr : loadRgba(fs::path(toadDir) / "ToadSmall.png");
+    bool real = yellow != nullptr;
+    if (real && toad) real = toadBlueShare(toad) >= kMinBlue && !sameVisiblePixels(toad, yellow);
+    if (yellow) SDL_FreeSurface(yellow);
+    if (toad) SDL_FreeSurface(toad);
+    return real;
+}
+
 void LevelViewer::setupLevel() {
     SetupLaps laps;
     if (texturesResets_ != gRenderResets) reloadStyleTextures(false);  // the renderer's device was reset (3D: loaded below)
@@ -410,6 +483,87 @@ void LevelViewer::setupLevel() {
     marioSameSpeedAnim_ = tj.value("MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
     marioMinRun_ = tj.value("MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
     styleRules_ = StyleRules::from(tj);
+    // Roster rule (Anthony): Mario, Luigi, Blue Toad and Yellow Toad play in every style whose own folders (the style or its
+    // BaseTheme, not the shared SMB sheets) carry their REAL art. The style's SupportedCharacters (the original's, e.g. NSMBU
+    // "Mario,Costume", NSMBWii "Mario,Luigi,Costume") no longer turns them away (#10 "picking Toad plays as Mario": 12 styles
+    // with a real Toad sheet refused him). Never a hero built from Mario: no own sheet, no entry. A lifted hero also gets the
+    // style's listed suits he has his own sheet for ("Luigi:Ice" when LuigiIce exists). Yellow Toad follows Toad. A pack's own
+    // hero list (SMB1 Reimagined = Mario only) still narrows the roster below.
+    // A style with no hero art of its own borrows a sibling's REAL sheets (release coordinator, Dec 14, under the roster rule):
+    // kHeroBorrow below. Delete a row to put that style back to Mario only.
+    // Yellow Toad only where the style has REAL Yellow Toad art (own, borrowed, or the shared SMB1 one when the style has no
+    // Toad of its own): never the Blue Toad standing in for him (release coordinator, Dec 14). Wonder: Mario, Luigi and Blue
+    // Toad only (Anthony's Wonder cast rule).
+    {
+        const std::string liftKey = style + "|" + base + "|" + playStyle;
+        auto lit = heroLifts_.find(liftKey);
+        if (lit == heroLifts_.end()) {
+            HeroLift lift;
+            static const struct { const char* style; const char* from; } kHeroBorrow[] = {
+                {"SMBLL", ""},         // the SMB1 Luigi / Toad / Yellow Toad (shared Resources/Sprite): same NES art family
+                {"NSMBW", "NSMBWii"},  // MultiverseRestored's NSMBW pack has no Toad: the real NSMBWii Toad, same game
+            };
+            for (const auto& b : kHeroBorrow) {
+                if (style != b.style) continue;
+                if (*b.from == '\0')
+                    for (const auto& root : roots) lift.heroDirs.push_back((fs::path(root) / "Resources" / "Sprite").string());
+                else
+                    for (const fs::path& f : StyleCatalog::styleFolders(roots, b.from)) lift.heroDirs.push_back((f / "Sprite").string());
+            }
+            // The folders asked below, listed once: the style's and its BaseTheme's own, then the borrowed ones.
+            std::vector<std::string> ownDirs;
+            for (const std::string& st : {style, base})
+                if (!st.empty())
+                    for (const fs::path& f : StyleCatalog::styleFolders(roots, st)) ownDirs.push_back((f / "Sprite").string());
+            const auto present = [](std::vector<std::string>& v) {
+                v.erase(std::remove_if(v.begin(), v.end(), [](const std::string& d) { return !vfs::exists(d); }), v.end());
+            };
+            present(lift.heroDirs);
+            present(ownDirs);
+            const auto in = [](const std::vector<std::string>& dirs, const std::string& sheet) {
+                for (const std::string& d : dirs)
+                    if (vfs::exists(fs::path(d) / (sheet + ".sprite"))) return true;
+                return false;
+            };
+            const auto ownArt = [&](const std::string& sheet) { return in(ownDirs, sheet) || in(lift.heroDirs, sheet); };
+            bool sharedYellow = false;
+            for (const auto& root : roots)
+                if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / "YellowToadSmall.sprite")) sharedYellow = true;
+            // His sheet and the Toad's, in the game's lookup order (style, BaseTheme, borrowed): a Blue Toad and not a copy of him.
+            std::vector<std::string> heroLookup = ownDirs;
+            heroLookup.insert(heroLookup.end(), lift.heroDirs.begin(), lift.heroDirs.end());
+            const bool ownToad = ownArt("ToadSmall");
+            const bool ownYellow = realYellowToadArt(heroLookup);
+            lift.noYellowToad = style == "Wonder" || playStyle == "Wonder" || (ownToad ? !ownYellow : !sharedYellow);
+            if (!styleRules_.allCharacters) {
+                static const char* const kSuits[] = {"Shell", "Raccoon", "Weird", "Propeller", "Frog", "Hammer",
+                                                     "Tanooki", "Penguin", "Ice", "Cloud", "Boomerang", "Bubble"};
+                std::vector<std::string> suits;  // the style's listed suits (Mario's), or every suit when the key is missing
+                if (styleRules_.allPowerUps) suits.assign(std::begin(kSuits), std::end(kSuits));
+                else
+                    for (const std::string& p : styleRules_.powerUps)
+                        if (p.find(':') == std::string::npos) suits.push_back(p);
+                for (const char* who : {"Luigi", "Toad"}) {
+                    if (styleRules_.characters.count(who) || !ownArt(std::string(who) + "Small")) continue;
+                    lift.characters.insert(who);
+                    std::vector<std::string> heroes{who};
+                    if (std::string(who) == "Toad" && !lift.noYellowToad) heroes.push_back("YellowToad");
+                    for (const std::string& h : heroes) {
+                        lift.listedSuitsOnly.insert(h);
+                        for (const std::string& p : suits)
+                            if (ownArt(h + p)) lift.powerUps.insert(h + ":" + p);
+                    }
+                }
+            }
+            lit = heroLifts_.emplace(liftKey, std::move(lift)).first;
+        }
+        const HeroLift& lift = lit->second;
+        heroDirs_ = lift.heroDirs;
+        styleRules_.characters.insert(lift.characters.begin(), lift.characters.end());
+        styleRules_.powerUps.insert(lift.powerUps.begin(), lift.powerUps.end());
+        styleRules_.listedSuitsOnly = lift.listedSuitsOnly;
+        styleRules_.noYellowToad = lift.noYellowToad;
+    }
     // A pack's own hero list (pack.json "Characters", StyleCatalog::PackInfo::characters; SMB1 Reimagined = Mario only) narrows the
     // roster of the style that draws the level. Every roster check goes through characterAllowed, so the intro card, the editor's
     // character list and stageCharacter (a stage or save asking for Luigi plays as Mario) all follow it. Ours.
@@ -639,7 +793,10 @@ void LevelViewer::setupLevel() {
     // The window keeps the plain game name. It used to add status() ("[1/400] <level> (SMB/Athletic, 400x16 tiles)"), a debug
     // line Anthony saw at the top-left edge over the boot loading screen (the viewer opens its first level at boot 40 %);
     // status() still goes to the log (app/main.cpp) and to --snapshot's index.txt.
-    SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), "Multiverse Revival");
+    // Options > Simple title text off (Demo 2.1 "SimpleTitleText" false: the full name + " - <stage>", FUN at 255046 [C]).
+    const std::string stage = simpleTitle_ || fullTitle_.empty() ? std::string() : worldTitle();
+    const std::string title = stage.empty() ? std::string("Multiverse Revival") : fullTitle_ + " - " + stage;
+    SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), title.c_str());
 }
 
 bool enemyKind(int type, Enemy::Kind& kind) {
@@ -947,6 +1104,24 @@ void LevelViewer::respawn() {
     keyCoinCur_ = 0;
     items_.clear();
     spawnLooseItems();
+    // Placed KeyCoins count too (Demo 2.1 stage load FUN_0058f120 counts every 0x7e8 into the stage max [C]).
+    for (const Item& it : items_) keyCoinMax_ += it.isPlaced() && it.type() == 2024;
+    // KeyCoins already taken this level stay taken [I] (one-shot per level; 2.1's re-entry rule was not found): the count
+    // starts where it was, their coins / block contents are gone (the block is the used block), so no second key.
+    wingedKeyOrigin_.clear();  // a winged one not touched yet comes out of its block again
+    for (const auto& [st, id] : keyCoinsTaken_) {
+        if (st != stage_) continue;
+        ++keyCoinCur_;
+        if (id >= 0) {
+            if (auto bc = blockContents_.find(id); bc != blockContents_.end() && bc->second == 2024) {
+                blockContents_.erase(bc);
+                setTile(id % level_.widthTiles, id / level_.widthTiles, static_cast<uint16_t>(styleBlocksVanish_ && vanishOption_ ? 0 : 5));
+            }
+        }
+    }
+    items_.erase(std::remove_if(items_.begin(), items_.end(), [&](const Item& it) {
+                     return it.isPlaced() && it.type() == 2024 && keyCoinsTaken_.count({stage_, keyIdOf(it)});
+                 }), items_.end());
     bumps_.clear();
     debris_.clear();
     invincibleTicks_ = 0;
@@ -1060,7 +1235,15 @@ int LevelViewer::collectCoinsOnBlock(int tx, int ty) {
     for (Item& it : items_) {
         if (it.state() != Item::State::Active || it.kind() != Item::Kind::Coin || !it.isPlaced()) continue;
         if (std::fabs(it.x() - bcx) >= T * 0.75f || it.y() > top + 1.0f || it.y() < top - T - 2.0f) continue;
-        it.collect();
+        // A KeyCoin (2024) is taken the way a touch takes it: it pops up and counts toward the key (review: it used to vanish
+        // uncounted, so the key never came and the door stayed shut).
+        if (it.type() == 2024) {
+            const int id = keyIdOf(it);
+            it.popUp();
+            countKeyCoin(it.x(), it.y(), id);
+        } else {
+            it.collect();
+        }
         ++coins_;
         ++cc_.coins;
         score_ += 200;
@@ -1153,77 +1336,10 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
 // is not lit (0x0047ee10) take it too [C]. Feet-y objects: touching = x within the shell's half width + 8, feet inside the
 // shell box's height + 16 [I].
 int LevelViewer::shellHitOtherEnemies(float l, float top, float r, float bottom, float fromX) {
-    int n = 0;
-    const auto on = [&](float x, float feet) { return x + 8.0f > l && x - 8.0f < r && feet > top && feet - 16.0f < bottom; };
-    const auto hit = [&] { ++n; playSE("Kicked"); awardKill(200); };
-    const auto each = [&](auto& list) {
-        for (auto& e : list)
-            if (!e.gone() && !e.knockedAway() && on(e.x(), e.y())) { e.knockAway(fromX); hit(); }
-    };
-    each(b1_.hammerBros);
-    each(b1_.fireBros);
-    each(b1_.boomerangBros);
-    each(b1_.sledgeBros);
-    each(iceBros_);
-    each(b1_.bloopers);
-    each(b1_.cheepCheeps);
-    each(b1_.lakitus);
-    for (HeavyBrothers& h : b1_.heavyBros)
-        if (!h.body.gone() && !h.body.knockedAway() && on(h.body.x(), h.body.y())) { h.body.knockAway(fromX); hit(); }
-    for (DryBone& d : b1_.dryBones)
-        if (d.state() != DryBone::State::KnockedAway && d.state() != DryBone::State::Gone && on(d.x(), d.y())) { d.knockAway(fromX); hit(); }
-    const auto defeat = [&](auto& list) {
-        for (auto& e : list)
-            if (!e.gone() && on(e.x(), e.y())) { e.bumpDefeat(); hit(); }
-    };
-    defeat(b3_.montyMoles);
-    defeat(b3_.rockyWrenches);
-    defeat(b3_.magikoopas);
-    for (VariantEnemy& ve : b3_.variants)
-        if (!ve.gone() && on(ve.x, ve.y)) {
-            if (ve.walks()) spawnDeathGhost(ve.type, "Walk", (ve.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), ve.x, ve.y, ve.faceLeft(), fromX);
-            const bool walker = ve.walks();
-            ve.bumpDefeat();  // a plant in its pipe: the bump's rule (bumpDefeat takes walkers only) [I]
-            if (walker) hit();
-        }
-    for (RexEnemy& rx : b3_.rexes)
-        if (!rx.defeated() && on(rx.x(), rx.y())) {
-            spawnDeathGhost(3083, "Walk", 233 + static_cast<int>((tick_ % 16) / 8), rx.x(), rx.y(), rx.faceLeft(), fromX);
-            rx.bumpDefeat();
-            hit();
-        }
-    for (ChargingChuck& cc : b3_.chucks)
-        if (!cc.defeated() && on(cc.x(), cc.y())) {
-            spawnDeathGhost(3031, "Run", 0x5c, cc.x(), cc.y(), cc.faceLeft(), fromX);
-            cc.bumpDefeat();
-            hit();
-        }
-    for (PokeyEnemy& pk : b3_.pokeys)
-        if (!pk.defeated() && on(pk.x(), pk.y())) { pk.bumpDefeat(); hit(); }
-    // spawnDeathGhost plays the kick and awards the kill itself.
-    for (Wiggler& w : b3_.wigglers)
-        if (w.active() && on(w.x(), w.y())) {
-            for (const auto& seg : w.segments())  // the body goes with the head: one kill, one sound
-                b3_.deathGhosts.push_back({3039, "Walk", 0x8d, seg.x, seg.y, seg.x >= fromX ? 1.0f : -1.0f, -3.0f, w.isFaceLeft(), 0});
-            spawnDeathGhost(3039, "Walk", 0x8c, w.x(), w.y(), !w.isFaceLeft(), fromX);
-            w.knockOut();
-            ++n;
-        }
-    for (BooEnemy& boo : b3_.boos)
-        if (!boo.defeated() && on(boo.x(), boo.y())) {
-            spawnDeathGhost(3033, "Idle", 0x7a, boo.x(), boo.y(), player_.x() > boo.x(), fromX);
-            boo.knockOut();
-            ++n;
-        }
-    for (FishBone& fb : b3_.fishBones)
-        if (!fb.gone() && on(fb.x(), fb.y())) {
-            spawnDeathGhost(3034, "Swim", 0x7c, fb.x(), fb.y(), !(fb.charging() && player_.x() > fb.x()), fromX);
-            fb.knockOut();
-            ++n;
-        }
-    for (Bobomb& b : b3_.bobombs)
-        if (!b.defeated() && on(b.x(), b.y()) && b.knockAway(fromX)) hit();
-    return n;
+    // A kicked shell sends message 0x4a attack kind 5 (FUN_004686a0) [C]: every list but enemies_ (the caller's own loop), gated
+    // by each list's canBeHit rule, as the tail and hammer are. Before, it had its own list here with no rules (a Boo or a
+    // Thwomp took no shell gate; Chuck fell in one hit; bosses, Podoboo, Stretch, Boulder, Rugby Ball were missed).
+    return attackEnemies(l, top, r, bottom, hit::Shell, fromX, AttackLists::NoMain);
 }
 
 void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
@@ -1304,8 +1420,11 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
         const Item::Kind kind = itemKindFor(itemType);
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
-        if (itemType == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }  // a KeyCoin out of a block counts toward the stage counter
         const bool wingedItem = wingedBlockItems_.count(index) != 0;  // ours: the entry has "Winged" (wingedBlockItems_)
+        // A KeyCoin out of a block counts (the key appears on the block). A winged one is not counted here: it comes out as a
+        // placed winged coin and counts once, when it is touched (review: it counted twice, the key came one coin early).
+        if (itemType == 2024 && !(kind == Item::Kind::Coin && wingedItem)) countKeyCoin(tx * T + T / 2.0f, ty * T, index);
+        if (itemType == 2024 && kind == Item::Kind::Coin && wingedItem) wingedKeyOrigin_[(ty - 1) * level_.widthTiles + tx] = index;
         if (kind == Item::Kind::Coin && wingedItem) {
             // A winged coin (Beta 6 #121) is not counted at once: it comes out standing on the block, flapping and hopping
             // like a placed winged coin, and is collected by touch.
@@ -1471,7 +1590,15 @@ void LevelViewer::updateItems() {
             continue;
         }
         if (it.kind() == Item::Kind::Coin) {  // a placed coin (Item::placed): counted like a block's coin
-            it.collect();
+            // A KeyCoin (2024) pops up instead of vanishing (DoorKeyCoin state 7, vy -4.0 [C]) and counts toward the key.
+            const bool keyCoin = it.type() == 2024;
+            if (keyCoin) {
+                const int id = keyIdOf(it);
+                it.popUp();
+                countKeyCoin(it.x(), it.y(), id);
+            } else {
+                it.collect();
+            }
             ++coins_;
             ++cc_.coins;  // clear conditions
             score_ += 200;
@@ -1487,7 +1614,6 @@ void LevelViewer::updateItems() {
             continue;
         }
         it.collect();
-        if (it.type() == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }
         if (it.kind() == Item::Kind::Suit || it.kind() == Item::Kind::Mushroom || it.kind() == Item::Kind::FireFlower)
             // card ItemBox: what he had goes in the box, before the new item applies. An item made from its kind alone has
             // type 0 (block contents, preview items): its kind's item id stands in (Mushroom 2002, Fire Flower 2004).
@@ -1741,7 +1867,12 @@ void LevelViewer::updateFireballs(bool runPressed) {
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - f.x()) < e.halfWidth() + 4 && f.y() > e.y() - e.height() - 4 && f.y() < e.y() + 4) {
-                if (!e.fireproof()) { e.knockAway(f.x()); score_ += 200; playSE("Kicked"); }  // knocked out: Goomba::vfunction54 "Kicked" (confirmed)
+                // Demo 2.1's "can be hit" table for kind 2 (HitRules.h, slot 254) [C]: Buzzy, Spike Top, Bullet Bill and the Muncher
+                // refuse it (the Muncher used to burn).
+                hit::Target tg;
+                tg.winged = e.winged();
+                tg.muncher = e.kind() == Enemy::Kind::Piranha && e.type() == 3020;
+                if (hit::canBeHit(hit::ruleForType(e.type()), hit::Fireball, tg)) { e.knockAway(f.x()); score_ += 200; playSE("Kicked"); }  // Goomba::vfunction54 "Kicked" (confirmed)
                 else playSE("HitBlock");  // FireBall::vfunction62 "HitBlock" (confirmed name; this use inferred)
                 spawnEffect(FxKind::FireBoom, f.x(), f.y());  // [I] spawn point; frames / life [C] (Effects.h)
                 f.pop();
@@ -1749,6 +1880,15 @@ void LevelViewer::updateFireballs(bool runPressed) {
             }
         }
         if (!f.alive()) continue;
+        // Monty Mole, Rocky Wrench, Magikoopa, Rex, Chargin' Chuck, Pokey: their rule takes kind 2 (base class) [C]; they had no
+        // fire code, so fireballs flew through them.
+        // The hazard lists too (each by its rule: of them only the Rugby Ball takes kind 2, FUN_004a3cc0 [C]).
+        if (attackBatch3Walkers(f.x() - 4.0f, f.y() - 4.0f, f.x() + 4.0f, f.y() + 4.0f, hit::Fireball, f.x()) > 0 ||
+            attackEnemies(f.x() - 4.0f, f.y() - 4.0f, f.x() + 4.0f, f.y() + 4.0f, hit::Fireball, f.x(), AttackLists::Hazards) > 0) {
+            spawnEffect(FxKind::FireBoom, f.x(), f.y());
+            f.pop();
+            continue;
+        }
         // Bob-ombs (Demo 2.1 FireBall 0xfa1, enemy contact FUN_0044f2a0) [C]: canBeHit(2) through the hurt gate FUN_0047ee10;
         // a walking Bob-omb takes it (message 0x4a, type 2: knocked away, vx = fireball vx x 0.2, vy -1.0, state 9, no fuse,
         // no explosion), the fireball makes FireBoom (0x138c) and is destroyed (state 0xaa). A lit one (0x97) takes only type 6:
@@ -3030,6 +3170,7 @@ std::string LevelViewer::stageCharacter() const {
     if (listed.empty() || std::find(listed.begin(), listed.end(), chosenAs) != listed.end() ||
         std::find(listed.begin(), listed.end(), chosenCharacter_) != listed.end())
         if (playable(chosenCharacter_)) return chosenCharacter_;
+        else if (chosenCharacter_ == "YellowToad" && playable("Toad")) return "Toad";  // no real yellow art here: the Blue Toad
     for (const std::string& n : listed)
         if (playable(n)) return n;
     return "Mario";
@@ -3090,16 +3231,13 @@ SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet, const std::s
     // The style's own art wins over the shared SMB1 sheets (Anthony, ship 62: "in NSMBU Toad is still the 8-bit Toad"). Many styles
     // ship only ToadSmall (NSMB, NSMBU, NSMBR, NSMBWii ...): big / fire Toad used to fall through to the shared 8-bit ToadBig. Now a
     // character with its own small sheet in the style keeps wearing that for a form the style has no sheet for.
-    auto ownSheet = [&](const std::string& nm) {  // the style or its BaseTheme, not the shared Resources/Sprite
-        for (const std::string& dir : spriteDirs_) {
-            std::string d = fs::path(dir).generic_string();
-            while (!d.empty() && d.back() == '/') d.pop_back();
-            if (d.size() >= 16 && d.compare(d.size() - 16, 16, "Resources/Sprite") == 0) continue;
+    auto ownSheet = [&](const std::string& nm) {  // the style or its BaseTheme (tiers 0 and 1): never SMB or the shared folders
+        for (const std::string& dir : styleSpriteDirs_)
             if (vfs::exists(fs::path(dir) / (nm + ".sprite"))) return true;
-        }
         return false;
     };
     std::string name = marioSheet;
+    std::string borrowDir;  // the borrowed sheet's folder: its picture is pinned there, over a same-named one in SMB
     if (who != "Mario") {
         std::vector<std::string> tries{character::sheetFor(who, marioSheet), character::sheetFor(who, "MarioSmall")};  // own art first
         if (who == "YellowToad")  // no yellow sheet: the blue one
@@ -3107,13 +3245,19 @@ SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet, const std::s
         bool found = false;
         for (const std::string& t : tries)
             if (ownSheet(t)) { name = t; found = true; break; }
+        for (const std::string& t : tries)  // then the sheets this style borrows (heroDirs_: kHeroBorrow in setupLevel)
+            for (const std::string& d : heroDirs_)
+                if (!found && vfs::exists(fs::path(d) / (t + ".sprite"))) { name = t; borrowDir = d; found = true; }
         if (!found) {  // then the shared sheets (the SMB1 heroes)
             if (hasSheet(character::sheetFor(who, marioSheet))) name = character::sheetFor(who, marioSheet);
             else if (who == "YellowToad" && hasSheet(character::sheetFor("Toad", marioSheet))) name = character::sheetFor("Toad", marioSheet);
         }
     }
     SpriteSheet s;
-    if (const SpriteSheet* found = objectSheet(name)) s = *found;
+    if (!borrowDir.empty()) {
+        try { s = loadSprite(borrowDir, name); } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", name.c_str(), ex.what()); }
+        if (textures_) textures_->pin(s.image.empty() ? name : s.image, borrowDir);
+    } else if (const SpriteSheet* found = objectSheet(name)) s = *found;
     if (s.animations.empty())
         for (const auto& root : dataDirs_) {
             const fs::path dir = fs::path(root) / "Resources" / "Sprite";
@@ -3133,6 +3277,8 @@ static double cameraMinY(int levelH) { return std::min(0.0, cameraMaxY(levelH));
 // Peach is offered only where the style (or its base theme) ships a real Peach sheet: the shared Resources/Sprite one does not count.
 // Everyone else is always on the roster (a missing sheet wears Mario's, a missing Yellow Toad the Blue Toad).
 bool LevelViewer::characterAvailable(const std::string& name) const {
+    // Yellow Toad: only with real art of his own in this style (setupLevel's roster lift). Lists hide him like Peach.
+    if (name == "YellowToad") return !styleRules_.noYellowToad;
     if (name != "Peach") return true;
     for (const std::string& dir : spriteDirs_) {
         std::string d = dir;
@@ -4015,7 +4161,7 @@ void LevelViewer::turnWalkersAcrossKinds() {
     b.clear();
     for (const Enemy& e : enemies_) b.push_back({e.x(), e.y(), e.halfWidth(), e.height(), e.vx(), e.bumpable(), e.turnsOnEnemies(), false});
     for (const RexEnemy& r : b3_.rexes)
-        b.push_back({r.x(), r.y(), r.bodyHalfWidth(), r.bodyHeight(), r.vx(), !r.defeated(), !r.defeated(), false});
+        b.push_back({r.x(), r.y(), r.bodyHalfWidth(), r.bodyHeight(), r.vx(), !r.defeated(), !r.defeated() && !r.squashFrozen(), false});
     for (const VariantEnemy& v : b3_.variants)  // Goombrat / Goombud walk; the piranhas are not bodies (slot 0x454 no) [C]
         b.push_back({v.x, v.y, v.halfWidth(), v.boxHeight(), v.faceLeft() ? -v.walkSpeed() : v.walkSpeed(), v.walking(), v.walking(), false});
     // Bodies only (they do not turn here): Chargin' Chuck charges at Mario; Pokey has its own slot 0x498 (FUN_004a8a90) [C].
@@ -4064,11 +4210,37 @@ void LevelViewer::updateEnemies() {
         // on / off blocks trigger. Plain ground just bounces.
         if (e.takeWallBump()) {
             const int tx = e.wallTx(), ty = e.wallTy();
-            const uint16_t id = level_.tileAt(tx, ty);
-            const bool block = !solidCovers(tx, ty) &&  // under a Solid 1027: ground (hitBlock)
-                               (id == 1 || id == 2 || id == 0xB0 || id == 152 || noteKind(id) != NoteKind::None || custom_.def(id) != nullptr);
-            if (block && tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) hitBlock(tx, ty, true);
-            else playSE("HitBlock");
+            auto isBlock = [&](int bx, int by) {
+                if (bx < 0 || by < 0 || bx >= level_.widthTiles || by >= level_.heightTiles) return false;
+                const uint16_t id = level_.tileAt(bx, by);
+                return !solidCovers(bx, by) &&  // under a Solid 1027: ground (hitBlock)
+                       (id == 1 || id == 2 || id == 0xB0 || id == 152 || noteKind(id) != NoteKind::None || custom_.def(id) != nullptr);
+            };
+            // A big shell (Big Koopa / Size 2: 32 px tall) meets the wall along its whole height: every block in that column
+            // within its box is hit, not just the first one (Beta 6.5 row 174, Anthony: "big shells should plow through").
+            // It still bounces back off the wall after the hit, as every shell does (the bounce is 2.1's whole wall rule [C],
+            // see above); "plow" here = the full height breaks, not that the shell keeps going. A head bump (tx / ty from
+            // moveY, wallTx = the shell's own column) stays one tile. Ours, like the rule above. On / Off switches flip the
+            // whole stage, so a column of them is hit once per bump (two hits = no change).
+            int hit = 0;
+            if (e.sizeScale() > 1.0f && ty >= 0 && tx != static_cast<int>(std::floor(e.x() / T))) {
+                const int r0 = static_cast<int>(std::floor((e.y() - e.height() + 1.0f) / T));
+                const int r1 = static_cast<int>(std::floor((e.y() - 1.0f) / T));
+                bool switched = false;
+                for (int by = r0; by <= r1; ++by) {
+                    if (!isBlock(tx, by)) continue;
+                    if (level_.tileAt(tx, by) == 0xB0) {
+                        if (switched) continue;
+                        switched = true;
+                    }
+                    hitBlock(tx, by, true);
+                    ++hit;
+                }
+            } else if (isBlock(tx, ty)) {
+                hitBlock(tx, ty, true);
+                ++hit;
+            }
+            if (hit == 0) playSE("HitBlock");
         }
         // A thrown ice block that hit a wall breaks: "FrozenBlockBreak", the enemy inside is defeated (Enemy.h freeze).
         if (e.takeIceBreak()) {
@@ -4102,7 +4274,7 @@ void LevelViewer::updateEnemies() {
         // traced (E:/mvr_tmp/gameplay/orig_throw_galoomba_*.csv): state 0x47 knocks out the Goomba / Galoomba it touches (state
         // 0x4a, vx 1.0 away), even late in its bounces, and its own vx turns back (1.97 -> -1.97).
         const bool galoombaShot = s.thrown() && s.state() == Enemy::State::Shell;
-        if ((s.state() != Enemy::State::ShellSliding && !galoombaShot) || s.frozen() || s.held()) continue;
+        if ((s.state() != Enemy::State::ShellSliding && !galoombaShot) || s.frozen() || s.held() || s.sinkingInLiquid()) continue;
         bool hitAny = false;
         if (!galoombaShot)  // crates: the kicked shell's attack only (a Galoomba's on crates is not read)
         // Crates: a kicked Koopa / Red Koopa / Buzzy / Dry Bones shell (vf130 / vf186 -> FUN_004686a0) sends attack kind 5 to the
@@ -4164,6 +4336,7 @@ void LevelViewer::updateEnemies() {
         if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
         if (e.held()) continue;  // the shell in his hands (updateCarry)
         if (e.bubbled()) continue;  // inside a Bubble Flower bubble (LevelViewerBubbles.cpp): the bubble is what Mario touches
+        if (e.sinkingInLiquid() && starTicks_ == 0) continue;  // sinking in lava / poison: no stomp, kick or carry (review) [I]
         if (carryCooldown_ > 0 && releasedEnemy_ == static_cast<int>(&e - enemies_.data())) continue;  // just let go: 16 ticks untouched [C]
         const bool frozenSolid = e.frozen();  // frozen enemies are solid: the terrain box touches them
         const bool overlapX = frozenSolid ? std::fabs(e.x() - px) < e.solidHalfWidth() + player_.halfWidth()
@@ -5059,6 +5232,8 @@ void LevelViewer::tick() {
             if (pounding_ || poundLandAge_ >= 0) in = PlayerInput{};
             // The propeller jump needs empty hands (+0x44 == 0 [C]): carrying, Up + Jump is a normal jump.
             if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
+            // Mega Mushroom: the blocks in this tick's path break first, so the wall never stops him (row 175).
+            megaSmash(player_.vx() + (in.right ? 1.0f : in.left ? -1.0f : 0.0f), std::min(player_.vy(), 0.0f));
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             // Skid dust: the cadence stays [I]. Demo 2.1 (checked Beta 6): entering the skid state 6 plays "RunBreak" once when
             // vx > 2.0 (FUN_005d2b50 case 6, DAT_00c326e0) [C] and spawns no Dust there; the only per-tick "RunBreak" + Dust loop
@@ -5074,9 +5249,21 @@ void LevelViewer::tick() {
         // Wall kick (7.8 ControllableObject state 0x13: new vx / vy, facing flipped, then "JumpBig" / "JumpSmall" by size
         // [C]; Demo 2.1 has no wall jump). The ground-jump test below never saw it, so it was silent (AccAppsBlued, Beta 6).
         if (player_.takeWallKick()) playSE(player_.big() ? "JumpBig" : "JumpSmall");
+        if (player_.takeWeirdTop()) playSE("JumpWeirdTop");  // the Weird jump's top (FUN_005df630, vy crosses -1.0 [C])
+        // Options > Spin-jump key (Demo 2.1 "Key for Spin-Jump" [C help text]): 1 = Up held as a ground jump starts makes it the
+        // spin jump, 2 = that or the Spin button, 0 = the Spin button only. The propeller keeps its own Up + Jump.
+        const bool upSpinJump = spinJumpKeyType_ >= 1 && input_.up && hasAbility(ability::SpinJump) && !holding() &&
+                                !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller;
         if (player_.swimming() || player_.inWater()) {
             player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
+        } else if (wasOnGround && !player_.onGround() && player_.vy() < 0 && upSpinJump && input_.jump && !prevJumpHeld_) {
+            // (only a jump the player just pressed: a spring / launcher take-off with Up held stays that launch, review)
+            player_.setSpinJump(true);  // state 0x1b: vy -4.0 and "JumpSpin", as the Spin button's spin jump below
+            player_.push(player_.vx(), -4.0f);
+            playSE("JumpSpin");
+            jumpChain_ = 0;
+            if (input_.jump) cc_.jumped = true;
         } else if (wasOnGround && !player_.onGround() && player_.vy() < 0) {
             // Spin jump (card SpinJump 0x2): Up held as the jump starts, hands empty (ControllableObject.c:7583, vfunction30(2)
             // and +0xd8 == 0 [C]) -> state 0x1b: vy -4.0 (DAT_007917e0) and "JumpSpin" (l.3773) [C]. That it starts from the
@@ -5109,9 +5296,10 @@ void LevelViewer::tick() {
             }
             // Propeller jump (Up + Jump, state 0x1f): its entry plays "PropellerFly" instead of the jump sound (Demo 2.1 [C]).
             if (player_.spinning() && form_ == powerup::Form::Propeller) playSE("PropellerFly");
+            else if (player_.weird()) playSE("JumpWeird");  // Weird jump state 0x1e entry (Demo 2.1 FUN_005d2b50 [C])
             else playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
-        } else if (player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
+        } else if (spinJumpKeyType_ != 1 && player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
                    !holding() && !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller) {
             // Dedicated Spin button on the ground: Spin Jump (state 0x1b, vy -4.0, JumpSpin) without hijacking normal Jump.
             player_.setSpinJump(true);
@@ -5122,7 +5310,11 @@ void LevelViewer::tick() {
         // Air spin (card AirSpin 0x400): dedicated Spin button in mid-air (never hijacks normal Jump).
         if (player_.onGround() || player_.swimming()) airSpinUsed_ = false;
         if (airSpinTicks_ > 0) --airSpinTicks_;
-        if (!player_.onGround() && !wasOnGround && input_.spin && !prevSpinHeld_ && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
+        // Options > Mid-air spin key (Demo 2.1 "Key for Mid-air spin" [C help text]): 0 the Spin button, 1 Jump pressed in the
+        // air, 2 either.
+        const bool airSpinPress = (airSpinKeyType_ != 1 && input_.spin && !prevSpinHeld_) ||
+                                  (airSpinKeyType_ >= 1 && input_.jump && !prevJumpHeld_);
+        if (!player_.onGround() && !wasOnGround && airSpinPress && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
             !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !pounding_ && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
             form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
@@ -5142,6 +5334,7 @@ void LevelViewer::tick() {
         if (updateCustomBlocks()) return;  // a Custom Block that kills / hurts on touch (LevelViewerBatch2.cpp)
         if (enterPipe()) return;
         updateKeyFlights();
+        updateKeyTrail();
         if (enterDoor()) return;  // Up on a door / P door (LevelViewerDoors.cpp)
         prevUp_ = input_.up;
         // Checkpoints become the respawn point once touched (MapObject 1008, tile coordinates).
@@ -5168,8 +5361,9 @@ void LevelViewer::tick() {
         if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
         if (hitFlashTicks_ > 0) --hitFlashTicks_;
         for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
+        megaSmash();  // Mega Mushroom: the blocks he touches break (row 175)
         ++playClock_;  // Options > Show realtime timer: the stage's play time in ticks
-        if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
+        if (++timeTicks_ >= 24) {  // timer: one unit every 24 frames (Demo 2.1 `frames % 0x18 == 0 -> time--`, _global.c:322231 [C])
             timeTicks_ = 0;
             if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }
             if (timeLeft_ == 100) { hurryUp_ = true; if (!demo_) Audio::get().restartBGM("HurryUp", false); }  // the title demo leaves the music to the menu  // 100 left: inferred
@@ -5237,7 +5431,12 @@ void LevelViewer::updateMusic() {
 std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dyingTicks_ > 0) return "DieFreeze";
     // Sliding down the goal pole: "Climb" (Demo 2.1 picker FUN_00659f00, state 0x30); sheets without it keep the air pose.
-    if (goal_ == Goal::Slide && look.animation("Climb")) return "Climb";
+    // Beta 6.5 row 171: many style sheets (v7.8 SMW Luigi, SMB2 Toads, ...) have "ClimbIdle" but no "Climb"; they slid in the
+    // jump pose. The still climb pose holds the pole there instead [I: a sheet the Demo picker finds nothing in].
+    if (goal_ == Goal::Slide) {
+        if (look.animation("Climb")) return "Climb";
+        if (look.animation("ClimbIdle")) return "ClimbIdle";
+    }
     if (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0) {
         if (pipeAnimHorz_) return "Walk";
         // A costume may have its own "PipeIn" / "PipeOut" (Hotel Mario faces the camera in pipes); others keep Crouch / Idle (ours).
@@ -5497,9 +5696,11 @@ void LevelViewer::render(double alpha) {
         cx = static_cast<int>(std::floor(camFX));
         cy = static_cast<int>(std::floor(camFY));
         setWorldSubpixel(cx - camFX, cy - camFY);
+        setWorldRough(roughMovement());  // Options > Rough movement (Demo 2.1): sprites on whole game pixels while playing
     }
+    beginSpriteFrame(playing_ ? spriteLimit() : 0);  // Options > Limit sprite count (Demo 2.1: only while playing, state 1 / 3)
     struct SubpixelReset {
-        ~SubpixelReset() { setWorldSubpixel(0, 0); }
+        ~SubpixelReset() { setWorldSubpixel(0, 0); setWorldRough(false); }
     } subpixelReset;
 
     if (showSceneLayer(SceneLayer::Background) && backdrop3d_.active()) {
@@ -5595,25 +5796,42 @@ void LevelViewer::render(double alpha) {
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawBatch3Back(cx, cy);  // Rocky Wrench in its hole: priority 14
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, DrawPass::Back); }  // water / one-way platforms sit behind the tile layer
+    // Options > Object shadow (Demo 2.1 ObjectShadow, RenderManager FUN_005a6590 [C]): the shadows go in at priority 16, over
+    // the backdrop and the 14 layer above, under every tile. From here to the effects the level draws into a layer and the
+    // pictures inside a ShadowScope are noted; endShadowLayer (after the effects) draws their shadows here, then the layer
+    // (engine/render/TextureCache.h). Grey over a black background, else faint black (2.1's two colours).
+    struct ShadowLayerGuard {
+        SDL_Renderer* r;
+        ~ShadowLayerGuard() { endShadowLayer(r); }  // nothing if already ended
+    } shadowLayerGuard{renderer_};
+    const bool shadowsWanted = playing_ && !scenery_ && objectShadow();
+    if (!shadowsWanted) releaseShadowLayer();  // Off (the usual case): no layer target kept, no swap (zero cost on 3DS / Wii / Android)
+    const bool shadows = shadowsWanted && beginShadowLayer(renderer_, (bg & 0xFFFFFF) == 0);
 
     // Liquids behind the tiles: the cells of Water / Poison / Lava objects under a main tile (decoration layer, 20). The
     // main-layer liquid (73) and the stage-wide liquid (74) come after the pipes, see below.
     tintOff();
     if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy, false); }
     tintOn();
-    if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
-    if (!emergingEnemies_.empty() && !hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {  // so do enemies popping out of a block
-        std::vector<Enemy> rising;
-        for (EmergingEnemy& em : emergingEnemies_) rising.push_back(em.enemy);
-        rising.swap(enemies_);  // drawEnemies draws enemies_ (no interpolation for this list: it is not saved)
-        drawEnemies(cx, cy, DrawPass::Mid);
-        rising.swap(enemies_);
+    // Object shadow: items, enemies, gizmos / events and Mario pass 2.1's shadow flag (FUN_005959f0, 125 draw functions and the
+    // character draw FUN_005ea4f0 [C]); tiles, pipes, platforms, liquids and effects do not. ShadowScope does nothing
+    // while the shadow layer is off.
+    {
+        const ShadowScope objectShadows(shadows);
+        if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
+        if (!emergingEnemies_.empty() && !hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {  // so do enemies popping out of a block
+            std::vector<Enemy> rising;
+            for (EmergingEnemy& em : emergingEnemies_) rising.push_back(em.enemy);
+            rising.swap(enemies_);  // drawEnemies draws enemies_ (no interpolation for this list: it is not saved)
+            drawEnemies(cx, cy, DrawPass::Mid);
+            rising.swap(enemies_);
+        }
+        if (playing_ && (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0)) drawPlayer(cx, cy, alpha);  // sliding inside a pipe: drawn behind tiles and pipe structures
     }
-    if (playing_ && (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0)) drawPlayer(cx, cy, alpha);  // sliding inside a pipe: drawn behind tiles and pipe structures
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
     MVR_PROF(4, "tiles+rest");
     // Piranha Plants moving in / out of a pipe: 32 in Demo 2.1 (FUN_0046d530 [C]), behind the tile layer (33) and every pipe.
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, DrawPass::Back); drawVariantPiranhas(cx, cy); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); const ShadowScope s(shadows); drawEnemies(cx, cy, DrawPass::Back); drawVariantPiranhas(cx, cy); }
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 0);  // Goal Post left post: 32 (FUN_004ea2f0 [C]), tinted
     tintOff();
     { MVR_PROF(11, "tiles"); tilePass(false); }
@@ -5630,14 +5848,17 @@ void LevelViewer::render(double alpha) {
             tintOff();  // pipes: the MapObject list is not in 2.1's tint loop
             { MVR_PROF(6, "structures"); drawStructures(cx, cy); }
             tintOn();
-            { MVR_PROF(7, "objects"); drawObjects(cx, cy); }
+            { MVR_PROF(7, "objects"); const ShadowScope s(shadows); drawObjects(cx, cy); }
             objBand_ = ObjBand::Low;  // hazards 36, NPC 39, gizmos / events 46
-            { MVR_PROF(8, "v78"); drawV78Objects(cx, cy); }
+            { MVR_PROF(8, "v78"); const SpriteFlicker flicker(true); const ShadowScope s(shadows); drawV78Objects(cx, cy); }  // 36 / 46 flicker (NPC 39 too: ours)
         }
     }
     // The object lists of one Demo 2.1 band (objBand_): every list draws only in its own band, then back to Low.
     auto objectBand = [&](ObjBand b) {
         if (hideObjects_ || !showSceneLayer(SceneLayer::Objects)) return;
+        // Limit sprite count: enemies 59 and projectiles 70 flicker; Yoshi 61 and Boo / Bumper 75 never (Demo 2.1 [C]).
+        const SpriteFlicker flicker(b == ObjBand::Enemy || b == ObjBand::High);
+        const ShadowScope objectShadows(shadows);  // every band's lists are objects (Yoshi, Boo and projectiles included)
         objBand_ = b;
         drawV78Objects(cx, cy);
         objBand_ = ObjBand::Low;
@@ -5656,10 +5877,16 @@ void LevelViewer::render(double alpha) {
     // helmets 69, projectiles and Yoshi's tongue 70, MapObjectPipe and the Goal Post's right post 71, main-layer / stage liquid
     // 73-74, Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under
     // items and enemies: docs/layer_order.md "Anthony decides".)
-    if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 1);  // the bar: 47
+    {
+        const SpriteFlicker flicker(true);  // Limit sprite count: items 47 flicker
+        const ShadowScope objectShadows(shadows);
+        if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
+        if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 1);  // the bar: 47
+    }
     objectBand(ObjBand::Enemy);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {
+        const SpriteFlicker flicker(true);  // Limit sprite count: enemies 59 flicker
+        const ShadowScope objectShadows(shadows);
         MVR_PROF(15, "enemiesF");
         drawEnemies(cx, cy, DrawPass::Mid);
         if (!tongueEnemies_.empty()) {  // on Yoshi's tongue: an enemy (59), so it goes in under Yoshi's head (61)
@@ -5681,6 +5908,7 @@ void LevelViewer::render(double alpha) {
         if (pipeEnterTicks_ == 0 && pipeExitTicks_ == 0) {
             MVR_PROF(13, "player");
             setStereoDepth(-0.15f);  // 3DS 3D: Mario a little in front of the level (ours)
+            const ShadowScope marioShadow(shadows);  // the character draw passes the flag too (FUN_005ea4f0 [C])
             drawPlayer(cx, cy, alpha);
             setStereoDepth(0);
         }
@@ -5690,11 +5918,12 @@ void LevelViewer::render(double alpha) {
     }
     // Objects whose Layer box says "Over Mario" (ours); front pixel art comes after the pipes (76, drawBatch2Front).
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Front);
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, DrawPass::Front);
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { const ShadowScope s(shadows); drawEnemies(cx, cy, DrawPass::Front); }
     objectBand(ObjBand::High);  // Shoe / Clown Car / helmets 69, projectiles 70
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawYoshiTongues(cx, cy);  // 70: over Yoshi and his rider
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) { const SpriteFlicker flicker(true); const ShadowScope s(shadows); drawYoshiTongues(cx, cy); }  // 70: over Yoshi and his rider
     tintOff();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
+        const SpriteFlicker flicker(true);  // Limit sprite count: the pipes and the right post (71) flicker too (Demo 2.1 [C])
         drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
         tintOn();
         drawGoalPosts(cx, cy, 2);      // Goal Post right post: 71, over Mario
@@ -5726,8 +5955,10 @@ void LevelViewer::render(double alpha) {
         drawBrickDebris(cx, cy);  // EffectBrickDebris: 0x51 = 81 (FUN_004c7200 [C])
         drawDeathGhosts(cx, cy);  // a defeated enemy falling off the screen
     }
+    if (shadows) endShadowLayer(renderer_);  // the shadows, then everything since the 16 point over them
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
+    drawInputDisplay(cx, cy);  // Options > Show inputs: above the darkness, like the original's HUD-layer pad
     if (showHitboxes()) drawHitboxes(cx, cy);
     flushLevelMessage();  // NPC / Message Block / princess box: above every layer and sprite
 }

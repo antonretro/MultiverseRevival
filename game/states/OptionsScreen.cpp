@@ -52,10 +52,19 @@ const std::vector<RowDef>& rowDefs() {
         {O::kZoom, O::kTabVideo, "WINDOW"},
         {O::kFullscreen, O::kTabVideo, "WINDOW"},
         {O::kUiSize, O::kTabVideo, "WINDOW"},
+        {O::kEditorSize, O::kTabVideo, "WINDOW"},
         {O::kView, O::kTabVideo, "WINDOW"},
         {O::kViewZoom, O::kTabVideo, "WINDOW"},
 #endif
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__ANDROID__))
+        {O::kSimpleTitle, O::kTabVideo, "WINDOW"},  // desktop only: the only platforms with a window title
+#endif
         {O::kPixelPerfect, O::kTabVideo, "PICTURE"},
+        {O::kRoughMovement, O::kTabVideo, "PICTURE"},
+        {O::kLimitSprites, O::kTabVideo, "PICTURE"},
+#if !defined(__3DS__) && !defined(__WII__)
+        {O::kObjectShadow, O::kTabVideo, "PICTURE"},  // 3DS / Wii: no row, shadows stay off there (LevelViewer::objectShadow)
+#endif
         {O::kHdTextures, O::kTabVideo, "PICTURE"},
         {O::kFrameRate, O::kTabVideo, "PERFORMANCE"},
         {O::kVSync, O::kTabVideo, "PERFORMANCE"},
@@ -78,6 +87,11 @@ const std::vector<RowDef>& rowDefs() {
         {O::kSE, O::kTabAudio, "VOLUME"},
         {O::kPauseMusic, O::kTabAudio, "PAUSE"},
         {O::kControls, O::kTabControls, "INPUT"},
+        {O::kSpinJumpKey, O::kTabControls, "CONTROLLER HELPER"},  // Demo 2.1 MarioConfig "Controller Helper" group
+        {O::kAirSpinKey, O::kTabControls, "CONTROLLER HELPER"},
+        {O::kShowInputs, O::kTabControls, "CONTROLLER HELPER"},
+        {O::kShowInputsType, O::kTabControls, "CONTROLLER HELPER"},
+        {O::kShowInputsPos, O::kTabControls, "CONTROLLER HELPER"},
         {O::kProfile, O::kTabOnline, "ACCOUNT"},
         {O::kOnline, O::kTabOnline, "ACCOUNT"},
         {O::kUpdates, O::kTabOnline, "ACCOUNT"},
@@ -144,6 +158,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kFullscreen] = "Full screen";
 #endif
     labels_[kUiSize] = "UI size";
+    labels_[kEditorSize] = "Editor size";
     labels_[kView] = "View";
     labels_[kViewZoom] = "Zoom";
     labels_[kSkipIntro] = "Skip stage intro";
@@ -185,12 +200,22 @@ OptionsScreen::OptionsScreen() {
     labels_[kWhatsNew] = "What's new";
     labels_[kTutorial] = "Tutorial";
     labels_[kControls] = "Controls and bindings";
+    labels_[kShowInputs] = "Show inputs";
+    labels_[kShowInputsType] = "Inputs picture";
+    labels_[kShowInputsPos] = "Inputs position";
+    labels_[kSpinJumpKey] = "Spin-jump key";
+    labels_[kAirSpinKey] = "Mid-air spin key";
+    labels_[kSimpleTitle] = "Simple title text";
+    labels_[kRoughMovement] = "Rough movement";
+    labels_[kLimitSprites] = "Limit sprite count";
+    labels_[kObjectShadow] = "Object shadow";
 }
 
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
-    case kBGM: case kSE: case kUiSize: case kViewZoom: return Kind::Slider;
-    case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kLogo: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: case kPauseMusic: return Kind::Choice;
+    case kBGM: case kSE: case kUiSize: case kViewZoom: case kEditorSize: return Kind::Slider;
+    case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kLogo: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: case kPauseMusic:
+    case kShowInputsType: case kShowInputsPos: case kSpinJumpKey: case kAirSpinKey: case kRoughMovement: case kLimitSprites: case kObjectShadow: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -224,10 +249,12 @@ std::string OptionsScreen::valueText(int item) const {
 }
 
 int& OptionsScreen::sliderValue(int item) {
-    return item == kViewZoom ? config.zoomPercent : item == kUiSize ? config.uiScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
+    return item == kViewZoom ? config.zoomPercent : item == kUiSize ? config.uiScalePercent : item == kEditorSize ? config.editorScalePercent
+         : item == kBGM ? config.volumeBGM : config.volumeSE;
 }
 void OptionsScreen::sliderRange(int item, int& lo, int& hi, int& step) {
     if (item == kUiSize) { lo = ScreenLayout::kUiPercentMin; hi = ScreenLayout::kUiPercentMax; step = ScreenLayout::kUiPercentStep; }
+    else if (item == kEditorSize) { lo = ScreenLayout::kEditorPercentMin; hi = ScreenLayout::kEditorPercentMax; step = ScreenLayout::kEditorPercentStep; }
     else if (item == kViewZoom) { lo = ScreenLayout::kPlayZoomMin; hi = ScreenLayout::kPlayZoomMax; step = 5; }
     else { lo = 0; hi = 100; step = kStep; }
 }
@@ -242,6 +269,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
 #else
     case kZoom: return std::to_string(c.zoom) + "x";
     case kUiSize: return std::to_string(c.uiScalePercent) + "%";
+    case kEditorSize: return std::to_string(c.editorScalePercent) + "%";
     case kViewZoom: return c.zoomPercent == 100 ? "Original" : std::to_string(c.zoomPercent) + "%";
     case kView: return c.viewMode == 1 ? "Fill window" : c.viewMode == 2 ? "Large" : "Original";
     case kFullscreen: return c.fullscreen ? "On" : "Off";
@@ -289,6 +317,36 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kAccent: return kit::accentName(c.uiAccent);
     case kControls: return "Keyboard and pads";
     case kProfile: return "Name, flag, avatar";
+    case kShowInputs: return c.showInputs ? "On" : "Off";
+    case kSimpleTitle: return c.simpleTitleText ? "On" : "Off";
+    case kShowInputsType: {  // the same words as choices()
+        static constexpr const char* kNames[] = {"NES pad", "SNES pad", "SNES pad (2x)"};
+        return kNames[std::clamp(c.showInputsType, 0, 2)];
+    }
+    case kShowInputsPos: {
+        static constexpr const char* kNames[] = {"Below player", "Above player", "Bottom left", "Bottom centre", "Bottom right"};
+        return kNames[std::clamp(c.showInputsPosition, 0, 4)];
+    }
+    case kSpinJumpKey: {
+        static constexpr const char* kNames[] = {"Spin button", "Up + Jump", "Both"};
+        return kNames[std::clamp(c.spinJumpKeyType, 0, 2)];
+    }
+    case kAirSpinKey: {
+        static constexpr const char* kNames[] = {"Spin button", "Jump in the air", "Both"};
+        return kNames[std::clamp(c.airSpinKeyType, 0, 2)];
+    }
+    case kRoughMovement: {
+        static constexpr const char* kNames[] = {"Off", "Style default", "On"};
+        return kNames[std::clamp(c.roughMovement, 0, 2)];
+    }
+    case kLimitSprites: {
+        static constexpr const char* kNames[] = {"Off", "Style default", "On"};
+        return kNames[std::clamp(c.limitSpriteCount, 0, 2)];
+    }
+    case kObjectShadow: {
+        static constexpr const char* kNames[] = {"Off", "Style default", "On"};
+        return kNames[std::clamp(c.objectShadow, 0, 2)];
+    }
     default: return {};
     }
 }
@@ -298,7 +356,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
 std::vector<int> OptionsScreen::characterChoices() const {
     std::vector<int> v;
     for (int i = 0; i < character::kCount; ++i)
-        if (i != character::kPeach || peachAvailable) v.push_back(i);
+        if ((i != character::kPeach || peachAvailable) && (i != character::kYellowToad || yellowToadAvailable)) v.push_back(i);
     return v;
 }
 
@@ -323,6 +381,13 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kMenuFont: return {"Auto", "HD", "Pixel"};
     case kDialogue: return {"Press to talk", "Automatic (original)"};
     case kPauseMusic: return {"Lower", "Off", "Keep playing"};  // GameConfig::PauseMusicMode order
+    case kShowInputsType: return {"NES pad", "SNES pad", "SNES pad (2x)"};  // ShowInputsType 0, 1, 2 (Demo 2.1)
+    case kShowInputsPos: return {"Below player", "Above player", "Bottom left", "Bottom centre", "Bottom right"};  // ShowInputsPosition 0-4
+    case kSpinJumpKey: return {"Spin button", "Up + Jump", "Both"};       // SpinJumpKeyType 0, 1, 2 (Demo 2.1)
+    case kAirSpinKey: return {"Spin button", "Jump in the air", "Both"};  // AirSpinKeyType 0, 1, 2 (Demo 2.1)
+    case kRoughMovement: return {"Off", "Style default", "On"};           // RoughMovement 0, 1, 2 (Demo 2.1)
+    case kLimitSprites: return {"Off", "Style default", "On"};            // LimitSpriteCount 0, 1, 2 (Demo 2.1)
+    case kObjectShadow: return {"Off", "Style default", "On"};            // ObjectShadow 0, 1, 2 (Demo 2.1)
     case kUiTheme: {
         std::vector<std::string> v;
         for (int i = 0; i < edlook::Count; ++i) v.push_back(edlook::at(i).name);
@@ -362,6 +427,13 @@ int OptionsScreen::choiceIndex(int item) const {
     case kMenuFont: return std::clamp(config.menuFont, 0, 2);
     case kDialogue: return config.pressToTalk ? 0 : 1;
     case kPauseMusic: return std::clamp(config.pauseMusic, 0, 2);
+    case kShowInputsType: return std::clamp(config.showInputsType, 0, 2);
+    case kShowInputsPos: return std::clamp(config.showInputsPosition, 0, 4);
+    case kSpinJumpKey: return std::clamp(config.spinJumpKeyType, 0, 2);
+    case kAirSpinKey: return std::clamp(config.airSpinKeyType, 0, 2);
+    case kRoughMovement: return std::clamp(config.roughMovement, 0, 2);
+    case kLimitSprites: return std::clamp(config.limitSpriteCount, 0, 2);
+    case kObjectShadow: return std::clamp(config.objectShadow, 0, 2);
     case kUiTheme: return config.uiTheme;
     case kCharacter: {
         const std::vector<int> list = characterChoices();
@@ -395,6 +467,7 @@ void OptionsScreen::resetItem(int item) {
 #else
     case kZoom: config.zoom = d.zoom; break;
     case kUiSize: config.uiScalePercent = d.uiScalePercent; break;  // the row's reset: 100%
+    case kEditorSize: config.editorScalePercent = d.editorScalePercent; break;  // the row's reset (Default): 100%
     case kView: config.viewMode = d.viewMode; break;
     case kViewZoom: config.zoomPercent = d.zoomPercent; break;  // the row's reset: Original
     case kFullscreen: config.fullscreen = d.fullscreen; break;
@@ -433,6 +506,15 @@ void OptionsScreen::resetItem(int item) {
     case kPauseMusic: config.pauseMusic = d.pauseMusic; break;
     case kUiTheme: config.uiTheme = d.uiTheme; break;
     case kLanguage: config.language = d.language; lang::set(config.language); break;
+    case kShowInputs: config.showInputs = d.showInputs; break;
+    case kShowInputsType: config.showInputsType = d.showInputsType; break;
+    case kShowInputsPos: config.showInputsPosition = d.showInputsPosition; break;
+    case kSpinJumpKey: config.spinJumpKeyType = d.spinJumpKeyType; break;
+    case kAirSpinKey: config.airSpinKeyType = d.airSpinKeyType; break;
+    case kSimpleTitle: config.simpleTitleText = d.simpleTitleText; break;
+    case kRoughMovement: config.roughMovement = d.roughMovement; break;
+    case kLimitSprites: config.limitSpriteCount = d.limitSpriteCount; break;
+    case kObjectShadow: config.objectShadow = d.objectShadow; break;
     default: break;
     }
 }
@@ -441,6 +523,15 @@ std::string OptionsScreen::description(int item) const {
     switch (item) {
     case kBGM: return "How loud the stage music is (Demo 2.1: \"Change volume of BGM\"). The music playing now follows it.";
     case kSE: return "How loud jumps, coins and menu sounds are (Demo 2.1: \"Change volume of Sound-effect\").";
+    case kShowInputs: return "Shows the buttons you are pressing on a little pad while you play, in a stage and in the editor's test play (Demo 2.1 \"Show inputs\").";
+    case kShowInputsType: return "The pad picture Show inputs uses: NES, SNES, or a SNES pad twice as big (Demo 2.1 \"Show inputs type\").";
+    case kShowInputsPos: return "Where the Show inputs pad goes: under or over your player, or at the bottom of the screen (Demo 2.1 \"Show inputs position\").";
+    case kSpinJumpKey: return "How to spin-jump: the Spin button, holding Up as you jump, or both (Demo 2.1 \"Key for Spin-Jump\"). Needs a stage with the Spin Jump ability.";
+    case kAirSpinKey: return "How to spin in mid-air: the Spin button, pressing Jump while in the air, or both (Demo 2.1 \"Key for Mid-air spin\"). Needs the Air Spin ability.";
+    case kRoughMovement: return "On: while you play, sprites move in whole game pixels like the old consoles, even when Pixel perfect is off. Style default: only if the style asks for it (Demo 2.1 \"Rough movement\").";
+    case kLimitSprites: return "On: like the old consoles, a crowded screen (over 196 sprites) makes enemies, items, gizmos, projectiles and pipes flicker. Mario, Yoshi and effects never flicker (Demo 2.1 \"Limit sprite count\").";
+    case kObjectShadow: return "On: Mario, enemies, items and gizmos cast a soft shadow 3 pixels down and right, behind the ground, while you play. Style default: only if the style asks for it (Demo 2.1 \"Object shadow\").";
+    case kSimpleTitle: return "On: the window title is just the game's name. Off: it also shows the version and the stage you are on (Demo 2.1 \"Simple title text\").";
     case kPauseMusic: return "What the stage music does in the pause menu. Lower: it goes quiet and comes back on Continue. Off: it stops "
                              "and carries on where it was (as in the original). Keep playing: no change.";
 #ifdef __3DS__
@@ -451,6 +542,7 @@ std::string OptionsScreen::description(int item) const {
                                           : "The window is the game's 416x240 screen times this. Press F11 for full screen any time.";
     case kFullscreen: return "Fills the whole monitor. The game keeps its shape, with bars if the shapes differ.";
     case kUiSize: return "How big menus and the HUD are, 50% to 125%. 100% is a normal PC game's size; the reset arrow goes back to it.";
+    case kEditorSize: return "How big the level editor's bars, panels and text are, 50% to 200%. 100% is the default; the reset arrow goes back to it (also View > Editor size in the editor).";
     case kViewZoom: return "How close the camera is while you play, 50% to 200%. Original is the original game's view; the reset arrow goes back to it.";
     case kView:
         return config.viewMode == 1   ? "Fill: the original's 240-pixel height, scaled to fill the window; wider windows show more width."
@@ -602,6 +694,8 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kShowHitboxes: config.showHitboxes = !config.showHitboxes; break;
         case kPanWarps: config.panAfterWarps = !config.panAfterWarps; break;
         case kRealtimeTimer: config.showRealtimeTimer = !config.showRealtimeTimer; break;
+        case kShowInputs: config.showInputs = !config.showInputs; break;
+        case kSimpleTitle: config.simpleTitleText = !config.simpleTitleText; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kVSync: config.vsync = !config.vsync; break;
         case kPerformance: config.performanceMode = !config.performanceMode; break;
@@ -640,6 +734,13 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kMenuFont: config.menuFont = std::clamp(next, 0, 2); break;
         case kDialogue: config.pressToTalk = next == 0; break;
         case kPauseMusic: config.pauseMusic = std::clamp(next, 0, 2); break;
+        case kShowInputsType: config.showInputsType = std::clamp(next, 0, 2); break;
+        case kShowInputsPos: config.showInputsPosition = std::clamp(next, 0, 4); break;
+        case kSpinJumpKey: config.spinJumpKeyType = std::clamp(next, 0, 2); break;
+        case kAirSpinKey: config.airSpinKeyType = std::clamp(next, 0, 2); break;
+        case kRoughMovement: config.roughMovement = std::clamp(next, 0, 2); break;
+        case kLimitSprites: config.limitSpriteCount = std::clamp(next, 0, 2); break;
+        case kObjectShadow: config.objectShadow = std::clamp(next, 0, 2); break;
         case kUiTheme: config.uiTheme = next; break;
         case kCharacter: {
             const std::vector<int> list = characterChoices();
@@ -686,7 +787,7 @@ void OptionsScreen::pointer(int x, int y, bool click) {
         const float p = std::clamp((px - tr.x) / std::max(1.0f, tr.w), 0.0f, 1.0f);
         int lo = 0, hi = 100, step = 1;
         sliderRange(item, lo, hi, step);
-        if (item != kUiSize && item != kViewZoom) step = 1;  // the volumes drag by 1 (as before); UI size and Zoom snap to 5 % steps
+        if (item != kUiSize && item != kViewZoom && item != kEditorSize) step = 1;  // the volumes drag by 1 (as before); UI size and Zoom snap to 5 % steps
         int& v = sliderValue(item);
         const int nv = lo + static_cast<int>(std::lround(p * (hi - lo) / step)) * step;
         if (nv != v) { v = nv; pendingChanged_ = true; pendingSfx_ = UiSfx::Move; }
@@ -1146,7 +1247,8 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             break;
         }
         case Kind::Slider: {
-            const int v = item == kViewZoom ? config.zoomPercent : item == kUiSize ? config.uiScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
+            const int v = item == kViewZoom ? config.zoomPercent : item == kUiSize ? config.uiScalePercent
+                        : item == kEditorSize ? config.editorScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
             const std::string vt = item == kViewZoom ? valueTextOf(config, item) : std::to_string(v) + "%";
             int lo = 0, hi = 100, step = kStep;
             sliderRange(item, lo, hi, step);
@@ -1253,18 +1355,34 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         // Controls: the game's actions as chips; the one being pressed right now lights up (a live input test).
         if (tabOf(pitem) == kTabControls) {
             const Uint8* keys = SDL_GetKeyboardState(nullptr);
-            float cx = pv.x + 4, cy = pv.b() - 4 - 2 * 12;
+            // Lay the chips out first, so every row fits inside the box: the rows sit on its bottom edge (it used to start
+            // two rows up, and a 3rd row, "Spin", hung out over the caption). If they would fill more than about half the
+            // box, the chips get tighter padding and gaps.
+            const auto rowsFor = [&](float pad, float gap) {
+                int rows = 1;
+                float x = pv.x + 4;
+                for (int a = 0; a < GameConfig::kActionCount; ++a) {
+                    const float w = kit::textW(GameConfig::actionName(a), kSmall, kit::Weight::Bold) + pad;
+                    if (x + w > pv.r() - 4 && x > pv.x + 4) { x = pv.x + 4; ++rows; }
+                    x += w + gap;
+                }
+                return rows;
+            };
+            const bool tight = rowsFor(8, 3) * 12.0f > pv.h * 0.5f;
+            const float pad = tight ? 4.0f : 8.0f, gap = tight ? 2.0f : 3.0f, rowH = tight ? 11.0f : 12.0f;
+            const int rows = rowsFor(pad, gap);
+            float cx = pv.x + 4, cy = pv.b() - 4 - rows * rowH + (rowH - 10);
             for (int a = 0; a < GameConfig::kActionCount; ++a) {
                 const SDL_Scancode sc = SDL_GetScancodeFromKey(config.keys[static_cast<size_t>(a)]);
                 const bool down = keys && sc != SDL_SCANCODE_UNKNOWN && keys[sc];
                 const std::string name = GameConfig::actionName(a);
-                const float w = kit::textW(name, kSmall, kit::Weight::Bold) + 8;
-                if (cx + w > pv.r() - 4) { cx = pv.x + 4; cy += 12; }
+                const float w = kit::textW(name, kSmall, kit::Weight::Bold) + pad;
+                if (cx + w > pv.r() - 4 && cx > pv.x + 4) { cx = pv.x + 4; cy += rowH; }
                 const FRect chip{cx, cy, w, 10};
                 const float lit = anim::fade(anim::id("opt.key", static_cast<uint32_t>(a) + 1), down ? 1.0f : 0.0f, anim::tFast);
                 kit::roundFill(r, chip, 5, kit::mix(kit::withAlpha(L.bg, 0.85f), L.accent, lit));
                 kit::textMid(r, name, chip.cx(), chip.y, chip.h, kSmall, kit::mix(L.text, L.accentText, lit), kit::Align::Center, kit::Weight::Bold);
-                cx += w + 3;
+                cx += w + gap;
             }
         }
         // Frame: panel-coloured corners outside the rounded edge (the scene stays square inside), then the border.

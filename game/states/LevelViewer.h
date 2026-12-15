@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <set>
+#include <map>
 #include <cmath>
 #include <filesystem>
 #include <functional>
@@ -299,6 +300,9 @@ public:
     bool goalSequenceRunning() const { return goal_ != Goal::None; }  // the flagpole slide / walk / tally (the editor's bot does not call that "stuck")
     const std::string& chosenCharacter() const { return chosenCharacter_; }  // the choice before the style's limit (the editor's bot gives it back)
     bool characterAvailable(const std::string& name) const;  // Peach only where the style has a real Peach sheet
+    // Real Yellow Toad art in these hero folders (game lookup order): a Blue Toad there, and his sheet not a copy of it.
+    // Public and static for the tests (b65_play_proof).
+    static bool realYellowToadArt(const std::vector<std::string>& dirs);
     // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
     std::string stageCharacter() const;
     std::vector<std::string> stageListedCharacters() const;  // the stage's "PlayableCharacters" names (empty = anyone)
@@ -313,6 +317,51 @@ public:
     const SpriteSheet& bigPlayerSheet() const { return marioBig_; }  // tests: the big form's sheet (ToadBig, or the style's own ToadSmall)
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
     void setShowRealtimeTimer(bool on) { showRealtimeTimer_ = on; }  // GameConfig "ShowRealtimeTimer" (Demo 2.1 config)
+    // GameConfig "ShowInputs" / "ShowInputsType" (0 NES, 1 SNES, 2 SNES 2x) / "ShowInputsPosition" (0 below the player,
+    // 1 above, 2-4 screen bottom left / centre / right): Demo 2.1 MarioConfig "Controller Helper" [C], drawn by drawInputDisplay.
+    void setShowInputs(bool on, int type, int position) {
+        showInputs_ = on;
+        showInputsType_ = type < 0 ? 0 : type > 2 ? 2 : type;
+        showInputsPos_ = position < 0 ? 0 : position > 4 ? 4 : position;
+    }
+    // GameConfig "RoughMovement" (Demo 2.1 +0xc8, FUN_0058ee50 [C]): 0 off, 1 the style's own, 2 on. On, while playing,
+    // every sprite is drawn at a whole game pixel (FUN_0059caf0 cuts x / y to int).
+    // 1 "Style default" reads the style's ThemeSettings "ForceRoughMovement" (theme +0x138, reader _global.c:336920 [C];
+    // the 2.1 SMB file says false).
+    void setRoughMovement(int mode) { roughMode_ = mode; }
+    bool roughMovement() const { return roughMode_ == 2 || (roughMode_ == 1 && themeSettings_.rawValue("ForceRoughMovement", false)); }
+    // GameConfig "LimitSpriteCount" (Demo 2.1 +0xcc): 2 = at most 196 sprites (0xc4), over it hazards / gizmos / items /
+    // enemies / projectiles / pipes flicker by chance while playing (engine/render/TextureCache.h beginSpriteFrame).
+    // 1: the style's ThemeSettings "FlickerSafeSpriteCount" (theme int +0x13c, reader _global.c:336923 [C]); 0 = no limit
+    // (the 2.1 SMB file says 0).
+    void setLimitSprites(int mode) { limitMode_ = mode; }
+    int spriteLimit() const {
+        return limitMode_ == 2 ? 196 : limitMode_ == 1 ? std::max(0, themeSettings_.rawValue("FlickerSafeSpriteCount", 0)) : 0;
+    }
+    // GameConfig "ObjectShadow" (Demo 2.1 +0xc0, FUN_005959f0 [C]): 0 off, 1 the style's ThemeSettings "ObjectShadow" (the
+    // only 2.1 style file, SMB, says false), 2 on. Shadows only while playing (2.1's Game +0xf0, "running").
+    // 3DS / Wii: always off and no Options row (ours [I]: the extra layer target is not worth it on those GPUs; a PC config
+    // copied over with "On" does not turn it on either).
+    void setObjectShadow(int mode) { shadowMode_ = mode; }
+    bool objectShadow() const {
+#if defined(__3DS__) || defined(__WII__)
+        return false;
+#else
+        return shadowMode_ == 2 || (shadowMode_ == 1 && themeSettings_.rawValue("ObjectShadow", false));
+#endif
+    }
+    // GameConfig "SimpleTitleText" (Demo 2.1, FUN at 255046 [C]): the window title is the plain game name when on; off is
+    // `fullName` + " - " + the stage's title, set when a level loads.
+    void setWindowTitle(bool simple, std::string fullName) {
+        simpleTitle_ = simple;
+        fullTitle_ = std::move(fullName);
+    }
+    // GameConfig "SpinJumpKeyType" / "AirSpinKeyType" (Demo 2.1 InputConfig spinJumpType / airSpinType [C]): 0 the Spin button,
+    // 1 Up + Jump (spin jump) / Jump in mid-air (air spin), 2 both.
+    void setSpinKeyTypes(int spinJump, int airSpin) {
+        spinJumpKeyType_ = spinJump < 0 ? 0 : spinJump > 2 ? 2 : spinJump;
+        airSpinKeyType_ = airSpin < 0 ? 0 : airSpin > 2 ? 2 : airSpin;
+    }
     void setShakeStrength(int s) { shakeStrength_ = s < 0 ? 0 : s > 100 ? 100 : s; }  // GameConfig "ScreenShakeStrength" (Demo 2.1)
     void setDustEffects(bool on) { dustEffects_ = on; }  // GameConfig "DustEffects" (ours): off = spawnEffect makes no Dust
     bool dustEffects() const { return dustEffects_; }
@@ -659,6 +708,12 @@ public:
     int keyCoinMax() const { return keyCoinMax_; }  // KeyCoins this stage held when it loaded
     bool pairUnlockedForTest(int stage, int pair) const { return doorUnlocked(stage, pair); }
     int keysFlying() const { return static_cast<int>(keyFlights_.size()); }
+    bool keyFlightAt(size_t i, float& x, float& y) const {  // tests: where flying key i is
+        if (i >= keyFlights_.size()) return false;
+        x = keyFlights_[i].x(); y = keyFlights_[i].y();
+        return true;
+    }
+    bool heldKeyAt(int i, float& x, float& y) const { return i < keys_ && keyTrail_.keyAt(i, x, y); }  // tests: trailing key i
 
     // Testing / tools: hand Mario keys (the real pickup is a block item 2025, awkward to stage in a unit test).
     void giveKeys(int n) { keys_ += n; if (keys_ < 0) keys_ = 0; }
@@ -768,6 +823,15 @@ private:
     std::vector<std::string> dataDirs_;     // all data folders
     std::vector<size_t> levelRoots_;        // per level: index into dataDirs_
     std::vector<std::string> spriteDirs_;   // sprite search order for the open level (style first)
+    std::vector<std::string> heroDirs_;     // hero sheets this style borrows from another style (kHeroBorrow, LevelViewer.cpp)
+    // The roster lift of one style (setupLevel): worked out once per style | BaseTheme | play style and kept, because it asks the
+    // file system a few hundred times (each a real SD stat on 3DS) and the theme picker's previews run setupLevel too.
+    struct HeroLift {
+        std::vector<std::string> heroDirs;
+        std::set<std::string> characters, powerUps, listedSuitsOnly;
+        bool noYellowToad = false;
+    };
+    std::map<std::string, HeroLift> heroLifts_;
     StyleRules styleRules_;
     std::string styleCharacterNote_;  // styleCharacterNote()
     std::string chosenCharacter_ = "Mario";  // GameConfig choice
@@ -993,9 +1057,25 @@ private:
     bool goalAllowed();
     void updateClearConditions();  // each play tick: ground contact, Enemy-class defeats, the feedback timers
     int keyCoinCur_ = 0, keyCoinMax_ = 0;  // KeyCoin (2024): "CurKeyCoin: %d / Max: %d" (ControllableObject, 7.8) [C]
-    std::vector<KeyFlight> keyFlights_;  // keys on their way to a locked door (DoorKey.h)
+    std::vector<KeyFlight> keyFlights_;  // keys in flight (DoorKey.h): Demo 2.1's last-KeyCoin key to Mario, or v7.8's to a door
     void updateKeyFlights();
     void drawKeyFlights(int cx, int cy);
+    KeyTrail keyTrail_;       // held keys follow Mario (Demo 2.1 DoorKey follow tick, DoorKey.h)
+    int keyTrailStage_ = -1;  // the trail is in this stage's coordinates; a stage change starts it again
+    float keyTrailLastX_ = 0, keyTrailLastY_ = 0;  // Mario last tick: a jump of 3+ tiles (a teleport, a same-stage pipe) restarts it
+    void updateKeyTrail();
+    void drawKeyTrail(int cx, int cy);
+    void countKeyCoin(float x, float y, int id);  // a KeyCoin was collected at (x, y): count it; the last one makes the key
+    // KeyCoins are one-shot per level [I] (review: a sub-area trip reloaded them and made a 2nd key). id = the block index
+    // (ty * width + tx) for one out of a block, -(1 + its tile index) for a placed one. Kept until resetDoors (death, restart).
+    std::set<std::pair<int, int>> keyCoinsTaken_;  // {stage, id}
+    std::map<int, int> wingedKeyOrigin_;  // a winged KeyCoin out of a block: its placed tile index -> the block index
+    // A placed KeyCoin's id (call before popUp: it moves the coin's start); a winged one out of a block keeps its block's id.
+    int keyIdOf(const Item& it) const {
+        const int tile = it.blockTy() * level_.widthTiles + it.blockTx();
+        if (auto o = wingedKeyOrigin_.find(tile); o != wingedKeyOrigin_.end()) return o->second;
+        return -(1 + tile);
+    }
     void unlockDoorWithKey(int pair, int farStage);  // a used key opens the pair here and its far end (LevelViewerDoors.cpp)
     bool pSwitchArmed_ = true, prevUp_ = false;
     PBlockSystem pBlocks_;  // P Block 81 -> 80 while the P timer runs (B14, StageTiles.h)
@@ -1045,6 +1125,14 @@ private:
     std::vector<GoalDecor> goalDecor_;  // every GoalPoint is drawn (castle + flag), only the last one ends the stage
     bool hideHud_ = false;         // stage "HideHUD"
     bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
+    bool showInputs_ = false;          // Options > Show inputs (GameConfig "ShowInputs", Demo 2.1)
+    int showInputsType_ = 0, showInputsPos_ = 0;
+    int spinJumpKeyType_ = 0, airSpinKeyType_ = 0;  // Options > Spin-jump key / Mid-air spin key (Demo 2.1)
+    bool simpleTitle_ = true;                        // Options > Simple title text (Demo 2.1)
+    int roughMode_ = 1;   // Options > Rough movement: 0 off, 1 style default, 2 on (Demo 2.1 RoughMovement)
+    int limitMode_ = 1;   // Options > Limit sprite count, the same three (Demo 2.1 LimitSpriteCount)
+    int shadowMode_ = 1;  // Options > Object shadow, the same three (Demo 2.1 ObjectShadow)
+    std::string fullTitle_;
     int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
     bool dustEffects_ = true;         // Options > Dust effects (GameConfig "DustEffects")
     bool runSpeedMeter_ = true;
@@ -1417,6 +1505,8 @@ private:
     int giantTicks_ = 0;   // Mega Mushroom time left
     int clockTicks_ = 0;   // Clock item: enemies stand still
     void updateFormAbilities(bool runPressed);
+    // Mega Mushroom (Beta 6.5 row 175): the blocks his sides and head touch break (LevelViewerPowerUps.cpp).
+    int megaSmash(float aheadX = 0.0f, float aheadY = 0.0f);
     // Flight on a full run meter (Raccoon / Tanooki; LevelViewerPowerUps.cpp).
     void updateFlight();
     bool flying_ = false, flyJumpHeld_ = false, flyWasGround_ = false;
@@ -1483,6 +1573,7 @@ private:
     void updateBoomerangs(bool runPressed);
     void drawV78Objects(int cx, int cy);
     void drawSpeech(int cx, int cy);
+    void drawInputDisplay(int cx, int cy);  // Options > Show inputs (LevelViewerObjects.cpp)
     void drawSnow(int cx, int cy);
 
     // Warp zone objects (LevelViewerObjects.cpp): 6009 level text, 6016 warp flag, 6056 boundary warp.
@@ -1633,6 +1724,7 @@ public:
     Batch3State& batch3ForTest() { return b3_; }        // tests only (crate breaks inside list loops)
     std::vector<Enemy>& enemiesForTest() { return enemies_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
+    const std::vector<BallNChain>& ballNChains() const { return ballNChains_; }
     int emergingEnemyCount() const { return static_cast<int>(emergingEnemies_.size()); }  // read-only, for tests (enemy blocks)
     const std::vector<Item>& items() const { return items_; }  // read-only, for tests
     // Crate (6065) number `index` in batch3().gizmos takes `damage` HP; at HP < 1 it breaks and lets its contents out. Hits from
@@ -1641,6 +1733,13 @@ public:
     // Message 0x4a (attack kind `kind`, Crate vf254 / vf61 @005019e0) to every crate whose box touches [l, r] x [t, b]. big = the
     // attacker's +0x7c flag, shoe = a Goomba's Shoe attacker. True when a crate took the attack (vf254 said yes).
     bool attackCrates(float l, float t, float r, float b, int kind, bool big = false, bool shoe = false);
+    // Message 0x4a with attack kind `kind` (game/objects/HitRules.h) to every enemy whose box touches [l, r] x [t, b], each
+    // list gated by its Demo 2.1 canBeHit rule; the ones that take it are knocked away from fromX. lists: All; Batch3 (Star
+    // Mario; the other lists have their own star code); NoMain, all but enemies_ (a kicked shell). Returns how many were hit. (LevelViewerAttack.cpp)
+    // Hazards: Thwomp, Podoboo, Roto Disc, Ball 'n' Chain, Boulder, Stretch, Banzai, Rugby Ball (the last four run in every mode).
+    enum class AttackLists { All, Batch3, NoMain, Hazards };
+    int attackEnemies(float l, float t, float r, float b, int kind, float fromX, AttackLists lists = AttackLists::All);
+    int attackBatch3Walkers(float l, float t, float r, float b, int kind, float fromX);  // Monty, Rocky, Magikoopa, Rex, Chuck, Pokey
     size_t crateOtherCount() const { return b3_.crateOthers.size(); }  // tests: held objects of the other lists
     // Adds what broken crates gave back to the stage lists (run once at the end of every tick; tests call it after damageCrate).
     void flushCrateReleases();
@@ -1656,6 +1755,7 @@ public:
         if (content == 2024) ++keyCoinMax_;  // the real count is made when the stage loads
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
+    void testWingBlockItem(int tx, int ty) { wingedBlockItems_[ty * level_.widthTiles + tx] = true; }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
     // A thrown POW dropped from half a tile up (tests).
     void testPowSlam(size_t i) { if (i < b3_.powBlocks.size()) { PowBlock& p = b3_.powBlocks[i]; p.setPosition(p.x(), p.y() - 8.0f); p.throwBlock(0.0f, 1.0f, true); } }

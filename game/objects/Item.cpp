@@ -81,6 +81,13 @@ void Item::tick(const CollisionFn& c, float stageGravity, const std::vector<Soli
     boxes_ = boxes && !boxes->empty() ? boxes : nullptr;
     if (state_ == State::Gone) return;
     ++timer_;
+    if (liquidSink_) {  // sinking in lava / poison (Item.h sinkInLiquid)
+        y_ += 0.15f;
+        if (c(static_cast<int>(std::floor(x_ / 16.0f)), static_cast<int>(std::floor((y_ - 1.0f) / 16.0f))) == TileCollision::Solid ||
+            y_ > levelBottom_ + 64.0f)
+            state_ = State::Gone;
+        return;
+    }
 
     // Winged items (ours, Beta 6 #121; the Rotten Mushroom keeps its own chase): they hop like the Paragoomba of Demo 2.1
     // (Enemy.h setWinged [C]: vy -1.0 twice, then -3.0, each time on the ground). Walkers keep walking; the rest hop in place.

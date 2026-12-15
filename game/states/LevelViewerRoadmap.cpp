@@ -54,11 +54,11 @@ void LevelViewer::updateRoadmap() {
     if(roadmapCharacter_==2){
         if(wasGround||player_.inWater())flutterTicks_=0;
         else if(input_.jump&&player_.vy()>0&&flutterTicks_<30){player_.push(player_.vx(),-.6f);++flutterTicks_;}
-        if(input_.run&&!roadmapPrevRun_){for(Enemy& e:enemies_)if(e.active()&&e.harmful()&&!e.fireproof()&&e.stompable()&&std::abs(e.y()-player_.y())<20&&(e.x()-player_.x())*player_.facing()>0&&(e.x()-player_.x())*player_.facing()<40){e.remove();score_+=100;break;}}
+        if(input_.run&&!roadmapPrevRun_){for(Enemy& e:enemies_)if(e.active()&&e.harmful()&&!e.roadmapTough()&&e.stompable()&&std::abs(e.y()-player_.y())<20&&(e.x()-player_.x())*player_.facing()>0&&(e.x()-player_.x())*player_.facing()<40){e.remove();score_+=100;break;}}
     }
     if(roadmapCharacter_==1 && input_.run&&input_.down&&wasGround){
         player_.slide(player_.facing()*3.2f);
-        for(Enemy& e:enemies_)if(e.active()&&e.harmful()&&!e.fireproof()&&std::abs(e.x()-player_.x())<24&&std::abs(e.y()-player_.y())<24)e.knockAway(player_.x());
+        for(Enemy& e:enemies_)if(e.active()&&e.harmful()&&!e.roadmapTough()&&std::abs(e.x()-player_.x())<24&&std::abs(e.y()-player_.y())<24)e.knockAway(player_.x());
     }
     roadmapPrevRun_=input_.run;
     const float oldFeet=prevPY_;
