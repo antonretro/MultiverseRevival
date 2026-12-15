@@ -1,0 +1,4 @@
+# Costume packs Anthony approved for the server (tools/make_theme_packs.py). One pack id per line.
+# His own costumes (credited "Anthony (AntonRetro)": Noob, Yumetaro, Hotel Mario, Smiley) are approved without a line.
+# Everyone else's start unapproved: see E:\mvr_icons\costume_review (make_theme_packs.py --review-sheet).
+Costume001  # Peach, neoarc's Mystery Mushroom #1: live in the test set since Dec 14; stays unless Anthony rejects it

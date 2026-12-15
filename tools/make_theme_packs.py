@@ -302,6 +302,72 @@ COSTUME_PACKS = [
     ('CostumeSmiley', 'Costume: Smiley', ['Costume1004'], ['Anthony (AntonRetro)'], 'Play as Smiley.'),
 ]
 
+# Costumes on the server are approved by Anthony (Dec 14: "approved by me from other people... so that maybe I know that
+# the content is good"). His own (credited "Anthony (AntonRetro)") are approved by default; everyone else's costume pack
+# is built, signed and listed only when its id is in tools/packs/approved_costumes.txt. --review-sheet draws the rest.
+APPROVED_COSTUMES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'packs', 'approved_costumes.txt')
+OWN_CREDIT = 'Anthony (AntonRetro)'
+
+
+def approved_costumes(path=APPROVED_COSTUMES):
+    try:
+        with open(path, encoding='utf-8') as fh:
+            return {ln.split('#')[0].strip() for ln in fh if ln.split('#')[0].strip()}
+    except OSError:
+        return set()
+
+
+def costume_ok(pid, credits, approved):
+    return OWN_CREDIT in (credits or []) or pid in approved
+
+
+def write_review_sheets(play, groups, approved, out_dir, per_sheet=40, cols=8):
+    """Numbered PNG grids of every costume waiting for Anthony: its first frame at 3x, name, author. Numbers run over all
+    sheets (he replies "approve 1, 4, 7"); review.txt maps number -> pack id."""
+    from PIL import Image, ImageDraw, ImageFont
+    os.makedirs(out_dir, exist_ok=True)
+    todo = [g for g in groups if g.kind == 'costume' and not costume_ok(g.id, g.credits, approved)]
+    try:
+        f_big, f_small = ImageFont.load_default(size=15), ImageFont.load_default(size=12)
+    except TypeError:
+        f_big = f_small = ImageFont.load_default()
+    cw, chh = 150, 170
+    lines, sheets = [], []
+    for s0 in range(0, len(todo), per_sheet):
+        part = todo[s0:s0 + per_sheet]
+        rows = -(-len(part) // cols)
+        sheet = Image.new('RGBA', (cols * cw, rows * chh + 40), (34, 38, 52, 255))
+        dr = ImageDraw.Draw(sheet)
+        dr.text((10, 10), 'Costumes to approve (sheet %d of %d): reply "approve 1, 4, 7"' % (s0 // per_sheet + 1,
+                -(-len(todo) // per_sheet)), font=f_big, fill=(255, 255, 255, 255))
+        for k, g in enumerate(part):
+            n = s0 + k + 1
+            x, y = (k % cols) * cw, (k // cols) * chh + 40
+            dr.rounded_rectangle((x + 4, y + 4, x + cw - 4, y + chh - 4), 8, fill=(52, 58, 78, 255))
+            pngs = [f for f in g.folders if f.lower().endswith('.png') and '@2x' not in f]
+            sprites = [f for f in g.folders if f.lower().endswith('.sprite')]
+            fr = None
+            if pngs and sprites:
+                own = pngs[0][:-4] + '.sprite'
+                fr = _sprite_frame0(os.path.join(play, pngs[0]), os.path.join(play, own if own in sprites else sprites[-1]))
+            if fr is not None:
+                k3 = 3 if max(fr.width, fr.height) * 3 <= 100 else max(1, 100 // max(fr.width, fr.height))
+                fr = fr.resize((fr.width * k3, fr.height * k3), Image.NEAREST)
+                sheet.alpha_composite(fr, (x + (cw - fr.width) // 2, y + 26 + (100 - fr.height)))
+            dr.text((x + 10, y + 8), str(n), font=f_big, fill=(255, 214, 90, 255))
+            name = g.name.replace('Costume: ', '')
+            dr.text((x + cw // 2, y + 136), name[:20], font=f_small, fill=(255, 255, 255, 255), anchor='mm')
+            dr.text((x + cw // 2, y + 153), 'by ' + ', '.join(g.credits)[:22], font=f_small, fill=(170, 180, 200, 255), anchor='mm')
+            lines.append('%d\t%s\t%s\t%s' % (n, g.id, name, ', '.join(g.credits)))
+        p = os.path.join(out_dir, 'costume_review_%d.png' % (s0 // per_sheet + 1))
+        sheet.convert('RGB').save(p, optimize=True)
+        sheets.append(p)
+    with open(os.path.join(out_dir, 'review.txt'), 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write('# number\tpack id\tname\tauthor (add approved ids to tools/packs/approved_costumes.txt)\n')
+        fh.writelines(ln + '\n' for ln in lines)
+    return sheets, len(todo)
+
+
 # The tabs of the site and the in-game Theme Packs screen, in order (packs.json "kinds").
 KIND_TABS = [{'kind': 'style', 'label': 'Styles'}, {'kind': 'costume', 'label': 'Costumes'}, {'kind': 'icons', 'label': 'Icons'},
              {'kind': 'music', 'label': 'Music'}, {'kind': 'levels', 'label': 'Stages'},
@@ -611,12 +677,21 @@ def main():
     ap.add_argument('--cache', help='cache folder (default <out>/.cache); keep it outside the upload folder')
     ap.add_argument('--dry-run', action='store_true', help='list the packs and their folders, write nothing')
     ap.add_argument('--finalize', action='store_true', help='only rewrite (and sign) the lists from the packs.json already in --out')
+    ap.add_argument('--review-sheet', metavar='DIR', help='only draw the numbered sheets of costumes waiting for approval')
     args = ap.parse_args()
+    approved = approved_costumes()
     if args.finalize:
         by_id = {p['id']: p for p in json.load(open(os.path.join(args.out, 'packs.json'), encoding='utf-8'))['packs']}
+        for pid in [k for k, p in by_id.items() if p.get('kind') == 'costume' and not costume_ok(k, p.get('credits'), approved)]:
+            print('not approved, left out of the list:', pid)
+            del by_id[pid]
         write_lists(args.out, by_id, args.sign)
         return
     groups = plan_groups(args.play, set(args.base), args.stages)
+    if args.review_sheet:
+        sheets, n = write_review_sheets(args.play, groups, approved, args.review_sheet)
+        print(n, 'costumes waiting;', len(sheets), 'sheet(s) in', args.review_sheet)
+        return
     if args.dry_run:
         for g in groups:
             print(f'{g.id:24s} {g.kind:6s} {len(g.folders):2d} folder(s)  {", ".join(g.folders)[:150]}')
@@ -647,6 +722,10 @@ def main():
     for g in ordered:
         write = (not args.only or g.id in args.only) and g.id not in args.skip
         if g.id != 'MarioCore' and not write:
+            continue
+        if g.kind == 'costume' and not costume_ok(g.id, g.credits, approved):
+            if old.pop(g.id, None) is not None:
+                print('not approved, taken off the list:', g.id)
             continue
         icon = os.path.join(args.out, 'icons', g.id + '.png')
         if write and not os.path.isfile(icon):
