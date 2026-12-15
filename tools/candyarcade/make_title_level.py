@@ -13,7 +13,7 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-OUT = ROOT / "data" / "ours" / "Resources" / "Map"
+OUT = ROOT / "tools" / "candyarcade" / "parked"  # parked Dec 14: Candy Nights 1-1 is the title level; back only if Anthony likes it
 W, H = 112, 16
 GROUND, BRICK, QBLOCK, NOTE, HARD = 121, 1, 2, 4, 6
 CAKES = {"green": (35, 36, 37), "red": (51, 52, 53), "yellow": (67, 68, 69)}  # Mushroomhead / 2 / 3: left, centre, right
