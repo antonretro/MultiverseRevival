@@ -300,6 +300,9 @@ public:
     bool goalSequenceRunning() const { return goal_ != Goal::None; }  // the flagpole slide / walk / tally (the editor's bot does not call that "stuck")
     const std::string& chosenCharacter() const { return chosenCharacter_; }  // the choice before the style's limit (the editor's bot gives it back)
     bool characterAvailable(const std::string& name) const;  // Peach only where the style has a real Peach sheet
+    // Real Yellow Toad art in these hero folders (game lookup order): a Blue Toad there, and his sheet not a copy of it.
+    // Public and static for the tests (b65_play_proof).
+    static bool realYellowToadArt(const std::vector<std::string>& dirs);
     // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
     std::string stageCharacter() const;
     std::vector<std::string> stageListedCharacters() const;  // the stage's "PlayableCharacters" names (empty = anyone)

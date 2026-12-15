@@ -19,6 +19,7 @@ namespace mvr::character {
 inline constexpr std::array<const char*, 5> kNames = {"Mario", "Luigi", "Toad", "YellowToad", "Peach"};
 inline constexpr int kCount = 5;
 inline constexpr int kPeach = 4;  // index of Peach in kNames
+inline constexpr int kYellowToad = 3;  // index of Yellow Toad in kNames
 
 inline bool isName(std::string_view s) {
     for (const char* n : kNames)

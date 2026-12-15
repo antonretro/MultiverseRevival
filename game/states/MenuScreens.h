@@ -435,6 +435,7 @@ public:
     }
     // Peach on the Character row (Beta 6 #24a): only when the playing style has a real Peach sheet (the caller sets it on open).
     bool peachAvailable = true;
+    bool yellowToadAvailable = true;  // the pause menu in a style without real Yellow Toad art hides him (b65 review)
     std::vector<int> characterChoices() const;  // the row's heroes as indices into character::kNames
     int tab() const { return tab_; }
     void setTab(int t);
@@ -640,7 +641,10 @@ public:
     static int heroScaleFor(const std::vector<int>& frameHeights) {
         int tallest = 0;
         for (int h : frameHeights) tallest = std::max(tallest, h);
-        return tallest <= 20 ? 2 : 1;
+        // b65 (Anthony: "make sure they're all the same pixel density" on the hero select): ONE scale for every style, so a pixel
+        // is the same size in SMB3, NSMB, Mario Arcade... (before: x2 up to 20 px, x1 above, so the density changed per style).
+        // Only the big HD-like sheets (Wonder / SM64, 48 px) stay x1.
+        return tallest <= 40 ? 2 : 1;
     }
     // Demo 2.1's character select (character::introRoster [C]): call after open() with true on the first entry of a stage whose
     // roster has 2+ heroes. The card then waits for the pick: Left / Right (or the arrows) move around the row and wrap, the
