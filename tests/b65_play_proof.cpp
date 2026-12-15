@@ -395,9 +395,11 @@ int main(int argc, char** argv) {
             std::printf("yellowrule %s: available %d allowed %d\n", style, v.characterAvailable("YellowToad") ? 1 : 0,
                         v.styleRules().characterAllowed("YellowToad") ? 1 : 0);
             CHECK(!shown, "%s: no Yellow Toad (no real art of him)", style);
+            v.saveLevelJson(gOut + "/yellowrule_" + style + ".json");  // for the --intro picker shot
         }
         for (const char* style : {"SMB3", "SMBLL", "NSMBW"}) {
             blank(v, style, "yellowrule");
+            v.saveLevelJson(gOut + "/yellowrule_" + style + ".json");
             CHECK(v.characterAvailable("YellowToad") && v.styleRules().characterAllowed("YellowToad"), "%s: Yellow Toad is offered", style);
         }
     }
