@@ -670,6 +670,11 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 // ================================================================ Theme Packs (Beta 7)
 
 namespace {
+// The Mario Core pack (shared sounds, music and SMB) is listed with the styles it serves.
+bool inTab(const std::string& rowKind, const std::string& tabKind) {
+    return rowKind == tabKind || (tabKind == "style" && rowKind == "core");
+}
+
 struct TPL {
     Frame f;
     FRect strip, list, detail, back, all, select, install, retry;
@@ -749,7 +754,7 @@ std::vector<int> ThemePacksScreen::shown() const {
     const std::string kind = tabs_.empty() ? std::string() : tabs_[static_cast<size_t>(tab_)].kind;
     for (size_t i = 0; i < rows_.size(); ++i) {
         const ThemePackRow& r = rows_[i];
-        if (r.kind != kind) continue;
+        if (!inTab(r.kind, kind)) continue;
         if ((filter_ == 1 && !r.installed) || (filter_ == 2 && r.installed)) continue;
         out.push_back(static_cast<int>(i));
     }
@@ -759,7 +764,7 @@ std::vector<int> ThemePacksScreen::shown() const {
 int ThemePacksScreen::installedIn(const std::string& kind, int* total) const {
     int n = 0, t = 0;
     for (const ThemePackRow& r : rows_)
-        if (r.kind == kind) {
+        if (inTab(r.kind, kind)) {
             ++t;
             if (r.installed) ++n;
         }
@@ -898,7 +903,7 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
         pending_.clear();
         const std::string kind = tabs_[static_cast<size_t>(tab_)].kind;
         for (size_t i = 0; i < rows_.size(); ++i)
-            if (!rows_[i].installed && (all ? rows_[i].kind == kind : static_cast<bool>(checked_[i]))) pending_.push_back(rows_[i].id);
+            if (!rows_[i].installed && (all ? inTab(rows_[i].kind, kind) : static_cast<bool>(checked_[i]))) pending_.push_back(rows_[i].id);
         if (pending_.empty()) return Action::None;
         sound_ = MenuSound::Confirm;
         return Action::Install;

@@ -925,11 +925,12 @@ void AppContext::startLevel(size_t index) {
     // Truly absent only (Beta 7 review): no folder for it AND the server's signed list (the last one cached) offers it as a
     // pack. A built-in style, or a name that played before through a fallback, never asks.
     bool styleMissing = false;
+    std::string stylePack;  // the pack that carries it: the style's own, or MarioCore for SMB
     if (!style.empty() && mvr::StyleCatalog::styleFolders(args.dataDirs, style).empty()) {
         const std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
         mvr::packs::PackList list;
         if (!dirs.empty() && mvr::packs::cachedPackList(dirs.front() / ".list", list))
-            if (const mvr::packs::ListEntry* e = list.find(style)) styleMissing = e->kind == "style";
+            if (const mvr::packs::ListEntry* e = list.findStyle(style)) { styleMissing = true; stylePack = e->id; }
     }
     const std::vector<int> missing = mvr::costume::missingFor(args.dataDirs, viewer.level().raw);
     if ((styleMissing || !missing.empty()) && !clearCheck && (styleMissing || costumeAsked.insert(viewer.currentFile()).second)) {
@@ -940,7 +941,7 @@ void AppContext::startLevel(size_t index) {
         if (missing.size() > 3) q += "Optional: " + std::to_string(missing.size() - 3) + " more costumes\n";
         q += "Download from the server?";
         std::vector<std::string> ids;
-        if (styleMissing) ids.push_back(style);  // a style pack's id is its style name (tools/make_theme_packs.py)
+        if (styleMissing) ids.push_back(stylePack);  // its requires (MarioCore) come first (PackFetch downloadOrder)
         for (int id : missing) ids.push_back(mvr::costume::packId(id));
         // Never a dead end (Beta 7 review): "Play anyway" plays it as it loaded (the fallback look); Download fetches the
         // packs, and with a style missing goes back to the list until it arrives.

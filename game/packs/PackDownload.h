@@ -28,6 +28,8 @@ struct PackList {
     std::string updated;
     std::vector<ListEntry> packs;
     const ListEntry* find(const std::string& id) const;
+    // The style or core pack that carries `style` (its id, or one of its "styles": SMB is in MarioCore). nullptr if none.
+    const ListEntry* findStyle(const std::string& style) const;
 };
 
 // Parses packs.json for `platform` ("" = the main build; a pack whose platforms.<platform> is null is left out, one with

@@ -41,6 +41,16 @@ const ListEntry* PackList::find(const std::string& id) const {
     return nullptr;
 }
 
+const ListEntry* PackList::findStyle(const std::string& style) const {
+    for (const ListEntry& e : packs) {
+        if (e.kind != "style" && e.kind != "core") continue;
+        if (e.id == style) return &e;
+        for (const std::string& s : e.styles)
+            if (s == style) return &e;
+    }
+    return nullptr;
+}
+
 namespace {
 
 std::string str(const json& j, const char* k) {

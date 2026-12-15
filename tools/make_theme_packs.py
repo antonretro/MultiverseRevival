@@ -146,10 +146,10 @@ def credits_of(folder, extra=()):
 
 
 def plan_groups(play, base_styles, stages=False):
-    """Every pack stands alone (Anthony, Dec 14: "every style will be separate"): a Mario style pack carries the shared
-    Resources it falls back on (sounds, jingles, music, soundfonts, fonts, text, shared sprites) and the SMB art every
-    style falls back to, so it needs no other pack. Stages are their own downloads (one per stage pack), never inside a
-    style. Identical files inside one pack are stored once."""
+    """Every style is its own download (Anthony, Dec 14), and the shared data they all fall back on (sounds, jingles,
+    music, soundfonts, fonts, text, shared sprites + the SMB art) is ONE pack, MarioCore, that every style requires and
+    the game downloads first (Anthony, Dec 14: "Yes, shared core"). Copying it into every style made the set 6.5 GB
+    instead of 3.7 GB. Stages are their own downloads (one per stage pack), never inside a style."""
     def exists(rel):
         return os.path.isdir(os.path.join(play, rel))
     groups = []
@@ -164,8 +164,7 @@ def plan_groups(play, base_styles, stages=False):
         for s in ('SMB', 'SMB1E'):
             if exists(res + '/GameThemes/' + s):
                 smb.append(res + '/GameThemes/' + s)
-    base_files = shared + smb  # what any Mario style needs to work alone
-    groups.append(Group('SMB', 'style', FULL_NAMES['SMB'], smb + shared, ['SMB'], ['neoarc']))
+    groups.append(Group('MarioCore', 'core', FULL_NAMES['MarioCore'], shared + smb, ['SMB'], ['neoarc']))
 
     styles_dir = os.path.join(play, 'Data', 'Styles')
     fan = sorted(os.listdir(styles_dir)) if os.path.isdir(styles_dir) else []
@@ -193,10 +192,10 @@ def plan_groups(play, base_styles, stages=False):
         for c in extra:
             if c not in creds:
                 creds.append(c)
-        groups.append(Group(s, 'style', FULL_NAMES.get(s, s), folders + base_files, [s], creds))
+        groups.append(Group(s, 'style', FULL_NAMES.get(s, s), folders, [s], creds))
     for pid, rel in OWN_DATA_PACKS.items():
         if exists(rel) and pid not in base_styles:
-            groups.append(Group(pid, 'style', FULL_NAMES.get(pid, pid), [rel] + base_files, [pid], ['Anthony (AntonRetro)']))
+            groups.append(Group(pid, 'style', FULL_NAMES.get(pid, pid), [rel], [pid], ['Anthony (AntonRetro)']))
     for fp in fan:
         if fp in used_fan or fp.endswith(' DEMO2') or fp in base_styles or not os.path.isdir(os.path.join(styles_dir, fp)):
             continue
@@ -207,7 +206,7 @@ def plan_groups(play, base_styles, stages=False):
         except Exception:
             pass
         style = meta.get('style') or fp
-        groups.append(Group(safe_id(fp), 'style', meta.get('name') or fp, ['Data/Styles/' + fp] + base_files, [style],
+        groups.append(Group(safe_id(fp), 'style', meta.get('name') or fp, ['Data/Styles/' + fp], [style],
                             credits_of(folder), meta.get('description', '')))
 
     # Stages: one download per stage pack folder (all its copies from 2.1 / 7.8 / 2019 together), and the loose 2.1
@@ -472,7 +471,8 @@ def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
     manifest = {
         'format': 1, 'id': g.id, 'kind': g.kind, 'name': g.name, 'version': args.version,
         'gameVersion': args.game_version, 'styles': g.styles,
-        'requires': [],  # every pack works alone
+        # MarioCore: every style (their art and sounds fall back to it) and every pack that links into it.
+        'requires': [] if g.kind == 'core' else ['MarioCore'] if links or g.kind == 'style' else [],
         'credits': g.credits, 'description': g.description,
     }
     icon = os.path.join(args.out, 'icons', g.id + '.png')

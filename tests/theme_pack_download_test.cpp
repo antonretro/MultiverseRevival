@@ -100,6 +100,16 @@ int main() {
         const std::vector<std::string> order = downloadOrder(pc, {"Big"}, {});
         CHECK(order.size() == 2 && order[0] == "SMB3" && order[1] == "Big", "requirement downloaded first");
         CHECK(downloadOrder(pc, {"Big", "SMB3"}, {"SMB3"}) == std::vector<std::string>{"Big"}, "installed skipped");
+        // The shared core: SMB lives in MarioCore, and every style downloads MarioCore first.
+        const std::string core = R"({"format":1,"updated":"2026-12-14","packs":[
+          {"id":"MarioCore","kind":"core","styles":["SMB"],"size":9,"sha256":")" + h64 + R"(","urls":["packs/MarioCore.mvrpack"]},
+          {"id":"SMW","kind":"style","styles":["SMW"],"requires":["MarioCore"],"size":9,"sha256":")" + h64 + R"(","urls":["s"]},
+          {"id":"Costume001","kind":"costume","styles":["SMB"],"size":9,"sha256":")" + h64 + R"(","urls":["c"]}]})";
+        PackList cl;
+        CHECK(parsePackList(core, "", cl, err), "core list");
+        CHECK(cl.findStyle("SMB") && cl.findStyle("SMB")->id == "MarioCore", "SMB is found in MarioCore (not a costume)");
+        CHECK(cl.findStyle("SMW") && cl.findStyle("SMW")->id == "SMW" && !cl.findStyle("SMB3"), "a style finds its own pack");
+        CHECK(downloadOrder(cl, {"SMW"}, {}) == (std::vector<std::string>{"MarioCore", "SMW"}), "core downloaded first");
     }
     {
         const std::string L = "https://themes.antonretro.com/packs.json";
