@@ -317,7 +317,13 @@ def approved_costumes(path=APPROVED_COSTUMES):
         return set()
 
 
+# His own, but held until he says yes (Yumetaro: Gimmick! art from his ROM, publishing it is still his open question).
+HELD_COSTUMES = {'CostumeYumetaro'}
+
+
 def costume_ok(pid, credits, approved):
+    if pid in HELD_COSTUMES:
+        return pid in approved
     return OWN_CREDIT in (credits or []) or pid in approved
 
 
