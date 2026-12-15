@@ -58,6 +58,16 @@ int main() {
         sg2[5] ^= 1;
         CHECK(!ed25519Verify(pk2.data(), &m2, 1, sg2.data()), "changed signature fails");
         CHECK(!ed25519Verify(pk1.data(), &m2, 1, sg1.data()), "wrong key fails");
+        // RFC 8032 7.1 TEST 3 (a 2-byte message)
+        auto pk3 = unhex("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025");
+        auto sg3 = unhex("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a");
+        const uint8_t m3[2] = {0xaf, 0x82};
+        CHECK(ed25519Verify(pk3.data(), m3, 2, sg3.data()), "rfc8032 test 3");
+        // Malleability: TEST 1's signature with S + L (the group order) is the same point maths but must be refused.
+        auto sg1m = unhex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901554c8c7872aa064e049dbb3013fbf29380d25bf5f0595bbe24655141438e7a101b");
+        CHECK(!ed25519Verify(pk1.data(), "", 0, sg1m.data()), "non-canonical S (S + L) refused");
+        std::vector<uint8_t> zero(64, 0);
+        CHECK(!ed25519Verify(pk1.data(), "", 0, zero.data()), "all-zero signature refused");
     }
     {
         // The game's own key (PackKey.h) over a list signed by tools/make_theme_packs.py --sign.
@@ -83,9 +93,11 @@ int main() {
         CHECK(parsePackList(text, "3ds", p3, err) && p3.find("SMB3") && p3.find("SMB3")->size == 50 &&
                   p3.find("SMB3")->urls[0] == "packs/3ds/SMB3-1.0.mvrpack", "3ds build");
         CHECK(parsePackList(text, "wii", pw, err) && !pw.find("SMB3") && pw.find("Big"), "wii: null = not offered");
-        CHECK(!parsePackList("{\"format\":2,\"packs\":[]}", "", pc, err), "newer list format refused");
-        CHECK(!parsePackList("nope", "", pc, err), "garbage refused");
-        const std::vector<std::string> order = downloadOrder(pw.packs.empty() ? pc : pc, {"Big"}, {});
+        PackList bad;  // its own list: a refused parse clears what it was given (pc is still needed below)
+        CHECK(!parsePackList("{\"format\":2,\"packs\":[]}", "", bad, err), "newer list format refused");
+        CHECK(!parsePackList("nope", "", bad, err), "garbage refused");
+        CHECK(!parsePackList("{\"format\":\"1\",\"packs\":[]}", "", bad, err), "a wrong-typed format is refused, not thrown");
+        const std::vector<std::string> order = downloadOrder(pc, {"Big"}, {});
         CHECK(order.size() == 2 && order[0] == "SMB3" && order[1] == "Big", "requirement downloaded first");
         CHECK(downloadOrder(pc, {"Big", "SMB3"}, {"SMB3"}) == std::vector<std::string>{"Big"}, "installed skipped");
     }

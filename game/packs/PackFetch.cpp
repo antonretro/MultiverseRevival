@@ -28,8 +28,10 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
         std::string error;
         PackList list;
         const std::string url = defaultListUrl();
-        bool ok = fetchPackList(url, dir / ".list", list, error);
+        bool ok = false;
         int got = 0;
+        try {  // never let an exception out of a detached thread (Beta 7 review)
+        ok = fetchPackList(url, dir / ".list", list, error);
         if (ok) {
             // Already on disk (a pack downloaded before but not mounted, e.g. waiting as .new) still counts as "have".
             std::vector<std::string> have;
@@ -68,6 +70,10 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
                 ++st->done;
                 st->readyFiles.push_back((dir / (id + ".mvrpack")).string());
             }
+        }
+        } catch (const std::exception& e) {
+            ok = false;
+            error = e.what();
         }
         std::lock_guard<std::mutex> lock(st->mu);
         st->ok = ok;

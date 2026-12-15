@@ -57,7 +57,12 @@ void StagePack::startList() {
     std::thread([st, svc = a.onlineService] {
         std::vector<OnlineStageService::OnlinePack> list;
         std::string err;
-        if (!svc->fetchStagePacks(list, err) && err.empty()) err = "The level server did not answer.";
+        try {  // an exception in a detached thread is std::terminate: never let one out (Beta 7 review)
+            if (!svc->fetchStagePacks(list, err) && err.empty()) err = "The level server did not answer.";
+        } catch (const std::exception& e) {
+            list.clear();
+            err = std::string("The level server sent something unexpected (") + e.what() + ").";
+        }
         std::lock_guard<std::mutex> lock(st->mu);
         st->list = std::move(list);
         st->error = err;
@@ -76,11 +81,17 @@ void StagePack::startInstall(int id) {
     }
     std::thread([st, id, svc = a.onlineService, dir = a.saveDir] {
         std::string outDir, err;
-        const bool ok = svc && svc->installStagePack(id, dir, [&](int d, int t) {
-            std::lock_guard<std::mutex> lock(st->mu);
-            st->done = d;
-            st->total = t;
-        }, outDir, err);
+        bool ok = false;
+        try {  // never let an exception out of a detached thread (Beta 7 review)
+            ok = svc && svc->installStagePack(id, dir, [&](int d, int t) {
+                std::lock_guard<std::mutex> lock(st->mu);
+                st->done = d;
+                st->total = t;
+            }, outDir, err);
+        } catch (const std::exception& e) {
+            ok = false;
+            err = std::string("The install failed (") + e.what() + ").";
+        }
         std::lock_guard<std::mutex> lock(st->mu);
         st->installOk = ok;
         st->installDir = outDir;
@@ -167,7 +178,12 @@ void StagePack::startUpload() {
     std::thread([st, svc = a.onlineService, name = p.name, keys] {
         int id = 0;
         std::string msg;
-        const bool ok = svc->uploadStagePack(name, keys, id, msg);
+        bool ok = false;
+        try {  // never let an exception out of a detached thread (Beta 7 review)
+            ok = svc->uploadStagePack(name, keys, id, msg);
+        } catch (const std::exception& e) {
+            msg = std::string("The upload failed (") + e.what() + ").";
+        }
         std::lock_guard<std::mutex> lock(st->mu);
         st->uploadOk = ok;
         st->uploadMsg = msg;

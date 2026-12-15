@@ -10,6 +10,7 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -60,12 +61,16 @@ struct Pack {
     std::unordered_set<std::string> knownDirs{""};  // folders already listed in their parent (across all packs)
     int missingLinks = 0;  // link entries (method 2) whose target no earlier pack had
     std::unordered_map<std::string, size_t> childAt;  // file key -> its entry in dirs[parent] (an add-on replacing it: O(1))
-    // The index is read without a lock once loader threads run, so packs are mounted only on the thread that called
-    // mountSelf (the main thread, before any loader starts); mount() from another thread is refused.
+    // Packs are mounted only on the thread that called mountSelf (the main thread); mount() from another thread is
+    // refused. Beta 7 mounts downloaded theme packs while loader threads (texture prefetch, audio) read the index, so
+    // every index read holds `idx` shared and a mount holds it exclusive (files / dirs rehash, sources can reallocate).
     std::thread::id owner;
     bool ownerSet = false;
+    std::shared_mutex idx;
 };
 Pack& pack() { static Pack p; return p; }
+using ReadLock = std::shared_lock<std::shared_mutex>;
+using WriteLock = std::unique_lock<std::shared_mutex>;
 
 std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -254,6 +259,7 @@ bool mount(const fs::path& file, const fs::path& base) {
         f.seekg(static_cast<std::streamoff>(off));
         return static_cast<bool>(f.read(static_cast<char*>(dst), static_cast<std::streamsize>(n)));
     };
+    WriteLock lock(pk.idx);  // loader threads may be reading the index (Beta 7 runtime mounts)
     if (!mountWith(readAt, size, file.string(), static_cast<uint16_t>(pk.sources.size()))) return false;
     pk.sources.push_back(std::move(src));
     pk.baseKey = b;
@@ -279,9 +285,9 @@ int mountAddons(const fs::path& dir, const fs::path& base) {
     return mounted;
 }
 
-int missingLinks() { return pack().missingLinks; }
+int missingLinks() { ReadLock l(pack().idx); return pack().missingLinks; }
 
-int addonCount() { return pack().sources.size() > 1 ? static_cast<int>(pack().sources.size()) - 1 : 0; }
+int addonCount() { ReadLock l(pack().idx); return pack().sources.size() > 1 ? static_cast<int>(pack().sources.size()) - 1 : 0; }
 
 bool mountSelf() {
     if (pack().tried) return pack().on;
@@ -337,6 +343,7 @@ bool mountSelf() {
         auto readAt = [rw](uint64_t off, void* dst, size_t n) {
             return SDL_RWseek(rw, static_cast<Sint64>(off), RW_SEEK_SET) >= 0 && SDL_RWread(rw, dst, 1, n) == n;
         };
+        WriteLock lock(pk.idx);
         if (!mountWith(readAt, SDL_RWsize(rw), "assets/" + asset, static_cast<uint16_t>(pk.sources.size()))) {
             SDL_RWclose(rw);
             return false;
@@ -400,7 +407,7 @@ bool mountSelf() {
 #endif
 }
 
-bool mounted() { return pack().on; }
+bool mounted() { ReadLock l(pack().idx); return pack().on; }
 
 #ifdef __WII__
 static std::string& wiiAppDirRef() { static std::string d; return d; }
@@ -414,7 +421,7 @@ void setWiiAppDir(const char* argv0) {
     wiiAppDirRef() = s.substr(0, slash + 1);
 }
 #endif
-size_t packFileCount() { return pack().files.size(); }
+size_t packFileCount() { ReadLock l(pack().idx); return pack().files.size(); }
 
 std::string baseDir() {
     static const std::string dir = [] {
@@ -523,7 +530,10 @@ static const fs::path& redirected(const fs::path& p) {
 bool exists(const fs::path& path) {
     loading::pump();  // b6-loadfix: a new style's first level checks thousands of paths (StyleCatalog): the card keeps moving
     const fs::path& p = redirected(path);
-    if (packFile(p) || packDir(p)) return true;
+    {
+        ReadLock l(pack().idx);
+        if (packFile(p) || packDir(p)) return true;
+    }
 #ifdef __3DS__
     return sdKind(p) != 0;
 #endif
@@ -532,7 +542,10 @@ bool exists(const fs::path& path) {
 }
 
 bool isDir(const fs::path& p) {
-    if (packDir(p)) return true;
+    {
+        ReadLock l(pack().idx);
+        if (packDir(p)) return true;
+    }
 #ifdef __3DS__
     return sdKind(p) == 2;
 #endif
@@ -542,7 +555,10 @@ bool isDir(const fs::path& p) {
 
 bool isFile(const fs::path& path) {
     const fs::path& p = redirected(path);
-    if (packFile(p)) return true;
+    {
+        ReadLock l(pack().idx);
+        if (packFile(p)) return true;
+    }
 #ifdef __3DS__
     return sdKind(p) == 1;
 #endif
@@ -553,7 +569,10 @@ bool isFile(const fs::path& path) {
 int64_t fileSize(const fs::path& path) {
     loading::pump();  // b6-loadfix (see exists)
     const fs::path& p = redirected(path);
-    if (const File* f = packFile(p)) return static_cast<int64_t>(f->raw);
+    {
+        ReadLock l(pack().idx);
+        if (const File* f = packFile(p)) return static_cast<int64_t>(f->raw);
+    }
     std::error_code ec;
     const auto n = fs::file_size(p, ec);
     return ec ? -1 : static_cast<int64_t>(n);
@@ -562,7 +581,10 @@ int64_t fileSize(const fs::path& path) {
 bool read(const fs::path& path, std::vector<uint8_t>& out) {
     loading::pump();  // b6-loadfix: a level load reads many files on the main thread; its loading card keeps moving (no-op otherwise)
     const fs::path& p = redirected(path);
-    if (const File* f = packFile(p)) return readPack(*f, out);
+    {
+        ReadLock l(pack().idx);  // held while the File entry and its source are used
+        if (const File* f = packFile(p)) return readPack(*f, out);
+    }
     std::ifstream f(p, std::ios::binary);
     if (!f) return false;
     out.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
@@ -578,7 +600,12 @@ bool readText(const fs::path& p, std::string& out) {
 
 SDL_RWops* openRW(const fs::path& path) {
     const fs::path& p = redirected(path);
-    if (!packFile(p)) return SDL_RWFromFile(p.string().c_str(), "rb");
+    bool inPack;
+    {
+        ReadLock l(pack().idx);  // released before read() takes it again (no nested shared locks)
+        inPack = packFile(p) != nullptr;
+    }
+    if (!inPack) return SDL_RWFromFile(p.string().c_str(), "rb");
     std::vector<uint8_t> b;
     if (!read(p, b)) return nullptr;
     void* mem = SDL_malloc(b.empty() ? 1 : b.size());
@@ -676,12 +703,15 @@ static std::vector<Entry> listUncached(const fs::path& dir) {
     std::vector<Entry> out;
     std::unordered_set<std::string> names;
     std::string k;
-    if (keyOf(dir, k))
-        if (auto it = pack().dirs.find(k); it != pack().dirs.end())
-            for (const Child& c : it->second) {
-                out.push_back({dir / c.name, c.dir, c.size});
-                names.insert(lower(c.name));
-            }
+    {
+        ReadLock l(pack().idx);
+        if (keyOf(dir, k))
+            if (auto it = pack().dirs.find(k); it != pack().dirs.end())
+                for (const Child& c : it->second) {
+                    out.push_back({dir / c.name, c.dir, c.size});
+                    names.insert(lower(c.name));
+                }
+    }
     std::error_code ec;
     for (fs::directory_iterator d(dir, ec), end; !ec && d != end; d.increment(ec)) {
         const std::string n = d->path().filename().string();

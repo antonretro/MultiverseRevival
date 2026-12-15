@@ -309,12 +309,20 @@ class Store:
         """Approved packs with at least one public level, newest first (or "popular": most downloads)."""
         order = "downloads DESC, id DESC" if sort == "popular" else ("name COLLATE NOCASE, id" if sort == "name" else "created DESC, id DESC")
         like = f"%{q}%"
+        # Paged in SQL (Beta 7 review): only packs with a public level, and only this page is expanded (_pack_out).
         with self.lock:
             rows = self.db.execute(
-                f"SELECT * FROM stagepacks WHERE status=? AND (name LIKE ? OR creator LIKE ?) ORDER BY {order}",
-                (APPROVED, like, like)).fetchall()
-            out = [p for p in (self._pack_out(r) for r in rows) if p["levels"] > 0]
-        return out[offset:offset + limit]
+                f"SELECT * FROM stagepacks p WHERE status=? AND (name LIKE ? OR creator LIKE ?) AND EXISTS("
+                f"SELECT 1 FROM stagepack_levels s JOIN levels l ON l.id=s.level_id WHERE s.pack_id=p.id "
+                f"AND l.status IN {self._vis((APPROVED,))}) ORDER BY {order} LIMIT ? OFFSET ?",
+                (APPROVED, like, like, limit, offset)).fetchall()
+            return [self._pack_out(r) for r in rows]
+
+    def in_approved_stagepack(self, lid):
+        """True when the level is part of an approved stage pack (an edit to it then goes back to review)."""
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM stagepack_levels s JOIN stagepacks p ON p.id=s.pack_id WHERE s.level_id=? "
+                                   "AND p.status=? LIMIT 1", (lid, APPROVED)).fetchone() is not None
 
     def stagepack(self, pid, count_download=False):
         """One approved pack and its public levels in play order (level metadata, as /levels/<id> gives it), or None."""
@@ -325,10 +333,10 @@ class Store:
             d = self._pack_out(r)
             if d["levels"] == 0:
                 return None
-            ids = [x["level_id"] for x in self.db.execute(
-                f"SELECT s.level_id FROM stagepack_levels s JOIN levels l ON l.id=s.level_id WHERE s.pack_id=? "
-                f"AND l.status IN {self._vis((APPROVED,))} ORDER BY s.ord", (pid,))]
-            d["stages"] = [self._out(self.db.execute(f"SELECT {META} FROM levels WHERE id=?", (i,)).fetchone()) for i in ids]
+            # One query for every stage (Beta 7 review: no N+1 while holding the lock).
+            d["stages"] = [self._out(x) for x in self.db.execute(
+                f"SELECT {META} FROM levels JOIN stagepack_levels s ON s.level_id=levels.id WHERE s.pack_id=? "
+                f"AND levels.status IN {self._vis((APPROVED,))} ORDER BY s.ord", (pid,))]
             if count_download:
                 self.db.execute("UPDATE stagepacks SET downloads=downloads+1 WHERE id=?", (pid,))
                 self.db.commit()

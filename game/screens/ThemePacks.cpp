@@ -32,7 +32,12 @@ void ThemePacks::startList() {
         packs::PackList list;
         std::string error;
         const fs::path cache = (dirs.empty() ? fs::path(vfs::userDir()) / "ThemePacks" : dirs.front()) / ".list";
-        const bool ok = packs::fetchPackList(packs::defaultListUrl(), cache, list, error);
+        bool ok = false;
+        try {  // never let an exception out of a detached thread (Beta 7 review)
+            ok = packs::fetchPackList(packs::defaultListUrl(), cache, list, error);
+        } catch (const std::exception& e) {
+            error = std::string("The pack list could not be read (") + e.what() + ").";
+        }
         std::vector<ThemePackRow> rows;
         if (ok)
             for (const packs::ListEntry& e : list.packs) {

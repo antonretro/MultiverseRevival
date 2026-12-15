@@ -109,7 +109,7 @@ bool parsePackList(const std::string& text, const std::string& platform, PackLis
         error = "The pack list is not valid JSON.";
         return false;
     }
-    if (j.value("format", 0) != 1) {
+    if (!j.contains("format") || !j["format"].is_number_integer() || j["format"].get<int>() != 1) {
         error = "The pack list is from a newer version of the game.";
         return false;
     }
@@ -176,6 +176,20 @@ bool fetchPackList(const std::string& listUrl, const fs::path& cacheDir, PackLis
             return false;
         }
         if (!parsePackList(list.body, platform, out, error)) return false;
+        // Replay check (Beta 7 review): a signed list older than the one already cached (its "updated" time, ISO text
+        // that sorts in time order) is an old list sent again; keep the newer cached one.
+        {
+            std::string oldBody, oldSig, e2;
+            PackList cached;
+            if (readFile(cacheDir / "packs.json", oldBody) && readFile(cacheDir / "packs.json.sig", oldSig) &&
+                packListSigned(oldBody, oldSig) && parsePackList(oldBody, platform, cached, e2) && out.updated < cached.updated) {
+                std::fprintf(stderr, "packs: the server's list (%s) is older than the cached one (%s); using the cached list\n",
+                             out.updated.c_str(), cached.updated.c_str());
+                out = std::move(cached);
+                if (fromCache) *fromCache = true;
+                return true;
+            }
+        }
         writeFile(cacheDir / "packs.json", list.body);
         writeFile(cacheDir / "packs.json.sig", sig.body);
         return true;
@@ -188,6 +202,12 @@ bool fetchPackList(const std::string& listUrl, const fs::path& cacheDir, PackLis
     }
     error = list.status == 0 ? "No internet connection." : "The pack server answered " + std::to_string(list.status) + ".";
     return false;
+}
+
+bool cachedPackList(const fs::path& cacheDir, PackList& out) {
+    std::string body, sig, error;
+    return readFile(cacheDir / "packs.json", body) && readFile(cacheDir / "packs.json.sig", sig) && packListSigned(body, sig) &&
+           parsePackList(body, platformKey(), out, error);
 }
 
 const char* downloadResultText(DownloadResult r) {
@@ -324,10 +344,24 @@ int promotePending(const fs::path& dir) {
     for (const fs::path& p : pend) {
         fs::path target = p;
         target.replace_extension();  // X.mvrpack.new -> X.mvrpack
+        // Keep the working pack until the new one is in place (Beta 7 review): old -> .old, new -> live, then drop .old;
+        // a failed swap puts the old one back, so a crash or a locked file never leaves no pack at all.
         std::error_code e2;
-        fs::remove(target, e2);
+        fs::path old = target;
+        old += ".old";
+        fs::remove(old, e2);
+        const bool hadOld = fs::exists(target, e2);
+        if (hadOld) {
+            fs::rename(target, old, e2);
+            if (e2) continue;  // the live pack is locked: try again next start
+        }
         fs::rename(p, target, e2);
-        if (!e2) ++n;
+        if (e2) {
+            if (hadOld) { std::error_code e3; fs::rename(old, target, e3); }
+            continue;
+        }
+        if (hadOld) fs::remove(old, e2);
+        ++n;
     }
     return n;
 }

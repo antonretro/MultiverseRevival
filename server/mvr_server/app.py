@@ -146,6 +146,9 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                 return self._send(200, got[1], got[0], hd)
             if path == "/styles":
                 return self._send(200, {"styles": store.styles()})
+            if path == "/stagepacks" or path.startswith("/stagepacks/"):
+                if not store.hit("packlookup", ip, 60, cfg.lookups_per_minute):
+                    return self._err(429, "Too many requests. Wait a minute.")
             if path == "/stagepacks":  # Beta 7: "Find a stage pack" (name, creator, levels, styles needed, thumb_level)
                 try:
                     limit = max(1, min(100, int(q.get("limit", ["50"])[0])))
@@ -155,7 +158,10 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                 return self._send(200, {"stagepacks": store.stagepacks(q.get("q", [""])[0][:100], limit, offset, q.get("sort", ["new"])[0])})
             m = re.fullmatch(r"/stagepacks/(\d+)", path)
             if m:  # one pack + its levels in play order; ?install=1 counts a download (the game then fetches each /levels/<id>/code)
-                sp = store.stagepack(int(m.group(1)), q.get("install", ["0"])[0] == "1")
+                pid = int(m.group(1))
+                # One counted install per IP, pack and day (Beta 7 review): repeat installs do not pump the count.
+                count = q.get("install", ["0"])[0] == "1" and store.hit(f"packdl{pid}", ip, 86400, 1)
+                sp = store.stagepack(pid, count)
                 return self._send(200, sp) if sp else self._err(404, "Stage pack not available.")
             if path == "/collections":  # the game's former built-in stage packs (admin.py import-official)
                 return self._send(200, {"collections": store.collections()}, headers={"Cache-Control": "public, max-age=300"})
@@ -365,6 +371,9 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                                         "version": 1, "status": st})
             keep = store.status_of(lid)
             st = dbm.APPROVED if cfg.auto_approve else (dbm.PENDING if cfg.update_needs_review else keep)
+            if not cfg.auto_approve and store.in_approved_stagepack(lid):
+                st = dbm.PENDING  # Beta 7 review: an approved pack must not change under its players without a look
+
             version = store.update(lid, info, desc, pr, st)
             store.set_icon(lid, icon, icon_bg)  # a client that sends none keeps the earlier icon
             store.set_thumb(lid, png)  # the level changed: a new picture, or none (the old one would show a stale level)

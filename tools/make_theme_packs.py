@@ -537,7 +537,9 @@ def write_lists(out, by_id, key=None):
     """packs.json, wii/packs.json and (with a key) their .sig files. A 3DS/Wii build identical to the main file points at
     the main file and its copy in packs/3ds is removed (stored once)."""
     import datetime
-    today = datetime.date.today().isoformat()
+    # A UTC timestamp, not just the date: the game refuses a list older than one it already saw (replay check), and
+    # ISO text sorts in time order (an old "2026-12-14" list still sorts before "2026-12-14T19:00:00Z").
+    today = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     for p in by_id.values():
         for plat in ('3ds', 'wii'):
             c = (p.get('platforms') or {}).get(plat)

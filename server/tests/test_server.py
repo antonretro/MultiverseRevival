@@ -413,6 +413,9 @@ class StagePackTests(ApiCase):
         s, one, _ = self.req("GET", f"/api/stagepacks/{j['id']}?install=1")
         self.assertEqual([x["title"] for x in one["stages"]], ["Pack One", "Pack Two"])  # play order
         self.assertEqual(self.req("GET", f"/api/stagepacks/{j['id']}")[1]["downloads"], 1)
+        self.req("GET", f"/api/stagepacks/{j['id']}?install=1")  # the same IP again the same day: not counted twice
+        self.assertEqual(self.req("GET", f"/api/stagepacks/{j['id']}")[1]["downloads"], 1)
+        self.assertEqual(len(self.req("GET", "/api/stagepacks?limit=1&offset=1")[1]["stagepacks"]), 0)  # paged in SQL
         # a hidden level drops out of the pack; a pack with no public level is gone
         for m in made:
             self.store.set_status(m["id"], dbm.HIDDEN)

@@ -86,6 +86,8 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "game/packs/PackDownload.h"
+#include "game/packs/PackMount.h"
 #include "game/player/Character.h"
 #include "game/screens/Boot.h"
 
@@ -920,7 +922,15 @@ void AppContext::startLevel(size_t index) {
     // level can't play without it) or Optional (a costume: looks only, the level plays without it, no costume shown).
     // Asked once per level file; Download fetches them from the server (PackFetch, mounted as each arrives).
     const std::string style = viewer.level().gameTheme;
-    const bool styleMissing = !style.empty() && mvr::StyleCatalog::styleFolders(args.dataDirs, style).empty();
+    // Truly absent only (Beta 7 review): no folder for it AND the server's signed list (the last one cached) offers it as a
+    // pack. A built-in style, or a name that played before through a fallback, never asks.
+    bool styleMissing = false;
+    if (!style.empty() && mvr::StyleCatalog::styleFolders(args.dataDirs, style).empty()) {
+        const std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
+        mvr::packs::PackList list;
+        if (!dirs.empty() && mvr::packs::cachedPackList(dirs.front() / ".list", list))
+            if (const mvr::packs::ListEntry* e = list.find(style)) styleMissing = e->kind == "style";
+    }
     const std::vector<int> missing = mvr::costume::missingFor(args.dataDirs, viewer.level().raw);
     if ((styleMissing || !missing.empty()) && !clearCheck && (styleMissing || costumeAsked.insert(viewer.currentFile()).second)) {
         std::string q = "This level uses packs you don't have:\n";
@@ -932,10 +942,12 @@ void AppContext::startLevel(size_t index) {
         std::vector<std::string> ids;
         if (styleMissing) ids.push_back(style);  // a style pack's id is its style name (tools/make_theme_packs.py)
         for (int id : missing) ids.push_back(mvr::costume::packId(id));
-        askYesNo(q, styleMissing ? "Back" : "Play without", "Download", [this, ids, styleMissing](bool yes) {
+        // Never a dead end (Beta 7 review): "Play anyway" plays it as it loaded (the fallback look); Download fetches the
+        // packs, and with a style missing goes back to the list until it arrives.
+        askYesNo(q, "Play anyway", "Download", [this, ids, styleMissing](bool yes) {
             if (yes && packFetch.start(ids))
                 gameToasts.push(styleMissing ? "Downloading... play the level again when it is done." : "Downloading...", false);
-            if (styleMissing) { backFromFailedLoad(); return; }  // its style comes first: back to the list meanwhile
+            if (yes && styleMissing) { backFromFailedLoad(); return; }  // its style comes first: back to the list meanwhile
             beginLevelPlay();
         }, mvr::kit::Icon::Cloud);
         return;

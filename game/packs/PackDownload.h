@@ -44,6 +44,9 @@ std::string resolveUrl(const std::string& listUrl, const std::string& rel);
 bool fetchPackList(const std::string& listUrl, const std::filesystem::path& cacheDir, PackList& out, std::string& error,
                    bool* fromCache = nullptr);
 
+// The last signed list kept in `cacheDir` (no network). False when there is none or its signature does not check.
+bool cachedPackList(const std::filesystem::path& cacheDir, PackList& out);
+
 enum class DownloadResult { Ok, Offline, ServerError, BadChecksum, NoSpace, Cancelled, WriteError };
 const char* downloadResultText(DownloadResult r);
 

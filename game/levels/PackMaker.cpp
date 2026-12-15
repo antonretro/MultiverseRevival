@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include "engine/assets/LevelFormat.h"
+#include "game/levels/JsonGet.h"
 #include "game/levels/LevelLibrary.h"
 
 namespace mvr::packmaker {
@@ -87,13 +88,13 @@ MyPack load(const std::string& dirStr) {
     const json j = readJson(dir);
     MyPack p;
     p.dir = dirStr;
-    p.name = j.value("Name", dir.filename().string());
-    p.creator = j.value("Creator", std::string());
+    p.name = jget(j, "Name", dir.filename().string());  // type-checked: a hand-edited file must not throw
+    p.creator = jget(j, "Creator", std::string());
     p.serverId = j.contains("ServerPackId") && j["ServerPackId"].is_number_integer() ? j["ServerPackId"].get<int>() : 0;
     p.uploadedId = j.contains("UploadedPackId") && j["UploadedPackId"].is_number_integer() ? j["UploadedPackId"].get<int>() : 0;
     p.stages = ordered(dir, j);
-    const json src = j.value("Sources", json::object());  // ours: {stage stem: MyLevels file it was copied from}
-    for (const std::string& s : p.stages) p.sources.push_back(src.is_object() ? src.value(stemOf(s), std::string()) : std::string());
+    const json src = jget(j, "Sources", json::object());  // ours: {stage stem: MyLevels file it was copied from}
+    for (const std::string& s : p.stages) p.sources.push_back(jget(src, stemOf(s), std::string()));
     return p;
 }
 
