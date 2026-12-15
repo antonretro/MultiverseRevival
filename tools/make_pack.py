@@ -42,9 +42,12 @@ def collect(src, ours, lst=None):
 
     lst = lst or os.path.join(src, 'data_folders.txt')
     folders = []
+    packs_fill = False  # Beta 7 base game (tools/make_base_data.py): listed Data folders come from Theme Packs later
     with open(lst, encoding='utf-8-sig') as fh:
         for line in fh:
             line = line.strip()
+            if line.startswith('# packs-fill'):
+                packs_fill = True
             if line and not line.startswith('#'):
                 folders.append(line.replace('\\', '/').strip('/'))
     add('data_folders.txt', lst)
@@ -54,7 +57,7 @@ def collect(src, ours, lst=None):
         d = os.path.join(src, rel)
         if os.path.isdir(d):
             add_tree(rel, d)
-        elif rel != 'Ours':
+        elif rel != 'Ours' and not packs_fill:
             sys.exit(f'missing data folder: {d}')
     music = os.path.join(src, 'Music')  # the music library (engine/audio/MusicLibrary.h); not in git
     if os.path.isdir(music):

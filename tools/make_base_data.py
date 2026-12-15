@@ -98,8 +98,19 @@ def main():
         os.makedirs(os.path.dirname(d), exist_ok=True)
         shutil.copy2(s, d)
         ours_n += 1
+    # The play folder's list (Data/Demo 2.1, Data/v7.8 ...), then Base: none of those Data folders ship, but a Theme
+    # Pack that holds one (MarioCore: Data/Demo 2.1, SMB3: Data/v7.8 ...) mounts it there, and the game skips the rest
+    # quietly (LaunchArgs.cpp). "# packs-fill" tells make_pack.py the missing ones are expected.
+    listed = []
+    with open(os.path.join(a.play, 'data_folders.txt'), encoding='utf-8-sig') as fh:
+        for ln in fh:
+            ln = ln.strip().replace('\\', '/')
+            if ln and not ln.startswith('#') and ln not in ('Base', 'Ours'):
+                listed.append(ln)
     with open(os.path.join(a.out, 'data_folders.txt'), 'w', encoding='utf-8', newline='\n') as fh:
-        fh.write('# Beta 7 base game: no Nintendo data. Styles, costumes and icons are Theme Packs (ThemePacks/).\nBase\n')
+        fh.write('# Beta 7 base game: no Nintendo data. Styles, costumes and icons are Theme Packs (ThemePacks/).\n'
+                 '# packs-fill: the Data folders below come from installed Theme Packs; missing ones are skipped.\n')
+        fh.writelines(f + '\n' for f in listed + ['Base'])
     print(f'base data: {n[0]} files in Base, {ours_n} in Ours ({len(leave)} pack files left out) -> {a.out}')
 
 

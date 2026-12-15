@@ -164,7 +164,13 @@ def plan_groups(play, base_styles, stages=False):
         for s in ('SMB', 'SMB1E'):
             if exists(res + '/GameThemes/' + s):
                 smb.append(res + '/GameThemes/' + s)
-    groups.append(Group('MarioCore', 'core', FULL_NAMES['MarioCore'], shared + smb, ['SMB'], ['neoarc']))
+    # Nintendo-derived Ours files the base game leaves out (Dec 14) come back with MarioCore, i.e. with any Mario style:
+    # the Revival ability cards (Demo 2.1 art, tools/make_ability_cards.py) and the world map art (SMB Deluxe cut).
+    nin_ours = [f for f in ('Ours/Resources/Sprite/AbilityCard%s.png' % c for c in ('DoubleJump', 'LongJump', 'SlopeSlide', 'TripleJump'))
+                if os.path.isfile(os.path.join(play, f))]
+    if exists('Ours/WorldMap/Art'):
+        nin_ours.append('Ours/WorldMap/Art')
+    groups.append(Group('MarioCore', 'core', FULL_NAMES['MarioCore'], shared + smb + nin_ours, ['SMB'], ['neoarc']))
 
     styles_dir = os.path.join(play, 'Data', 'Styles')
     fan = sorted(os.listdir(styles_dir)) if os.path.isdir(styles_dir) else []
