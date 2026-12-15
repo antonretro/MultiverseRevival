@@ -62,6 +62,10 @@ using ProgressFn = std::function<bool(uint64_t done, uint64_t total)>;
 DownloadResult downloadPack(const ListEntry& e, const std::string& listUrl, const std::filesystem::path& dir,
                             const ProgressFn& progress, std::string& error, uint64_t chunk = 4u << 20);
 
+// The pack's picture (list "icon", a small PNG next to the list) into `file`, unless it is already there. Only a PNG of
+// at most 256 KB is kept; anything else is refused. True when `file` holds the picture.
+bool downloadIcon(const ListEntry& e, const std::string& listUrl, const std::filesystem::path& file);
+
 // Start-up, before the scan: every <name>.new in `dir` replaces <name> (an update downloaded while the old pack was open).
 int promotePending(const std::filesystem::path& dir);
 

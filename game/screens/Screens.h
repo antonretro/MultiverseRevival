@@ -294,6 +294,7 @@ private:
         std::vector<ThemePackRow> rows;
         std::vector<ThemePacksScreen::Tab> tabs;
         std::string error;
+        std::vector<std::pair<std::string, std::string>> icons;  // pack id, picture file: fetched after the list shows
     };
     std::shared_ptr<List> list_ = std::make_shared<List>();
 };

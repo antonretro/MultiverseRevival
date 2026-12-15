@@ -52,10 +52,24 @@ void ThemePacks::startList() {
                     if (std::error_code ec; fs::exists(d / (e.id + ".mvrpack"), ec)) r.installed = true;
                 rows.push_back(std::move(r));
             }
-        std::lock_guard<std::mutex> lock(st->mu);
-        st->rows = std::move(rows);
-        st->error = ok ? std::string() : (error.empty() ? std::string("No connection to themes.antonretro.com.") : error);
-        st->ready = true;
+        {
+            std::lock_guard<std::mutex> lock(st->mu);
+            st->rows = std::move(rows);
+            st->error = ok ? std::string() : (error.empty() ? std::string("No connection to themes.antonretro.com.") : error);
+            st->ready = true;
+        }
+        // Then each pack's picture (Anthony: the rows must not look empty), kept in .list/icons so the next visit and
+        // offline show them at once. Named by version: a new pack version brings its new picture.
+        for (const packs::ListEntry& e : list.packs) {
+            const fs::path file = cache / "icons" / (e.id + "-" + e.version + ".png");
+            bool got = false;
+            try {
+                got = packs::downloadIcon(e, packs::defaultListUrl(), file);
+            } catch (const std::exception&) {}
+            if (!got) continue;
+            std::lock_guard<std::mutex> lock(st->mu);
+            st->icons.emplace_back(e.id, file.string());
+        }
     }).detach();
 }
 
@@ -89,6 +103,8 @@ void ThemePacks::update(const UiInput& in) {
             list_->ready = false;
             a.themePacksScreen.setList(list_->rows, list_->tabs, list_->error);
         }
+        for (const auto& [id, file] : list_->icons) a.themePacksScreen.setIcon(id, file);
+        list_->icons.clear();
     }
     a.themePacksScreen.markInstalled(a.packFetch.mountedIds());
     a.themePacksScreen.setBusy(a.packFetch.progressText());

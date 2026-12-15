@@ -1,7 +1,9 @@
 #include "game/states/PlayModeScreens.h"
 #include "engine/platform/GamePad.h"
 #include <SDL.h>
+#include <SDL_image.h>
 #include <algorithm>
+#include <functional>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
@@ -749,6 +751,26 @@ void ThemePacksScreen::markInstalled(const std::vector<std::string>& ids) {
         }
 }
 
+SDL_Texture* ThemePacksScreen::iconFor(SDL_Renderer* r, const std::string& id) const {
+    if (const auto t = iconTex_.find(id); t != iconTex_.end()) return t->second;
+    const auto f = iconFiles_.find(id);
+    if (f == iconFiles_.end()) return nullptr;  // not downloaded (yet): asked again next frame
+    SDL_Texture* tex = IMG_LoadTexture(r, f->second.c_str());
+    if (tex) SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);  // pixel art
+    iconTex_[id] = tex;  // kept for the session (a few KB each)
+    return tex;
+}
+
+void ThemePacksScreen::drawIcon(SDL_Renderer* r, const std::string& id, const FRect& box) const {
+    SDL_Texture* tex = iconFor(r, id);
+    if (!tex) return;
+    const float a = anim::fade(anim::id("tp.icon", static_cast<uint32_t>(std::hash<std::string>{}(id))), 1.0f, 0.18f);
+    SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(255 * std::clamp(a, 0.0f, 1.0f)));
+    const SDL_FRect d{box.x, box.y, box.w, box.h};
+    SDL_RenderCopyF(r, tex, nullptr, &d);
+    SDL_SetTextureAlphaMod(tex, 255);
+}
+
 std::vector<int> ThemePacksScreen::shown() const {
     std::vector<int> out;
     const std::string kind = tabs_.empty() ? std::string() : tabs_[static_cast<size_t>(tab_)].kind;
@@ -978,10 +1000,15 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                     kit::roundFrame(r, box, 1.5f, 0.6f, on ? lk.accent : lk.border);
                     if (on) kit::icon(r, Icon::Check, box.cx(), box.cy(), bs * 0.8f, lk.accentText, true);
                 }
+                // The pack's picture (downloaded with the list), then its name.
+                const float ps = rc.h - 2;
+                const FRect pic{box.r() + 4, rc.cy() - ps / 2, ps, ps};
+                kit::roundFill(r, pic, 1.5f, kit::withAlpha(lk.panelAlt, 0.8f));
+                drawIcon(r, row.id, pic);
                 const std::string right = row.installed ? std::string("Installed") : sizeText(row.size);
                 const float rw = kit::textW(right, kSmall, kit::Weight::Bold);
                 kit::textMid(r, right, rc.r() - 5, rc.y, rc.h, kSmall, row.installed ? lk.ok : lk.textDim, kit::Align::Right, kit::Weight::Bold);
-                kit::textMid(r, kit::fit(row.name, kBody, rc.r() - box.r() - rw - 16, kit::Weight::Bold), box.r() + 5, rc.y, rc.h, kBody, lk.text,
+                kit::textMid(r, kit::fit(row.name, kBody, rc.r() - pic.r() - rw - 16, kit::Weight::Bold), pic.r() + 5, rc.y, rc.h, kBody, lk.text,
                              kit::Align::Left, kit::Weight::Bold);
             }
             if (focus_ >= 0 && focus_ < n) {
@@ -1005,7 +1032,17 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             std::vector<std::pair<std::string, kit::Argb>> chips;
             chips.push_back({row.installed ? "Installed" : "Not installed", row.installed ? lk.ok : lk.warn});
             chips.push_back({sizeText(row.size), 0});
-            y = chipFlow(r, chips, inr.x, y, inr.w, true) + 3;
+            y = chipFlow(r, chips, inr.x, y, inr.w, true) + 4;
+            // The big picture: as wide as the panel allows, square (the icons are 96 x 96), leaving room for the text.
+            if (iconFor(r, row.id)) {
+                const float big = std::min({inr.w, inr.b() - y - 4 * kit::lineH(kSmall), 96.0f});
+                if (big >= 24) {
+                    const FRect pic{inr.x, y, big, big};
+                    kit::roundFill(r, pic.inset(-1), 2.0f, kit::withAlpha(lk.border, 0.6f));
+                    drawIcon(r, row.id, pic);
+                    y += big + 5;
+                }
+            }
             for (const std::string& l : wrapText(row.description, kSmall, inr.w, kit::Weight::Regular, 5)) {
                 kit::text(r, l, inr.x, y, kSmall, lk.textSoft);
                 y += kit::lineH(kSmall) + 0.5f;

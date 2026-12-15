@@ -421,6 +421,20 @@ def make_icon(play, g, out_path, size=96):
 
 # ---- one pack ----
 
+def default_description(g):
+    """The Packs screen's text for a pack whose folder has none (Anthony: the menus must not look empty)."""
+    if g.kind == 'core':
+        return ('Shared sounds, music, fonts and the Super Mario Bros. look. Every Mario style uses it, so it downloads '
+                'with the first one you install.')
+    if g.kind == 'style':
+        return 'The %s style: its tiles, backgrounds, enemies, music and sounds for the editor and for play.' % g.name
+    if g.kind == 'music':
+        return 'Extra songs for the music picker and your levels.'
+    if g.kind == 'levels':
+        return 'A set of stages to play.'
+    return ''
+
+
 def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
     """Write one pack to `out`. core_links: sha1 of source bytes -> MarioCore path, for this variant (filled while
     MarioCore builds). Returns (manifest, info)."""
@@ -473,7 +487,7 @@ def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
         'gameVersion': args.game_version, 'styles': g.styles,
         # MarioCore: every style (their art and sounds fall back to it) and every pack that links into it.
         'requires': [] if g.kind == 'core' else ['MarioCore'] if links or g.kind == 'style' else [],
-        'credits': g.credits, 'description': g.description,
+        'credits': g.credits, 'description': g.description or default_description(g),
     }
     icon = os.path.join(args.out, 'icons', g.id + '.png')
     if os.path.isfile(icon):

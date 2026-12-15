@@ -345,6 +345,25 @@ DownloadResult downloadPack(const ListEntry& e, const std::string& listUrl, cons
     return DownloadResult::Ok;
 }
 
+bool downloadIcon(const ListEntry& e, const std::string& listUrl, const fs::path& file) {
+    std::error_code ec;
+    if (fs::exists(file, ec)) return true;
+    if (e.icon.empty()) return false;
+    const std::string url = resolveUrl(listUrl, e.icon);
+    if (url.empty()) return false;
+    const net::HttpResponse r = net::httpRequest("GET", url, "", {}, 15000);
+    static const char kPng[] = "\x89PNG\r\n\x1a\n";
+    if (r.status != 200 || r.body.size() > (256u << 10) || r.body.compare(0, 8, kPng, 8) != 0) return false;
+    fs::create_directories(file.parent_path(), ec);
+    const fs::path part = file.string() + ".part";
+    {
+        std::ofstream out(part, std::ios::binary | std::ios::trunc);
+        if (!out.write(r.body.data(), static_cast<std::streamsize>(r.body.size()))) return false;
+    }
+    fs::rename(part, file, ec);
+    return !ec;
+}
+
 int promotePending(const fs::path& dir) {
     int n = 0;
     std::error_code ec;

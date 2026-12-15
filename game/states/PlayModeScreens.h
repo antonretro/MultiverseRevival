@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 #include "engine/ui/Kit.h"
@@ -116,6 +117,7 @@ public:
     void open();  // "Loading..." until setList
     void setList(const std::vector<ThemePackRow>& rows, const std::vector<Tab>& tabs, const std::string& error);
     void markInstalled(const std::vector<std::string>& ids);
+    void setIcon(const std::string& id, const std::string& file) { iconFiles_[id] = file; }  // the pack's picture (PNG)
     void setBusy(const std::string& text) { busy_ = text; }
     bool busy() const { return !busy_.empty(); }
     std::vector<std::string> toInstall() const { return pending_; }  // after Action::Install: the ids to fetch
@@ -153,6 +155,10 @@ private:
     mutable kit::Layer layer_;
     mutable kit::FocusRim rim_;
     mutable std::vector<kit::FRect> tabRects_;  // the tabs as last drawn (clicks)
+    std::map<std::string, std::string> iconFiles_;        // pack id -> picture file (ThemePacks/.list/icons)
+    mutable std::map<std::string, SDL_Texture*> iconTex_;  // loaded on first draw (nullptr: could not be read)
+    SDL_Texture* iconFor(SDL_Renderer* r, const std::string& id) const;
+    void drawIcon(SDL_Renderer* r, const std::string& id, const kit::FRect& box) const;
 };
 
 // Challenge setup: difficulty, life mode, the local leaderboard, Start.
