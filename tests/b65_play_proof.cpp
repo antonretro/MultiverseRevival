@@ -385,6 +385,22 @@ int main(int argc, char** argv) {
     }
 
     // ---- Kuribo's Shoe out of a ? block (#25) ----
+    // b65 review: Yellow Toad only with real art. Hidden where his sheet is the Toad's own pixels (MarioInKA, WL2, WarioLand,
+    // SML2) or where the style's Toad is not a Blue Toad (SMO, Mario Arcade, Candy Arcade: red caps), whatever "YellowToad"
+    // sheet the folder holds. Shown in SMB3 (own art), SMBLL (the SMB1 one, borrowed) and NSMBW (NSMBWii's, borrowed).
+    if (want("yellowrule")) {
+        for (const char* style : {"MarioInKA", "WL2", "WarioLand", "SML2", "SMO", "MarioArcade", "CandyArcade"}) {
+            blank(v, style, "yellowrule");
+            const bool shown = v.characterAvailable("YellowToad") || v.styleRules().characterAllowed("YellowToad");
+            std::printf("yellowrule %s: available %d allowed %d\n", style, v.characterAvailable("YellowToad") ? 1 : 0,
+                        v.styleRules().characterAllowed("YellowToad") ? 1 : 0);
+            CHECK(!shown, "%s: no Yellow Toad (no real art of him)", style);
+        }
+        for (const char* style : {"SMB3", "SMBLL", "NSMBW"}) {
+            blank(v, style, "yellowrule");
+            CHECK(v.characterAvailable("YellowToad") && v.styleRules().characterAllowed("YellowToad"), "%s: Yellow Toad is offered", style);
+        }
+    }
     if (want("shoe")) {
         blank(v, "SMB", "shoe");
         const int g = groundTop(v);

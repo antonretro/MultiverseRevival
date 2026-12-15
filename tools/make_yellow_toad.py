@@ -45,7 +45,7 @@ def blue_share(img):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--data', action='append', required=True); ap.add_argument('--packs', help='the Styles folder: each pack Sprite folder too'); ap.add_argument('--log'); ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--data', action='append', default=[]); ap.add_argument('--packs', help='the Styles folder: each pack Sprite folder too'); ap.add_argument('--log'); ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--out', help='staging root: pack sheets go to <out>/<pack>/Sprite instead of the pack itself; the --data folders are then left alone')
     a = ap.parse_args()
     log = open(a.log, 'a', encoding='utf-8') if a.log and not a.dry_run else None

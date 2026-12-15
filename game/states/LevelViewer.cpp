@@ -336,31 +336,76 @@ void LevelViewer::useTextures(const std::string& key, std::vector<std::vector<st
     pipeArt_.valid = false;
 }
 
-// Is <dir>/YellowToadSmall.png only the Toad standing in for him? The original data ships "Yellow Toad" sheets whose
-// pixels are exactly the Toad's (v7.8 / 2019 MarioInKA, WL2, WarioLand; v7.25 SML2 [C], compared pixel by pixel): under the
-// roster rule that is no Yellow Toad (release coordinator, Dec 14). Only the visible pixels are compared.
-static bool yellowIsToadCopy(const fs::path& dir) {
-    SDL_Surface* a = vfs::loadSurface(dir / "ToadSmall.png");
-    SDL_Surface* b = vfs::loadSurface(dir / "YellowToadSmall.png");
-    bool same = false;
-    if (a && b && a->w == b->w && a->h == b->h) {
-        SDL_Surface* ca = SDL_ConvertSurfaceFormat(a, SDL_PIXELFORMAT_RGBA32, 0);
-        SDL_Surface* cb = SDL_ConvertSurfaceFormat(b, SDL_PIXELFORMAT_RGBA32, 0);
-        if (ca && cb) {
-            same = true;
-            for (int y = 0; y < ca->h && same; ++y) {
-                const auto* pa = static_cast<const uint8_t*>(ca->pixels) + static_cast<ptrdiff_t>(y) * ca->pitch;
-                const auto* pb = static_cast<const uint8_t*>(cb->pixels) + static_cast<ptrdiff_t>(y) * cb->pitch;
-                for (int x = 0; x < ca->w; ++x, pa += 4, pb += 4)
-                    if ((pa[3] || pb[3]) && (pa[0] != pb[0] || pa[1] != pb[1] || pa[2] != pb[2] || pa[3] != pb[3])) { same = false; break; }
-            }
+// Yellow Toad's art check (roster rule: never the Toad standing in for him). Two tests on the pictures the game draws:
+//  - the Toad must be a BLUE Toad: a red-capped (SMO, Mario Arcade, Candy Arcade), grey (SML2) or other hero (DELTARUNE,
+//    Wario Land) has no Yellow Toad, whatever sheet named YellowToad is in its folder. The same rule as
+//    tools/make_yellow_toad.py blue_share() (b65 review: those folders hold sheets an earlier generator run made from them);
+//  - the Yellow Toad sheet must not be the Toad's own pixels (v7.8 / 2019 MarioInKA, WL2, WarioLand; v7.25 SML2: exact copies).
+namespace {
+SDL_Surface* loadRgba(const fs::path& p) {
+    SDL_Surface* s = vfs::loadSurface(p);
+    if (!s) return nullptr;
+    SDL_Surface* c = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(s);
+    return c;
+}
+
+// The share of the visible pixels that are Toad blue (saturation > 0.3, value > 0.2, hue 0.5-0.72); 0 when red (hue < 0.04
+// or > 0.93) outnumbers blue (a red cap with a blue vest is not a Blue Toad). Python's colorsys hue, in 0..1.
+float toadBlueShare(const SDL_Surface* s) {
+    long seen = 0, blue = 0, red = 0;
+    for (int y = 0; y < s->h; ++y) {
+        const auto* p = static_cast<const uint8_t*>(s->pixels) + static_cast<ptrdiff_t>(y) * s->pitch;
+        for (int x = 0; x < s->w; ++x, p += 4) {
+            if (p[3] == 0) continue;
+            ++seen;
+            const int r = p[0], g = p[1], b = p[2];
+            const int hi = std::max({r, g, b}), lo = std::min({r, g, b});
+            if (hi == 0) continue;
+            const float sat = static_cast<float>(hi - lo) / static_cast<float>(hi), val = static_cast<float>(hi) / 255.0f;
+            if (sat <= 0.3f || val <= 0.2f) continue;
+            const float d = static_cast<float>(hi - lo);
+            float h = hi == r ? (static_cast<float>(g - b) / d) : hi == g ? 2.0f + static_cast<float>(b - r) / d : 4.0f + static_cast<float>(r - g) / d;
+            h /= 6.0f;
+            if (h < 0) h += 1.0f;
+            if (h > 0.5f && h < 0.72f) ++blue;
+            else if (h < 0.04f || h > 0.93f) ++red;
         }
-        if (ca) SDL_FreeSurface(ca);
-        if (cb) SDL_FreeSurface(cb);
     }
-    if (a) SDL_FreeSurface(a);
-    if (b) SDL_FreeSurface(b);
-    return same;
+    if (seen == 0 || red > blue) return 0.0f;
+    return static_cast<float>(blue) / static_cast<float>(seen);
+}
+
+bool sameVisiblePixels(const SDL_Surface* a, const SDL_Surface* b) {
+    if (a->w != b->w || a->h != b->h) return false;
+    for (int y = 0; y < a->h; ++y) {
+        const auto* pa = static_cast<const uint8_t*>(a->pixels) + static_cast<ptrdiff_t>(y) * a->pitch;
+        const auto* pb = static_cast<const uint8_t*>(b->pixels) + static_cast<ptrdiff_t>(y) * b->pitch;
+        for (int x = 0; x < a->w; ++x, pa += 4, pb += 4)
+            if ((pa[3] || pb[3]) && (pa[0] != pb[0] || pa[1] != pb[1] || pa[2] != pb[2] || pa[3] != pb[3])) return false;
+    }
+    return true;
+}
+}  // namespace
+
+// Is there a real Yellow Toad, given the folders the game draws this style's heroes from (in its lookup order: the style,
+// its BaseTheme, then the borrowed sibling folders)? The first folder holding each sheet is the one drawn.
+bool LevelViewer::realYellowToadArt(const std::vector<std::string>& dirs) {
+    constexpr float kMinBlue = 0.03f;  // tools/make_yellow_toad.py MIN_BLUE
+    const auto first = [&](const char* sheet) -> std::string {
+        for (const std::string& d : dirs)
+            if (vfs::exists(fs::path(d) / (std::string(sheet) + ".sprite"))) return d;
+        return {};
+    };
+    const std::string toadDir = first("ToadSmall"), yellowDir = first("YellowToadSmall");
+    if (yellowDir.empty()) return false;
+    SDL_Surface* yellow = loadRgba(fs::path(yellowDir) / "YellowToadSmall.png");
+    SDL_Surface* toad = toadDir.empty() ? nullptr : loadRgba(fs::path(toadDir) / "ToadSmall.png");
+    bool real = yellow != nullptr;
+    if (real && toad) real = toadBlueShare(toad) >= kMinBlue && !sameVisiblePixels(toad, yellow);
+    if (yellow) SDL_FreeSurface(yellow);
+    if (toad) SDL_FreeSurface(toad);
+    return real;
 }
 
 void LevelViewer::setupLevel() {
@@ -481,14 +526,11 @@ void LevelViewer::setupLevel() {
             bool sharedYellow = false;
             for (const auto& root : roots)
                 if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / "YellowToadSmall.sprite")) sharedYellow = true;
-            // The first folder that has his sheet is the one drawn: a sheet that is the Toad's own pixels is no Yellow Toad.
-            const auto realYellowIn = [&](const std::vector<std::string>& dirs) {
-                for (const std::string& d : dirs)
-                    if (vfs::exists(fs::path(d) / "YellowToadSmall.sprite")) return !yellowIsToadCopy(d);
-                return false;
-            };
+            // His sheet and the Toad's, in the game's lookup order (style, BaseTheme, borrowed): a Blue Toad and not a copy of him.
+            std::vector<std::string> heroLookup = ownDirs;
+            heroLookup.insert(heroLookup.end(), lift.heroDirs.begin(), lift.heroDirs.end());
             const bool ownToad = ownArt("ToadSmall");
-            const bool ownYellow = in(ownDirs, "YellowToadSmall") ? realYellowIn(ownDirs) : realYellowIn(lift.heroDirs);
+            const bool ownYellow = realYellowToadArt(heroLookup);
             lift.noYellowToad = style == "Wonder" || playStyle == "Wonder" || (ownToad ? !ownYellow : !sharedYellow);
             if (!styleRules_.allCharacters) {
                 static const char* const kSuits[] = {"Shell", "Raccoon", "Weird", "Propeller", "Frog", "Hammer",
@@ -3215,6 +3257,8 @@ static double cameraMinY(int levelH) { return std::min(0.0, cameraMaxY(levelH));
 // Peach is offered only where the style (or its base theme) ships a real Peach sheet: the shared Resources/Sprite one does not count.
 // Everyone else is always on the roster (a missing sheet wears Mario's, a missing Yellow Toad the Blue Toad).
 bool LevelViewer::characterAvailable(const std::string& name) const {
+    // Yellow Toad: only with real art of his own in this style (setupLevel's roster lift). Lists hide him like Peach.
+    if (name == "YellowToad") return !styleRules_.noYellowToad;
     if (name != "Peach") return true;
     for (const std::string& dir : spriteDirs_) {
         std::string d = dir;
