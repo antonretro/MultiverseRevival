@@ -1,0 +1,244 @@
+{
+ "Creator": "Multiverse Revival",
+ "CustomEnemyTemplate": null,
+ "Design": {
+  "Camera": {
+   "X": 0.0,
+   "Y": 0.0
+  },
+  "PlayBot": {
+   "X": 40.0,
+   "Y": 208.0
+  }
+ },
+ "Enemy": [
+  {
+   "Type": 3001,
+   "X": 288,
+   "Y": 208
+  },
+  {
+   "Type": 3002,
+   "X": 832,
+   "Y": 208
+  },
+  {
+   "Type": 3001,
+   "X": 1024,
+   "Y": 208
+  },
+  {
+   "Type": 3001,
+   "X": 1056,
+   "Y": 208
+  }
+ ],
+ "EventObject": [
+  {
+   "Type": 6001,
+   "X": 1600,
+   "Y": 192
+  },
+  {
+   "IsBigCastle": false,
+   "Type": 6002,
+   "X": 1720,
+   "Y": 208
+  }
+ ],
+ "GameTheme": "CandyArcade",
+ "Helmet": null,
+ "Item": [
+  {
+   "Index": 1017,
+   "Type": 2002
+  },
+  {
+   "Index": 1019,
+   "Type": 2001
+  },
+  {
+   "Index": 910,
+   "Type": 2001
+  },
+  {
+   "Index": 911,
+   "Type": 2001
+  },
+  {
+   "Index": 800,
+   "Type": 2001
+  },
+  {
+   "Index": 801,
+   "Type": 2001
+  },
+  {
+   "Index": 914,
+   "Type": 2001
+  },
+  {
+   "Index": 915,
+   "Type": 2001
+  },
+  {
+   "Index": 1031,
+   "Type": 2001
+  },
+  {
+   "Index": 1032,
+   "Type": 2001
+  },
+  {
+   "Index": 700,
+   "Type": 2001
+  },
+  {
+   "Index": 701,
+   "Type": 2001
+  },
+  {
+   "Index": 702,
+   "Type": 2001
+  },
+  {
+   "Index": 370,
+   "Type": 2001
+  },
+  {
+   "Index": 371,
+   "Type": 2001
+  },
+  {
+   "Index": 1052,
+   "Type": 2001
+  },
+  {
+   "Index": 1053,
+   "Type": 2001
+  },
+  {
+   "Index": 945,
+   "Type": 2001
+  },
+  {
+   "Index": 506,
+   "Type": 2001
+  },
+  {
+   "Index": 507,
+   "Type": 2001
+  },
+  {
+   "Index": 508,
+   "Type": 2001
+  },
+  {
+   "Index": 509,
+   "Type": 2001
+  },
+  {
+   "Index": 510,
+   "Type": 2001
+  },
+  {
+   "Index": 1183,
+   "Type": 2001
+  },
+  {
+   "Index": 1184,
+   "Type": 2001
+  },
+  {
+   "Index": 1185,
+   "Type": 2001
+  },
+  {
+   "Index": 1186,
+   "Type": 2001
+  },
+  {
+   "Index": 742,
+   "Type": 2002
+  },
+  {
+   "Index": 1081,
+   "Type": 2001
+  },
+  {
+   "Index": 1082,
+   "Type": 2001
+  },
+  {
+   "Index": 1083,
+   "Type": 2001
+  },
+  {
+   "Index": 1084,
+   "Type": 2001
+  },
+  {
+   "Index": 1085,
+   "Type": 2001
+  },
+  {
+   "Index": 975,
+   "Type": 2001
+  },
+  {
+   "Index": 976,
+   "Type": 2001
+  },
+  {
+   "Index": 872,
+   "Type": 2001
+  },
+  {
+   "Index": 873,
+   "Type": 2001
+  },
+  {
+   "Index": 874,
+   "Type": 2001
+  }
+ ],
+ "MapObject": [
+  {
+   "Type": 1003,
+   "X": 2,
+   "Y": 12
+  },
+  {
+   "Direction": 0,
+   "Length": 0,
+   "Type": 1001,
+   "X": 38,
+   "Y": 10
+  },
+  {
+   "Direction": 0,
+   "Length": 0,
+   "Type": 1001,
+   "X": 84,
+   "Y": 10
+  },
+  {
+   "Direction": 0,
+   "Length": 0,
+   "Type": 1001,
+   "X": 93,
+   "Y": 9
+  }
+ ],
+ "MaxPage": 7,
+ "MaxVerticalPage": 1,
+ "NextStageName": "",
+ "SubStage": null,
+ "Texture": null,
+ "Theme": "Overworld",
+ "TileData": "eNrtkw0KgCAMhZfELlKdIOsC2e7U7RsRQaX4k4KG7yGCMN23TYCqqqpytYBir79mnL3roYqqCkWpiMiGZwR5eArmo6Jm0pRtyxa8YvE96+qv5shH8O7TAfLMT2oi8HXSQc8erJONkTp2f4+CuzFrI9Dxn9IrDpNMpZ5vO23rvCsfWU4wMh9lxYcXn4lxS+Qvd6fNrPKVxLcDPK2rXQ==",
+ "Time": 400,
+ "Title": "Candy Arcade",
+ "Vehicle": null,
+ "Version": "Neoarc's Mario Map v2.4"
+}
