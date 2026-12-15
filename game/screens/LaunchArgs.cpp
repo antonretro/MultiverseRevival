@@ -1,6 +1,7 @@
 // Command line of MultiverseRevival (D1b: was the top of main() in app/main.cpp).
 #include "game/screens/LaunchArgs.h"
 #include <SDL.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -148,6 +149,17 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
             if (!listed) { la.oursOnly = dataDirs.empty(); dataDirs.push_back(p.string()); }
             else la.oursOnly = dataDirs.size() == 1;
             break;
+        }
+    }
+    // Beta 7 base game: the primary folder (menus, HUD, fonts: Resources/Sprite) must hold the shared sprites. With no
+    // Mario data, the first folder is CandyArcade's, which has only its GameThemes; Ours has its own FontPP / Hud /
+    // UIElement, so it becomes the primary one. With Mario Core installed, Demo 2.1 is first and nothing moves.
+    {
+        namespace fs = std::filesystem;
+        auto hasUi = [](const std::string& d) { return mvr::vfs::exists(fs::path(d) / "Resources" / "Sprite" / "FontPP.sprite"); };
+        if (!dataDirs.empty() && !hasUi(dataDirs.front())) {
+            const auto it = std::find_if(dataDirs.begin(), dataDirs.end(), hasUi);
+            if (it != dataDirs.end()) std::rotate(dataDirs.begin(), it, it + 1);
         }
     }
     if (snapshotDir.empty())
