@@ -1073,6 +1073,13 @@ CreditsScreen::CreditsScreen() {
     add(K::Label, "Tomataro");
     add(K::Name, "from Paintra by AntonRetro");
     add(K::Note, "All trademarks belong to their respective owners; this is a non-commercial fan project.");
+    add(K::Gap);
+    // The base game's own look and stages (Beta 7: no Nintendo data; Anthony, Dec 14).
+    add(K::Heading, "Built-in style & stages");
+    add(K::Label, "CandyArcade style");
+    add(K::Name, "Gato");
+    add(K::Label, "Candy Nights stage pack");
+    add(K::Name, "Abacta (Jerome Botang)");
     // Music library credits (ours): each Music/<Game>/credits.json (hack authors, song porters).
     const auto music = musiclib::creditsScreenLines();
     if (!music.empty()) add(K::Gap);

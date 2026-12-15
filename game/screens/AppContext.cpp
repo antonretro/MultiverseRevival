@@ -763,13 +763,14 @@ void AppContext::openAttract() {
             std::shuffle(attractPool.begin(), attractPool.end(), rng);
             if (attractPool.size() > 1 && attractPool.back() == lastAttractLevel)
                 std::swap(attractPool.back(), attractPool.front());
-            // Beta 7 (Anthony): the base game's own CandyArcade title level is shown first at start-up; the rotation is
-            // random after it (it stays peaceful: openAttract pans, nobody plays).
+            // Beta 7 (Anthony): Candy Nights 1-1 (Abacta's CandyArcade stage pack, built into the base game) is shown first
+            // at start-up; the rotation is random after it (it stays peaceful: openAttract pans, nobody plays).
             static bool firstPool = true;
             if (firstPool) {
                 firstPool = false;
                 for (size_t& i : attractPool)
-                    if (i < n && fs::path(viewer.levelPath(i)).filename() == "CandyArcadeTitle.map") {
+                    if (i < n && fs::path(viewer.levelPath(i)).filename() == "1-1.map" &&
+                        fs::path(viewer.levelPath(i)).parent_path().filename() == "CandyNights") {
                         std::swap(i, attractPool.back());
                         break;
                     }

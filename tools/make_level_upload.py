@@ -48,6 +48,10 @@ def natural(s):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r'(\d+)', s)]
 
 
+# Stage packs built into the base game (Anthony, Dec 14: Candy Nights is "our core theme"): never uploaded as well.
+BUILT_IN = {'CandyNights'}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--play', required=True)
@@ -63,7 +67,7 @@ def main():
             continue
         for entry in sorted(os.listdir(mroot), key=natural):
             p = os.path.join(mroot, entry)
-            if entry.startswith('.'):
+            if entry.startswith('.') or entry in BUILT_IN:
                 continue
             if os.path.isdir(p):
                 cid, files = entry, [os.path.join(p, f) for f in sorted(os.listdir(p), key=natural) if f.lower().endswith(LEVEL_EXT)]
