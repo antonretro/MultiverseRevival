@@ -404,6 +404,9 @@ void LevelViewer::setupLevel() {
     theme_.legacyBackground = theme_.legacyBackground || settings.legacy();  // merged legacy themes set it per theme
     themeSettings_ = settings;
     enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
+    // ThemeSetting +400, right before EnemySpriteVersion (+0x194) in Demo 2.1's settings table (_global.c:336958 [C]); the
+    // editor gives both the same range and default (_global.c:27138-27156 [C]).
+    itemSpriteVersion_ = tj.value("ItemSpriteVersion", 2);
     marioSameSpeedAnim_ = tj.value("MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
     marioMinRun_ = tj.value("MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
     styleRules_ = StyleRules::from(tj);
@@ -1641,6 +1644,23 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
                       : pSwitchTicks_ > 0 && it.kind() == Item::Kind::BigCoin
                           ? 0x37 + 4 * (it.type() == 2038 ? 1 : it.type() == 2039 ? 2 : 0)
                           : fi0;
+        // A placed coin (StaticCoin 2001) in a style with I_Coin and ItemSpriteVersion 2: the sheet's "Idle" animation at the
+        // sheet's own speed, first + (timer % (count * delay)) / delay, held on its first frame while the P timer runs
+        // (Demo 2.1 FUN_004ba690 -> FUN_005a5c30 / FUN_005a5eb0 [C]). NSMBW's I_Coin: 30 frames, 2 ticks each (#17). The
+        // default delay when the sheet gives none is the enemies' (drawEnemies), placed by eye.
+        if (it.kind() == Item::Kind::Coin && it.isPlaced() && it.type() == 2001 && it.state() != Item::State::Emerging) {
+            if (const ESheet* is = itemSheet(2001)) {
+                if (const SpriteAnimation* a = is->sheet.animation("Idle"); a && !a->frames.empty()) {
+                    const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6;
+                    const uint64_t n = a->frames.size();
+                    const int cf = a->frames[pSwitchTicks_ > 0 ? 0 : static_cast<size_t>((tick_ % (n * delay)) / delay)];
+                    if (cf >= 0 && cf < static_cast<int>(is->sheet.frames.size())) {
+                        drawFrame(&is->sheet, is->tex, cf, it.x(), it.y(), cx, cy);
+                        continue;
+                    }
+                }
+            }
+        }
         if (fi >= static_cast<int>(sheet->frames.size())) {
             if (sheetWithFrame("Item", fi, wsh, wtex)) drawFrame(wsh, wtex, fi, it.x(), it.y(), cx, cy);
             continue;
@@ -4575,6 +4595,42 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
     return it->second.tex && !it->second.sheet.frames.empty() ? &it->second : nullptr;
 }
 
+// I_<Name> item sheets: Demo 2.1's type -> sheet table (_global.c:28434-28529 [C], the same table as the E_ names) and
+// FUN_0055ff30 [C]: an item type (2000-2999) uses its own sheet only with ItemSpriteVersion 2 and when the style has one,
+// else Item.sprite. Looked for in the style's own Sprite folders, like the E_ sheets.
+const LevelViewer::ESheet* LevelViewer::itemSheet(int type) {
+    if (itemSpriteVersion_ != 2) return nullptr;
+    struct Name { int type; const char* key; };
+    static const Name kNames[] = {
+        {2001, "I_Coin"}, {2002, "I_Mushroom"}, {2003, "I_1UP"}, {2004, "I_FireFlower"}, {2005, "I_SuperStar"},
+        {2018, "I_MegaMushroom"}, {2021, "I_BlueShell"}, {2022, "I_SuperLeaf"}, {2024, "I_KeyCoin"}, {2025, "I_Key"},
+        {2026, "I_WeirdMushroom"}, {2027, "I_PropellerMushroom"}, {2028, "I_Clock"}, {2029, "I_FrogSuit"},
+        {2030, "I_HammerSuit"}, {2031, "I_TanookiSuit"}, {2032, "I_PenguinSuit"}, {2033, "I_IceFlower"},
+        {2034, "I_CloudFlower"}, {2037, "I_10Coin"}, {2038, "I_30Coin"}, {2039, "I_50Coin"}, {2040, "I_Heart"},
+        {2041, "I_HeartContainer"}, {2042, "I_BoomerangFlower"}, {2047, "I_PoisonMushroom"}, {2048, "I_RottenMushroom"},
+        {2049, "I_RottenMushroom"}, {2050, "I_MagicOrb"}, {2051, "I_3UP"}, {2052, "I_BubbleFlower"},
+        {2800, "I_MysteryMushroom"},
+    };
+    const char* key = nullptr;
+    for (const Name& n : kNames) if (n.type == type) { key = n.key; break; }
+    if (!key) return nullptr;
+    const std::string slot = std::string("#item:") + key;  // its own slot in sharedSheets_ (cleared on a style change)
+    auto it = sharedSheets_.find(slot);
+    if (it == sharedSheets_.end()) {
+        ESheet es;
+        for (const std::string& dir : styleSpriteDirs_) {
+            if (!vfs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;
+            try {
+                es.sheet = loadSprite(dir, key);
+                es.tex = textures_->get(es.sheet.image);
+            } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", key, ex.what()); }
+            break;
+        }
+        it = sharedSheets_.emplace(slot, std::move(es)).first;
+    }
+    return it->second.tex && !it->second.sheet.frames.empty() ? &it->second : nullptr;
+}
+
 void LevelViewer::panCamera(double dx) {
     const double maxX = std::max(0, level_.widthTiles * T - screenLayout().worldW);
     camX_ = prevCamX_ = std::clamp(camX_ + dx, 0.0, maxX);
@@ -5593,6 +5649,9 @@ void LevelViewer::render(double alpha) {
         drawRoadmap(cx, cy);
         tintOn();
     }
+    // Level text without IsFront: 46 in Demo 2.1 (event default), above the main tiles and platform tops (33), so it comes
+    // after drawPlatforms; it used to be drawn inside drawObjects and jump-through platforms covered it (#31).
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawWarpZoneText(cx, cy, false);
     // Demo 2.1 order [C] (docs/layer_order.md): items 47, enemies 59, Yoshi 61, Mario 67 (his worn helmet 69 with him), vehicles /
     // helmets 69, projectiles and Yoshi's tongue 70, MapObjectPipe and the Goal Post's right post 71, main-layer / stage liquid
     // 73-74, Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under
