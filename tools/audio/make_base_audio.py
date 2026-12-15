@@ -1287,6 +1287,35 @@ def render_midi(mid, wav):
     return {k: int(v) for k, v in d.items()}
 
 
+def clean_whole_loop_start(song, bpm, setup, end, x, name, fade_s=0.04):
+    """A song that loops as a whole file has the notes ringing past its end spliced over its start (MidiSynth's seam),
+    so the FIRST play began with about 4 s of the ending's tails (Dec 14). Render the same song without loop markers
+    (no seam), take the tails as the difference, and keep only their first fade_s at the start: the loop still joins
+    (sample 0 is unchanged) and the tails die out quickly instead of ringing over the opening."""
+    markers = song.markers
+    song.markers = []
+    mid = os.path.join(TMP, name + "_plain.mid")
+    wav = os.path.join(TMP, name + "_plain.wav")
+    try:
+        song.save(mid, bpm, setup, end)
+        render_midi(mid, wav)
+    finally:
+        song.markers = markers
+    c, _ = sf.read(wav)
+    n = min(len(x), len(c), int(10 * MSR))
+    tail = x[:n] - c[:n]
+    hot = np.nonzero(np.abs(tail).max(axis=1) > 3 / 32768)[0]
+    if not len(hot):
+        return x
+    s = hot[-1] + 1
+    f = min(s, int(fade_s * MSR))
+    w = np.zeros(s)
+    w[:f] = np.linspace(1, 0, f)
+    y = x.copy()
+    y[:s] = c[:s] + tail[:s] * w[:, None]
+    return y
+
+
 def encode_ogg(wav, ogg):
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", wav, "-map_metadata", "-1", "-fflags", "+bitexact",
                     "-flags:a", "+bitexact", "-c:a", "libvorbis", "-q:a", "4", ogg], check=True)
@@ -1329,8 +1358,14 @@ def make_song(item):
         x = x[: (nz[-1] + int(0.05 * MSR)) if len(nz) else len(x)]
         f = min(len(x), int(0.03 * MSR))
         x[-f:] *= np.linspace(1, 0, f)[:, None]
+        # Silence up to the original's length (Dec 14): HurryUp's end brings the level music back (LevelViewer
+        # bgmFinished), so it keeps the original timing; the other jingles run on frame timers, padding changes nothing.
+        if len(x) < int(D * MSR):
+            x = np.concatenate([x, np.zeros((int(D * MSR) - len(x), x.shape[1]))])
     else:
         assert info["markers"] == 1 and info["loopEnd"] == len(x), (name, info, len(x))
+        if info["loopBegin"] == 0:
+            x = clean_whole_loop_start(song, bpm, setup, end, x, name)
     # level: about -15 dBFS RMS, peak at most -1 dBFS (gain only, keeps the loop seamless)
     rms = math.sqrt(float(np.mean(x ** 2))) or 1e-9
     g = min(10 ** (-15 / 20) / rms, 0.89 / max(1e-9, np.abs(x).max()))
