@@ -9,7 +9,7 @@
 
 namespace mvr::presets {
 
-constexpr int kVersion = 1;
+constexpr int kVersion = 2;  // 2 (Beta 7): stamps 9-36, our profile icons
 
 // A word list a phrase slot draws from.
 enum class List { Praise = 1, Thing = 2, Style = 3, Place = 4 };

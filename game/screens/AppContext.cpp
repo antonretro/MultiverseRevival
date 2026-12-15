@@ -287,6 +287,12 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     for (const std::string& d : args.dataDirs) avatarDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());
     for (auto& p : mvr::profile::avatarPresets(avatarDirs)) avatarIcons.emplace_back(p.name, p.bitmap);
     profileScreen.setAvatarPresets(avatarIcons);
+    {
+        // Message stamps 9-36 are our profile icons (Beta 7): their pictures, by name.
+        std::vector<std::pair<std::string, mvr::pixelart::Bitmap>> pics;
+        for (auto& p : mvr::profile::profileIcons(avatarDirs)) pics.emplace_back(p.name, p.bitmap);
+        socialScreen.setStampPictures(std::move(pics));
+    }
     if (onlineCfg.checkUpdates) updateChecker.start(onlineCfg.onlineServer, MVR_VERSION);
     intro.load(spriteDir); { SpriteSheet cards; if (mvr::abilities::loadImprovedSheet(args.dataDirs, cards)) intro.setCards(std::move(cards)); }  // improved Demo ability cartridges in every mode
     changes = mvr::changelog::load(mvr::changelog::searchDirs());

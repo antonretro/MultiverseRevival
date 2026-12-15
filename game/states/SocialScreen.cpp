@@ -70,6 +70,33 @@ static kit::Icon stampIcon(int index) {
     return icons[std::clamp(index, 0, 7)];
 }
 
+// Stamps 1-8: their kit icon. Stamps 9+ (Beta 7): our profile icon of the same name, as a picture.
+void SocialScreen::drawStamp(SDL_Renderer* r, int index, float cx, float cy, float size, kit::Argb c, bool on) {
+    if (!stampTexMade_) {
+        stampTexMade_ = true;
+        const auto& all = presets::stamps();
+        stampTex_.assign(all.size(), nullptr);
+        for (size_t i = 8; i < all.size(); ++i)
+            for (auto& [name, bmp] : stampPics_) {
+                if (name != all[i].name || bmp.w <= 0) continue;
+                SDL_Surface* s = SDL_CreateRGBSurfaceWithFormatFrom(bmp.px.data(), bmp.w, bmp.h, 32, bmp.w * 4, SDL_PIXELFORMAT_RGBA32);
+                if (s) {
+                    stampTex_[i] = SDL_CreateTextureFromSurface(r, s);
+                    SDL_FreeSurface(s);
+                    if (stampTex_[i]) SDL_SetTextureScaleMode(stampTex_[i], SDL_ScaleModeNearest);
+                }
+                break;
+            }
+    }
+    if (index >= 8 && static_cast<size_t>(index) < stampTex_.size() && stampTex_[static_cast<size_t>(index)]) {
+        const float s = size * 1.3f;
+        const SDL_FRect d{cx - s / 2, cy - s / 2, s, s};
+        SDL_RenderCopyF(r, stampTex_[static_cast<size_t>(index)], nullptr, &d);
+        return;
+    }
+    kit::icon(r, index < 8 ? stampIcon(index) : Icon::Star, cx, cy, size, c, on);
+}
+
 const char* SocialScreen::title(Kind k) { return k == Kind::Chat ? "Messages" : "Friends"; }
 
 const char* SocialScreen::tagline(Kind k) {
@@ -270,7 +297,7 @@ void SocialScreen::drawComposer(SDL_Renderer* r, const FRect& card, const kit::C
     if (composer_.stampMode()) {
         const float s = 14;
         kit::circle(r, bub.x + 14, bub.cy(), s / 2 + 1, kit::withAlpha(L.accent, 0.5f));
-        kit::icon(r, stampIcon(composer_.stamp()), bub.x + 14, bub.cy(), s, L.textBright, true);
+        drawStamp(r, composer_.stamp(), bub.x + 14, bub.cy(), s, L.textBright, true);
         kit::textMid(r, kit::fit(presets::stamps()[static_cast<size_t>(composer_.stamp())].name, 6.0f, bub.w - 40), bub.x + 28, bub.y, bub.h, 6.0f, L.text, kit::Align::Left, kit::Weight::Bold);
     } else {
         kit::textMid(r, kit::fit(text, 7.0f, bub.w - 16), bub.cx(), bub.y, bub.h, 7.0f, L.text, kit::Align::Center, kit::Weight::Heavy);
@@ -328,17 +355,18 @@ void SocialScreen::drawComposer(SDL_Renderer* r, const FRect& card, const kit::C
     kit::text(r, "Stamps", card.x + pad, y, kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     y += 9;
     stampRects_.clear();
-    const float sz = 17;
+    const float sz = 15;  // 36 stamps since Beta 7: they flow over several lines
     float sx = card.x + pad;
     for (size_t i = 0; i < presets::stamps().size(); ++i) {
+        if (sx + sz > card.r() - pad) { sx = card.x + pad; y += sz + 3; }
         const FRect b{sx, y, sz, sz};
         const bool on = composer_.stampMode() && composer_.stamp() == static_cast<int>(i);
         const bool focus = group_ == kStamps && static_cast<int>(i) == stampFocus_;
         kit::circle(r, b.cx(), b.cy(), sz / 2, on ? L.accent : b.contains(px_, py_) ? L.hover : kit::withAlpha(L.bg, 0.6f));
         if (focus) kit::ring(r, b.cx(), b.cy(), sz / 2 + 1.5f, 1.2f, L.accent);
-        kit::icon(r, stampIcon(static_cast<int>(i)), b.cx(), b.cy(), 10, on ? L.accentText : L.text, on);
+        drawStamp(r, static_cast<int>(i), b.cx(), b.cy(), 9, on ? L.accentText : L.text, on);
         stampRects_.push_back(b);
-        sx += sz + 4;
+        sx += sz + 3;
     }
     (void)cv;
 }
