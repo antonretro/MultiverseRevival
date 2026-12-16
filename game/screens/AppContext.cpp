@@ -369,6 +369,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
         mvr::lang::setDirectory((fs::path(ours.empty() ? std::string("data/ours") : ours) / "lang").string());
         mvr::lang::set(config.language);
     }
+    applyPackNotice();  // after the language: Mario Core's notice in it (title footer + credits)
     if (neoarcService) neoarcService->setPicturesEnabled(config.neoarcPictures);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
     stageRecords.load((fs::path(configPath).parent_path() / "stage_records.json").string());  // STAGE CLEAR best time / score
@@ -886,6 +887,34 @@ void AppContext::openStats() { openProfile(ProfileHub::kStats); }
 
 // Options > Logo (game/ui/TitleLogos.h): the title and the credits show the chosen (or, on Auto, today's) logo picture.
 // No picture found keeps the Etc sheet logo on the title and the text hero on the credits.
+void AppContext::applyPackNotice() {
+    const std::string langCode = mvr::lang::current();
+    packNoticeLang = langCode;
+    std::vector<std::string> ids = mvr::packs::lastMount().mountedIds;  // open since the start...
+    for (const std::string& id : packFetch.mountedIds()) ids.push_back(id);  // ...and downloaded since
+    std::vector<std::string> notices;
+    std::vector<std::string> seen;
+    for (const std::string& id : ids) {
+        if (std::find(seen.begin(), seen.end(), id) != seen.end()) continue;
+        seen.push_back(id);
+        mvr::packs::Manifest m;
+        bool have = false;
+        for (const mvr::packs::Installed& p : mvr::packs::lastMount().packs)
+            if (p.manifest.id == id && p.usable()) { m = p.manifest; have = true; break; }
+        if (!have) {  // mounted while running: its pack.json is in the virtual file system now
+            std::string text, err;
+            have = mvr::vfs::readText(fs::path("ThemePacks") / id / "pack.json", text) && mvr::packs::parseManifest(text, m, err);
+        }
+        if (!have) continue;
+        const std::string n = mvr::packs::noticeFor(m, langCode);
+        if (!n.empty() && std::find(notices.begin(), notices.end(), n) == notices.end()) notices.push_back(n);
+    }
+    std::string all;
+    for (const std::string& n : notices) all += (all.empty() ? "" : " ") + n;
+    if (title) title->setPackNotice(all);
+    credits.setPackNotice(all);
+}
+
 void AppContext::applyLogo() {
     const char* shot = std::getenv("MVR_LOGO");  // proof shots: MVR_LOGO=Christmas ... (not saved)
     const mvr::titlelogo::Date today = mvr::titlelogo::today();

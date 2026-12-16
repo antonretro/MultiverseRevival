@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,6 +55,9 @@ struct Manifest {
     std::vector<Credit> credits;        // "credits": ["name", ...] or [{"name": "", "role": ""}, ...]
     std::string author;                 // legacy pack.json "author" (also added to credits)
     std::string description;
+    // "notice": a legal line shown on the title, the credits and the pack's info while the pack is installed (Mario Core: the
+    // Nintendo trademark notice; Anthony, TV box test). A string, or {"en": "...", "es": "...", ...} by UI language.
+    std::map<std::string, std::string> notice;  // language -> text ("en" = a plain string)
     std::string icon;                   // picture inside the pack, relative to its manifest folder; "" = generated icon
     int64_t size = 0;                   // bytes, as the manifest says (informational; the scan measures the real size)
 };
@@ -61,6 +65,8 @@ struct Manifest {
 // Parses a pack.json. False with `error` set when it is not usable at all (bad JSON, no / bad id, a path that leaves the
 // pack). A newer "format" still parses (the scan marks it NeedsNewerGame). Unknown keys are ignored.
 bool parseManifest(std::string_view json, Manifest& out, std::string& error);
+// The pack's notice in UI language `lang` (else English, else any), "" when it has none.
+std::string noticeFor(const Manifest& m, const std::string& lang);
 bool validId(std::string_view id);
 
 // Engine features a pack may ask for in this build. A pack asking for anything else needs a newer game.

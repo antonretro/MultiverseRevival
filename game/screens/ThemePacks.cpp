@@ -11,6 +11,7 @@
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Relaunch.h"
 #include "engine/platform/Vfs.h"
+#include "engine/ui/Lang.h"
 #include "game/packs/PackDownload.h"
 #include "game/packs/PackMount.h"
 
@@ -42,7 +43,15 @@ void ThemePacks::startList() {
         r.installed = r.fromFile = true;
         local.push_back(std::move(r));
     }
-    std::thread([st, installed, dirs, local] {
+    // An installed pack's "notice" (Mario Core: the Nintendo trademark notice) ends its info text, in the UI language.
+    std::vector<std::pair<std::string, std::string>> notices;
+    for (const packs::Installed& p : packs::lastMount().packs)
+        if (const std::string n = p.usable() ? packs::noticeFor(p.manifest, lang::current()) : std::string(); !n.empty())
+            notices.emplace_back(p.manifest.id, n);
+    for (ThemePackRow& r : local)
+        for (const auto& [id, n] : notices)
+            if (id == r.id) r.description += (r.description.empty() ? "" : " ") + n;
+    std::thread([st, installed, dirs, local, notices] {
         packs::PackList list;
         std::string error;
         const fs::path cache = (dirs.empty() ? fs::path(vfs::userDir()) / "ThemePacks" : dirs.front()) / ".list";
@@ -61,6 +70,8 @@ void ThemePacks::startList() {
                 r.kind = e.kind;
                 r.name = e.name.empty() ? e.id : e.name;
                 r.description = e.description;
+                for (const auto& [id, n] : notices)
+                    if (id == e.id && r.description.find(n) == std::string::npos) r.description += (r.description.empty() ? "" : " ") + n;
                 r.size = e.size;
                 r.installed = std::find(have.begin(), have.end(), e.id) != have.end();
                 r.outdated = packs::outdated(list, installed, e.id);

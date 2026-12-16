@@ -1001,6 +1001,19 @@ int main(int, char**) {
         c.update(press(&UiInput::down));
         CHECK(c.scrollTarget() > 0, "Down scrolls the credits");
         CHECK(c.update(press(&UiInput::cancel)) == CreditsScreen::Action::Back, "Back leaves the credits");
+        // TV box test (Dec 16): no Nintendo line in the base game; Mario Core's pack notice adds it; neoarc always stays.
+        auto has = [&](const std::string& s) {
+            for (const auto& l : c.lines())
+                if (l.text.find(s) != std::string::npos) return true;
+            return false;
+        };
+        CHECK(!has("Nintendo") && has("neoarc"), "Base game credits: no Nintendo line, neoarc credited");
+        c.setPackNotice("Mario and related characters are trademarks of Nintendo.");
+        CHECK(has("trademarks of Nintendo") && has("neoarc"), "Mario Core installed: its notice is in the credits");
+        c.setPackNotice("");
+        CHECK(!has("Nintendo"), "and gone again without it");
+        TitleScreen t;
+        CHECK(t.packNotice().empty(), "Title footer: no Nintendo line by default");
     }
     {
         {  // the hero (Anthony: only the one being played): Left / Right switch only when the level allows more than one

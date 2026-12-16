@@ -1039,8 +1039,18 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             graphicsBtn_ = {};
         }
         // No key hints in the footer (Anthony, 2026-12-01): Stats is the player card; the workshop is a dev tool (dev builds only).
-        line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by AntonRetro", W - 6, H - 8.5f - step, kit::Align::Right, ink);
-        line(pix ? "\xC2\xA9 1985 Nintendo" : "Original game \xC2\xA9 1985 Nintendo", W - 6, H - 8.5f, kit::Align::Right, ink);
+        // The Nintendo line comes only from an installed pack (Mario Core's notice; Anthony: "Mario Core gets the thing"), never
+        // in the base game. neoarc's credit always shows.
+        const std::string credit = pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by AntonRetro";
+        if (packNotice_.empty()) {
+            line(credit, W - 6, H - 8.5f, kit::Align::Right, ink);
+        } else {
+            line(credit, W - 6, H - 8.5f - step, kit::Align::Right, ink);
+            const float maxW = W / 2 - 40.0f;  // stops short of the Credits pill
+            std::string t = packNotice_;
+            if (const size_t dot = t.find(". "); kit::textW(t, fs) > maxW && dot != std::string::npos) t = t.substr(0, dot + 1);  // its first sentence
+            line(kit::fit(t, fs, maxW), W - 6, H - 8.5f, kit::Align::Right, ink);
+        }
         if (!pressStart_ && leave_ >= kLeaveFrames) {
             const bool hov = hoverX_ >= 0 && footRect_.contains(hoverX_, hoverY_);
             const bool foc = zone_ == Zone::Foot;

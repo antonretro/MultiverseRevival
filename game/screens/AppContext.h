@@ -114,6 +114,10 @@ struct AppContext {
     void openProfile(int tab = 0);   // the title's player card: the Profile screen, Back returns to the title
     void applyWindow();
     void applyLogo();  // Options > Logo: picks the title / credits logo picture (game/ui/TitleLogos.h)
+    // The mounted packs' "notice" lines (Mario Core: the Nintendo trademark notice) to the title footer and the credits, in
+    // the UI language. None in the base game. Called at start, after a pack mounts, and when the language changes.
+    void applyPackNotice();
+    std::string packNoticeLang;  // the language applyPackNotice last used (AppFrame re-applies on a change)
     void openUpdate();
     using Fx = SceneTransition::Kind;
     void transition(Fx kind, int frames, std::function<void()> then);

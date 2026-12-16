@@ -121,6 +121,24 @@ def left_out(kind, rel):
     return kind != 'costume' and '/resources/sprite/costumes/' in rel.lower()
 
 
+# MarioCore's pack.json "notice": the game shows it on the title, the credits and the pack's info only while MarioCore is
+# installed (by UI language; "en" when the language has none). The base game has no Nintendo line at all.
+NINTENDO_NOTICE = {
+    'en': 'Mario and related characters are trademarks of Nintendo. This is a free fan project, not affiliated with or endorsed by Nintendo.',
+    'es': 'Mario y los personajes relacionados son marcas registradas de Nintendo. Este es un proyecto de fans gratuito, sin afiliación ni respaldo de Nintendo.',
+    'pt': 'Mario e personagens relacionados são marcas registradas da Nintendo. Este é um projeto gratuito de fãs, sem afiliação ou endosso da Nintendo.',
+    'fr': 'Mario et les personnages associés sont des marques de Nintendo. Ceci est un projet de fans gratuit, ni affilié ni approuvé par Nintendo.',
+    'de': 'Mario und verwandte Figuren sind Marken von Nintendo. Dies ist ein kostenloses Fanprojekt, nicht mit Nintendo verbunden oder von Nintendo unterstützt.',
+    'it': 'Mario e i personaggi correlati sono marchi di Nintendo. Questo è un progetto amatoriale gratuito, non affiliato né approvato da Nintendo.',
+    'nl': 'Mario en verwante personages zijn handelsmerken van Nintendo. Dit is een gratis fanproject, niet verbonden aan of goedgekeurd door Nintendo.',
+    'ja': 'マリオおよび関連キャラクターは任天堂の商標です。これは無料のファンプロジェクトであり、任天堂とは関係がなく、承認も受けていません。',
+    'ko': '마리오 및 관련 캐릭터는 닌텐도의 상표입니다. 이것은 무료 팬 프로젝트이며 닌텐도와 제휴하거나 보증받지 않았습니다.',
+    'zh-Hans': '马力欧及相关角色是任天堂的商标。这是一个免费的粉丝项目，与任天堂无关，也未获其认可。',
+    'zh-Hant': '瑪利歐及相關角色是任天堂的商標。這是一個免費的粉絲專案，與任天堂無關，也未獲其認可。',
+    'ar': 'ماريو والشخصيات المرتبطة به علامات تجارية لشركة نينتندو. هذا مشروع مجاني من المعجبين، غير تابع لنينتندو ولا معتمد منها.',
+}
+
+
 class Group:
     def __init__(self, pid, kind, name, folders, styles, credits, description=''):
         self.id, self.kind, self.name = pid, kind, name
@@ -633,6 +651,8 @@ def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
         'requires': [] if g.kind == 'core' else ['MarioCore'] if links or g.kind == 'style' else [],
         'credits': g.credits, 'description': g.description or default_description(g),
     }
+    if g.id == 'MarioCore':  # the Nintendo notice lives here, never in the base game (TV box test, Dec 16)
+        manifest['notice'] = NINTENDO_NOTICE
     icon = os.path.join(args.out, 'icons', g.id + '.png')
     if os.path.isfile(icon):
         manifest['icon'] = 'icon.png'

@@ -77,6 +77,7 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "engine/ui/Lang.h"
 #include "engine/assets/StyleCatalog.h"
 
 namespace mvr {
@@ -102,6 +103,7 @@ static mvr::kit::Area areaFor(mvr::ScreenId id) {
 }
 
 void AppContext::tick() {
+    if (mvr::lang::current() != packNoticeLang) applyPackNotice();  // Options > Language: the pack notice in the new one
     // Beta 7: a missing costume downloading in the background is mounted as soon as it arrives (wearable at the next shroom).
     if (const mvr::packs::PackFetch::Done d = packFetch.poll(); d.mounted > 0 || d.finished) {
         // Beta 7 review: a mounted pack's files are live at once, but a data folder that was missing at start (the first
@@ -117,6 +119,7 @@ void AppContext::tick() {
                 else ++it;
             }
             if (!arrived.empty() && !useDataDirsNow(arrived)) packsNeedRestart = true;
+            applyPackNotice();  // Mario Core just arrived: its Nintendo notice joins the title footer and the credits
         }
         if (d.finished) {
             std::string msg = d.message;

@@ -1022,7 +1022,18 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
 // --- CreditsScreen ---
 
-CreditsScreen::CreditsScreen() {
+CreditsScreen::CreditsScreen() { build(); }
+
+// The Nintendo notice comes from an installed pack (Mario Core's pack.json "notice"; Anthony: "Mario Core gets the thing"):
+// none in the base game. neoarc's credit always stays.
+void CreditsScreen::setPackNotice(const std::string& notice) {
+    if (notice == notice_) return;
+    notice_ = notice;
+    build();
+}
+
+void CreditsScreen::build() {
+    lines_.clear();
     // Demo 2.1 credit strings. The names and headings are verbatim; which names sit under which
     // heading follows their order in the string pool (inferred).
     using K = Kind;
@@ -1053,14 +1064,11 @@ CreditsScreen::CreditsScreen() {
     add(K::Heading, "Inspired by");
     for (const char* n : {"Super Mario Bros. 1,2,3", "Super Mario World", "Super Mario Maker 1,2"}) add(K::Name, n);
     add(K::Gap);
-    add(K::Heading, "Original game by");
-    add(K::Name, "Nintendo");
-    add(K::Gap);
     add(K::Heading, "Multiverse Revival");
     add(K::Label, "Revival by");
     add(K::Name, "AntonRetro");
     add(K::Note, "Mario Multiverse by neoarc.");
-    add(K::Note, "Not affiliated with or endorsed by Nintendo.");
+    if (!notice_.empty()) lines_.push_back({notice_, K::Note});  // only while Mario Core (Nintendo content) is installed
     add(K::Gap);
     // The owners of the non-Nintendo characters our own costumes are based on (Anthony, 2026-12-02).
     add(K::Heading, "Guest characters & costumes");
@@ -1068,7 +1076,6 @@ CreditsScreen::CreditsScreen() {
     add(K::Name, "from Gimmick! (c) Sunsoft");
     add(K::Label, "Hotel Mario");
     add(K::Name, "from Hotel Mario (c) Philips Interactive Media / Fantasy Factory");
-    add(K::Note, "Mario (c) Nintendo");
     add(K::Label, "The Noob");
     add(K::Name, "a Roblox-style character, Roblox (c) Roblox Corporation");
     add(K::Label, "Tomataro");
