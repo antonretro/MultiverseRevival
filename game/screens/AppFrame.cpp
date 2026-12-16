@@ -119,6 +119,7 @@ void AppContext::tick() {
             gameToasts.push(msg, !d.ok);
         }
     }
+    tickPackFileAsk();  // a .mvrpack opened with the game whose id is a downloaded pack: ask before replacing it
     tickWelcomeBack();  // Beta 7 "Welcome back": asks once at the title when the pack list has arrived
     if (args.botWatch && screen == ScreenId::Editor && editor) {  // --bot-watch: "Watch bot play" at once, quit once it is over
         static int phase = 0, wait = 0, tries = 0;

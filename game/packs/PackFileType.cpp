@@ -6,6 +6,7 @@
 #endif
 #include <windows.h>
 #include <shlobj.h>
+#include <cwctype>
 #endif
 
 namespace mvr::packs {
@@ -23,6 +24,19 @@ bool setValue(const std::wstring& key, const std::wstring& value) {
                                   static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
     RegCloseKey(h);
     return r == ERROR_SUCCESS;
+}
+
+bool getValue(const std::wstring& key, std::wstring& out) {
+    wchar_t buf[2048];
+    DWORD size = sizeof(buf);
+    if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS) return false;
+    out.assign(buf);
+    return true;
+}
+
+std::wstring lowerW(std::wstring s) {
+    for (wchar_t& c : s) c = static_cast<wchar_t>(towlower(c));
+    return s;
 }
 
 }  // namespace
@@ -48,8 +62,47 @@ bool registerPackFileType(std::string& error) {
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);  // Explorer picks up the new icon / open command
     return true;
 }
+
+bool unregisterPackFileType(std::string& error) {
+    wchar_t exe[MAX_PATH * 4];
+    const DWORD n = GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(sizeof(exe) / sizeof(exe[0])));
+    if (n == 0 || n >= sizeof(exe) / sizeof(exe[0])) {
+        error = "Could not find the game's own file.";
+        return false;
+    }
+    const std::wstring classes = L"Software\\Classes\\";
+    const std::wstring prog = classes + kProgId;
+    std::wstring command;
+    if (!getValue(prog + L"\\shell\\open\\command", command)) {
+        error = ".mvrpack files are not set to open with the game.";
+        return false;
+    }
+    if (lowerW(command) != lowerW(L"\"" + std::wstring(exe, n) + L"\" \"%1\"")) {
+        error = "They are set to open with another copy of the game; nothing changed.";
+        return false;
+    }
+    if (RegDeleteTreeW(HKEY_CURRENT_USER, prog.c_str()) != ERROR_SUCCESS) {
+        error = "Windows did not allow the change.";
+        return false;
+    }
+    std::wstring ext;
+    if (getValue(classes + L".mvrpack", ext) && ext == kProgId) {
+        HKEY h = nullptr;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, (classes + L".mvrpack").c_str(), 0, KEY_SET_VALUE, &h) == ERROR_SUCCESS) {
+            RegDeleteValueW(h, nullptr);  // our default value only; Explorer's OpenWithProgids etc. stay
+            RegCloseKey(h);
+        }
+        RegDeleteKeyW(HKEY_CURRENT_USER, (classes + L".mvrpack").c_str());  // only succeeds when nothing else is in it
+    }
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+    return true;
+}
 #else
 bool registerPackFileType(std::string& error) {
+    error = "Only on Windows.";
+    return false;
+}
+bool unregisterPackFileType(std::string& error) {
     error = "Only on Windows.";
     return false;
 }

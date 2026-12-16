@@ -226,36 +226,91 @@ int main() {
                         {"Data/SMWX/a.txt", "v1"}});
         ScanOptions o;
         o.gameVersion = "1.0 Beta 7";
-        FileInstall r = installPackFile(good, tp, {}, o);
+        const std::vector<fs::path> tps{tp};
+        FileInstall r = installPackFile(good, tps, {}, o);
         CHECK(r.ok && !r.waiting && r.id == "SMWX" && r.name == "SMW X", "install: good pack ok");
         CHECK(fs::is_regular_file(tp / "SMWX.mvrpack") && fs::is_regular_file(good), "install: named by id, source kept");
         CHECK(!fs::exists(tp / "SMWX.mvrpack.part"), "install: no .part left");
+        CHECK(installedFromFile(tps, "SMWX"), "install: marked installed from file");
         const std::vector<Installed> after = scan(tp, o);
-        CHECK(after.size() == 1 && after[0].usable() && after[0].manifest.id == "SMWX", "install: scan sees it usable");
+        CHECK(after.size() == 1 && after[0].usable() && after[0].manifest.id == "SMWX", "install: scan sees it usable (.local is no pack)");
+        CHECK(looksLikeThemePack(good), "looksLikeThemePack: a theme pack");
 
-        r = installPackFile(tp / "SMWX.mvrpack", tp, {}, o);
+        r = installPackFile(tp / "SMWX.mvrpack", tps, {}, o);
         CHECK(r.ok && r.alreadyThere, "install: the installed file itself = already there");
 
-        r = installPackFile(good, tp, {"smwx"}, o);  // in use (any case): waits as .new
+        r = installPackFile(good, tps, {"smwx"}, o);  // from file over from file: no question; in use (any case): .new
         CHECK(r.ok && r.waiting && fs::is_regular_file(tp / "SMWX.mvrpack.new"), "install: pack in use -> .new");
+
+        // A downloaded (signed) pack with the same id is never replaced without the player's OK.
+        const fs::path tp2 = dir / "inst_tp2";
+        const std::vector<fs::path> tps2{tp2};
+        fs::create_directories(tp2, ec);
+        writePak(tp2 / "SMWX.mvrpack", {{"ThemePacks/SMWX/pack.json", R"({"format":1,"id":"SMWX","version":"1.0"})"}});
+        r = installPackFile(good, tps2, {}, o);
+        CHECK(!r.ok && r.needsConfirm && !installedFromFile(tps2, "SMWX") && !fs::exists(tp2 / "SMWX.mvrpack.part"),
+              "install: downloaded pack with that id -> needsConfirm, nothing copied");
+        r = installPackFile(good, tps2, {}, o, /*replaceOk*/ true);
+        CHECK(r.ok && installedFromFile(tps2, "SMWX"), "install: replaceOk (the player said yes) replaces it");
+        clearInstalledFromFile(tp2, "SMWX");
+        CHECK(!installedFromFile(tps2, "SMWX"), "clearInstalledFromFile: a download removes the mark");
+
+        // Size cap and bounds.
+        r = installPackFile(good, tps, {}, o, false, /*maxBytes*/ 64);
+        CHECK(!r.ok && r.error.find("too big") != std::string::npos, "install: over the size cap refused");
+        {
+            std::ifstream in(good, std::ios::binary);
+            const std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            writeFile(src / "cut.mvrpack", all.substr(0, all.size() / 2));             // truncated: no footer
+            writeFile(src / "cut2.mvrpack", all.substr(all.size() / 2));               // footer kept, index offset past the start
+            std::string huge = all;                                                    // footer claims a giant index
+            for (int i = 0; i < 8; ++i) huge[huge.size() - 16 + i] = static_cast<char>(0xff);
+            writeFile(src / "huge.mvrpack", huge);
+        }
+        for (const char* n : {"cut.mvrpack", "cut2.mvrpack", "huge.mvrpack"}) {
+            r = installPackFile(src / n, tps2, {}, o);
+            CHECK(!r.ok && !r.error.empty(), (std::string("install: bad footer / index refused: ") + n).c_str());
+        }
+
+        // Entry paths must stay inside the pack.
+        const std::pair<const char*, const char*> unsafe[] = {
+            {"dots.mvrpack", "Data/../../evil.txt"}, {"abs.mvrpack", "/etc/evil.txt"}, {"back.mvrpack", "\\evil.txt"},
+            {"drive.mvrpack", "C:/evil.txt"}, {"stream.mvrpack", "Data/a.txt:evil"}, {"bs.mvrpack", "Data\\..\\..\\evil.txt"}};
+        for (const auto& u : unsafe) {
+            writePak(src / u.first, {{"ThemePacks/Evil/pack.json", R"({"format":1,"id":"Evil"})"}, {u.second, "x"}});
+            r = installPackFile(src / u.first, tps2, {}, o);
+            CHECK(!r.ok && r.error.find("unsafe") != std::string::npos && !fs::exists(tp2 / "Evil.mvrpack"),
+                  (std::string("install: unsafe entry path refused: ") + u.second).c_str());
+        }
+
+        // The id is only a file name.
+        writePak(src / "dot.mvrpack", {{"ThemePacks/.hidden/pack.json", R"({"format":1,"id":".hidden"})"}});
+        r = installPackFile(src / "dot.mvrpack", tps2, {}, o);
+        CHECK(!r.ok && !fs::exists(tp2 / ".hidden.mvrpack"), "install: id starting with '.' refused");
+        writePak(src / "trail.mvrpack", {{"ThemePacks/Bad./pack.json", R"({"format":1,"id":"Bad."})"}});
+        r = installPackFile(src / "trail.mvrpack", tps2, {}, o);
+        CHECK(!r.ok, "install: id ending in '.' refused");
 
         const fs::path junk = src / "junk.mvrpack";
         writeFile(junk, "not a pack at all");
-        r = installPackFile(junk, tp, {}, o);
+        r = installPackFile(junk, tps, {}, o);
         CHECK(!r.ok && !r.error.empty() && !fs::exists(tp / "junk.mvrpack"), "install: not a pack refused");
+        CHECK(!looksLikeThemePack(junk), "looksLikeThemePack: junk is not");
+        writePak(src / "data.pak", {{"Data/Demo 2.1/x.txt", "base data, no pack.json"}});
+        CHECK(!looksLikeThemePack(src / "data.pak"), "looksLikeThemePack: a game data .pak (no pack.json) is not");
 
         const fs::path future = src / "future.mvrpack";
         writePak(future, {{"ThemePacks/Fut/pack.json", R"({"format":1,"id":"Fut","gameVersion":"9.0"})"}});
-        r = installPackFile(future, tp, {}, o);
+        r = installPackFile(future, tps, {}, o);
         CHECK(!r.ok && r.error.find("newer") != std::string::npos && !fs::exists(tp / "Fut.mvrpack"),
               "install: needs a newer game refused");
 
         const fs::path wrong = src / "wrong.mvrpack";  // id is not its folder: broken
         writePak(wrong, {{"ThemePacks/A/pack.json", R"({"format":1,"id":"B"})"}});
-        r = installPackFile(wrong, tp, {}, o);
+        r = installPackFile(wrong, tps, {}, o);
         CHECK(!r.ok && !fs::exists(tp / "B.mvrpack"), "install: id/folder mismatch refused");
 
-        r = installPackFile(src / "missing.mvrpack", tp, {}, o);
+        r = installPackFile(src / "missing.mvrpack", tps, {}, o);
         CHECK(!r.ok, "install: missing file refused");
     }
 

@@ -532,6 +532,29 @@ void AppContext::startWelcomeBack() {
     }).detach();
 }
 
+void AppContext::tickPackFileAsk() {
+    if (args.packFilesToConfirm.empty() || screen != ScreenId::Title) return;
+    const LaunchArgs::PackFileAsk ask = args.packFilesToConfirm.front();
+    args.packFilesToConfirm.erase(args.packFilesToConfirm.begin());
+    const std::string file = std::filesystem::u8path(ask.file).filename().string();
+    askYesNo(ask.name + " is already installed from the theme server.\nReplace it with the pack in \"" + file + "\"?",
+             "Keep the downloaded one", "Replace with the file",
+             [this, ask](bool yes) {
+                 if (yes) {
+                     std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
+                     if (dirs.empty()) dirs.push_back(std::filesystem::path(mvr::vfs::userDir()) / "ThemePacks");
+                     mvr::packs::ScanOptions opt;
+                     opt.gameVersion = MVR_VERSION;
+                     const mvr::packs::FileInstall r = mvr::packs::installPackFile(std::filesystem::u8path(ask.file), dirs,
+                                                                                   packFetch.mountedIds(), opt, /*replaceOk*/ true);
+                     if (!r.ok) gameToasts.push("Could not install it: " + r.error, true);
+                     else gameToasts.push(r.waiting ? "Installed " + r.name + " from file. Restart the game to use it."
+                                                    : "Installed " + r.name + " from file!", false);
+                 }
+                 screen = ScreenId::Title;
+             }, mvr::kit::Icon::Import);
+}
+
 void AppContext::tickWelcomeBack() {
     if (!welcomeFetch || screen != ScreenId::Title) return;  // asked at the title only (after What's new, name, icon)
     mvr::packs::PackList list;

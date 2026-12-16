@@ -498,27 +498,78 @@ std::vector<Installed> scan(const fs::path& dir, const ScanOptions& opt) {
     return out;
 }
 
-FileInstall installPackFile(const fs::path& file, const fs::path& dir, const std::vector<std::string>& inUse,
-                            const ScanOptions& opt) {
+bool looksLikeThemePack(const fs::path& file) {
+    std::ifstream f(file, std::ios::binary);
+    std::vector<PakEntry> entries;
+    if (!f || !readIndex(f, entries)) return false;
+    return std::any_of(entries.begin(), entries.end(), [](const PakEntry& e) { return !manifestFolderOf(e.path).empty(); });
+}
+
+bool installedFromFile(const std::vector<fs::path>& dirs, std::string_view id) {
+    std::error_code ec;
+    for (const fs::path& d : dirs)
+        if (fs::is_regular_file(d / (std::string(id) + ".mvrpack.local"), ec)) return true;
+    return false;
+}
+
+void clearInstalledFromFile(const fs::path& dir, std::string_view id) {
+    std::error_code ec;
+    fs::remove(dir / (std::string(id) + ".mvrpack.local"), ec);
+}
+
+FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& dirs, const std::vector<std::string>& inUse,
+                            const ScanOptions& opt, bool replaceOk, uint64_t maxBytes) {
     FileInstall r;
     std::error_code ec;
     if (!fs::is_regular_file(file, ec)) { r.error = "That file could not be found."; return r; }
+    if (dirs.empty()) { r.error = "No ThemePacks folder."; return r; }
+    const uintmax_t bytes = fs::file_size(file, ec);
+    if (ec || bytes > maxBytes) { r.error = "The file is too big to be a theme pack."; return r; }
+
+    // Every entry stays inside the pack (the mount reads them as plain relative paths).
+    {
+        std::ifstream f(file, std::ios::binary);
+        std::vector<PakEntry> entries;
+        if (!f || !readIndex(f, entries)) { r.error = "Not a theme pack file (damaged or unfinished download?)"; return r; }
+        for (const PakEntry& e : entries)
+            if (!safeRel(e.path) || e.path.find('\\') != std::string::npos) {
+                r.error = "The pack has an unsafe file path inside.";
+                return r;
+            }
+    }
     Installed p = scanPak(file);
     checkAlone(p, opt);
     r.id = p.manifest.id;
     r.name = p.manifest.name.empty() ? p.manifest.id : p.manifest.name;
     if (p.status == Status::Broken) { r.error = p.problem; return r; }
     if (p.status == Status::NeedsNewerGame) { r.error = r.name + ": " + p.problem; return r; }
-    if (!validId(r.id)) { r.error = "The pack's id is not valid."; return r; }
+    if (!validId(r.id) || r.id.front() == '.') { r.error = "The pack's id is not valid."; return r; }
+
+    // A pack with this id already here? Install over it, in its folder; ask first unless it came from a file too.
+    ScanOptions quick = opt;
+    quick.measureFolders = false;
+    fs::path dir = dirs.front();
+    for (const fs::path& d : dirs) {
+        bool found = false;
+        for (const Installed& q : scan(d, quick)) {
+            if (q.status == Status::Broken || !iequals(q.manifest.id, r.id)) continue;
+            if (fs::equivalent(file, q.path, ec)) {
+                r.ok = r.alreadyThere = true;
+                r.dest = q.path;
+                return r;
+            }
+            if (!replaceOk && !installedFromFile({d}, r.id)) {
+                r.needsConfirm = true;
+                return r;
+            }
+            found = true;
+        }
+        if (found) { dir = d; break; }
+    }
 
     fs::create_directories(dir, ec);
     if (!fs::is_directory(dir, ec)) { r.error = "The ThemePacks folder could not be made."; return r; }
-    const fs::path dest = dir / (r.id + ".mvrpack");
-    if (fs::exists(dest, ec) && fs::equivalent(file, dest, ec)) {
-        r.ok = r.alreadyThere = true;
-        r.dest = dest;
-        return r;
-    }
+    const fs::path dest = dir / (r.id + ".mvrpack");  // validId: a plain file name, no separators or ':'
     const bool open = fs::exists(dest, ec) &&
         std::any_of(inUse.begin(), inUse.end(), [&](const std::string& id) { return iequals(id, r.id); });
     r.dest = open ? fs::path(dest.string() + ".new") : dest;
@@ -535,6 +586,7 @@ FileInstall installPackFile(const fs::path& file, const fs::path& dir, const std
         r.error = "Could not install the pack (is the old one open?).";
         return r;
     }
+    std::ofstream(dir / (r.id + ".mvrpack.local")) << file.filename().string() << "\n";  // the "installed from file" mark
     r.ok = true;
     r.waiting = open;
     return r;

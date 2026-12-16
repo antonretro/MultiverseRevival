@@ -47,6 +47,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kTutorial, O::kTabGame, "HELP"},
 #ifdef _WIN32
         {O::kPackFiles, O::kTabGame, "THEME PACKS"},  // Windows only: the per-user file type (game/packs/PackFileType.h)
+        {O::kPackFilesOff, O::kTabGame, "THEME PACKS"},  // its undo
 #endif
 #ifdef __3DS__
         {O::kZoom, O::kTabVideo, "3D"},
@@ -213,6 +214,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kLimitSprites] = "Limit sprite count";
     labels_[kObjectShadow] = "Object shadow";
     labels_[kPackFiles] = "Open .mvrpack files with Multiverse Revival";
+    labels_[kPackFilesOff] = "Stop opening .mvrpack files";
 }
 
 OptionsScreen::Kind OptionsScreen::kind(int item) {
@@ -221,7 +223,7 @@ OptionsScreen::Kind OptionsScreen::kind(int item) {
     case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kLogo: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: case kPauseMusic:
     case kShowInputsType: case kShowInputsPos: case kSpinJumpKey: case kAirSpinKey: case kRoughMovement: case kLimitSprites: case kObjectShadow: return Kind::Choice;
     case kAccent: return Kind::Accent;
-    case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: case kPackFiles: return Kind::Go;
+    case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: case kPackFiles: case kPackFilesOff: return Kind::Go;
     default: return Kind::Switch;
     }
 }
@@ -233,6 +235,7 @@ OptionsScreen::Action OptionsScreen::goAction(int item) {
     case kWhatsNew: return Action::WhatsNew;
     case kTutorial: return Action::Tutorial;
     case kPackFiles: return Action::PackFiles;
+    case kPackFilesOff: return Action::PackFilesOff;
     default: return Action::Controls;
     }
 }
@@ -611,6 +614,7 @@ std::string OptionsScreen::description(int item) const {
     case kTutorial: return "Play the tutorial level again.";
     case kControls: return "Keys and pad buttons for every action, with a live input test.";
     case kPackFiles: return "Double-click a downloaded .mvrpack file to install it. For your Windows user only; nothing else changes.";
+    case kPackFilesOff: return "Undoes the row above: .mvrpack files no longer open with this game. Only removes what the game set.";
     default: return {};
     }
 }

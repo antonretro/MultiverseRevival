@@ -72,6 +72,7 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
                     break;
                 }
                 ++got;
+                clearInstalledFromFile(dir, id);  // the signed download replaced a pack installed from a file
                 std::lock_guard<std::mutex> lock(st->mu);
                 ++st->done;
                 // The old copy was open (an update of a pack in use): the new one waits as .new and replaces it at the next

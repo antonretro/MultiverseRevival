@@ -10,4 +10,9 @@ namespace mvr::packs {
 // True when the file type now opens this exe. `error`: one short line for a toast when false.
 bool registerPackFileType(std::string& error);
 
+// Undo ("Stop opening .mvrpack files"): removes only our keys (HKCU\Software\Classes\MultiverseRevival.ThemePack, and
+// .mvrpack's default value when it still names that ProgID), and only when the open command still points at THIS exe.
+// Another app's choice, or another copy of the game, is left alone (false + error).
+bool unregisterPackFileType(std::string& error);
+
 }  // namespace mvr::packs

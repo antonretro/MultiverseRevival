@@ -12,6 +12,9 @@ struct LaunchArgs {
     std::vector<std::string> missingDataDirs;
     // One line per .mvrpack given on the command line (double-click / "Open with"): "Installed SMB3!" or why not. Toasts.
     std::vector<std::string> packFileNotes;
+    // .mvrpack files whose pack id is already installed from the server / officially: never replaced without asking.
+    struct PackFileAsk { std::string file, name; };
+    std::vector<PackFileAsk> packFilesToConfirm;
     bool oursOnly = false;       // the only data folder is our own (Ours): no Nintendo graphics, the built-in Stickman style plays
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)

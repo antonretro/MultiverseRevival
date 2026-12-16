@@ -566,7 +566,10 @@ int main(int, char**) {
         // .mvrpack file type (Beta 7 step 3b): a Go row, Windows only, in the Game tab; it never changes the config.
         CHECK(OptionsScreen::kind(OptionsScreen::kPackFiles) == OptionsScreen::Kind::Go &&
                   OptionsScreen::goAction(OptionsScreen::kPackFiles) == OptionsScreen::Action::PackFiles &&
-                  OptionsScreen::goAction(OptionsScreen::kWhatsNew) == OptionsScreen::Action::WhatsNew,
+                  OptionsScreen::goAction(OptionsScreen::kWhatsNew) == OptionsScreen::Action::WhatsNew &&
+                  OptionsScreen::kind(OptionsScreen::kPackFilesOff) == OptionsScreen::Kind::Go &&
+                  OptionsScreen::goAction(OptionsScreen::kPackFilesOff) == OptionsScreen::Action::PackFilesOff &&
+                  !o.description(OptionsScreen::kPackFilesOff).empty(),
               "Open .mvrpack files: a Go row with its own action");
 #ifdef _WIN32
         CHECK(OptionsScreen::tabOf(OptionsScreen::kPackFiles) == OptionsScreen::kTabGame &&

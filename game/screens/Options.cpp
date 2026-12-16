@@ -96,6 +96,14 @@ void Options::update(const UiInput& in) {
                 a.gameToasts.push("Could not set it up: " + error, true);
             break;
         }
+        case mvr::OptionsScreen::Action::PackFilesOff: {  // the undo: only our keys, only when they point at this exe
+            std::string error;
+            if (mvr::packs::unregisterPackFileType(error))
+                a.gameToasts.push("Done. .mvrpack files no longer open with the game.", false);
+            else
+                a.gameToasts.push(error, true);
+            break;
+        }
         case mvr::OptionsScreen::Action::Back:
             a.screen = a.optionsReturn;
             if (a.screen == ScreenId::Title) a.title->showMenu();

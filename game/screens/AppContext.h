@@ -142,6 +142,7 @@ struct AppContext {
     std::vector<std::string> welcomeStyles;          // one per saved level: its game style
     void startWelcomeBack();
     void tickWelcomeBack();
+    void tickPackFileAsk();  // at the title: one Ask per args.packFilesToConfirm entry ("Replace" / "Keep the downloaded one")
     void drawDownloadProgress(SDL_Renderer* r);  // the pill at the top while packFetch is busy
     void startFromTitle(size_t index);
     LevelViewer::Event clearCheckEvent(LevelViewer::Event ev);

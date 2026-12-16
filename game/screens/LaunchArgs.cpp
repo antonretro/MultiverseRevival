@@ -2,6 +2,7 @@
 #include "game/screens/LaunchArgs.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -38,6 +39,16 @@ std::vector<std::string> listedDataFolders() {
     return out;
 }
 
+// A command-line file the game installs as a theme pack: any ".mvrpack" (a bad one gets a "Could not install" toast), and
+// a ".pak" only when it is a theme pack inside (never the game's own MultiverseRevival.pak / Wonder.pak data files).
+static bool isPackFileArg(const std::string& arg) {
+    const std::filesystem::path p = std::filesystem::u8path(arg);
+    std::string ext = p.extension().string();
+    for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (ext == ".mvrpack") return true;
+    return ext == ".pak" && packs::looksLikeThemePack(p);
+}
+
 LaunchArgs parseLaunchArgs(int argc, char** argv) {
     LaunchArgs la;
     {
@@ -55,16 +66,18 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         // A .mvrpack given on the command line (double-click / "Open with", plan step 3b): installed before the mount
         // below, so it is in use from this start. Nothing is mounted yet, so nothing is "in use".
         {
-            const std::vector<std::filesystem::path> dirs = packs::themePacksDirs();
-            const std::filesystem::path dir = dirs.empty() ? std::filesystem::path(vfs::userDir()) / "ThemePacks" : dirs.front();
+            std::vector<std::filesystem::path> dirs = packs::themePacksDirs();
+            if (dirs.empty()) dirs.push_back(std::filesystem::path(vfs::userDir()) / "ThemePacks");
             for (int i = 1; i < argc; ++i) {
-                if (!argv[i] || !packs::isPackFileName(std::filesystem::path(argv[i]).filename().string())) continue;
-                const packs::FileInstall r = packs::installPackFile(std::filesystem::u8path(argv[i]), dir, {}, packOpt);
-                SDL_Log("packs: install %s: %s", argv[i], r.ok ? r.dest.string().c_str() : r.error.c_str());
+                if (!argv[i] || !isPackFileArg(argv[i])) continue;
+                const std::filesystem::path file = std::filesystem::u8path(argv[i]);
+                const packs::FileInstall r = packs::installPackFile(file, dirs, {}, packOpt);
+                SDL_Log("packs: install %s: %s", argv[i],
+                        r.ok ? r.dest.string().c_str() : r.needsConfirm ? "needs the player's OK" : r.error.c_str());
+                if (r.needsConfirm) { la.packFilesToConfirm.push_back({file.string(), r.name}); continue; }
                 la.packFileNotes.push_back(r.ok ? (r.alreadyThere ? r.name + " is already installed."
-                                                                   : "Installed " + r.name + "!")
-                                                : "Could not install " + std::filesystem::path(argv[i]).filename().string() +
-                                                      ": " + r.error);
+                                                                   : "Installed " + r.name + " from file!")
+                                                : "Could not install " + file.filename().string() + ": " + r.error);
             }
         }
         packs::mountInstalled(packs::themePacksDirs(), vfs::baseDir(), packOpt);
@@ -132,7 +145,7 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
             const size_t xpos = v.find('x');
             if (xpos != std::string::npos) { forceW = std::atoi(v.c_str()); forceH = std::atoi(v.c_str() + xpos + 1); }
         }
-        else if (packs::isPackFileName(std::filesystem::path(a).filename().string())) continue;  // installed above
+        else if (isPackFileArg(a)) continue;  // installed above
         else dataDirs.push_back(a);
     }
     if (dataDirs.empty())
