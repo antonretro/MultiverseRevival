@@ -16,6 +16,10 @@ struct LaunchArgs {
     // .mvrpack files whose pack id is already installed from the server / officially: never replaced without asking.
     struct PackFileAsk { std::filesystem::path file; std::string id, name; };
     std::vector<PackFileAsk> packFilesToConfirm;
+    // Packs installed from a file that need other packs (a style needs MarioCore): at the title the game offers what is
+    // still missing then (AppContext::askPackNeeds).
+    struct PackNeeds { std::string name; std::vector<std::string> needs; };
+    std::vector<PackNeeds> packFileNeeds;
     // The game was already open: the .mvrpack files went to it (game/packs/PackHandoff.h); main() exits at once.
     bool handedOff = false;
     bool oursOnly = false;       // the only data folder is our own (Ours): no Nintendo graphics, the built-in Stickman style plays

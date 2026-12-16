@@ -428,6 +428,13 @@ int main() {
             CHECK(!fs::exists(tpQ / "SMWX.mvrpack.new.local"), "clearInstalledFromFile: also the waiting mark");
         }
 
+        // The pack's "requires" comes back, so the game can offer what is missing (a style without MarioCore).
+        {
+            writePak(src / "style.mvrpack", {{"ThemePacks/Sty/pack.json", R"({"format":1,"id":"Sty","requires":["MarioCore"]})"}});
+            r = installPackFile(src / "style.mvrpack", {dir / "inst_needs"}, {}, o);
+            CHECK(r.ok && r.needs.size() == 1 && r.needs[0] == "MarioCore", "install: the pack's needs are returned");
+        }
+
         // A stale mark (its pack deleted by hand) reads false and is removed.
         {
             const fs::path tpS = dir / "inst_stale";

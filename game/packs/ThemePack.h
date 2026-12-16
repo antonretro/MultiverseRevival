@@ -122,6 +122,7 @@ struct FileInstall {
     bool needsConfirm = false;     // a downloaded / official pack has this id: ask, then call again with replaceOk
     std::string id, name, error;   // error: one short line for a toast when !ok
     std::string version;           // the pack's own version (a live mount records it)
+    std::vector<std::string> needs;  // its "requires" (a style needs MarioCore): the caller offers what is missing
     std::filesystem::path dest;
 };
 // `cancel` (the game quitting): checked between 1 MiB chunks of the copy and before the move into place; a cancelled

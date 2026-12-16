@@ -685,6 +685,7 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
                 r.id = s.manifest.id;
                 r.name = s.manifest.name.empty() ? s.manifest.id : s.manifest.name;
                 r.version = s.manifest.version;
+                r.needs = s.manifest.needs;
                 if (fs::equivalent(file, m->path, ec)) {  // the installed file itself: nothing to copy
                     r.ok = r.alreadyThere = true;
                     r.dest = m->path;
@@ -731,6 +732,7 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
     r.id = p.manifest.id;
     r.name = p.manifest.name.empty() ? p.manifest.id : p.manifest.name;
     r.version = p.manifest.version;
+    r.needs = p.manifest.needs;
     if (p.status == Status::Broken) return fail(p.problem);
     if (p.status == Status::NeedsNewerGame) return fail(r.name + ": " + p.problem);
     if (!validId(r.id) || r.id.front() == '.') return fail("The pack's id is not valid.");

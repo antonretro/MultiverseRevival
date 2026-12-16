@@ -155,6 +155,8 @@ struct AppContext {
     };
     std::shared_ptr<PackFileJobs> packFileJobs = std::make_shared<PackFileJobs>();
     void startPackFileInstall(const std::filesystem::path& file, bool replaceOk);
+    std::vector<std::string> missingPacks(const std::vector<std::string>& needs) const;  // not in use now
+    bool askPackNeeds(const LaunchArgs::PackNeeds& n);  // "X also needs Mario Core. Download it now (N MB)?" or a toast
     void tickPackFileJobs();
     void drawDownloadProgress(SDL_Renderer* r);  // the pill at the top while packFetch is busy
     void startFromTitle(size_t index);

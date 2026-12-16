@@ -533,8 +533,69 @@ void AppContext::startWelcomeBack() {
     }).detach();
 }
 
+// The packs in `needs` that are not in use now (installed and usable at start, or downloaded / installed since).
+std::vector<std::string> AppContext::missingPacks(const std::vector<std::string>& needs) const {
+    std::vector<std::string> have;
+    for (const auto& iv : packFetch.installedVersions()) have.push_back(iv.first);
+    std::vector<std::string> out;
+    for (const std::string& id : needs) {
+        const bool got = std::any_of(have.begin(), have.end(), [&](const std::string& h) {
+            return h.size() == id.size() && std::equal(h.begin(), h.end(), id.begin(), [](char a, char b) {
+                return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+            });
+        });
+        if (!got) out.push_back(id);
+    }
+    return out;
+}
+
+// A pack installed from a file needs packs that are not here (a style without MarioCore): "Download it now (N MB)?"
+// through the normal PackFetch path, which fetches what those need first. Without the signed list (never online) or
+// with an id the list does not have: a toast naming the pack and the Theme Packs screen. False when nothing was asked.
+bool AppContext::askPackNeeds(const LaunchArgs::PackNeeds& n) {
+    const std::vector<std::string> missing = missingPacks(n.needs);
+    if (missing.empty()) return false;
+    mvr::packs::PackList list;
+    const std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
+    const bool haveList = !dirs.empty() && mvr::packs::cachedPackList(dirs.front() / ".list", list);
+    std::string names;
+    bool allListed = haveList;
+    for (size_t i = 0; i < missing.size(); ++i) {
+        const mvr::packs::ListEntry* e = haveList ? list.find(missing[i]) : nullptr;
+        if (!e) allListed = false;
+        if (i) names += i + 1 == missing.size() ? " and " : ", ";
+        names += e && !e->name.empty() ? e->name : missing[i];
+    }
+    if (!allListed) {
+        gameToasts.push(n.name + " also needs " + names + ". Get it in Theme Packs.", false);
+        return false;
+    }
+    std::vector<std::string> have;
+    for (const auto& iv : packFetch.installedVersions()) have.push_back(iv.first);
+    uint64_t bytes = 0;
+    for (const std::string& id : mvr::packs::downloadOrder(list, missing, have))  // with what those need in turn
+        if (const mvr::packs::ListEntry* e = list.find(id)) bytes += e->size;
+    char size[32];
+    std::snprintf(size, sizeof size, "%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+    askYesNo(n.name + " also needs " + names + ".\nDownload it now (" + size + ")?", "Later", "Download",
+             [this, missing, names](bool yes) {
+                 if (yes && !packFetch.start(missing))
+                     gameToasts.push("A download is already running. Get " + names + " in Theme Packs.", false);
+                 screen = ScreenId::Title;
+             }, mvr::kit::Icon::Import, /*yesFirst*/ true);
+    return true;
+}
+
 void AppContext::tickPackFileAsk() {
-    if (args.packFilesToConfirm.empty() || screen != ScreenId::Title) return;
+    if (screen != ScreenId::Title) return;
+    if (args.packFilesToConfirm.empty()) {  // the replace questions first, then what installed packs still need
+        while (!args.packFileNeeds.empty()) {
+            const LaunchArgs::PackNeeds n = args.packFileNeeds.front();
+            args.packFileNeeds.erase(args.packFileNeeds.begin());
+            if (askPackNeeds(n)) return;  // one question at a time; the next one on a later tick
+        }
+        return;
+    }
     const LaunchArgs::PackFileAsk ask = args.packFilesToConfirm.front();
     args.packFilesToConfirm.erase(args.packFilesToConfirm.begin());
     const std::string file = mvr::packs::pathText(ask.file.filename());
@@ -607,7 +668,11 @@ void AppContext::tickPackFileJobs() {
         if (r.needsConfirm) { args.packFilesToConfirm.push_back({file, r.id, r.name}); continue; }  // asked at the title
         if (!r.ok) { gameToasts.push("Could not install " + mvr::packs::pathText(file.filename()) + ": " + r.error, true); continue; }
         if (r.alreadyThere) { gameToasts.push(r.name + " is already installed.", false); continue; }
-        if (!r.waiting && packFetch.mountFile(r.dest, r.id, r.version)) {
+        // A pack whose needs are missing (a style without MarioCore) is not mounted now: it would draw without them. It is
+        // used from the next start; the title offers what it needs.
+        const bool complete = missingPacks(r.needs).empty();
+        if (!complete) args.packFileNeeds.push_back({r.name, r.needs});
+        if (complete && !r.waiting && packFetch.mountFile(r.dest, r.id, r.version)) {
             gameToasts.push("Installed " + r.name + " from file! It is ready to use.", false);
             continue;
         }
