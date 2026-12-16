@@ -40,8 +40,30 @@ bool ensureBridge(JNIEnv* env, std::string& error) {
 
 }  // namespace
 
+namespace {
+HttpResponse requestOnce(const std::string& method, const std::string& url, const std::string& body,
+                         const std::vector<std::pair<std::string, std::string>>& headers, int timeoutMs);
+}
+
+// N-19 (TV box test: the online lists stayed empty on Android): every request is logged to logcat (tag SDL/APP) with its
+// result, so a box's failure (TLS, DNS, timeout, a refused answer) shows in `adb logcat` without a debug build. The query
+// string is left out of the log (it never holds secrets today, but a search the player typed stays private).
 HttpResponse httpRequestAndroid(const std::string& method, const std::string& url, const std::string& body,
                                 const std::vector<std::pair<std::string, std::string>>& headers, int timeoutMs) {
+    const Uint64 t0 = SDL_GetTicks64();
+    HttpResponse res = requestOnce(method, url, body, headers, timeoutMs);
+    const std::string shown = url.substr(0, url.find('?'));
+    const unsigned ms = static_cast<unsigned>(SDL_GetTicks64() - t0);
+    if (res.status > 0)
+        SDL_Log("HTTP %s %s -> %d (%zu bytes, %u ms)", method.c_str(), shown.c_str(), res.status, res.body.size(), ms);
+    else
+        SDL_Log("HTTP %s %s -> failed: %s (%u ms, timeout %d ms)", method.c_str(), shown.c_str(), res.error.c_str(), ms, timeoutMs);
+    return res;
+}
+
+namespace {
+HttpResponse requestOnce(const std::string& method, const std::string& url, const std::string& body,
+                         const std::vector<std::pair<std::string, std::string>>& headers, int timeoutMs) {
     HttpResponse res;
     JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());  // attaches this worker thread to the VM if needed
     if (!env) { res.error = "no JNI"; return res; }
@@ -85,6 +107,7 @@ HttpResponse httpRequestAndroid(const std::string& method, const std::string& ur
     res.body = raw.substr(4);
     return res;
 }
+}  // namespace
 
 }  // namespace mvr::net
 #endif  // __ANDROID__
