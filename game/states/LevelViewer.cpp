@@ -19,6 +19,8 @@
 #include <fstream>
 #include <map>
 #include <new>
+#include <set>
+#include <tuple>
 #include <unordered_set>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/assets/AbilityFlag.h"
@@ -336,6 +338,78 @@ void LevelViewer::useTextures(const std::string& key, std::vector<std::vector<st
     pipeArt_.valid = false;
 }
 
+// Yellow Toad's art check (roster rule: never the Toad standing in for him). Two tests on the pictures the game draws:
+//  - the Toad must be a BLUE Toad: a red-capped (SMO, Mario Arcade, Candy Arcade), grey (SML2) or other hero (DELTARUNE,
+//    Wario Land) has no Yellow Toad, whatever sheet named YellowToad is in its folder. The same rule as
+//    tools/make_yellow_toad.py blue_share() (b65 review: those folders hold sheets an earlier generator run made from them);
+//  - the Yellow Toad sheet must not be the Toad's own pixels (v7.8 / 2019 MarioInKA, WL2, WarioLand; v7.25 SML2: exact copies).
+namespace {
+SDL_Surface* loadRgba(const fs::path& p) {
+    SDL_Surface* s = vfs::loadSurface(p);
+    if (!s) return nullptr;
+    SDL_Surface* c = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(s);
+    return c;
+}
+
+// The share of the visible pixels that are Toad blue (saturation > 0.3, value > 0.2, hue 0.5-0.72); 0 when red (hue < 0.04
+// or > 0.93) outnumbers blue (a red cap with a blue vest is not a Blue Toad). Python's colorsys hue, in 0..1.
+float toadBlueShare(const SDL_Surface* s) {
+    long seen = 0, blue = 0, red = 0;
+    for (int y = 0; y < s->h; ++y) {
+        const auto* p = static_cast<const uint8_t*>(s->pixels) + static_cast<ptrdiff_t>(y) * s->pitch;
+        for (int x = 0; x < s->w; ++x, p += 4) {
+            if (p[3] == 0) continue;
+            ++seen;
+            const int r = p[0], g = p[1], b = p[2];
+            const int hi = std::max({r, g, b}), lo = std::min({r, g, b});
+            if (hi == 0) continue;
+            const float sat = static_cast<float>(hi - lo) / static_cast<float>(hi), val = static_cast<float>(hi) / 255.0f;
+            if (sat <= 0.3f || val <= 0.2f) continue;
+            const float d = static_cast<float>(hi - lo);
+            float h = hi == r ? (static_cast<float>(g - b) / d) : hi == g ? 2.0f + static_cast<float>(b - r) / d : 4.0f + static_cast<float>(r - g) / d;
+            h /= 6.0f;
+            if (h < 0) h += 1.0f;
+            if (h > 0.5f && h < 0.72f) ++blue;
+            else if (h < 0.04f || h > 0.93f) ++red;
+        }
+    }
+    if (seen == 0 || red > blue) return 0.0f;
+    return static_cast<float>(blue) / static_cast<float>(seen);
+}
+
+bool sameVisiblePixels(const SDL_Surface* a, const SDL_Surface* b) {
+    if (a->w != b->w || a->h != b->h) return false;
+    for (int y = 0; y < a->h; ++y) {
+        const auto* pa = static_cast<const uint8_t*>(a->pixels) + static_cast<ptrdiff_t>(y) * a->pitch;
+        const auto* pb = static_cast<const uint8_t*>(b->pixels) + static_cast<ptrdiff_t>(y) * b->pitch;
+        for (int x = 0; x < a->w; ++x, pa += 4, pb += 4)
+            if ((pa[3] || pb[3]) && (pa[0] != pb[0] || pa[1] != pb[1] || pa[2] != pb[2] || pa[3] != pb[3])) return false;
+    }
+    return true;
+}
+}  // namespace
+
+// Is there a real Yellow Toad, given the folders the game draws this style's heroes from (in its lookup order: the style,
+// its BaseTheme, then the borrowed sibling folders)? The first folder holding each sheet is the one drawn.
+bool LevelViewer::realYellowToadArt(const std::vector<std::string>& dirs) {
+    constexpr float kMinBlue = 0.03f;  // tools/make_yellow_toad.py MIN_BLUE
+    const auto first = [&](const char* sheet) -> std::string {
+        for (const std::string& d : dirs)
+            if (vfs::exists(fs::path(d) / (std::string(sheet) + ".sprite"))) return d;
+        return {};
+    };
+    const std::string toadDir = first("ToadSmall"), yellowDir = first("YellowToadSmall");
+    if (yellowDir.empty()) return false;
+    SDL_Surface* yellow = loadRgba(fs::path(yellowDir) / "YellowToadSmall.png");
+    SDL_Surface* toad = toadDir.empty() ? nullptr : loadRgba(fs::path(toadDir) / "ToadSmall.png");
+    bool real = yellow != nullptr;
+    if (real && toad) real = toadBlueShare(toad) >= kMinBlue && !sameVisiblePixels(toad, yellow);
+    if (yellow) SDL_FreeSurface(yellow);
+    if (toad) SDL_FreeSurface(toad);
+    return real;
+}
+
 void LevelViewer::setupLevel() {
     SetupLaps laps;
     if (texturesResets_ != gRenderResets) reloadStyleTextures(false);  // the renderer's device was reset (3D: loaded below)
@@ -405,6 +479,9 @@ void LevelViewer::setupLevel() {
     theme_.legacyBackground = theme_.legacyBackground || settings.legacy();  // merged legacy themes set it per theme
     themeSettings_ = settings;
     enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
+    // ThemeSetting +400, right before EnemySpriteVersion (+0x194) in Demo 2.1's settings table (_global.c:336958 [C]); the
+    // editor gives both the same range and default (_global.c:27138-27156 [C]).
+    itemSpriteVersion_ = tj.value("ItemSpriteVersion", 2);
     marioSameSpeedAnim_ = tj.value("MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
     marioMinRun_ = tj.value("MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
     styleRules_ = StyleRules::from(tj);
@@ -454,7 +531,11 @@ void LevelViewer::setupLevel() {
             bool sharedYellow = false;
             for (const auto& root : roots)
                 if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / "YellowToadSmall.sprite")) sharedYellow = true;
-            const bool ownToad = ownArt("ToadSmall"), ownYellow = ownArt("YellowToadSmall");
+            // His sheet and the Toad's, in the game's lookup order (style, BaseTheme, borrowed): a Blue Toad and not a copy of him.
+            std::vector<std::string> heroLookup = ownDirs;
+            heroLookup.insert(heroLookup.end(), lift.heroDirs.begin(), lift.heroDirs.end());
+            const bool ownToad = ownArt("ToadSmall");
+            const bool ownYellow = realYellowToadArt(heroLookup);
             lift.noYellowToad = style == "Wonder" || playStyle == "Wonder" || (ownToad ? !ownYellow : !sharedYellow);
             if (!styleRules_.allCharacters) {
                 static const char* const kSuits[] = {"Shell", "Raccoon", "Weird", "Propeller", "Frog", "Hammer",
@@ -536,6 +617,12 @@ void LevelViewer::setupLevel() {
         if (!st.empty())
             for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
                 if (vfs::exists(f / "Sprite")) styleSpriteDirs_.push_back((f / "Sprite").string());
+    // I_ item sheets (itemSheet): only the version each of style / BaseTheme takes its settings (ItemSpriteVersion) from,
+    // so the v7.25 copies (SMB clones) never lend SMB3 / NSMB an I_Coin their Demo-era pack does not have (#17 review).
+    itemSpriteDirs_.clear();
+    for (const std::string& st : {style, base})
+        if (!st.empty())
+            for (std::string& d : catalog_.settingsSpriteDirs(st)) itemSpriteDirs_.push_back(std::move(d));
     styleBlocksVanish_ = tj.value("MvrBlocksVanish", false);
     styleWalkStride_ = tj.value("MvrWalkStridePx", 0.0f);
     // Tier of each style folder (0 the style, 1 its BaseTheme, 2 SMB): decided here, because a pack's folder is not
@@ -1025,6 +1112,24 @@ void LevelViewer::respawn() {
     keyCoinCur_ = 0;
     items_.clear();
     spawnLooseItems();
+    // Placed KeyCoins count too (Demo 2.1 stage load FUN_0058f120 counts every 0x7e8 into the stage max [C]).
+    for (const Item& it : items_) keyCoinMax_ += it.isPlaced() && it.type() == 2024;
+    // KeyCoins already taken this level stay taken [I] (one-shot per level; 2.1's re-entry rule was not found): the count
+    // starts where it was, their coins / block contents are gone (the block is the used block), so no second key.
+    wingedKeyOrigin_.clear();  // a winged one not touched yet comes out of its block again
+    for (const auto& [st, id] : keyCoinsTaken_) {
+        if (st != stage_) continue;
+        ++keyCoinCur_;
+        if (id >= 0) {
+            if (auto bc = blockContents_.find(id); bc != blockContents_.end() && bc->second == 2024) {
+                blockContents_.erase(bc);
+                setTile(id % level_.widthTiles, id / level_.widthTiles, static_cast<uint16_t>(styleBlocksVanish_ && vanishOption_ ? 0 : 5));
+            }
+        }
+    }
+    items_.erase(std::remove_if(items_.begin(), items_.end(), [&](const Item& it) {
+                     return it.isPlaced() && it.type() == 2024 && keyCoinsTaken_.count({stage_, keyIdOf(it)});
+                 }), items_.end());
     bumps_.clear();
     debris_.clear();
     invincibleTicks_ = 0;
@@ -1138,7 +1243,15 @@ int LevelViewer::collectCoinsOnBlock(int tx, int ty) {
     for (Item& it : items_) {
         if (it.state() != Item::State::Active || it.kind() != Item::Kind::Coin || !it.isPlaced()) continue;
         if (std::fabs(it.x() - bcx) >= T * 0.75f || it.y() > top + 1.0f || it.y() < top - T - 2.0f) continue;
-        it.collect();
+        // A KeyCoin (2024) is taken the way a touch takes it: it pops up and counts toward the key (review: it used to vanish
+        // uncounted, so the key never came and the door stayed shut).
+        if (it.type() == 2024) {
+            const int id = keyIdOf(it);
+            it.popUp();
+            countKeyCoin(it.x(), it.y(), id);
+        } else {
+            it.collect();
+        }
         ++coins_;
         ++cc_.coins;
         score_ += 200;
@@ -1315,8 +1428,11 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
         const Item::Kind kind = itemKindFor(itemType);
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
-        if (itemType == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }  // a KeyCoin out of a block counts toward the stage counter
         const bool wingedItem = wingedBlockItems_.count(index) != 0;  // ours: the entry has "Winged" (wingedBlockItems_)
+        // A KeyCoin out of a block counts (the key appears on the block). A winged one is not counted here: it comes out as a
+        // placed winged coin and counts once, when it is touched (review: it counted twice, the key came one coin early).
+        if (itemType == 2024 && !(kind == Item::Kind::Coin && wingedItem)) countKeyCoin(tx * T + T / 2.0f, ty * T, index);
+        if (itemType == 2024 && kind == Item::Kind::Coin && wingedItem) wingedKeyOrigin_[(ty - 1) * level_.widthTiles + tx] = index;
         if (kind == Item::Kind::Coin && wingedItem) {
             // A winged coin (Beta 6 #121) is not counted at once: it comes out standing on the block, flapping and hopping
             // like a placed winged coin, and is collected by touch.
@@ -1482,7 +1598,15 @@ void LevelViewer::updateItems() {
             continue;
         }
         if (it.kind() == Item::Kind::Coin) {  // a placed coin (Item::placed): counted like a block's coin
-            it.collect();
+            // A KeyCoin (2024) pops up instead of vanishing (DoorKeyCoin state 7, vy -4.0 [C]) and counts toward the key.
+            const bool keyCoin = it.type() == 2024;
+            if (keyCoin) {
+                const int id = keyIdOf(it);
+                it.popUp();
+                countKeyCoin(it.x(), it.y(), id);
+            } else {
+                it.collect();
+            }
             ++coins_;
             ++cc_.coins;  // clear conditions
             score_ += 200;
@@ -1498,7 +1622,6 @@ void LevelViewer::updateItems() {
             continue;
         }
         it.collect();
-        if (it.type() == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }
         if (it.kind() == Item::Kind::Suit || it.kind() == Item::Kind::Mushroom || it.kind() == Item::Kind::FireFlower)
             // card ItemBox: what he had goes in the box, before the new item applies. An item made from its kind alone has
             // type 0 (block contents, preview items): its kind's item id stands in (Mushroom 2002, Fire Flower 2004).
@@ -1667,10 +1790,52 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
         const int fi0 = costume::isCostumeItem(it.type()) ? costume::kMysteryItemFrame : it.frame(tick_);
         // While the P timer runs, a spinning coin holds frame 1 and a Big Coin holds its first frame
         // (StaticCoin::vfunction223 @00555dc0, BigCoin::vfunction223 @0055c7c0; confirmed).
-        const int fi = pSwitchTicks_ > 0 && it.kind() == Item::Kind::Coin ? 1
+        const int fi = pSwitchTicks_ > 0 && it.kind() == Item::Kind::Coin && it.type() != 2024 ? 1  // KeyCoin: no P read
                       : pSwitchTicks_ > 0 && it.kind() == Item::Kind::BigCoin
                           ? 0x37 + 4 * (it.type() == 2038 ? 1 : it.type() == 2039 ? 2 : 0)
                           : fi0;
+        // A style with ItemSpriteVersion 2 and the item's own I_ sheet (I_Coin, I_Mushroom, I_FireFlower ...): the sheet's
+        // "Idle" animation at the sheet's own speed, first + (timer % (count * delay)) / delay, held on its first frame while
+        // the P timer runs. Demo 2.1 [C]: FUN_0055ff30 picks the I_ sheet by item type (else Item.sprite), and every item
+        // class's frame slot 0x4fc (StaticCoin FUN_004ba690, Mushroom / 1UP / Mystery FUN_004ba120, flowers FUN_004baa40,
+        // SuperStar FUN_004bb370, suits FUN_004c2120, SuperLeaf FUN_004c1b80, BigCoin FUN_004c2c30, Heart FUN_004c3280,
+        // MagicOrb FUN_004c4660, KeyCoin FUN_004be6d0, Clock FUN_004c1330 ...) plays "Idle" through FUN_005a5c30 (FUN_005a5eb0
+        // in the P-switch / 0x4f case). NSMBW's I_Coin: 30 frames, 2 ticks each (#17); the other items: #15 (HD styles drew the
+        // 8-bit Item.sprite). A set costume (2801+N) is not in the I_ table and keeps the Item.sprite shroom (2.1's lookup
+        // misses it). Every coin animates, placed or freed (2.1: +0xe4 == 2 for any StaticCoin whose sheet was found). Delay:
+        // the animation's own, else the one each slot function pushes (FUN_005a5c30 takes it when the animation's +0x28 is
+        // -1) [C]: StaticCoin 8 (004ba6cc), KeyCoin 4 (004be711), every other item 4 (Mushroom 004ba150, BigCoin 004c2cab ...).
+        // Clock: the coins (StaticCoin, BigCoin) use the stage tick ([d4]+0xec) [C]; the others their own +0xe8, taken as
+        // the item's age [I]. Rising out of a block it is cropped like the Item.sprite frames below.
+        if (it.type() > 0 && !costume::isCostumeItem(it.type()) && fi0 >= 0) {
+            if (const ESheet* is = itemSheet(it.type())) {
+                if (const SpriteAnimation* a = is->sheet.animation("Idle"); a && !a->frames.empty()) {
+                    // Stage clock + P-timer hold: StaticCoin 2001 (FUN_004ba690) and the Big Coins 2037-2039 (FUN_004c2c30)
+                    // only. The KeyCoin 2024 is a Kind::Coin too, but its FUN_004be6d0 never reads the P timer and runs on
+                    // its own +0xe8 with delay 4, 2 once touched (state 7) [C] (#15 review: FUN_004be6d0's +0xe4 == 2 branch
+                    // @004be6f7 pushes [esi+0xe8], 4 / 2, 0; the stage clock & 0x1f >> 3 is its Item.sprite branch, Item::frame).
+                    const bool coin = it.type() == 2001 || (it.type() >= 2037 && it.type() <= 2039);
+                    const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay)
+                                         : it.type() == 2001 ? 8 : it.type() == 2024 && it.popping() ? 2 : 4;
+                    const uint64_t n = a->frames.size();
+                    const uint64_t clock = coin ? tick_ : static_cast<uint64_t>(std::max(0, it.age()));
+                    // Only the coins hold their first frame under the P timer (StaticCoin / BigCoin check it; the Mushroom's
+                    // FUN_004ba120 always animates).
+                    const bool hold = pSwitchTicks_ > 0 && coin;
+                    const int cf = a->frames[hold ? 0 : static_cast<size_t>((clock % (n * delay)) / delay)];
+                    if (cf >= 0 && cf < static_cast<int>(is->sheet.frames.size())) {
+                        const SpriteFrame& f = is->sheet.frames[static_cast<size_t>(cf)];
+                        const float top = it.y() - f.oy;
+                        const int h = f.h - it.hiddenRows(top, f.h, it.state() == Item::State::Emerging ? bumpOffset(it.blockTx(), it.blockTy()) : 0);
+                        if (h > 0) {
+                            SDL_Rect src{f.x, f.y, f.w, h};
+                            drawTexture(renderer_, is->tex, &src, worldDst(it.x() - f.ox, top, f.w, h, cx, cy));
+                        }
+                        continue;
+                    }
+                }
+            }
+        }
         if (fi >= static_cast<int>(sheet->frames.size())) {
             if (sheetWithFrame("Item", fi, wsh, wtex)) drawFrame(wsh, wtex, fi, it.x(), it.y(), cx, cy);
             continue;
@@ -2286,6 +2451,9 @@ void LevelViewer::buildStructures() {
         for (PipeTile& pt : pipeTiles_)
             if (pt.obj >= 0 && buried[pt.obj]) pt.overGround = true;
     }
+    // Row 170: each pipe's own cells (tx, ty, PipeTile::obj) for drawStructures' passesThrough, made once per build (not per frame).
+    pipeObjCells_.clear();
+    for (const PipeTile& pt : pipeTiles_) pipeObjCells_.insert({pt.tx, pt.ty, pt.obj});
     // Ground under a pipe drawn in front of it is covered: it does not count as a neighbour when the ground picks its
     // pieces, so the wall a pipe runs into shows its side edge where the pipe meets it (Anthony, NSMBWii 1-1 Goomba Plains:
     // the pipe at X 43 sits on the wall's edge column, which left the visible wall without a side). Ours.
@@ -2636,15 +2804,32 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
                 if (ty < topRow) return true;
             return false;
         };
+        // Beta 6.5 row 170 (Anthony: pipes drew behind jump-through platforms): a pipe that comes out below the platform into
+        // open air passes THROUGH it (a pipe from the ground up through a floating Semi Solid) and stays in front, as 2.1
+        // draws every pipe (45 over the platform's 14 / 15). Only a pipe planted into terrain (platform cells, ground, slopes,
+        // or any tile that blocks: hard blocks, bricks, ? blocks) all the way down to its end is hidden by it. Only the same
+        // pipe's own cells count (PipeTile::obj): a sideways pipe in the air under it does not make it "pass through".
+        const auto passesThrough = [&](const PipeTile& pt) {  // pipeObjCells_: made in buildStructures
+            for (int ty = pt.ty + 1; ty < level_.heightTiles && pipeObjCells_.count({pt.tx, ty, pt.obj}); ++ty) {
+                const size_t c = static_cast<size_t>(ty) * level_.widthTiles + pt.tx;
+                const uint16_t d = c < display_.size() ? static_cast<uint16_t>(display_[c]) : 0;
+                const uint16_t raw = level_.tileAt(pt.tx, ty);
+                const bool terrain = platformAt.count(c) || GroundAutoTile::isGround(d) || isSlopeTile(d) ||
+                                     tileCollision(raw) != TileCollision::None;
+                if (!terrain) return true;
+            }
+            return false;
+        };
         for (const PipeTile& pt : pipeTiles_) {
             if (pt.front != front || pt.overGround || pt.tx < 0 || pt.ty < 0 || pt.tx >= level_.widthTiles || pt.ty >= level_.heightTiles) continue;
             const size_t cell = static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx;
             const int x = pt.tx * T - cx, y = pt.ty * T - cy;
             if (x + T < 0 || x > screenLayout().worldW || y + T < 0 || y > screenLayout().worldH) continue;
-            if (auto it = platformAt.find(cell); it != platformAt.end())
+            if (auto it = platformAt.find(cell); it != platformAt.end()) {
+                const bool through = passesThrough(pt);  // Solid 1027 is ground-like: it hides the pipe either way
                 for (int priority : {14, 15, kSolidDrawPriority})
                     for (const PipeTile* bt : it->second) {
-                        if (bt->priority != priority || (priority != kSolidDrawPriority && !sinksInto(pt, bt->order))) continue;
+                        if (bt->priority != priority || (priority != kSolidDrawPriority && (through || !sinksInto(pt, bt->order)))) continue;
                         int art = priority == kSolidDrawPriority ? platformDrawArt(bt->tileId, bt->tx, bt->ty, bt->order) : bt->tileId;
                         if (art < 0) continue;
                         if (cell < structureSolid_.size() && structureSolid_[cell] == 2 && (art = semiArtTile(bt->tileId)) < 0) continue;
@@ -2652,6 +2837,7 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
                         const SDL_Rect dst{x, y, T, T};
                         drawTexture(renderer_, tiles, &src, &dst);
                     }
+            }
             if (cell >= display_.size()) continue;
             const uint16_t id = static_cast<uint16_t>(display_[cell]);
             if (id == 0 || !(GroundAutoTile::isGround(id) || isSlopeTile(id))) continue;
@@ -3161,6 +3347,8 @@ static double cameraMinY(int levelH) { return std::min(0.0, cameraMaxY(levelH));
 // Peach is offered only where the style (or its base theme) ships a real Peach sheet: the shared Resources/Sprite one does not count.
 // Everyone else is always on the roster (a missing sheet wears Mario's, a missing Yellow Toad the Blue Toad).
 bool LevelViewer::characterAvailable(const std::string& name) const {
+    // Yellow Toad: only with real art of his own in this style (setupLevel's roster lift). Lists hide him like Peach.
+    if (name == "YellowToad") return !styleRules_.noYellowToad;
     if (name != "Peach") return true;
     for (const std::string& dir : spriteDirs_) {
         std::string d = dir;
@@ -4650,6 +4838,49 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
     return it->second.tex && !it->second.sheet.frames.empty() ? &it->second : nullptr;
 }
 
+// I_<Name> item sheets: Demo 2.1's type -> sheet table (_global.c:28434-28529 [C], the same table as the E_ names) and
+// FUN_0055ff30 [C]: an item type (2000-2999) uses its own sheet only with ItemSpriteVersion 2 and when the style has one,
+// else Item.sprite. Looked for in the style's and its BaseTheme's folders: 2.1 loads the I_ table in the same function as the
+// E_ sheets (FUN_00611980, the 0x7d0-0xbb7 loop under ThemeSetting +400 == 2) through the same FUN_00613950 lookup, so the
+// BaseTheme inheritance is the E_ sheets' [I]. Only the version each takes its settings from (itemSpriteDirs_, #17 review):
+// ItemSpriteVersion comes from there, and the v7.25 SMB-clone copies are not that style's 2.1 data.
+const LevelViewer::ESheet* LevelViewer::itemSheet(int type) {
+    if (itemSpriteVersion_ != 2) return nullptr;
+    struct Name { int type; const char* key; };
+    static const Name kNames[] = {
+        {2001, "I_Coin"}, {2002, "I_Mushroom"}, {2003, "I_1UP"}, {2004, "I_FireFlower"}, {2005, "I_SuperStar"},
+        {2018, "I_MegaMushroom"}, {2021, "I_BlueShell"}, {2022, "I_SuperLeaf"}, {2024, "I_KeyCoin"}, {2025, "I_Key"},
+        {2026, "I_WeirdMushroom"}, {2027, "I_PropellerMushroom"}, {2028, "I_Clock"}, {2029, "I_FrogSuit"},
+        {2030, "I_HammerSuit"}, {2031, "I_TanookiSuit"}, {2032, "I_PenguinSuit"}, {2033, "I_IceFlower"},
+        {2034, "I_CloudFlower"}, {2037, "I_10Coin"}, {2038, "I_30Coin"}, {2039, "I_50Coin"}, {2040, "I_Heart"},
+        {2041, "I_HeartContainer"}, {2042, "I_BoomerangFlower"}, {2047, "I_PoisonMushroom"}, {2048, "I_RottenMushroom"},
+        {2049, "I_RottenMushroom"}, {2050, "I_MagicOrb"}, {2051, "I_3UP"}, {2052, "I_BubbleFlower"},
+        {2800, "I_MysteryMushroom"},
+    };
+    // Its own slot in sharedSheets_ (cleared on a style change), keyed by type id: "#item:2001" stays inside std::string's
+    // small buffer, so the per-item, per-frame lookup allocates nothing (3DS); the name table is read only on a miss.
+    char slotBuf[16];
+    std::snprintf(slotBuf, sizeof slotBuf, "#item:%d", type);
+    const std::string slot(slotBuf);
+    auto it = sharedSheets_.find(slot);
+    if (it == sharedSheets_.end()) {
+        const char* key = nullptr;
+        for (const Name& n : kNames) if (n.type == type) { key = n.key; break; }
+        if (!key) return nullptr;
+        ESheet es;
+        for (const std::string& dir : itemSpriteDirs_) {
+            if (!vfs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;
+            try {
+                es.sheet = loadSprite(dir, key);
+                es.tex = textures_->get(es.sheet.image);
+            } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", key, ex.what()); }
+            break;
+        }
+        it = sharedSheets_.emplace(slot, std::move(es)).first;
+    }
+    return it->second.tex && !it->second.sheet.frames.empty() ? &it->second : nullptr;
+}
+
 void LevelViewer::panCamera(double dx) {
     const double maxX = std::max(0, level_.widthTiles * T - screenLayout().worldW);
     camX_ = prevCamX_ = std::clamp(camX_ + dx, 0.0, maxX);
@@ -5095,6 +5326,7 @@ void LevelViewer::tick() {
         // Wall kick (7.8 ControllableObject state 0x13: new vx / vy, facing flipped, then "JumpBig" / "JumpSmall" by size
         // [C]; Demo 2.1 has no wall jump). The ground-jump test below never saw it, so it was silent (AccAppsBlued, Beta 6).
         if (player_.takeWallKick()) playSE(player_.big() ? "JumpBig" : "JumpSmall");
+        if (player_.takeWeirdTop()) playSE("JumpWeirdTop");  // the Weird jump's top (FUN_005df630, vy crosses -1.0 [C])
         // Options > Spin-jump key (Demo 2.1 "Key for Spin-Jump" [C help text]): 1 = Up held as a ground jump starts makes it the
         // spin jump, 2 = that or the Spin button, 0 = the Spin button only. The propeller keeps its own Up + Jump.
         const bool upSpinJump = spinJumpKeyType_ >= 1 && input_.up && hasAbility(ability::SpinJump) && !holding() &&
@@ -5141,6 +5373,7 @@ void LevelViewer::tick() {
             }
             // Propeller jump (Up + Jump, state 0x1f): its entry plays "PropellerFly" instead of the jump sound (Demo 2.1 [C]).
             if (player_.spinning() && form_ == powerup::Form::Propeller) playSE("PropellerFly");
+            else if (player_.weird()) playSE("JumpWeird");  // Weird jump state 0x1e entry (Demo 2.1 FUN_005d2b50 [C])
             else playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
         } else if (spinJumpKeyType_ != 1 && player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
@@ -5178,6 +5411,7 @@ void LevelViewer::tick() {
         if (updateCustomBlocks()) return;  // a Custom Block that kills / hurts on touch (LevelViewerBatch2.cpp)
         if (enterPipe()) return;
         updateKeyFlights();
+        updateKeyTrail();
         if (enterDoor()) return;  // Up on a door / P door (LevelViewerDoors.cpp)
         prevUp_ = input_.up;
         // Checkpoints become the respawn point once touched (MapObject 1008, tile coordinates).
@@ -5452,7 +5686,7 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     // Pixel mode: Mario's screen X is rounded once (followPixel), so he never flickers between two pixels while the
     // camera eases after him. Free (smooth) rendering keeps its float positions.
     // A costume whose art sits off its anchor gets a draw offset (costume::drawOffset; the sweep found them); never the box.
-    const costume::DrawOffset fix = (worn && !roadmapCharacter_ && costume_ >= 0) ? costume::drawOffset(costume_) : costume::DrawOffset{};
+    const costume::DrawOffset fix = (worn && !roadmapCharacter_ && costume_ >= 0) ? costume::drawOffsetFor(costumeSheets_[0]) : costume::DrawOffset{};  // [0]: the mirrored copy has the same rows
     const float gs = player_.giant() ? 2.0f : 1.0f;  // giant: the offset scales with the sprite
     // Side-view climb art: he hangs on one side of the stem with his front hand on it (SMB1), not centred over it.
     // Drawing only (the box stays). The back view stays centred.
@@ -5713,6 +5947,9 @@ void LevelViewer::render(double alpha) {
         drawRoadmap(cx, cy);
         tintOn();
     }
+    // Level text without IsFront: 46 in Demo 2.1 (event default), above the main tiles and platform tops (33), so it comes
+    // after drawPlatforms; it used to be drawn inside drawObjects and jump-through platforms covered it (#31).
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawWarpZoneText(cx, cy, false);
     // Demo 2.1 order [C] (docs/layer_order.md): items 47, enemies 59, Yoshi 61, Mario 67 (his worn helmet 69 with him), vehicles /
     // helmets 69, projectiles and Yoshi's tongue 70, MapObjectPipe and the Goal Post's right post 71, main-layer / stage liquid
     // 73-74, Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under

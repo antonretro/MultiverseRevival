@@ -1751,7 +1751,8 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         // with "(not in this style)": the level then plays as Mario (StyleRules::characterAllowed).
         Field ch{"MVRCharacter", "Character", Field::Choice};
         for (const char* n : character::kNames) {
-            if (std::string_view(n) == "Peach" && !viewer_.characterAvailable(n)) continue;  // Beta 6 #24a: no Peach without real art
+            // Beta 6 #24a: no Peach without real art; Yellow Toad the same way (b65 review: not listed at all, no "(not in this style)")
+            if ((std::string_view(n) == "Peach" || std::string_view(n) == "YellowToad") && !viewer_.characterAvailable(n)) continue;
             ch.options.push_back(viewer_.styleRules().characterAllowed(n) && viewer_.characterAvailable(n) ? std::string(n) : std::string(n) + " (not in this style)");
         }
         add(std::move(ch));
@@ -3740,6 +3741,12 @@ bool Editor::autoSaveNow() {
 // Resources/Sprite (docs/editor.md, confirmed). A "DesignPalette<Theme>.png" is used when a style has one (ours: none
 // of the shipped data does). Reloaded when the stage's style or theme changes.
 SDL_Texture* Editor::paletteSheet() {
+    // Fast path (every palette icon asks, every frame): nothing changed since the last call -> the same sheet, without the
+    // key strings below. Row 159's art decision is redone when the style's textures were reloaded (a `false` made before the
+    // MapObject sheet was there must not stick).
+    if (paletteTex_ && !paletteName_.empty() && paletteFastGen_ == viewer_.texturesGeneration() &&
+        paletteFastStyle_ == viewer_.styleName() && paletteFastTheme_ == viewer_.themeName())
+        return paletteClean_ ? paletteClean_ : paletteTex_->get(paletteName_);
     std::string key = viewer_.themeName();
     for (const auto& d : viewer_.styleSpriteDirs()) key += "|" + d;
     if (!paletteTex_ || key != paletteKey_) {
@@ -3757,6 +3764,9 @@ SDL_Texture* Editor::paletteSheet() {
     if (paletteKey_ + "|" + name != paletteCleanKey_) {
         paletteCleanKey_ = paletteKey_ + "|" + name;
         paletteSlotEmpty_.clear();
+        paletteArtIcon_.clear();
+        paletteArtCells_.clear();
+        paletteArtGen_ = ~0ull;
         if (paletteClean_) SDL_DestroyTexture(paletteClean_);
         paletteClean_ = nullptr;
         std::vector<std::string> dirs = viewer_.styleSpriteDirs();
@@ -3818,6 +3828,23 @@ SDL_Texture* Editor::paletteSheet() {
                     if (slot < paletteSlotEmpty_.size()) paletteSlotEmpty_[slot] = any ? 0 : 1;
                 }
             if (s->w / 32 != 16) paletteSlotEmpty_.clear();  // an unusual sheet: no guessing
+            // Beta 6.5 row 159 (platform art = icon): a Lift / Sky Lift / Boss Bridge / River Bridge cell that shows other art
+            // than the style draws gets its icon from the drawn art (LevelViewer::platformIconFromArt). The cells are kept
+            // here; the decision is made below (and again after a texture reload).
+            for (const int type : {6003, 6010, 6005, 1016}) {
+                const PaletteEntry* pe = editorEntry(type);
+                if (!pe || pe->icon < 0 || s->w / 32 != 16) continue;
+                const int cx = (pe->icon % 16) * 32, cy = (pe->icon / 16) * 32;
+                if (cy + 32 > s->h) continue;
+                std::vector<uint32_t> cell(32 * 32);
+                for (int y = 0; y < 32; ++y)
+                    for (int x = 0; x < 32; ++x) {
+                        Uint8 cr, cg, cb, ca;
+                        SDL_GetRGBA(px[(cy + y) * pitch + cx + x], fmt, &cr, &cg, &cb, &ca);
+                        cell[static_cast<size_t>(y) * 32 + x] = (static_cast<uint32_t>(ca) << 24) | (cr << 16) | (cg << 8) | cb;
+                    }
+                paletteArtCells_[type] = std::move(cell);
+            }
             if (changed) {
                 paletteClean_ = SDL_CreateTextureFromSurface(r_, s);
                 if (paletteClean_) SDL_SetTextureBlendMode(paletteClean_, SDL_BLENDMODE_BLEND);
@@ -3826,6 +3853,16 @@ SDL_Texture* Editor::paletteSheet() {
             break;
         }
     }
+    if (paletteArtGen_ != viewer_.texturesGeneration()) {  // row 159: decide with the textures the viewer has now
+        paletteArtGen_ = viewer_.texturesGeneration();
+        paletteArtIcon_.clear();
+        for (const auto& [type, cell] : paletteArtCells_)
+            if (viewer_.platformIconFromArt(type, cell)) paletteArtIcon_.insert(type);
+    }
+    paletteName_ = name;
+    paletteFastStyle_ = viewer_.styleName();
+    paletteFastTheme_ = viewer_.themeName();
+    paletteFastGen_ = viewer_.texturesGeneration();
     if (paletteClean_) return paletteClean_;
     return paletteTex_->get(name);
 }
@@ -4271,7 +4308,15 @@ void Editor::drawUi() {
             const bool pad = PadPrompts::active;
             const std::string keys = pad ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) : std::string("F5 / Esc");
             const float ks = 5.0f, kw = kit::textW(keys, ks, kit::Weight::Bold) + 6, tw = kit::textW("back to editor", ks);
-            const float w = kw + tw + 12, h = 13, x = cv.w - w - 8, y = cv.h - h - 8;  // inside the safe margin
+            const float w = kw + tw + 12, h = 13, x = cv.w - w - 8;
+            float y = cv.h - h - 8;  // inside the safe margin
+            // Beta 6.5 #27: a HUD with a bottom bar (SMB3's panel + 3 item cards) owns the bottom edge: the pill sits just
+            // above the bar instead of over the cards (the bar's top as the HUD draws it, ScreenLayout::bottomBarTopPx).
+            if (const int barUnits = viewer_.hudBottomBarUnits(); barUnits > 0) {
+                ScreenLayout withBar = sl;
+                withBar.bottomBarUnits = barUnits;
+                y = std::min(y, static_cast<float>(withBar.bottomBarTopPx()) / cv.scale - h - 4);
+            }
             kit::roundFill(r_, {x, y, w, h}, h / 2, kit::withAlpha(K.window, 0.78f));
             kit::roundFill(r_, {x + 3, y + 2.5f, kw, h - 5}, 2, K.button);
             kit::textMid(r_, keys, x + 3 + kw / 2, y, h, ks, K.text, kit::Align::Center, kit::Weight::Bold);

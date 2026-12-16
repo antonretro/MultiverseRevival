@@ -74,6 +74,14 @@ bool LevelViewer::computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
     };
     if (type == 6103 || type == 6104) {  // Falling Lift tile (ours, #106): the blue deck, MapObject frames 0x86 (left cap) / 0x88 (right cap)
         const int fi = type == 6103 ? 0x86 : 0x88;  // Demo FUN_004d73a0, Lift.h onceDeck()
+        // Beta 6.5 row 159a: the same rule as play (drawPlatforms): the style's own MapObject sheet's 0x86 / 0x88 when it has
+        // them, else that sheet's normal deck caps 8 / 10. The fan NSMBW sheet stops at frame 133, so the icon came from
+        // another style's sheet (sheetWithFrame) while the placed lift drew the fan pack's own deck.
+        if (const SpriteSheet* own = objectSheet("MapObject")) {
+            SDL_Texture* ot = themedTexture("MapObject", own);
+            const bool once = own->frames.size() > 0x88;
+            if (frameOf(own, ot, once ? fi : (type == 6103 ? 8 : 10))) return true;
+        }
         const SpriteSheet* sheet = nullptr;
         SDL_Texture* t = nullptr;
         return sheetWithFrame("MapObject", fi, sheet, t) && frameOf(sheet, t, fi);

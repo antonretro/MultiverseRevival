@@ -81,6 +81,15 @@ public:
     bool harmful() const { return kind_ == Kind::PoisonMushroom || kind_ == Kind::RottenMushroom; }
     int wingFrame(uint64_t tick) const;  // Rotten (winged) wing frame, or -1
     void collect() { state_ = State::Gone; }
+    // A touched KeyCoin pops up and vanishes like a coin out of a block (Demo 2.1 DoorKeyCoin state 7: vy -4.0, FUN_004bd380
+    // [C]); it is no longer collectable. It is gone once it falls back to the spot it was touched in [I].
+    void popUp() {
+        placed_ = still_ = falling_ = winged_ = false;
+        state_ = State::Active;
+        vy_ = -4.0f;
+        startY_ = y_ + 16.0f;  // the coin tick ends the pop at startY_ - one tile = here
+    }
+    bool popping() const { return kind_ == Kind::Coin && !placed_ && state_ == State::Active; }
     // A POW quake knocks a coin that hangs in its place loose: it falls and stays collectable (Demo 2.1 FUN_005836d0
     // case 5 [C]: coins on screen become falling coins).
     void shakeLoose() { if (placed_ && (kind_ == Kind::Coin || kind_ == Kind::BigCoin)) falling_ = true; }
@@ -126,6 +135,7 @@ public:
     }
     bool collectable() const { return (kind_ != Kind::Coin || placed_) && state_ == State::Active; }
     int frame(uint64_t tick) const;  // frame in Item.sprite
+    int age() const { return timer_; }  // ticks since it appeared (the I_ sheets' own clock, 2.1 item +0xe8 [I])
     // The level's item type it came from (e.g. 2800 Mystery shroom / 2801+N a set costume: a Kind::Mushroom that
     // gives a costume, game/player/Costume.h). 0 = not set.
     void setType(int type) { type_ = type; }

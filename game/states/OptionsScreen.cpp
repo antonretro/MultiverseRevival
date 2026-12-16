@@ -374,7 +374,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
 std::vector<int> OptionsScreen::characterChoices() const {
     std::vector<int> v;
     for (int i = 0; i < character::kCount; ++i)
-        if (i != character::kPeach || peachAvailable) v.push_back(i);
+        if ((i != character::kPeach || peachAvailable) && (i != character::kYellowToad || yellowToadAvailable)) v.push_back(i);
     return v;
 }
 
@@ -1373,18 +1373,34 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         // Controls: the game's actions as chips; the one being pressed right now lights up (a live input test).
         if (tabOf(pitem) == kTabControls) {
             const Uint8* keys = SDL_GetKeyboardState(nullptr);
-            float cx = pv.x + 4, cy = pv.b() - 4 - 2 * 12;
+            // Lay the chips out first, so every row fits inside the box: the rows sit on its bottom edge (it used to start
+            // two rows up, and a 3rd row, "Spin", hung out over the caption). If they would fill more than about half the
+            // box, the chips get tighter padding and gaps.
+            const auto rowsFor = [&](float pad, float gap) {
+                int rows = 1;
+                float x = pv.x + 4;
+                for (int a = 0; a < GameConfig::kActionCount; ++a) {
+                    const float w = kit::textW(GameConfig::actionName(a), kSmall, kit::Weight::Bold) + pad;
+                    if (x + w > pv.r() - 4 && x > pv.x + 4) { x = pv.x + 4; ++rows; }
+                    x += w + gap;
+                }
+                return rows;
+            };
+            const bool tight = rowsFor(8, 3) * 12.0f > pv.h * 0.5f;
+            const float pad = tight ? 4.0f : 8.0f, gap = tight ? 2.0f : 3.0f, rowH = tight ? 11.0f : 12.0f;
+            const int rows = rowsFor(pad, gap);
+            float cx = pv.x + 4, cy = pv.b() - 4 - rows * rowH + (rowH - 10);
             for (int a = 0; a < GameConfig::kActionCount; ++a) {
                 const SDL_Scancode sc = SDL_GetScancodeFromKey(config.keys[static_cast<size_t>(a)]);
                 const bool down = keys && sc != SDL_SCANCODE_UNKNOWN && keys[sc];
                 const std::string name = GameConfig::actionName(a);
-                const float w = kit::textW(name, kSmall, kit::Weight::Bold) + 8;
-                if (cx + w > pv.r() - 4) { cx = pv.x + 4; cy += 12; }
+                const float w = kit::textW(name, kSmall, kit::Weight::Bold) + pad;
+                if (cx + w > pv.r() - 4 && cx > pv.x + 4) { cx = pv.x + 4; cy += rowH; }
                 const FRect chip{cx, cy, w, 10};
                 const float lit = anim::fade(anim::id("opt.key", static_cast<uint32_t>(a) + 1), down ? 1.0f : 0.0f, anim::tFast);
                 kit::roundFill(r, chip, 5, kit::mix(kit::withAlpha(L.bg, 0.85f), L.accent, lit));
                 kit::textMid(r, name, chip.cx(), chip.y, chip.h, kSmall, kit::mix(L.text, L.accentText, lit), kit::Align::Center, kit::Weight::Bold);
-                cx += w + 3;
+                cx += w + gap;
             }
         }
         // Frame: panel-coloured corners outside the rounded edge (the scene stays square inside), then the border.

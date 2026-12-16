@@ -1587,7 +1587,11 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         if (!sh.frames.empty()) rosterHeights.push_back(sh.frames[0].h);
     }
     const int heroScale = heroScaleFor(rosterHeights);
-    const int heroPxW = heroW * heroScale, heroPxH = heroH * heroScale;
+    const int heroPxH = heroH * heroScale;
+    // The hero stands in a box of one size for every style (b65, Anthony: the grey pill changed size per style): 24 x 26 sprite
+    // pixels, the size of nearly every small sheet; only a taller sheet (Yoshi's Island, SML1: 32-34 px) makes it taller.
+    const int tallest = *std::max_element(rosterHeights.begin(), rosterHeights.end());
+    const int heroPxW = std::max(24, heroW) * heroScale, boxPxH = std::max(26, tallest) * heroScale;
     // The row: hero, then "x 5" (or "x" and an infinity mark), centred as one group; its middle halfway down the free space.
     constexpr float kLivesSize = 12;
     const float livesW = infinite_ ? kit::textW("x", kLivesSize, kit::Weight::Display) + 3 + 11
@@ -1619,7 +1623,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     {
         const kit::Opacity op(inHero * 0.55f);
         const float padW = static_cast<float>(groupW) + (arrows ? 2.0f * (sidePromptW + 24.0f) : 24.0f);
-        const float padH = static_cast<float>(heroPxH + 14);
+        const float padH = static_cast<float>(boxPxH + 14);
         kit::roundFill(r, {std::round(cw / 2 - padW / 2), std::round(midY - padH / 2.0f), padW, padH}, padH / 2, 0xA0000000);
     }
     if (slideT_ > 0 && slidePrev_ >= 0)
@@ -1652,7 +1656,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
             rowH = std::max(rowH, sh.frames[0].h);
         }
         constexpr int kGap = 22;
-        const int top = midY + heroPxH / 2 + 9;
+        const int top = midY + boxPxH / 2 + 9;
         const int feet = top + rowH;
         int hx = W / 2 - (static_cast<int>(sheets.size()) - 1) * kGap / 2;
         for (const auto& [sh, cache] : sheets) {
@@ -1666,7 +1670,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
                   kit::Weight::Regular);
     } else if (roster_.size() == 1 && !forcedNote_.empty()) {  // the level forces this hero (Beta 5.1): say so under the row
         const kit::Opacity op(inHero);
-        kit::text(r, forcedNote_, static_cast<float>(W / 2), static_cast<float>(midY + heroPxH / 2 + 8), 8.0f, 0xFFFFE070,
+        kit::text(r, forcedNote_, static_cast<float>(W / 2), static_cast<float>(midY + boxPxH / 2 + 8), 8.0f, 0xFFFFE070,
                   kit::Align::Center, kit::Weight::Regular);
     }
     if (arrows) {  // arrows at the ends of the row, key / pad words centred cleanly under them
@@ -1696,7 +1700,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         for (int h : roster_)
             widest = std::max(widest, kit::textW("Play as " + std::string(character::displayName(character::kNames[static_cast<size_t>(h)])), kBtnText, kit::Weight::Bold));
         const float bw = std::ceil(widest) + 26.0f;
-        const float by = std::round(midY + (heroPxH + 14) / 2.0f + 5.0f);
+        const float by = std::round(midY + (boxPxH + 14) / 2.0f + 5.0f);
         const kit::FRect br{std::round(cw / 2 - bw / 2), by, bw, kBtnH};
         const bool hov = br.contains(ptrX_, ptrY_);
         kit::button(r, anim::id("intro.pick"), br, label, true, {hov, false, true, false}, kit::Icon::Play, kBtnText);

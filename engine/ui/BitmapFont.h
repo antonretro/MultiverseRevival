@@ -65,8 +65,10 @@ public:
     // `shadow` adds the original 1 px down-right shadow first.
     void draw(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y,
               unsigned argb = 0xFFFFFFFF, Align align = Align::Left, bool shadow = false) const;
+    // `outlineArgb`: the Outline style's colour (its alpha follows the text's); black unless a caller matches other art
+    // (a style's HUD words outlined like its own digits, Beta 6.5 row 160).
     void draw(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y, unsigned argb, Align align,
-              Style style) const;
+              Style style, unsigned outlineArgb = kOutlineArgb) const;
     static constexpr unsigned kOutlineArgb = 0xFF000000;
     // A fractional offset (drawing units) for the glyphs of the following draws, so world text moves at sub-pixel positions
     // like sprites (free world pass only; 0, 0 = whole pixels). Set before a world text draw and put back to 0, 0 after.

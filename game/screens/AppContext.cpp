@@ -1738,7 +1738,9 @@ void AppContext::openOptions(ScreenId from) {
     // from the title / main menu, when any installed style ships one (she is then played only in those styles).
     if (from == ScreenId::Pause) {
         options.peachAvailable = viewer.characterAvailable("Peach") && viewer.styleRules().characterAllowed("Peach");
+        options.yellowToadAvailable = viewer.characterAvailable("YellowToad");
     } else {
+        options.yellowToadAvailable = true;  // from the title: he plays in every style with his art
         if (peachInAnyStyle < 0) {
             peachInAnyStyle = 0;
             const StyleCatalog& cat = viewer.catalog();

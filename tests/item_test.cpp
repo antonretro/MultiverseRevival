@@ -245,7 +245,7 @@ int main() {
     }
 
     // B8 Weird form: the Player's jump is higher while the form is on, and back to normal once it is off (a hit
-    // clears the form through LevelViewer::setForm(None), which calls setWeird(false)). Numbers are [guess].
+    // clears the form through LevelViewer::setForm(None), which calls setWeird(false)). Demo 2.1 jump state 0x1e [C].
     {
         auto apexAfterJump = [&](bool weird) {
             Player p;
@@ -257,21 +257,73 @@ int main() {
             float top = p.y();
             for (int t = 0; t < 120; ++t) {
                 p.tick(in, room, g);
-                in.jump = t < 20;  // hold for the rise, then let go
+                in.jump = t < 40;  // hold through the whole rise (the Weird jump rises 33+ ticks), then let go
                 top = std::min(top, p.y());
             }
             return 160.0f - top;
         };
         const float plain = apexAfterJump(false), weird = apexAfterJump(true);
         CHECK(plain > 1.0f, "A normal jump leaves the ground");
-        CHECK(weird > plain * 1.5f, "The Weird form jumps clearly higher than a plain jump");
+        // Demo 2.1 state 0x1e: no gravity while rising, so held through the rise it tops a plain jump (the old x1.5 bar
+        // came from the guessed x1.25 / x0.78 numbers).
+        std::printf("  Weird apex %.1f px, plain apex %.1f px\n", weird, plain);
+        CHECK(weird > plain + 8.0f, "The Weird form (held) jumps higher than a plain jump");
+        // Review B65 #3: a push (the Up + Jump spin jump's vy -4.0, springs, launchers) is its own state, never the Weird
+        // jump, so its height is the same with or without the form (it went ~6 tiles up with no gravity).
+        auto apexAfterPush = [&](bool weird) {
+            Player p;
+            p.setWeird(weird);
+            p.spawn(100, 160);
+            PlayerInput in;
+            for (int i = 0; i < 2; ++i) p.tick(in, room, g);
+            in.jump = true;
+            p.tick(in, room, g);   // a Weird ground jump starts (state 0x1e) ...
+            p.push(p.vx(), -4.0f); // ... and becomes the spin jump the same tick, as LevelViewer does
+            float top = p.y();
+            for (int t = 0; t < 120; ++t) { p.tick(in, room, g); top = std::min(top, p.y()); }
+            return 160.0f - top;
+        };
+        const float spinPlain = apexAfterPush(false), spinWeird = apexAfterPush(true);
+        std::printf("  Up+Jump spin apex: Weird %.1f px, plain %.1f px\n", spinWeird, spinPlain);
+        CHECK(std::fabs(spinWeird - spinPlain) < 0.5f, "Weird + Up+Jump spin = the normal spin height (push ends the Weird jump)");
+        {  // spawn() clears it too (review nit 7)
+            Player p;
+            p.setWeird(true);
+            p.spawn(100, 160);
+            PlayerInput in;
+            for (int i = 0; i < 2; ++i) p.tick(in, room, g);
+            in.jump = true;
+            for (int i = 0; i < 3; ++i) p.tick(in, room, g);
+            p.spawn(100, 160);
+            CHECK(!p.inWeirdJump(), "spawn() ends the Weird jump state");
+        }
         CHECK(std::fabs(apexAfterJump(false) - plain) < 0.01f, "Clearing the Weird form gives the plain jump again");
         Player p;
         p.setWeird(true);
         p.setWeird(false);
         CHECK(!p.weird() && std::fabs(apexAfterJump(false) - plain) < 0.01f, "setWeird(false) restores the plain jump");
-        CHECK(std::fabs(Player::kWeirdJumpScale - 1.25f) < 1e-6f && std::fabs(Player::kWeirdGravityScale - 0.78f) < 1e-6f,
-              "Weird form numbers: jump x1.25, gravity x0.78 ([guess], same as WeirdMarioForm)");
+        CHECK(Player::kWeirdKick == 0.6f && Player::kWeirdCutVy == -1.0f && Player::kWeirdLateGravity == 0.2f &&
+                  Player::kWeirdLateMax == 3.0f && Player::kWeirdFallGravity == 0.5f && Player::kWeirdFallMax == 4.0f &&
+                  Player::kWeirdCutCounter == -27 && Player::kWeirdLateTick == 33,
+              "Weird jump numbers are Demo 2.1's (FUN_005df630, DAT_00c325ec / 00c329d0)");
+        {  // the rise has no gravity: same speed until the first +0.6 kick; JumpWeirdTop once, when vy crosses -1.0
+            Player w;
+            w.setWeird(true);
+            w.spawn(100, 160);
+            PlayerInput hold;
+            for (int i = 0; i < 2; ++i) w.tick(hold, room, g);
+            hold.jump = true;
+            w.tick(hold, room, g);
+            const float v0 = w.vy();
+            w.tick(hold, room, g);
+            CHECK(w.vy() == v0 && v0 < 0.0f, "Weird rise: no gravity between kicks");
+            int tops = 0;
+            for (int t = 0; t < 120; ++t) {
+                w.tick(hold, room, g);
+                if (w.takeWeirdTop()) ++tops;
+            }
+            CHECK(tops == 1, "JumpWeirdTop fires once per Weird jump");
+        }
     }
 
     // Rising out of a block: nothing drawn below the block's bottom edge, even while the block is bumped up.

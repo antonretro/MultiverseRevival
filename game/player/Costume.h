@@ -156,6 +156,11 @@ IdleCheck checkIdle(const Sheet& s);
 // pixels as seen on screen when facing right (mirrored when facing left). The hitbox is never moved, only the drawing. 0 = none.
 struct DrawOffset { float dx = 0, dy = 0; };
 DrawOffset drawOffset(int id);
+// The draw offset for one loaded costume: the hand-set table above first; else, on the shared layout (Costume.sprite), its
+// first Idle frame's feet measured onto the ground line (Beta 6.5 #35: the shared layout anchors one row below the lowest
+// drawn pixel, so those costumes hovered 1 px). At most 2 rows; a costume with its own .sprite keeps its own anchor.
+// Measured once per picture (cached).
+DrawOffset drawOffsetFor(const Sheet& s);
 // Rows from the first frame's top opaque pixel of one animation down to the anchor at the feet, unclamped. 0 if unreadable.
 float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs = {});
 // The sprite's top: the tallest frame of Idle / Walk / Jump (animation names mapped for costume sheets), unclamped.
