@@ -95,6 +95,49 @@ class AdminCli(unittest.TestCase):
         self.assertEqual((day(rows["Other"]["created"]), rows["Other"]["created_approx"]), ("2019-11-17", 1))
         s.db.close()
 
+    def test_set_thumbs(self):
+        # Dec 16 (Anthony: "Many of them also don't have previews"): previews made by the game, attached by sha1 or share code.
+        import json
+        import pathlib
+        import struct
+        import zlib
+        sys.path.insert(0, HERE)
+        from test_server import make_code
+
+        def png(w, h, colour):
+            def chunk(kind, body):
+                return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+            raw = b"".join(b"\x00" + bytes(colour) * w for _ in range(h))
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+        a, b = make_code(), make_code(Title="Other")
+        levels = os.path.join(self.tmp, "levels.jsonl")
+        with open(levels, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"collection": "C", "order": 1, "file": "a.map", "sha1": "aa" * 20, "code": a}) + "\n")
+            fh.write(json.dumps({"collection": "C", "order": 2, "file": "b.map", "sha1": "bb" * 20, "code": b}) + "\n")
+        self.assertEqual(self.run_admin("import-official", levels)[0], 0)
+        s = dbm.Store(self.db)
+        ids = {r["title"]: (r["id"], r["public_code"]) for r in s.db.execute("SELECT id, title, public_code FROM levels WHERE collection='C'")}
+        s.set_thumb(ids["Other"][0], png(8, 8, (1, 2, 3)))  # a level with a preview already
+        s.db.close()
+        d = os.path.join(self.tmp, "thumbs")
+        os.makedirs(d)
+        pathlib.Path(d, "aa" * 20 + ".png").write_bytes(png(416, 240, (10, 200, 30)))   # by sha1
+        pathlib.Path(d, ids["Other"][1] + ".png").write_bytes(png(416, 240, (9, 9, 9)))  # by share code: kept
+        pathlib.Path(d, "cc" * 20 + ".png").write_bytes(png(16, 16, (0, 0, 0)))         # not a level here
+        pathlib.Path(d, "dd" * 20 + ".png").write_bytes(b"not a png")                   # unknown name: no level
+        self.assertIn("would set 1 preview(s); kept 1 existing; no such level 2",
+                      self.run_admin("set-thumbs", d, "--levels", levels, "--dry-run")[1])
+        code, out = self.run_admin("set-thumbs", d, "--levels", levels)
+        self.assertEqual(code, 0, out)
+        self.assertIn("set 1 preview(s); kept 1 existing", out)
+        s = dbm.Store(self.db)
+        self.assertEqual(s.thumb(ids["Test Level"][0]), png(416, 240, (10, 200, 30)))
+        self.assertEqual(s.thumb(ids["Other"][0]), png(8, 8, (1, 2, 3)))
+        s.db.close()
+        self.assertIn("set 2 preview(s)", self.run_admin("set-thumbs", d, "--levels", levels, "--replace")[1])
+
 
 if __name__ == "__main__":
     unittest.main()

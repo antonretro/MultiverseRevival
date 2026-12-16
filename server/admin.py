@@ -22,6 +22,8 @@
   import-official LEVELS.jsonl [--dry-run] [--skip NAME,NAME]   the game's own stages (tools/make_level_upload.py): approved,
                           credited to each file's creator, tagged with collection + source version, and one stage pack per
                           collection (name/creator from collections.json beside it); a level already here is not added twice
+  set-thumbs DIR [--levels LEVELS.jsonl] [--replace] [--dry-run]   attach previews: DIR/<sha1>.png (sha1 + code from the
+                          levels file, default DIR/levels.jsonl) or DIR/<share code>.png; existing previews are kept unless --replace
   stagepacks [pending]    stage packs (Beta 7);  stagepack-approve ID / stagepack-hide ID
   version show | clear | import FILE.json | set --version "1.0 Beta 4" [--build N] [--date D] [--title T] [--page URL]
           [--download windows=URL ...] [--change "line" ...]   the update notice at /version.json (no game files live on the server)
@@ -247,6 +249,59 @@ elif cmd == "import-official":
     print(f"{'would date' if '--dry-run' in rest else 'dated'} {len(dated)} level(s)")
     print(f"{'would add' if '--dry-run' in rest else 'added'} {added}, already here {skipped}, unreadable {bad}"
           + ("" if "--dry-run" in rest else f"; stage packs: {made} new, {len(packs)} filled"))
+elif cmd == "set-thumbs":
+    # Dec 16 (Anthony: "Many of them also don't have previews so fix"): attach preview PNGs to levels already here.
+    # DIR/<sha1>.png (tools/make_level_upload.py sha1, matched through the level code in --levels LEVELS.jsonl, default
+    # DIR/levels.jsonl) or DIR/<share code>.png. A level that already has a preview keeps it unless --replace.
+    import json
+    from mvr_server import levelcode, thumb
+    levels_file = None
+    if "--levels" in rest:
+        i = rest.index("--levels")
+        levels_file = rest[i + 1] if i + 1 < len(rest) else None
+        rest = rest[:i] + rest[i + 2:]
+    dirs = [a for a in rest if not a.startswith("--")]
+    if len(dirs) != 1 or not os.path.isdir(dirs[0]):
+        print("usage: admin.py set-thumbs DIR [--levels LEVELS.jsonl] [--replace] [--dry-run]"); sys.exit(2)
+    levels_file = levels_file or os.path.join(dirs[0], "levels.jsonl")
+    by_sha1 = {}
+    if os.path.exists(levels_file):
+        for line in open(levels_file, encoding="utf-8"):
+            if line.strip():
+                r = json.loads(line)
+                if r.get("sha1") and r.get("code"):
+                    by_sha1[r["sha1"].lower()] = r["code"]
+    dry = "--dry-run" in rest
+    done = kept = missing = bad = 0
+    for name in sorted(os.listdir(dirs[0])):
+        stem, ext = os.path.splitext(name)
+        if ext.lower() != ".png":
+            continue
+        lid = None
+        if stem.lower() in by_sha1:
+            try:
+                dup = s.find_duplicate(levelcode.parse(by_sha1[stem.lower()]).content_hash)
+                lid = dup and dup["id"]
+            except levelcode.LevelCodeError:
+                lid = None
+        elif dbm.normalise_code(stem):
+            lid = s.level_id_by_code(dbm.normalise_code(stem))
+        if not lid:
+            missing += 1
+            continue
+        try:
+            png = thumb.check(open(os.path.join(dirs[0], name), "rb").read())
+        except thumb.ThumbError as e:
+            print(f"  bad {name}: {e}")
+            bad += 1
+            continue
+        if s.thumb(lid) and "--replace" not in rest:
+            kept += 1
+            continue
+        if not dry:
+            s.set_thumb(lid, png)
+        done += 1
+    print(f"{'would set' if dry else 'set'} {done} preview(s); kept {kept} existing; no such level {missing}; refused {bad}")
 elif cmd == "stagepacks":
     for p in s.stagepack_admin(dbm.PENDING if rest[:1] == ["pending"] else None):
         print(f"{p['id']:5d}  {p['status']:9s} {p['name']!r} by {p['creator']!r}" + (f"  [official: {p['collection']}]" if p["collection"] else ""))
