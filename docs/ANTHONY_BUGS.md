@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 71** (target 0) · open 18 · needs-repro 22 · fixed-unshipped 20 · proof-owed 11 · proven 60 (not counted) · updated 2026-12-16
+**Open: 70** (target 0) · open 18 · needs-repro 22 · fixed-unshipped 20 · proof-owed 10 · proven 61 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -112,7 +112,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-44 | Yoshi tongue wrong position (b6-layers16) | Anthony (AccAppsBlued) | proof-owed | draw | — |
 | G-45 | REPEAT: piranha hiding in a block / ground shows below it (b6-sml2level, f02fe3d0) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-45_piranha_hidden_ground_pipe.png (installed Beta 6, build 2318) |
 | G-49 | Ground pound somersaults, too floaty (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-49_pound_trace.txt (accel to 5 px/tick, no drift, 14-tick stall) (installed Beta 6, build 2318) |
-| G-51 | Blue line under the Autumn NSMBDS background (5632ecb4) | Anthony | proof-owed | draw | E:/mvr_tmp/proof_bgfix/autumn_hillside_before_after.png (worker) |
 | A-55 | HUD text black outlines: off by default + toggle (c06938fb) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-55_hud_no_outline.png (installed Beta 6, build 2318) |
 | A-56 | Stomped Galoomba vanishes instantly (409d8c2e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
 | A-57 | Thwomps too eager + flying "football" (Chuck art, 331ec977) | Anthony | proof-owed | play | e6c10184 shots (worker build) |
@@ -140,6 +139,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-132 | Crate debris never disappears (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-132_crate_debris_gone.png (real pound break, debris gone by tick 300) (installed Beta 6, build 2318) |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
+| G-51 | Blue line under the Autumn NSMBDS background (5632ecb4) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-51_autumn_pit_no_blue_band.png + G-51_autumn_pit_bottom.txt: NSMB DS Autumn with a pit: bottom 32 px of the pit columns 0.0% blue (backdrop bottom row stretched) (installed Beta 6, build 2318) |
 | G-36 | SMW goal gate in other styles: freeze + music restarts (b6-items15, 07ce6639) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-36_goalpost_SMB_NSMBWii_frames.png + G-36_goalpost_music.txt: SMW goal gate in SMB and NSMBWii: tape taken, enemy pops, Mario walks on, camera follows (no freeze); disk audio: stage track opening found once at level start, never again after the tape (no restart) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-151_ghost_colour.txt + A-151_options_close_ghost_frames.png: Options (blue) > B > main menu (red): the first frame after B shows the fading Options menu; its colour shift is toward blue (R -19, B +4), not red (installed Beta 6, build 2318) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
