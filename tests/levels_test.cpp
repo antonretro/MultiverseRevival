@@ -376,6 +376,8 @@ int main(int argc, char** argv) {
             if (style.empty() || !StyleCatalog::styleFolders({data.string()}, style).empty()) { playable = row; break; }
         }
         hub.setFocusRow(playable);
+        CHECK(hub.focusedStage() != nullptr, "ONLINE: a stage is focused (an empty list fails here instead of crashing)");
+        if (!hub.focusedStage()) { std::printf("%d failure(s)\n", failures); return 1; }
         const std::string title = hub.focusedStage()->title;
         hub.update(press(&UiInput::confirm));
         CHECK(hub.popupOpen(), "Confirm opens the stage detail");
