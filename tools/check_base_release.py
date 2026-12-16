@@ -25,7 +25,8 @@ import sys
 import zipfile
 import zlib
 
-MEDIA = ('.png', '.ogg', '.mp3', '.wav', '.sf2')
+# Every kind of game media the original Data holds (review: .bmp, .szs, .msbt and .aseprite too), checked by content.
+MEDIA = ('.png', '.ogg', '.mp3', '.wav', '.sf2', '.bmp', '.szs', '.msbt', '.aseprite')
 GITHUB_MAX = 2 * 1024 ** 3
 NEOARC_MENU_SONGS = {'title.ogg', 'title.bgm', 'characterselect.ogg', 'characterselect.bgm', 'stagelist.ogg',
                      'stagelist.bgm', 'creditsmenu.mp3', 'creditsmenu.bgm'}
@@ -45,29 +46,37 @@ def allowed_original(rel):
     return len(p) >= 2 and p[-2] == 'bgm' and p[-1] in NEOARC_MENU_SONGS
 
 
-def path_problem(rel):
-    """Why a path inside a base data pack is not allowed, or None."""
-    p = rel.replace('\\', '/')
-    low = p.lower().split('/')
-    if len(low) == 1:
-        return None if low[0] in ('data_folders.txt',) else None
-    if low[0] == 'ours':
-        if low[-1].startswith('abilitycard') and low[-1].endswith('.png'):
-            return 'Demo 2.1 ability card art (ships in MarioCore)'
-        if 'worldmap' in low and 'art' in low[low.index('worldmap'):]:
-            return 'world map art (ships in MarioCore)'
-        return None
-    if low[0] != 'base':
-        return 'outside Base/ and Ours/ (an original data folder?)'
+def _style_stage_problem(p, low):
+    """The built-in style / stage rule, for Base/ and Ours/ alike: no other style's or stage pack's folder."""
     if 'gamethemes' in low:
         i = low.index('gamethemes')
-        if i + 1 < len(low) and low[i + 1] not in BASE_STYLES:
+        if i + 1 < len(low) - 1 and low[i + 1] not in BASE_STYLES:
             return 'a style that is not built in (%s)' % p.split('/')[i + 1]
+    if len(low) >= 3 and low[1] in ('styles', 'styles.disabled') and low[2].replace(' demo2', '') not in BASE_STYLES:
+        return 'a style that is not built in (%s)' % p.split('/')[2]
     if 'map' in low:
         i = low.index('map')
         if i + 1 < len(low) - 1 and low[i + 1] not in BASE_STAGES:
             return 'stages that are not built in (%s)' % p.split('/')[i + 1]
     return None
+
+
+def path_problem(rel):
+    """Why a path inside a base data pack is not allowed, or None. Ours/ gets the same style / stage rule as Base/ (review:
+    no path under Ours/ goes unchecked), and every media file in either is content-checked (check_media)."""
+    p = rel.replace('\\', '/')
+    low = p.lower().split('/')
+    if len(low) == 1:
+        return None
+    if low[0] == 'ours':
+        if low[-1].startswith('abilitycard') and low[-1].endswith('.png'):
+            return 'Demo 2.1 ability card art (ships in MarioCore)'
+        if 'worldmap' in low and 'art' in low[low.index('worldmap'):]:
+            return 'world map art (ships in MarioCore)'
+        return _style_stage_problem(p, low)
+    if low[0] != 'base':
+        return 'outside Base/ and Ours/ (an original data folder?)'
+    return _style_stage_problem(p, low)
 
 
 def pixel_hash(data):
@@ -181,7 +190,7 @@ def main():
         if os.path.getsize(f) >= GITHUB_MAX:
             problems.append('%s: %.2f GB, GitHub takes files under 2 GB' % (f, os.path.getsize(f) / 1024 ** 3))
     originals = original_hashes(a.play, a.cache)
-    print('original data: %d picture / sound hashes' % len(originals))
+    print('original data: %d media hashes' % len(originals))
     for f in a.files:
         check_blob(os.path.basename(f), open(f, 'rb').read(), originals, problems)
     if a.sums:

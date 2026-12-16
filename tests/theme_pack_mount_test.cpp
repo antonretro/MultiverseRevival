@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "engine/platform/Vfs.h"
+#include "game/packs/Beta6Data.h"
 #include "game/packs/PackMount.h"
 
 namespace fs = std::filesystem;
@@ -138,6 +139,36 @@ int main() {
     CHECK(with.size() == 3 && fs::path(with[1]) == packsDir / "Loose" / "Data" / "v7.8" && with[2] == dirs[1],
           "folder pack's Data/v7.8 goes in front of Data/v7.8");
     CHECK(withFolderPacks(dirs, base.string(), {}) == dirs, "no folder packs: unchanged");
+
+    // Upgrading from Beta 6 (game/packs/Beta6Data.h): an old exe with Data/ beside the game, or in a sibling
+    // "Multiverse Revival*" folder, is found; the running exe, add-ons, packs without Data/ and other folders are not.
+    {
+        const fs::path root = base / "b6";
+        const fs::path game = root / "Multiverse Revival Beta 7";
+        writePak(game / "MultiverseRevival.exe", {{"Ours/x.txt", "new"}});  // the running game: skipped
+        writePak(game / "MultiverseRevival.Wonder.pak", {{"Data/Wonder/w.txt", "w"}});  // an add-on: never
+        writePak(game / "MultiverseRevival-Beta6.exe", {{"Ours/o.txt", "old ours"}, {"Data/SMB3/s.txt", "old smb3"},
+                                                        {"Data/Shared/a.txt", "old a"}, {"Data/LooseDir/l.txt", "old loose"}});
+        writePak(game / "MultiverseRevival.running-20261216.exe", {{"Data/X/x.txt", "x"}});  // ship.ps1's moved-aside copy
+        writeFile(base / "Data" / "LooseDir" / "l.txt", "loose on disk");  // a Data/<X> folder the game has loose
+        writePak(game / "MultiverseRevivalNoData.exe", {{"Ours/o.txt", "only ours"}});
+        writeFile(game / "MultiverseRevivalPlain.exe", "not a pack");
+        writePak(root / "Multiverse Revival Beta 6" / "MultiverseRevival.exe", {{"Data/SMW/w.txt", "old smw"}});
+        writePak(root / "Other Game" / "MultiverseRevival.exe", {{"Data/X/x.txt", "x"}});
+        CHECK(hasOldData(game / "MultiverseRevival-Beta6.exe") && !hasOldData(game / "MultiverseRevivalNoData.exe") &&
+                  !hasOldData(game / "MultiverseRevivalPlain.exe"), "hasOldData reads the index");
+        const std::vector<fs::path> found = findBeta6Data(game, {(game / "MultiverseRevival.exe").string()});
+        CHECK(found.size() == 2, "two Beta 6 data files found");
+        CHECK(found.size() == 2 && found[0].filename() == "MultiverseRevival-Beta6.exe" &&
+                  found[1].parent_path().filename() == "Multiverse Revival Beta 6", "the game folder's own first, then the sibling");
+        // onlyPrefix: its Data/ joins, its Ours/ never does.
+        CHECK(mvr::vfs::mount(game / "MultiverseRevival-Beta6.exe", base, "Data/"), "Beta 6 exe mounts with Data/ only");
+        std::string t;
+        CHECK(mvr::vfs::readText(base / "Data" / "SMB3" / "s.txt", t) && t == "old smb3", "its Data/ file reads");
+        CHECK(!mvr::vfs::exists(base / "Ours" / "o.txt"), "its Ours/ stays out");
+        CHECK(mvr::vfs::readText(base / "Data" / "Shared" / "a.txt", t) && t == "from Aaa", "fill-only: an earlier pack's file wins");
+        CHECK(mvr::vfs::readText(base / "Data" / "LooseDir" / "l.txt", t) && t == "loose on disk", "fill-only: a loose Data folder wins");
+    }
 
     if (failures == 0) std::printf("theme pack mount tests passed\n");
     return failures == 0 ? 0 : 1;

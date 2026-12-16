@@ -108,7 +108,8 @@ private:
 struct ThemePackRow {
     std::string id, kind, name, description;
     uint64_t size = 0;
-    bool installed = false;
+    bool installed = false;  // in use and current
+    bool outdated = false;   // in use, but the list has a newer version: shown "Update", installs like a new pack
 };
 class ThemePacksScreen : public MenuScreenBase {
 public:

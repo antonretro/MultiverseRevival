@@ -159,6 +159,7 @@ struct GameConfig {
     bool tutorialOffered = false;
     bool editorTipsShown = false;
     bool menuTourDone = false;  // "MenuTourDone" (Beta 7): the title's menu tour was shown (or skipped)
+    bool welcomeBackPending = false;  // "WelcomeBackPending" (Beta 7): the Welcome back offer is still to be asked (no list yet: offline)
     // "TextOutline" (ours): the 1 px black outline round text and HUD pictures over the game world (Options > Text outline).
     // 0 Off (default, like 2.1), 1 On (outline). Saved as "On" / "Off"; the old "Auto" loads as Off.
     // an old true / false setting loads as Off.

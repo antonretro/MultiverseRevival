@@ -24,11 +24,11 @@ void ThemePacks::startList() {
         st->ready = false;
     }
     // Installed now: every pack the start-up scan found, plus what was downloaded since (on disk in a ThemePacks folder).
-    std::vector<std::string> have;
-    for (const packs::Installed& p : packs::lastMount().packs) have.push_back(p.manifest.id);
-    for (const std::string& id : a.packFetch.mountedIds()) have.push_back(id);
+    // Beta 7 review: installed = in use AND current against the signed list (an older version shows "Update"); a file
+    // merely on disk (broken, too new for this game) is not "installed".
+    const packs::InstalledVersions installed = a.packFetch.installedVersions();
     const std::vector<fs::path> dirs = packs::themePacksDirs();
-    std::thread([st, have, dirs] {
+    std::thread([st, installed, dirs] {
         packs::PackList list;
         std::string error;
         const fs::path cache = (dirs.empty() ? fs::path(vfs::userDir()) / "ThemePacks" : dirs.front()) / ".list";
@@ -39,6 +39,7 @@ void ThemePacks::startList() {
             error = std::string("The pack list could not be read (") + e.what() + ").";
         }
         std::vector<ThemePackRow> rows;
+        const std::vector<std::string> have = ok ? packs::upToDate(list, installed) : std::vector<std::string>{};
         if (ok)
             for (const packs::ListEntry& e : list.packs) {
                 ThemePackRow r;
@@ -48,8 +49,9 @@ void ThemePacks::startList() {
                 r.description = e.description;
                 r.size = e.size;
                 r.installed = std::find(have.begin(), have.end(), e.id) != have.end();
-                for (const fs::path& d : dirs)
-                    if (std::error_code ec; fs::exists(d / (e.id + ".mvrpack"), ec)) r.installed = true;
+                r.outdated = packs::outdated(list, installed, e.id);
+                for (const fs::path& d : dirs)  // an update already downloaded, used at the next start
+                    if (std::error_code ec; fs::exists(d / (e.id + ".mvrpack.new"), ec)) { r.installed = true; r.outdated = false; }
                 rows.push_back(std::move(r));
             }
         {

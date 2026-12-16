@@ -32,13 +32,12 @@ SpriteSheet tryLoadSheet(const std::string& dir, const std::string& name) {
 constexpr TitleScreen::Item kModes[] = {TitleScreen::kNewGame, TitleScreen::kStageSelect, TitleScreen::kStagePack,
                                         TitleScreen::kChallenge, TitleScreen::kEditor};
 
+bool gAdventure = false;  // TitleScreen::setAdventureAvailable
+
 const char* modeName(int item) {
     switch (item) {
-#ifdef MVR_ADVENTURE
-    case TitleScreen::kNewGame: return "ADVENTURE";
-#else
-    case TitleScreen::kNewGame: return "MULTIPLAYER";  // Beta 7 (Anthony): Adventure's card is co-op, "Coming soon"
-#endif
+    // Beta 7 (Anthony): in the base-only game Adventure's card is co-op, "Coming soon"; with Classic's data it is Adventure.
+    case TitleScreen::kNewGame: return gAdventure ? "ADVENTURE" : "MULTIPLAYER";
     case TitleScreen::kStageSelect: return "LEVELS";
     case TitleScreen::kStagePack: return "STAGE PACK";
     case TitleScreen::kChallenge: return "CHALLENGE";
@@ -92,13 +91,12 @@ TitleScreen::~TitleScreen() {
     if (flagsTex_) SDL_DestroyTexture(flagsTex_);
 }
 
+void TitleScreen::setAdventureAvailable(bool on) { gAdventure = on; }
+bool TitleScreen::adventureAvailable() { return gAdventure; }
+
 const char* TitleScreen::hint(int item) {
     switch (item) {  // ours
-#ifdef MVR_ADVENTURE
-    case kNewGame: return "Classic Adventure: 1-1 to 8-4, 3 save slots";
-#else
-    case kNewGame: return "Co-op multiplayer: coming soon";
-#endif
+    case kNewGame: return gAdventure ? "Classic Adventure: 1-1 to 8-4, 3 save slots" : "Co-op multiplayer: coming soon";
     case kContinue: return "Carry on with a saved game";
     case kStageSelect: return "Your levels, game levels, online";
     case kStagePack: return "Play a pack of stages";
@@ -578,8 +576,7 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         kit::text(r, "?", blk.cx(), blk.y + q * 0.08f, q * 0.8f, kit::argb(0x804000), kit::Align::Center, kit::Weight::Heavy);
         kit::roundFrame(r, blk.inset(-1.6f), 0.8f, 0.8f, kit::argb(0xFFFFFF));
     }
-#ifndef MVR_ADVENTURE
-    if (item == kNewGame) {  // Beta 7: the "Coming soon" ribbon across the top of the Multiplayer card (Anthony)
+    if (item == kNewGame && !gAdventure) {  // Beta 7: the "Coming soon" ribbon across the top of the Multiplayer card (Anthony)
         const float bh = std::max(5.0f, std::round(art.h * 0.17f));
         const FRect band{art.x, art.y + std::round(art.h * 0.08f), art.w, bh};
         kit::fill(r, {band.x, band.b(), band.w, 1.0f}, kit::argb(0x000000, 0x60));
@@ -589,7 +586,6 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         kit::textMid(r, "COMING SOON", band.cx(), band.y, bh, tw > band.w - 2 ? ts * (band.w - 2) / tw : ts, kit::argb(0x5A3000),
                      kit::Align::Center, kit::Weight::Heavy);
     }
-#endif
     // The name strip: solid in the mode's area colour, a darker 1 u lip under it, white heavy name (design pass).
     const float stripH = std::round(rc.h * 0.26f);
     const kit::Argb col = tileColour(item);

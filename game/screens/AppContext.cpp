@@ -8,6 +8,7 @@
 #include "engine/platform/Relaunch.h"
 #include "game/abilities/AbilityCards.h"
 #include <algorithm>
+#include <thread>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -88,6 +89,7 @@
 #include "game/screens/AppContext.h"
 #include "game/packs/PackDownload.h"
 #include "game/packs/PackMount.h"
+#include "game/packs/WelcomeBack.h"
 #include "game/player/Character.h"
 #include "game/screens/Boot.h"
 
@@ -466,7 +468,22 @@ void AppContext::start() {
     syncCreator();
     // What's new (1.0 Beta 4, ours): a welcome screen on the first launch, "What's new in <version>" once after an update
     // (config "LastVersionSeen"; a config from before Beta 4 counts as Beta 3). Options > What's new shows it all.
+    {
+        // Classic Adventure (Beta 7 review): on whenever the Classic pack's data is here (full Data, the Beta 6 data beside
+        // the game); the base-only game shows the "Multiplayer: coming soon" card. Two file checks per data folder, no scan.
+        bool classic = false;
+        for (const std::string& d : args.dataDirs) {
+            const std::filesystem::path p = std::filesystem::path(d) / "Resources" / "Map" / "Classic";
+            classic = classic || mvr::vfs::isFile(p / "StagePack.json") || mvr::vfs::isFile(p / "StagePack.sfmb_stagepack");
+        }
+        mvr::TitleScreen::setAdventureAvailable(classic);
+    }
     if (screen == ScreenId::Title) {
+        // Welcome back (game/packs/WelcomeBack.h): the first start after Beta 6 or older offers the styles of their own levels.
+        // "WelcomeBackPending" (review): LastVersionSeen moves on below, so an offline first start keeps the offer for the
+        // next one; it is cleared once the list has arrived (asked, or nothing to offer).
+        if (mvr::packs::offerWelcomeBack(config.lastVersionSeen, hadConfig, MVR_VERSION)) config.welcomeBackPending = true;
+        if (config.welcomeBackPending || std::getenv("MVR_WELCOME_BACK")) startWelcomeBack();
         using mvr::changelog::Show;
         const Show show = mvr::changelog::decide(config.lastVersionSeen, hadConfig, MVR_VERSION);
         if (show != Show::None) {
@@ -483,6 +500,79 @@ void AppContext::start() {
             saveConfig();
         }
     }
+}
+
+void AppContext::startWelcomeBack() {
+    welcomeStyles.clear();
+    // scanMyLevels lists files only; the style comes from the file (loadMeta). Once, on the upgrade's first start.
+    for (mvr::LevelInfo& lv : mvr::scanMyLevels(saveDir)) {
+        if (!lv.metaLoaded) mvr::loadMeta(lv);
+        if (!lv.broken) welcomeStyles.push_back(lv.style);
+    }
+    const std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
+    if (welcomeStyles.empty() || dirs.empty()) {  // no saved levels: nothing of theirs to bring back, now or later
+        if (config.welcomeBackPending) { config.welcomeBackPending = false; saveConfig(); }
+        return;
+    }
+    auto st = std::make_shared<WelcomeBackFetch>();
+    welcomeFetch = st;
+    const std::filesystem::path cache = dirs.front() / ".list";
+    // Detached: a slow network never holds up the game or its shutdown; the shared state outlives either side.
+    std::thread([st, cache] {
+        mvr::packs::PackList list;
+        std::string error;
+        const bool ok = mvr::packs::fetchPackList(mvr::packs::defaultListUrl(), cache, list, error);
+        if (!ok) SDL_Log("Welcome back: no pack list (%s)", error.c_str());
+        std::lock_guard<std::mutex> lock(st->mu);
+        st->list = std::move(list);
+        st->ok = ok;
+        st->done = true;
+    }).detach();
+}
+
+void AppContext::tickWelcomeBack() {
+    if (!welcomeFetch || screen != ScreenId::Title) return;  // asked at the title only (after What's new, name, icon)
+    mvr::packs::PackList list;
+    bool gotList = false;
+    {
+        std::lock_guard<std::mutex> lock(welcomeFetch->mu);
+        if (!welcomeFetch->done) return;
+        gotList = welcomeFetch->ok;
+        if (gotList) list = welcomeFetch->list;
+    }
+    welcomeFetch.reset();  // once per start
+    if (!gotList) return;  // offline: "WelcomeBackPending" stays, the next start asks
+    if (config.welcomeBackPending) { config.welcomeBackPending = false; saveConfig(); }  // asked now (or nothing to offer)
+    const std::vector<std::string> have = mvr::packs::upToDate(list, packFetch.installedVersions());
+    const mvr::packs::WelcomeBackOffer offer = mvr::packs::welcomeBackOffer(
+        list, welcomeStyles, have, [this](const std::string& s) { return !mvr::StyleCatalog::styleFolders(args.dataDirs, s).empty(); });
+    if (offer.empty()) return;
+    askYesNo(mvr::packs::welcomeBackQuestion(offer), "Not now", "Download all (" + mvr::packs::sizeText(offer.bytes) + ")",
+             [this, ids = offer.ids](bool yes) {
+                 if (yes) {
+                     if (packFetch.start(ids)) gameToasts.push("Downloading your styles... you can keep playing.", false);
+                     else gameToasts.push("A download is already running.", false);
+                 }
+                 screen = ScreenId::Title;
+             }, mvr::kit::Icon::Cloud);
+}
+
+// While packs download (Welcome back, the missing-pack prompt, the Theme Packs screen): a pill at the top with the pack's
+// name and a bar, over every screen, so the player can keep playing and still see it.
+void AppContext::drawDownloadProgress(SDL_Renderer* r) {
+    const std::string text = packFetch.progressText();
+    if (text.empty()) return;
+    namespace kit = mvr::kit;
+    kit::loadFonts(r);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& lk = kit::look();
+    const float w = std::min(cv.w - 16.0f, 300.0f), h = 26.0f, x = (cv.w - w) / 2, y = 6.0f;
+    kit::roundFill(r, {x, y, w, h}, h / 2, 0xE0181A20u);
+    kit::text(r, text, x + 12, y + 4, 9, lk.text);
+    const float bx = x + 12, bw = w - 24, by = y + h - 8;
+    kit::roundFill(r, {bx, by, bw, 3}, 1.5f, 0x40FFFFFFu);
+    kit::roundFill(r, {bx, by, std::max(3.0f, bw * packFetch.progress()), 3}, 1.5f, lk.accent);
+    kit::end(r);
 }
 
 void AppContext::runLoop() {
@@ -965,7 +1055,7 @@ void AppContext::startLevel(size_t index) {
         // packs, and with a style missing goes back to the list until it arrives.
         askYesNo(q, "Play anyway", "Download", [this, ids, styleMissing](bool yes) {
             if (yes && packFetch.start(ids))
-                gameToasts.push(styleMissing ? "Downloading... play the level again when it is done." : "Downloading...", false);
+                gameToasts.push(styleMissing ? "Downloading... a message says when it is ready." : "Downloading...", false);
             if (yes && styleMissing) { backFromFailedLoad(); return; }  // its style comes first: back to the list meanwhile
             beginLevelPlay();
         }, mvr::kit::Icon::Cloud);
@@ -1283,7 +1373,10 @@ void AppContext::openChallenge() {
 void AppContext::ensureAdvPath() {
     if (advPathBuilt) return;
     ensurePacks();
-    if (!packs.empty()) advPath = mvr::adventure::buildPath(packs[mvr::defaultStagePack(packs)]);
+    // Only the real Classic pack (Beta 7 review): the base game's default pack is Candy Nights, whose stages are also named
+    // 1-1.., and Adventure is Classic's campaign.
+    for (const mvr::StagePackInfo& p : packs)
+        if (p.hasPackFile && std::filesystem::path(p.dir).filename() == "Classic") { advPath = mvr::adventure::buildPath(p); break; }
     advPathBuilt = true;
 }
 
