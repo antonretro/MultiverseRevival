@@ -497,6 +497,20 @@ void Editor::drawRibbonBar() {
             const float w = anim::ease(anim::id("ribbonTabW"), static_cast<float>(h.rc.w - 10), anim::kSnappy);
             kit::roundFill(r_, {x, kTitleH + kTabsH - 2.0f, w, 1.5f}, 0.75f, K().accent);
         }
+    // Classic: the MapEditor group boxes first, so the palette cells and their drop-down marks sit on top of the bars.
+    if (classic)
+        for (const DockHit& h : hits) {
+            const std::string& c = h.cmd;
+            if (c.rfind("rgroup:", 0) != 0) continue;
+            const kit::FRect box{h.rc.x - 3.0f, static_cast<float>(top) + 1.5f, h.rc.w + 6.0f, kBodyH - 3.0f};
+            kit::fill(r_, {box.x, box.y, box.w, 0.5f}, kit::argb(0xFFFFFF));
+            kit::fill(r_, {box.x, box.y, 0.5f, box.h}, kit::argb(0xFFFFFF));
+            kit::fill(r_, {box.x + box.w - 0.5f, box.y, 0.5f, box.h}, kit::argb(0xC5CAD1));
+            kit::fill(r_, {box.x, box.y + box.h - 0.5f, box.w, 0.5f}, kit::argb(0xC5CAD1));
+            kit::fill(r_, {box.x + 0.5f, h.rc.y + 0.5f, box.w - 1.0f, box.y + box.h - h.rc.y - 1.0f}, kit::argb(0xBFCDDB));
+            kit::textMid(r_, kit::fit(c.substr(7), kTiny, h.rc.w - 2.0f), h.rc.x + h.rc.w / 2.0f, h.rc.y + 0.5f, h.rc.h, kTiny,
+                         kit::argb(0x000000), kit::Align::Center);
+        }
     std::vector<PaletteEntry> dropVariants;
     UiRect dropFrom{};
     int cellNo = 0;
@@ -511,7 +525,7 @@ void Editor::drawRibbonBar() {
                 const kit::FRect b{static_cast<float>(h.rc.x), static_cast<float>(h.rc.y) + 2.0f, static_cast<float>(h.rc.w),
                                    static_cast<float>(top - h.rc.y) - 1.5f};
                 if (on) {
-                    kit::fill(r_, {b.x, b.y, b.w, b.h + 1.0f}, kit::argb(0xF7F7F7));
+                    kit::fill(r_, {b.x, b.y, b.w, b.h + 1.0f}, kit::argb(0xF0F0F0));
                     kit::fill(r_, {b.x, b.y, b.w, 0.5f}, kit::argb(0xA0A0A0));
                     kit::fill(r_, {b.x, b.y, 0.5f, b.h + 0.5f}, kit::argb(0xA0A0A0));
                     kit::fill(r_, {b.x + b.w - 0.5f, b.y, 0.5f, b.h + 0.5f}, kit::argb(0xA0A0A0));
@@ -575,15 +589,7 @@ void Editor::drawRibbonBar() {
                 if (base == "erase") key = "E";
                 hoverName_ = label + (key.empty() ? std::string() : "  [" + key + "]");
             }
-        } else if (c.rfind("rgroup:", 0) == 0 && classic) {  // MapEditor group: a framed box, its name on a bar
-            const kit::FRect box{h.rc.x - 3.0f, static_cast<float>(top) + 1.5f, h.rc.w + 6.0f, kBodyH - 3.0f};
-            kit::fill(r_, {box.x, box.y, box.w, 0.5f}, kit::argb(0xFFFFFF));
-            kit::fill(r_, {box.x, box.y, 0.5f, box.h}, kit::argb(0xFFFFFF));
-            kit::fill(r_, {box.x + box.w - 0.5f, box.y, 0.5f, box.h}, kit::argb(0xC5CAD1));
-            kit::fill(r_, {box.x, box.y + box.h - 0.5f, box.w, 0.5f}, kit::argb(0xC5CAD1));
-            kit::fill(r_, {box.x + 0.5f, h.rc.y + 0.5f, box.w - 1.0f, box.y + box.h - h.rc.y - 1.0f}, kit::argb(0xBFCDDB));
-            kit::textMid(r_, kit::fit(c.substr(7), kTiny, h.rc.w - 2.0f), h.rc.x + h.rc.w / 2.0f, h.rc.y + 0.5f, h.rc.h, kTiny,
-                         kit::argb(0x000000), kit::Align::Center);
+        } else if (c.rfind("rgroup:", 0) == 0 && classic) {  // drawn before the cells (above)
         } else if (c.rfind("rgroup:", 0) == 0) {
             kit::textMid(r_, kit::fit(c.substr(7), kTiny, h.rc.w - 2.0f), h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h, kTiny, K().textDim, kit::Align::Center);
             kit::fill(r_, {h.rc.x + h.rc.w + 3.0f, static_cast<float>(top + 4), 0.5f, kBodyH - 8.0f}, K().border);

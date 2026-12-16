@@ -19,8 +19,8 @@ const EditorLook kLooks[Count] = {
     // Classic = neoarc's MapEditor (Demo 2.1 MarioMapEditor.exe, an MFC ribbon program), colours measured from a
     // screenshot of it (Anthony, Dec 16: "classic should just be the editor"): F0F0F0 panels, ABABAB around the level,
     // A0A0A0 edges, black text, Windows blue selection. The ribbon's tab strip and group bars: EditorRibbon.cpp.
-    {"Classic", 0xABABAB, 0xF0F0F0, 0xFBFBFB, 0xA0A0A0, 0x000000, 0x595959, 0x0063B1, 0xFFFFFF, 0x3399FF, 0xCCE8FF,
-     0xB00000, 0xC2C2C2, 0x003C74, 0xFFD800, 1, false},
+    {"Classic", 0xABABAB, 0xF0F0F0, 0xFBFBFB, 0xA0A0A0, 0x000000, 0x4A4A4A, 0x0063B1, 0xFFFFFF, 0x3399FF, 0xCCE8FF,
+     0xB00000, 0x8A8A8A, 0x003C74, 0xFFD800, 1, false},
     {"High Contrast", 0x000000, 0x000000, 0x000000, 0xFFFFFF, 0xFFFFFF, 0xE0E0E0, 0xFFFF00, 0x000000, 0x00FFFF, 0x0000B0,
      0xFF4040, 0xFFFFFF, 0xFFFF00, 0xFFFF00, 2, false},
     // The game's own orange windows (UIElement panels) with warm chrome around them.
@@ -98,7 +98,11 @@ double contrast(uint32_t a, uint32_t b) {
 }
 
 void applyToKit(int id) {
-    const EditorLook& t = at(id);
+    // Game menus (Options > UI theme) never take the editor's MapEditor palette (Anthony: Classic is the editor only;
+    // menus stay Modern): UI theme Classic keeps the menus' earlier grey Windows colours, dark-mode cutoff unchanged.
+    static const EditorLook kMenuClassic{"Classic", 0xABA8A0, 0xD4D0C8, 0xC8C4BC, 0x808080, 0x000000, 0x404040, 0x0A246A,
+                                         0xFFFFFF, 0x316AC5, 0xE8E4DC, 0xB00000, 0xA0A0A0, 0x0A246A, 0xFFD800, 1, false};
+    const EditorLook& t = id == Classic ? kMenuClassic : at(id);
     kit::Shapes sh;
     sh.pills = sh.roundIcons = !(id == Classic || id == RetroOrange);
     sh.squareWindows = !sh.pills;  // Classic box style: square windows too, no rounded corners anywhere (Anthony)
