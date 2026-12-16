@@ -554,7 +554,7 @@ void AppContext::tickWelcomeBack() {
                      else gameToasts.push("A download is already running.", false);
                  }
                  screen = ScreenId::Title;
-             }, mvr::kit::Icon::Cloud);
+             }, mvr::kit::Icon::Cloud, /*yesFirst*/ true);  // "Download all" is the primary button; Back still = Not now
 }
 
 // While packs download (Welcome back, the missing-pack prompt, the Theme Packs screen): a pill at the top with the pack's
@@ -1481,8 +1481,8 @@ void AppContext::importOldLevels() {
 }
 
 void AppContext::askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then,
-                          mvr::kit::Icon icon) {
-    ask.open(q, no, yes, icon);
+                          mvr::kit::Icon icon, bool yesFirst) {
+    ask.open(q, no, yes, icon, yesFirst);
     askThen = std::move(then);
     screen = ScreenId::Ask;
 }

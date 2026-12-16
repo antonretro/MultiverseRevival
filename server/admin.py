@@ -24,6 +24,8 @@
                           collection (name/creator from collections.json beside it); a level already here is not added twice
   set-thumbs DIR [--levels LEVELS.jsonl] [--replace] [--dry-run]   attach previews: DIR/<sha1>.png (sha1 + code from the
                           levels file, default DIR/levels.jsonl) or DIR/<share code>.png; existing previews are kept unless --replace
+  set-meta LEVELS.jsonl [--dry-run]   fill the style (game_theme) of levels already here that have none, matched by
+                          each row's code: its own GameTheme, else SMB (the game's rule); a style already set is kept
   stagepacks [pending]    stage packs (Beta 7);  stagepack-approve ID / stagepack-hide ID
   version show | clear | import FILE.json | set --version "1.0 Beta 4" [--build N] [--date D] [--title T] [--page URL]
           [--download windows=URL ...] [--change "line" ...]   the update notice at /version.json (no game files live on the server)
@@ -224,6 +226,7 @@ elif cmd == "import-official":
         seen.add(info.content_hash)
         info.title = (info.title or os.path.splitext(r.get("file", ""))[0])[:80]
         info.creator = (info.creator or "neoarc")[:40]
+        info.game_theme = levelcode.resolved_style(info.game_theme)  # no GameTheme: SMB, as the game plays it
         if "--dry-run" in rest:
             added += 1
             continue
@@ -302,6 +305,48 @@ elif cmd == "set-thumbs":
             s.set_thumb(lid, png)
         done += 1
     print(f"{'would set' if dry else 'set'} {done} preview(s); kept {kept} existing; no such level {missing}; refused {bad}")
+elif cmd == "set-meta":
+    # Dec 16 (coordinator): official levels imported with no GameTheme showed no style badge and the style filter missed
+    # them. Fills game_theme on levels already here, matched by the code of each LEVELS.jsonl row (make_level_upload.py,
+    # one row per file sha1): the level's own GameTheme, else SMB (the game's rule). A style already set is never changed.
+    import json
+    from mvr_server import levelcode
+    files = [a for a in rest if not a.startswith("--")]
+    if len(files) != 1:
+        print("usage: admin.py set-meta LEVELS.jsonl [--dry-run]"); sys.exit(2)
+    dry = "--dry-run" in rest
+    done = already = missing = bad = 0
+    seen = set()
+    for line in open(files[0], encoding="utf-8"):
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        if not r.get("code"):
+            bad += 1
+            continue
+        try:
+            info = levelcode.parse(r["code"])
+        except levelcode.LevelCodeError:
+            bad += 1
+            continue
+        if info.content_hash in seen:  # the 2.1 and 7.8 copies of one level count once
+            continue
+        seen.add(info.content_hash)
+        dup = s.find_duplicate(info.content_hash)
+        if not dup:
+            missing += 1
+            continue
+        style = levelcode.resolved_style(info.game_theme)
+        if dry:
+            row = s.db.execute("SELECT game_theme FROM levels WHERE id=?", (dup["id"],)).fetchone()
+            changed = not (row and row["game_theme"])
+        else:
+            changed = s.fill_game_theme(dup["id"], style)
+        if changed:
+            done += 1
+        else:
+            already += 1
+    print(f"{'would set' if dry else 'set'} {done} style(s); already set {already}; no such level {missing}; unreadable {bad}")
 elif cmd == "stagepacks":
     for p in s.stagepack_admin(dbm.PENDING if rest[:1] == ["pending"] else None):
         print(f"{p['id']:5d}  {p['status']:9s} {p['name']!r} by {p['creator']!r}" + (f"  [official: {p['collection']}]" if p["collection"] else ""))

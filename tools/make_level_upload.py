@@ -169,6 +169,8 @@ def main():
             for k in ('code', 'title', 'creator', 'style', 'theme', 'error', 'next'):
                 if k in j:
                     r[k] = j[k]
+            if r['ok'] and not (r.get('style') or '').strip():
+                r['style'] = 'SMB'  # no GameTheme: the game plays it as SMB (LevelLibrary.cpp); the server's set-meta agrees
         # Play order (the stage pack's order on the server): from InitialStage along each stage's NextStageName, the way the
         # game plays a pack (PlayModes.cpp nextStage); stages off the chain follow in file-name order.
         by_col = {}

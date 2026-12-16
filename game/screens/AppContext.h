@@ -170,7 +170,8 @@ struct AppContext {
     bool openLevelOrToast(size_t index);
     void backFromFailedLoad();  // after a failed play load: no run, back to the hub / My Levels / title
     void askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then,
-                  mvr::kit::Icon icon = mvr::kit::Icon::Warning);  // the badge picture (Restart now: Reset)
+                  mvr::kit::Icon icon = mvr::kit::Icon::Warning,  // the badge picture (Restart now: Reset)
+                  bool yesFirst = false);  // Yes starts focused = the primary button (Welcome back's "Download all")
     // Import from an older version (B3d): pick the old game's Mario.exe, copy its levels into MyLevels, say what happened.
     void importOldLevels();
     bool tutorialReady();

@@ -310,9 +310,10 @@ class ConfirmDialog : public MenuScreenBase {
 public:
     enum class Action { None, Yes, No };
 
-    // `icon`: the badge's picture (Warning by default; Reset for "Restart now").
+    // `icon`: the badge's picture (Warning by default; Reset for "Restart now"). `yesFirst` (Beta 7, Welcome back): focus
+    // starts on Yes, which then draws as the primary button; only for an offer where Yes is the safe, expected answer.
     void open(std::string question, std::string no = "No, It's mistake!", std::string yes = "Yes, Please!",
-              kit::Icon icon = kit::Icon::Warning);
+              kit::Icon icon = kit::Icon::Warning, bool yesFirst = false);
     void pointer(int x, int y, bool click);  // window-UI coordinates
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
