@@ -94,6 +94,10 @@ function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
     try { $item = Get-Item -LiteralPath $buildPath -ErrorAction Stop; while ($item) { if ($item.LinkType -eq 'Junction' -or $item.LinkType -eq 'SymbolicLink') { $buildPath = @($item.Target)[0] + $buildPath.Substring($item.FullName.Length); break }; $item = $item.Parent } } catch {}
     $buildDrive = $buildPath.Substring(0, 1).ToUpper()
     $checks = @(@{ Drive = $buildDrive; Need = 5GB })
+    # (2026-12-16) Also every other drive the command names (cmake --build E:/mvr_build_beta7 run from a C: worktree slipped
+    # past the E: floor, because only the current folder's drive was checked).
+    $named = @($Cmd | Where-Object { $_ -match '^[A-Za-z]:[\\/]' } | ForEach-Object { $_.Substring(0, 1).ToUpper() } | Sort-Object -Unique)
+    foreach ($d in $named) { if ($d -ne $buildDrive -and $d -ne 'C') { $checks += @{ Drive = $d; Need = 5GB } } }
     if ($buildDrive -ne 'C') { $checks += @{ Drive = 'C'; Need = 2GB } }
     foreach ($c in $checks) {
         $freeNow = (Get-PSDrive $c.Drive -ErrorAction SilentlyContinue).Free
