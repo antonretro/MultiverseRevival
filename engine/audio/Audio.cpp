@@ -296,6 +296,9 @@ std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {
     const bool isPath = name.find_first_of("/\\") != std::string::npos;
     const std::string path = isPath ? name : lib_.findMusic(name, bgmDirs_);
     if (path.empty()) { SDL_Log("Audio: no BGM \"%s\"", name.c_str()); return nullptr; }
+    // Which file a track name became (Beta 6.5 #16: proof that a theme plays its own music; bug reports name the file).
+    // Once per load: a cached track is not logged again.
+    SDL_Log("Audio: BGM \"%s\" -> %s", name.c_str(), path.c_str());
     std::shared_ptr<Music> m = takePrepared(path);  // decoded in the background already (theme picker / playBGMAsync)
     if (!m) {
         std::vector<uint8_t> bytes;
