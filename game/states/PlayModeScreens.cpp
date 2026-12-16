@@ -888,6 +888,7 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
     const std::vector<int> vis = shown();
     // D-pad zones (TV box test, N-12): a remote has no Y / L / R, so the tabs (above the list) and the footer's Install all /
     // Select all / Install (below it) are reached with Up / Down and stepped with Left / Right; OK presses.
+    if ((zone_ == 1 || zone_ == 2) && (in.prevTab || in.nextTab)) zone_ = 0;  // review: L / R still change the tab from any zone
     if (zone_ == 2) {  // the kind tabs
         const int nt = static_cast<int>(tabs_.size());
         if (in.left || in.right) {
@@ -917,7 +918,7 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
         }
         if (tab < 0 && filt < 0 && toggle < 0 && !inst && !all && !sel) { sound_ = hover; return Action::None; }
         zone_ = 0;
-    } else if (!vis.empty() && (in.up && focus_ == 0)) {
+    } else if (in.up && (vis.empty() || focus_ == 0)) {  // review: an empty filter list still reaches the tabs
         zone_ = 2;
         sound_ = MenuSound::Move;
         return Action::None;

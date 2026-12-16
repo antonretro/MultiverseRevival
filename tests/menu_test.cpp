@@ -20,6 +20,7 @@
 #include "engine/platform/Screen.h"
 #include "engine/platform/Relaunch.h"
 #include "engine/ui/ButtonGlyph.h"
+#include "engine/platform/GamePad.h"
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -89,18 +90,36 @@ int main(int, char**) {
                   tp.toInstall() == std::vector<std::string>{"C"},
               "Theme Packs: Right on the tabs opens Costumes; Install all there installs its pack");
     }
-    {  // N-6 (TV box test): the menu tour's Skip is reachable with the D-pad
+    {  // The menu tour on PC (review of beb6b703: keep the old keys): Right = next page, Left = back a step, Down reaches Skip
         TitleScreen t;
         t.startTour();
         t.update(press(&UiInput::right));
-        CHECK(t.touring() && t.tourStep() == 0, "Tour: Right only focuses Next, it does not turn the page");
-        t.update(press(&UiInput::confirm));
-        CHECK(t.touring() && t.tourStep() == 1, "Tour: OK on Next goes to the next step");
+        CHECK(t.touring() && t.tourStep() == 1, "Tour (PC): Right turns the page");
         t.update(press(&UiInput::left));
-        CHECK(t.touring() && t.tourStep() == 1, "Tour: Left focuses Skip");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::TourDone && !t.touring(), "Tour: OK on Skip ends the tour");
+        CHECK(t.touring() && t.tourStep() == 0, "Tour (PC): Left goes back a step");
+        t.update(press(&UiInput::left));
+        CHECK(t.touring() && t.tourStep() == 0, "Tour (PC): Left on the first step stays (never skips)");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::None && t.tourStep() == 1, "Tour (PC): Enter = Next");
+        t.update(press(&UiInput::down));
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::TourDone && !t.touring(), "Tour (PC): Down focuses Skip, Enter skips");
+        t.startTour();
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::None && t.tourStep() == 1,
+              "Tour: a new tour opens on Next, not on the last tour's Skip");
         t.startTour();
         CHECK(t.update(press(&UiInput::cancel)) == TitleScreen::Action::TourDone, "Tour: Back still ends it");
+    }
+    {  // N-6 (TV box test): on a TV box the remote's Left / Right move between Skip and Next
+        mvr::PadPrompts::tvBox = true;
+        TitleScreen t;
+        t.startTour();
+        t.update(press(&UiInput::right));
+        CHECK(t.touring() && t.tourStep() == 0, "Tour (TV): Right only focuses Next, it does not turn the page");
+        t.update(press(&UiInput::confirm));
+        CHECK(t.touring() && t.tourStep() == 1, "Tour (TV): OK on Next goes to the next step");
+        t.update(press(&UiInput::left));
+        CHECK(t.touring() && t.tourStep() == 1, "Tour (TV): Left focuses Skip");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::TourDone && !t.touring(), "Tour (TV): OK on Skip ends the tour");
+        mvr::PadPrompts::tvBox = false;
     }
     {
         TitleScreen t;

@@ -439,14 +439,21 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
     }
     if (tour_ >= 0) {  // the menu tour: Left / Right move between Skip and Next, confirm presses the focused one,
                        // a click presses the one clicked, Back ends it (TV box test, N-6: D-pad could never reach Skip)
+        // Review (beb6b703): the PC keys stay as before - Right = next page, Left = back a step. Only a TV box's remote
+        // (PadPrompts::tvBox) uses Left / Right to move between Skip and Next. Up / Down reach Skip everywhere.
         const bool last = tour_ + 1 >= tourSteps();
         if (last) tourOnSkip_ = false;  // the last step has only "Let's play!"
-        if (!last && (in.left || in.right)) {
-            const bool want = in.left;
+        const bool tv = PadPrompts::tvBox;
+        if (!last && ((tv && (in.left || in.right)) || in.up || in.down)) {
+            const bool want = tv && (in.left || in.right) ? in.left : !tourOnSkip_;
             if (want != tourOnSkip_) { tourOnSkip_ = want; sound_ = MenuSound::Move; }
             return Action::None;
         }
-        const bool next = tourNext_ || (in.confirm && !tourOnSkip_);
+        if (!tv && in.left) {
+            if (tour_ > 0) { --tour_; tourOnSkip_ = false; sound_ = MenuSound::Move; }
+            return Action::None;
+        }
+        const bool next = tourNext_ || (in.confirm && !tourOnSkip_) || (!tv && in.right);
         const bool skip = tourSkip_ || in.cancel || (in.confirm && tourOnSkip_);
         tourNext_ = tourSkip_ = false;
         if (skip || (next && tour_ + 1 >= tourSteps())) {
@@ -1122,6 +1129,7 @@ void TitleScreen::startTour() {
     leave_ = kLeaveFrames;
     tour_ = 0;
     tourNext_ = tourSkip_ = false;
+    tourOnSkip_ = false;  // review: a new tour opens on Next, never on the Skip left from the last one
 }
 
 void TitleScreen::drawTour(SDL_Renderer* r) const {

@@ -41,7 +41,11 @@ public class MultiverseActivity extends SDLActivity {
             PendingIntent pi = PendingIntent.getActivity(a, 4142, i, flags);
             AlarmManager am = (AlarmManager) a.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return false;
-            am.set(AlarmManager.RTC, System.currentTimeMillis() + 600, pi);
+            // Exact (review): an inexact alarm may be batched and fire many seconds later on some boxes. 1.5 s leaves the
+            // old process time to save and exit first.
+            final long at = System.currentTimeMillis() + 1500;
+            if (Build.VERSION.SDK_INT >= 19) am.setExact(AlarmManager.RTC, at, pi);
+            else am.set(AlarmManager.RTC, at, pi);
             return true;
         } catch (Exception e) {
             return false;
