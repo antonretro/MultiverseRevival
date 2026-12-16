@@ -14,6 +14,7 @@ struct NavState {
     bool editorPicking = false;      // the editor's Open list (level pictures) is up
     bool askOverMap = false;         // the yes / no question is over the world map
     bool askOverPause = false;       // the yes / no question is over a paused stage (Pause > Options > Restart now)
+    bool packsOverEditor = false;    // Theme Packs was opened from the editor's style picker: the edit level is behind it
 };
 
 struct ScreenFlags {

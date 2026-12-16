@@ -117,6 +117,24 @@ int main() {
             std::printf("FAIL: Ask over the title: overTitle %d pausesMusic %d (want 1 0)\n", t.overTitle, t.pausesMusic);
         }
     }
+    // Beta 7 review (blocker): Theme Packs opened from the editor's "Get more styles..." must not run the title demo on the
+    // viewer, which holds the edit level (tickAttract would pan it, openAttract would replace it and lose unsaved edits).
+    {
+        NavState nav;
+        nav.packsOverEditor = true;
+        const ScreenFlags f = flagsFor(Screen::ThemePacks, nav);
+        ++checked;
+        if (f.overTitle || f.attractFade) {
+            ++failures;
+            std::printf("FAIL: Theme Packs over the editor: overTitle %d attractFade %d (want 0 0)\n", f.overTitle, f.attractFade);
+        }
+        nav.packsOverEditor = false;  // from the title it is as before
+        ++checked;
+        if (!flagsFor(Screen::ThemePacks, nav).overTitle) {
+            ++failures;
+            std::printf("FAIL: Theme Packs from the title: overTitle 0 (want 1)\n");
+        }
+    }
     // b6-polish3: the yes / no questions are the top layer (AppFrame draws a closing menu's fade under them), from the title
     // and over a paused stage alike; no other screen is.
     for (int s = 0; s < kScreenCount; ++s)

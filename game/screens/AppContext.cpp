@@ -378,6 +378,7 @@ ScreenFlags AppContext::flags() const {
     nav.editorPicking = editor && editor->picking();
     nav.askOverMap = askOverMap;
     nav.askOverPause = askOverPause;
+    nav.packsOverEditor = packsReturn == ScreenId::Editor;
     return flagsFor(screen, nav);
 }
 
@@ -612,8 +613,9 @@ std::string AppContext::mountPacksAwaitingNeeds() {
     };
     std::string out;
     if (!ready.empty()) out += " " + join(ready) + (ready.size() == 1 ? " is" : " are") + " ready to use too.";
-    if (!restart.empty() && !packsNeedRestart) out += " Restart the game to use " + join(restart) + ".";
-    return out;  // with packsNeedRestart the toast already says "Restart the game to use it."
+    // Always named (review): with packsNeedRestart the title's mount (tickPackFileAsk) has no download toast saying it.
+    if (!restart.empty()) out += " Restart the game to use " + join(restart) + ".";
+    return out;
 }
 
 void AppContext::tickPackFileAsk() {
