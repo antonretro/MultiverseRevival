@@ -530,6 +530,16 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(ed.findButton("ptab:Properties", tx, ty), "GH-20: the Properties tab");
             const dock::Node* pg = d.groupOf(dock::Panel::Properties);
             const bool wasDocked = pg && !d.isFloating(pg);
+            {  // a wobble of at most 6 units never lifts the panel (a click)
+                click(ed, tx, ty);  // the tab shown first: the wobble's own click must then change nothing
+                const std::string before = d.save().dump();
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 3, ty + 2));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 6, ty - 6));
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, tx + 6, ty - 6));
+                CHECK(d.save().dump() == before, "GH-20: a 6-unit wobble on a tab is a click: the layout is unchanged");
+            }
+            // 9 units lifts it, but letting go over its own docked group changes nothing
             ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
             ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 4, ty + 2));
             ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 9, ty + 3));
@@ -559,6 +569,27 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, screenLayout().uiW - 1, ty));
             fg = d.groupOf(dock::Panel::History);
             CHECK(fg && !d.isFloating(fg), "GH-20: a window let go on the right edge docks there");
+            // A floating window with two tabs, moved by its empty header and docked: both tabs, same order, same one shown.
+            CHECK(d.toggleFloat(dock::Panel::History), "GH-20: float History for the two-tab window");
+            dock::Node* two = d.groupOf(dock::Panel::History);
+            CHECK(two && d.dockTo(dock::Panel::Minimap, two->id, dock::Side::Centre), "GH-20: Minimap joins it as a tab");
+            d.activate(dock::Panel::History);
+            ed.renderUi();
+            two = d.groupOf(dock::Panel::History);
+            int mx = 0, my = 0;
+            const bool tabs2 = two && d.isFloating(two) && two->tabs.size() == 2 && ed.findButton("ptab:Minimap", mx, my);
+            const int hx = mx + 28;  // past the last tab, left of the header's own buttons
+            CHECK(tabs2 && hx < two->rc.r() - 30, "GH-20: the two-tab window has empty header space to grab");
+            if (tabs2 && hx < two->rc.r() - 30) {
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, hx, my));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, hx + 20, my));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, screenLayout().uiW - 1, my));
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, screenLayout().uiW - 1, my));
+                const dock::Node* g2 = d.groupOf(dock::Panel::History);
+                CHECK(g2 && !d.isFloating(g2) && g2 == d.groupOf(dock::Panel::Minimap) && g2->tabs.size() == 2 &&
+                          g2->tabs[0] == dock::Panel::History && g2->tabs[1] == dock::Panel::Minimap && g2->active == 0,
+                      "GH-20: the whole window docks: both tabs, same order, History still shown");
+            }
         }
         CHECK(!d.remove(dock::Panel::Palette) || !d.shown(dock::Panel::Palette), "Close the palette panel");
         ed.setShellPreset(0);  // Window > Reset layout
@@ -1710,6 +1741,23 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             }
         if (!fits) std::printf("  clipped ribbon:%s\n", where.c_str());
         CHECK(fits, "Home, General, View and a palette tab's Tools group show whole at 1280x720 and 1920x1080, every UI size");
+        // Small screens (review): the 3DS bottom screen and a phone in landscape still show the Tools group whole and a
+        // fair share of palette cells beside it on a palette tab.
+        for (const auto& [w, h] : {std::pair<int, int>{320, 240}, {780, 360}}) {
+            ed.setUiScale(2);
+            screenLayout().update(w, h);
+            ed.tick();
+            int x = 0, y = 0;
+            if (ed.findButton("rtab:3", x, y)) click(ed, x, y);
+            ed.tick();
+            ed.renderUi();
+            bool tools = true;
+            for (const char* id : {"cmd:select", "cmd:erase", "cmd:draw", "cmd:pan"})
+                tools = tools && ed.findButton(id, x, y) && x >= 0 && x < screenLayout().uiW;
+            const int cells = ed.ribbonVisiblePaletteCells();
+            std::printf("  %dx%d: ribbon %d units wide, %d palette cells shown\n", w, h, screenLayout().uiW, cells);
+            CHECK(tools && cells >= 6, "Small screen: the Tools group shows whole and at least 6 palette cells beside it");
+        }
         ed.setUiScale(2);
         screenLayout() = savedLayout;
         ed.tick();
@@ -1958,6 +2006,9 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                                        "customblocks", "zoomin", "grid", "hidetiles", "locktiles", "uiplus", "keys", "about", "objects"})
                     if (onTab(t, id) && !seen.insert(id).second) once = false;
             CHECK(once && seen.size() == 20, "Every Home / General / View button is in exactly one of the three tabs");
+            const std::vector<std::string> twice = ed.ribbonButtonsInTwoTabs();  // every id, not only the 20 above
+            for (const std::string& id : twice) std::printf("  ribbon button in two tabs: %s\n", id.c_str());
+            CHECK(twice.empty() && ed.ribbonButtonsInHomeTabs() >= 30, "No id of Home / General / View is in two of them (all ids)");
         }
         CHECK(ed.findButton("rtab:3", bx, by) && (click(ed, bx, by), ed.tick(), ed.renderUi(), ed.findButton("cmd:select", bx, by)) &&
                   ed.findButton("cmd:erase", bx, by) && ed.findButton("cmd:pan", bx, by),
