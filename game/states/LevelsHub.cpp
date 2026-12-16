@@ -3157,7 +3157,9 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
     const float tw = std::min(avail, kit::tabsWidth(items, kBody, iconsOnly));
     const float tabsH = pixel_ ? 14.0f : 15.0f;
     std::vector<FRect> rects;
-    kit::tabs(r, anim::id("lv.tabs"), {x, cy - tabsH / 2, tw, tabsH}, items, static_cast<int>(tab_), hoverTab_, &rects, kBody, iconsOnly);
+    // N-13: pad focus on the strip = the kit's lighter selected pill (a rim in the accent green vanished on the green header)
+    kit::tabs(r, anim::id("lv.tabs"), {x, cy - tabsH / 2, tw, tabsH}, items, static_cast<int>(tab_), hoverTab_, &rects, kBody, iconsOnly,
+              popup_ == Popup::None && zone_ == Zone::Tabs);
     for (int t = 0; t < kTabCount; ++t) tabRects_[t] = t < static_cast<int>(rects.size()) ? rects[static_cast<size_t>(t)] : FRect{};
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     std::string q = f.title;
@@ -3337,7 +3339,6 @@ void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     float rad = kit::rCard;
     if (popup_ == Popup::None) {
         if (zone_ == Zone::List && rimTarget_.w > 0) target = rimTarget_;
-        else if (zone_ == Zone::Tabs) target = tabRects_[static_cast<int>(tab_)];  // N-13: the focus rim on the open tab
         else if (zone_ == Zone::Bar) {
             target = barRects_[barFocus_];
             rad = barFocus_ == kBarSearch && !compact_ ? target.h / 2 : kit::pressR(target);  // pills / circles (design pass)
