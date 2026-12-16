@@ -121,6 +121,37 @@ def left_out(kind, rel):
     return kind != 'costume' and '/resources/sprite/costumes/' in rel.lower()
 
 
+# MarioCore's pack.json "notice": the game shows it on the title, the credits and the pack's info only while MarioCore is
+# installed (by UI language; "en" when the language has none). The base game has no Nintendo line at all.
+# A pack whose content changed after its first upload gets a higher version, or installed copies never update (review:
+# Mario Core 1.0 had no notice; 1.1 adds it and the Classic icons). --version still sets every other pack's.
+PACK_VERSIONS = {'MarioCore': '1.1'}
+
+
+def pack_version(pack_id, default):
+    v = PACK_VERSIONS.get(pack_id)
+    if not v:
+        return default
+    as_tuple = lambda t: tuple(int(x) for x in t.split('.') if x.isdigit())
+    return v if as_tuple(v) > as_tuple(default) else default
+
+
+NINTENDO_NOTICE = {
+    'en': 'Mario and related characters are trademarks of Nintendo. This is a free fan project, not affiliated with or endorsed by Nintendo.',
+    'es': 'Mario y los personajes relacionados son marcas registradas de Nintendo. Este es un proyecto de fans gratuito, sin afiliación ni respaldo de Nintendo.',
+    'pt': 'Mario e personagens relacionados são marcas registradas da Nintendo. Este é um projeto gratuito de fãs, sem afiliação ou endosso da Nintendo.',
+    'fr': 'Mario et les personnages associés sont des marques de Nintendo. Ceci est un projet de fans gratuit, ni affilié ni approuvé par Nintendo.',
+    'de': 'Mario und verwandte Figuren sind Marken von Nintendo. Dies ist ein kostenloses Fanprojekt, nicht mit Nintendo verbunden oder von Nintendo unterstützt.',
+    'it': 'Mario e i personaggi correlati sono marchi di Nintendo. Questo è un progetto amatoriale gratuito, non affiliato né approvato da Nintendo.',
+    'nl': 'Mario en verwante personages zijn handelsmerken van Nintendo. Dit is een gratis fanproject, niet verbonden aan of goedgekeurd door Nintendo.',
+    'ja': 'マリオおよび関連キャラクターは任天堂の商標です。これは無料のファンプロジェクトであり、任天堂とは関係がなく、承認も受けていません。',
+    'ko': '마리오 및 관련 캐릭터는 닌텐도의 상표입니다. 이것은 무료 팬 프로젝트이며 닌텐도와 제휴하거나 보증받지 않았습니다.',
+    'zh-Hans': '马力欧及相关角色是任天堂的商标。这是一个免费的粉丝项目，与任天堂无关，也未获其认可。',
+    'zh-Hant': '瑪利歐及相關角色是任天堂的商標。這是一個免費的粉絲專案，與任天堂無關，也未獲其認可。',
+    'ar': 'ماريو والشخصيات المرتبطة به علامات تجارية لشركة نينتندو. هذا مشروع مجاني من المعجبين، غير تابع لنينتندو ولا معتمد منها.',
+}
+
+
 class Group:
     def __init__(self, pid, kind, name, folders, styles, credits, description=''):
         self.id, self.kind, self.name = pid, kind, name
@@ -627,12 +658,14 @@ def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
                 z = zlib.compress(data, 9)
                 w.add(rel, 1, z, len(data)) if len(z) < len(data) else w.add(rel, 0, data, len(data))
     manifest = {
-        'format': 1, 'id': g.id, 'kind': g.kind, 'name': g.name, 'version': args.version,
+        'format': 1, 'id': g.id, 'kind': g.kind, 'name': g.name, 'version': pack_version(g.id, args.version),
         'gameVersion': args.game_version, 'styles': g.styles,
         # MarioCore: every style (their art and sounds fall back to it) and every pack that links into it.
         'requires': [] if g.kind == 'core' else ['MarioCore'] if links or g.kind == 'style' else [],
         'credits': g.credits, 'description': g.description or default_description(g),
     }
+    if g.id == 'MarioCore':  # the Nintendo notice lives here, never in the base game (TV box test, Dec 16)
+        manifest['notice'] = NINTENDO_NOTICE
     icon = os.path.join(args.out, 'icons', g.id + '.png')
     if os.path.isfile(icon):
         manifest['icon'] = 'icon.png'
@@ -829,7 +862,7 @@ def main():
         if write and not os.path.isfile(icon):
             make_icon(args.play, g, icon)  # IconError stops the run: no pack without a real icon
         entry = dict(old.get(g.id, {}))
-        name = '%s-%s.mvrpack' % (g.id, args.version)
+        name = '%s-%s.mvrpack' % (g.id, pack_version(g.id, args.version))
         for console in variants:
             out = os.path.join(args.out, 'packs', '3ds' if console else '', name)
             if not write:  # MarioCore only to fill core_links: reuse the built file's index is not enough, so rebuild to a temp

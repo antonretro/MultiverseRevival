@@ -1,6 +1,7 @@
 #include "game/screens/BugReportDialog.h"
 #include <algorithm>
 #include <filesystem>
+#include "engine/platform/OpenLink.h"
 #include "engine/ui/Anim.h"
 #include "game/states/GalleryScreen.h"
 
@@ -67,8 +68,8 @@ void BugReportDialog::press(Act a) {
             anim::cue(UiSfx::Ok);
             break;
         }
-        case Act::OwnDiscord: SDL_OpenURL(ownUrl_.c_str()); anim::cue(UiSfx::Ok); break;
-        case Act::Community: SDL_OpenURL(communityUrl_.c_str()); anim::cue(UiSfx::Ok); break;
+        case Act::OwnDiscord: links::open(ownUrl_); anim::cue(UiSfx::Ok); break;  // no browser: link + QR code (N-21)
+        case Act::Community: links::open(communityUrl_); anim::cue(UiSfx::Ok); break;
         case Act::Close: active_ = false; anim::cue(UiSfx::Back); break;
     }
 }

@@ -87,6 +87,19 @@ static void manifestTests() {
     CHECK(parseManifest("\xEF\xBB\xBF{\"id\":\"A\"}", m, err) && m.name == "A" && m.format == 0, "BOM skipped, name defaults to id");
     CHECK(parseManifest(R"({"id":"Old","author":"YH2014_FR"})", m, err) && m.credits.size() == 1 && m.credits[0].name == "YH2014_FR",
           "legacy author becomes a credit");
+    // "notice" (Mario Core's Nintendo line, TV box test): a plain string is English; an object is by UI language.
+    CHECK(parseManifest(R"({"id":"MarioCore","notice":"Trademark line."})", m, err) && noticeFor(m, "es") == "Trademark line.",
+          "notice string: shown in every language");
+    CHECK(parseManifest(R"({"id":"MarioCore","notice":{"en":"EN line","es":"ES line"}})", m, err) && noticeFor(m, "es") == "ES line" &&
+              noticeFor(m, "ja") == "EN line",
+          "notice by language, English when the language has none");
+    CHECK(parseManifest(R"({"id":"SMB3"})", m, err) && noticeFor(m, "en").empty(), "no notice: nothing shown");
+    // Review: a Mario Core built before the notice field (version 1.0, never updated) still shows the Nintendo line.
+    CHECK(parseManifest(R"({"id":"MarioCore","kind":"core","version":"1.0"})", m, err) &&
+              noticeFor(m, "en") == std::string(kNintendoNotice),
+          "old Mario Core without \"notice\": the Nintendo line anyway");
+    CHECK(parseManifest(R"({"id":"OtherCore","kind":"core"})", m, err) && noticeFor(m, "en").empty(),
+          "a fan-made core pack without a notice: no Nintendo line");
     CHECK(!parseManifest("{not json", m, err) && err == "not valid JSON", "bad JSON refused");
     CHECK(!parseManifest(R"({"name":"x"})", m, err) && err == "no id", "missing id refused");
     CHECK(!parseManifest(R"({"id":"../evil"})", m, err), "path id refused");

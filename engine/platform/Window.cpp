@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include "engine/platform/GamePad.h"
 #include "engine/render/RenderTarget.h"
 #include "engine/render/TextureCache.h"
 #include <SDL.h>
@@ -94,6 +95,7 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
     mvr::screenLayout().tvSafe = true;  // the TV picture: keep the HUD inside the overscan margin
 #elif defined(__ANDROID__)
     mvr::screenLayout().tvSafe = SDL_IsAndroidTV() == SDL_TRUE;  // TV boxes (leanback); phones and handhelds keep 2%
+    if (mvr::screenLayout().tvSafe) mvr::PadPrompts::setTvBox();  // the remote's D-pad: pad words in every hint
 #endif
     vsync_ = vsync;
     worldW_ = kVirtualWidth;

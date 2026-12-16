@@ -13,6 +13,7 @@
 #include <thread>
 #include <nlohmann/json.hpp>
 
+#include "engine/ui/Lang.h"
 #include "game/update/UpdateCheck.h"
 
 namespace fs = std::filesystem;
@@ -408,7 +409,20 @@ bool parseManifest(std::string_view json, Manifest& out, std::string& error) {
         }
     }
     if (!out.author.empty() && out.credits.empty()) out.credits.push_back({out.author, ""});
+    if (auto it = j.find("notice"); it != j.end()) {
+        if (it->is_string() && !it->get<std::string>().empty()) out.notice["en"] = it->get<std::string>();
+        else if (it->is_object())
+            for (const auto& [lang, text] : it->items())
+                if (text.is_string() && !text.get<std::string>().empty()) out.notice[lang] = text.get<std::string>();
+    }
     return true;
+}
+
+std::string noticeFor(const Manifest& m, const std::string& lang) {
+    if (m.notice.empty()) return m.id == "MarioCore" ? mvr::lang::tr(kNintendoNotice) : std::string();  // never a fan-made core
+    if (auto it = m.notice.find(lang); it != m.notice.end()) return it->second;
+    if (auto it = m.notice.find("en"); it != m.notice.end()) return it->second;
+    return m.notice.begin()->second;
 }
 
 bool isPackFileName(std::string_view name) {

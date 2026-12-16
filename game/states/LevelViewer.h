@@ -478,6 +478,10 @@ public:
     const std::string& styleName() const { return level_.gameTheme; }
     uint64_t texturesGeneration() const { return texturesGen_; }  // bumps when the style's textures are replaced (caches key on it)
     const std::vector<std::string>& dataDirs() const { return dataDirs_; }
+    // A style pack installed while the game runs brought a data folder that was missing at start (N-14): the new full list
+    // (the primary folder stays first). Styles, sounds and sprites are found through it from the next openLevel; the chosen
+    // character's sprites are read again now. The game levels list (levelFiles_) is not rescanned (the hub has its own).
+    void setDataDirs(std::vector<std::string> dirs);
     // Editor "Hide from screen": skip drawing tiles / objects.
     void setHidden(bool tiles, bool objects) { hideTiles_ = tiles; hideObjects_ = objects; }
     std::string currentFile() const;     // path of the open level ("" for a new, unsaved one)

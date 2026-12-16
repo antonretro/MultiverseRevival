@@ -205,7 +205,7 @@ void AppContext::onPad(const mvr::PadEvent& p) {
     }
     // "Bug report saved": d-pad moves, A presses, B / Back closes. Releases fall through to the game so a
     // button held when the dialog opened is let go (no stuck run / drag after Close).
-    if (bugDialog.active() && p.down) {
+    if ((bugDialog.active() || linkPanel.active()) && p.down) {  // N-21: the link panel takes the same keys
         switch (p.button) {
             case DpadUp: ui.up = true; break;
             case DpadDown: ui.down = true; break;
@@ -381,7 +381,7 @@ void AppContext::backEsc(SDL_Event& e) {
     up.type = SDL_KEYUP;
     up.key.state = SDL_RELEASED;
     SDL_PushEvent(&up);
-    mvr::PadPrompts::active = false;
+    mvr::PadPrompts::keyboardUsed();  // a click: key words again (not on a TV box)
 }
 
 bool AppContext::pollEvents() {
@@ -514,24 +514,22 @@ bool AppContext::pollEvents() {
                 kitDemo.key(SDLK_ESCAPE);
             continue;
         }
-        if (bugDialog.active()) {  // "Bug report saved" owns the keys and the mouse while it is open (pads: onPad)
+        if (bugDialog.active() || linkPanel.active()) {  // "Bug report saved" / the N-21 link panel own the keys and the mouse (pads: onPad)
             if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
                 SDL_Event h = e;
                 window.toUi(h);
                 const bool motion = e.type == SDL_MOUSEMOTION;
-                bugDialog.pointer(motion ? h.motion.x : h.button.x, motion ? h.motion.y : h.button.y,
-                                  !motion && h.button.button == SDL_BUTTON_LEFT);
+                const int px = motion ? h.motion.x : h.button.x, py = motion ? h.motion.y : h.button.y;
+                const bool click = !motion && h.button.button == SDL_BUTTON_LEFT;
+                if (linkPanel.active()) linkPanel.pointer(px, py, click);
+                else bugDialog.pointer(px, py, click);
                 continue;
             }
             if (e.type == SDL_KEYDOWN && !e.key.repeat) {
+                // Review: a TV remote's Back / OK keys too (the Android remap below never reaches an open overlay).
                 const SDL_Keycode sym = e.key.keysym.sym;
-                const int action = config.actionForKey(sym);
-                if (sym == SDLK_UP || action == mvr::GameConfig::kUp) ui.up = true;
-                if (sym == SDLK_DOWN || action == mvr::GameConfig::kDown) ui.down = true;
-                if (sym == SDLK_LEFT || action == mvr::GameConfig::kLeft) ui.left = true;
-                if (sym == SDLK_RIGHT || action == mvr::GameConfig::kRight) ui.right = true;
-                if (sym == SDLK_RETURN || sym == SDLK_z || sym == SDLK_SPACE) ui.confirm = true;
-                if (sym == SDLK_ESCAPE || sym == SDLK_x || sym == SDLK_BACKSPACE) ui.cancel = true;
+                mvr::LinkPanel::keyToUi(sym, config.actionForKey(sym), mvr::GameConfig::kUp, mvr::GameConfig::kDown,
+                                        mvr::GameConfig::kLeft, mvr::GameConfig::kRight, ui);
                 continue;
             }
             // Key / mouse releases fall through to the game: a key or drag held when the dialog opened must

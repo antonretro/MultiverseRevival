@@ -15,11 +15,45 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#elif defined(__ANDROID__)
+#include <jni.h>
 #endif
 
 namespace mvr::relaunch {
 
 namespace {
+bool g_exitAfterQuit = false;
+#if defined(__ANDROID__)
+// N-14: com.antonretro.multiverse.MultiverseActivity.canRestart() / scheduleRestart(activity), through the activity's class
+// loader (as game/screens/BugReport.cpp). withActivity: scheduleRestart(Activity) else canRestart().
+bool callActivity(bool schedule) {
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
+    if (!activity) return false;
+    bool out = false;
+    jclass actCls = env->GetObjectClass(activity);
+    jmethodID getLoader = env->GetMethodID(actCls, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject loader = getLoader ? env->CallObjectMethod(activity, getLoader) : nullptr;
+    jclass loaderCls = env->FindClass("java/lang/ClassLoader");
+    jmethodID loadClass = env->GetMethodID(loaderCls, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+    jstring cname = env->NewStringUTF("com.antonretro.multiverse.MultiverseActivity");
+    jclass cls = loader && loadClass ? static_cast<jclass>(env->CallObjectMethod(loader, loadClass, cname)) : nullptr;
+    if (env->ExceptionCheck()) { env->ExceptionClear(); cls = nullptr; }
+    if (cls) {
+        jmethodID m = schedule ? env->GetStaticMethodID(cls, "scheduleRestart", "(Landroid/app/Activity;)Z")
+                               : env->GetStaticMethodID(cls, "canRestart", "()Z");
+        if (m) out = schedule ? env->CallStaticBooleanMethod(cls, m, activity) : env->CallStaticBooleanMethod(cls, m);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); out = false; }
+        env->DeleteLocalRef(cls);
+    }
+    env->DeleteLocalRef(cname);
+    env->DeleteLocalRef(loaderCls);
+    if (loader) env->DeleteLocalRef(loader);
+    env->DeleteLocalRef(actCls);
+    env->DeleteLocalRef(activity);
+    return out;
+}
+#endif
 Plan& plan() {
     static Plan p;
     return p;
@@ -91,6 +125,9 @@ const Plan& launchPlan() {
 bool supported() {
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     return true;
+#elif defined(__ANDROID__)
+    static const bool can = callActivity(false);  // Android 7-9 (N-14)
+    return can;
 #else
     return false;
 #endif
@@ -118,7 +155,16 @@ std::string commandLine(const Plan& p) {
     return s;
 }
 
+bool exitAfterQuit() { return g_exitAfterQuit; }
+
 bool spawnProcess([[maybe_unused]] const Plan& p) {
+#if defined(__ANDROID__)
+    // The activity starts the app again shortly (AlarmManager); this process must then end after the clean quit, or the
+    // next activity would reuse its old native state (app/main.cpp calls std::_Exit(0) when exitAfterQuit()).
+    g_exitAfterQuit = callActivity(true);
+    SDL_Log(g_exitAfterQuit ? "Restart: scheduled by the activity" : "Restart: the activity could not schedule it");
+    return g_exitAfterQuit;
+#endif
     if (p.exe.empty()) return false;
 #if defined(_WIN32)
     const std::wstring exe = toWide(p.exe), dir = toWide(p.workDir);
@@ -170,7 +216,11 @@ bool spawnProcess([[maybe_unused]] const Plan& p) {
 }
 
 bool restart(const std::function<bool()>& save, const Plan& p, const Spawner& spawn) {
+#if defined(__ANDROID__)
+    if (!supported()) return false;  // no exe path on Android: the activity restarts itself (spawnProcess)
+#else
     if (!supported() || p.exe.empty()) return false;
+#endif
     if (save && !save()) {
         SDL_Log("Restart: the config could not be saved; not restarting");
         return false;

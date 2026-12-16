@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <SDL.h>
 #include "engine/assets/Codec.h"
 #include "engine/net/Http.h"
 #include "game/levels/JsonGet.h"
@@ -126,11 +127,22 @@ bool OnlineStageService::fetchList(std::vector<StageMeta>& out, std::string& err
     constexpr int kPage = 100, kMaxPages = 5;  // the newest 500 levels; the hub sorts and searches them locally
     for (int page = 0; page < kMaxPages; ++page) {
         const Reply r = call("GET", "/api/levels?sort=new&icons=1&limit=" + std::to_string(kPage) + "&offset=" + std::to_string(page * kPage), "", false);
-        if (!r.ok) { error = r.error; out.clear(); return false; }
+        if (!r.ok) {  // N-19: say why in the log (Android: logcat), not only in the hub's line
+            SDL_Log("Online list page %d failed: %s", page, r.error.c_str());
+            error = r.error;
+            out.clear();
+            return false;
+        }
         const size_t before = out.size();
-        if (!parseList(r.text, out)) { error = "The level server sent something unexpected."; out.clear(); return false; }
+        if (!parseList(r.text, out)) {
+            SDL_Log("Online list page %d: not a level list (%zu bytes, starts \"%.40s\")", page, r.text.size(), r.text.c_str());
+            error = "The level server sent something unexpected.";
+            out.clear();
+            return false;
+        }
         if (out.size() - before < static_cast<size_t>(kPage)) break;
     }
+    SDL_Log("Online list: %zu levels", out.size());
     return true;
 }
 

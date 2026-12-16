@@ -77,6 +77,7 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "engine/ui/Lang.h"
 #include "engine/assets/StyleCatalog.h"
 
 namespace mvr {
@@ -102,18 +103,31 @@ static mvr::kit::Area areaFor(mvr::ScreenId id) {
 }
 
 void AppContext::tick() {
+    if (mvr::lang::current() != packNoticeLang) applyPackNotice();  // Options > Language: the pack notice in the new one
     // Beta 7: a missing costume downloading in the background is mounted as soon as it arrives (wearable at the next shroom).
     if (const mvr::packs::PackFetch::Done d = packFetch.poll(); d.mounted > 0 || d.finished) {
         // Beta 7 review: a mounted pack's files are live at once, but a data folder that was missing at start (the first
         // style pack of a base-only game brings Data/v7.8) is only read from the next start. Say which, honestly.
         // Only the listed folders that were missing at start count (review: with command-line data folders nothing is
         // "missing", so a download is never wrongly told to restart).
-        if (d.mounted > 0)
-            for (const std::string& dir : args.missingDataDirs)
-                if (mvr::vfs::exists(dir)) packsNeedRestart = true;
+        // N-14 / TV box test: such a folder is now added while the game runs (useDataDirsNow), so the stage that waited for
+        // the pack plays at once; packsNeedRestart stays for what could not be added.
+        if (d.mounted > 0) {
+            std::vector<std::string> arrived;
+            for (auto it = args.missingDataDirs.begin(); it != args.missingDataDirs.end();) {
+                if (mvr::vfs::exists(*it)) { arrived.push_back(*it); it = args.missingDataDirs.erase(it); }
+                else ++it;
+            }
+            if (!arrived.empty() && !useDataDirsNow(arrived)) packsNeedRestart = fetchNeedsRestart = true;
+            if (levelsHub) levelsHub->packsChanged();  // review: its installed-styles cache is read again
+            applyPackNotice();  // Mario Core just arrived: its Nintendo notice joins the title footer and the credits
+        }
         if (d.finished) {
             std::string msg = d.message;
-            if (d.ok && (packsNeedRestart || d.waiting > 0)) msg += " Restart the game to use it.";
+            // Review: this download's own result, not the run-wide flag (one restart-needing pack made every later one say it).
+            const bool restart = fetchNeedsRestart || d.waiting > 0;
+            fetchNeedsRestart = false;
+            if (d.ok && restart) msg += " Restart the game to use it.";
             else if (d.ok && d.mounted + static_cast<int>(packFetch.mountedIds().size()) > 0 && msg != "Already installed and up to date.")
                 msg += " It is ready to use.";
             if (d.ok) msg += mountPacksAwaitingNeeds();  // a style installed from a file that waited for Mario Core
@@ -121,6 +135,10 @@ void AppContext::tick() {
             // The editor's style picker: rows stop saying "Downloading..." and its "Not installed" group is read again
             // (ok: installed / restart to use; failed: offered again, the toast above says why).
             if (editor) editor->packDownloadsDone();
+            // On screen = LEVELS showing with nothing over it (review: the link panel, the bug window, the on-screen keyboard).
+            if (levelsHub)
+                levelsHub->packDone(d.ok, restart,
+                                    screen == ScreenId::Levels && !linkPanel.active() && !bugDialog.active() && !osk.active());  // a "Download ... and play" plays now
         }
     }
     tickPackFileJobs();  // .mvrpack installs on the worker, and files handed over by a second start
@@ -169,6 +187,7 @@ void AppContext::tick() {
     touch.setItemButton((screen == ScreenId::Play || (screen == ScreenId::Editor && editor->playtesting())) &&
                         viewer.hasAbility(mvr::ability::ItemBox));
     mvr::Audio::get().pump();  // a song waiting for its background decode starts here, on any screen
+    if (linkPanel.active()) { linkPanel.update(ui); ui = {}; return; }  // N-21: the link + QR code is up (over everything)
     if (bugDialog.active()) { bugDialog.update(ui); ui = {}; return; }  // "Bug report saved" is up: the screen behind waits
     if(int launch=workshop.takeLaunch();launch>=0){
         endRun();run=Run::None;fromHub=false;viewer.newGame();if(!openLevelOrToast((size_t)launch)){ui={};return;}workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=ScreenId::Play;ui={};return;
@@ -516,6 +535,7 @@ void AppContext::render(double alpha) {
     if (kitDemo.active()) kitDemo.draw(r, skin);
     if (osk.active()) osk.draw(r, skin);  // the on-screen keyboard over everything (3DS: also on the touch screen)
     if (bugDialog.active()) bugDialog.draw(r, skin);  // "Bug report saved" (game/screens/BugReportDialog.h)
+    if (linkPanel.active()) linkPanel.draw(r, skin);  // N-21: "Open this link on your phone" (game/screens/LinkPanel.h)
     if (flags().savesStats && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
     if (flags().savesStats && mvr::mail::takeDirty()) saveConfig();   // read / deleted mail
     if (flags().savesStats && mvr::shop::takeDirty()) saveConfig();   // coins spent, bought items

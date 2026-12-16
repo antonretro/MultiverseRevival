@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <memory>
 #include <set>
 #include <string>
@@ -104,6 +105,14 @@ public:
 
     // State, for tests and the caller.
     Tab tab() const { return tab_; }
+    bool inTabsZone() const { return zone_ == Zone::Tabs; }  // N-13 (tests)
+    // N-20 (tests): the bar's pad focus (BarItem number, -1 outside the bar) and its hit rects without a renderer.
+    int barFocusForTests() const { return zone_ == Zone::Bar ? barFocus_ : -1; }
+    void layoutForTests(float w, float h) { layout(w, h, false); }
+    static constexpr int kBarRandomForTests = 1, kBarBackForTests = 0, kBarSearchForTests = 4;
+    // A style pack installed this run brought a data folder (N-14): styles are checked against the new list and GAME LEVELS
+    // is read again on its next show. Then, if a Play waited for that pack, it starts (packReady).
+    void setDataDirs(std::vector<std::string> dirs);
     void setTab(Tab t);
     LevelFilter& filter() { return filter_[static_cast<int>(tab_)]; }
     void applyFilter();                 // after changing filter() directly
@@ -145,8 +154,8 @@ public:
 
     // Verified levels (game/levels/VerifiedLevels.h, Anthony's design, Beta 6). GAME and ONLINE only: every row carries its
     // mark ("Looks right" sorted first, "Revival", "Differs from 2.1", "Not checked yet"); Broken levels are left out unless a
-    // search names them, and playing one asks first (kBrokenAsk). The footer's "Only show ready levels" toggle (one kit
-    // button; V / R3 shown as a badge) lists only the "Looks right" ones. MY LEVELS and the player's own uploads are never
+    // search names them, and playing one asks first (kBrokenAsk). "Only show ready levels" (setOnlyReady: only the "Looks
+    // right" ones) has no button since the TV box test (off; tests only). MY LEVELS and the player's own uploads are never
     // filtered or badged. Without a verdict file nothing is filtered or badged.
     static constexpr const char* kBrokenTitle = "Broken level";
     static constexpr const char* kBrokenAsk = "This level may crash or can't be finished. Play anyway?";
@@ -164,24 +173,46 @@ public:
     bool readyButtonShown() const { return barRects_[kBarReady].w > 0; }  // after a draw()
     // Activates the footer's "Only show ready levels" button as a click / pad press on it would (tests).
     Action pressReadyButton() { return activateBar(kBarReady); }
-    // #110 (Anthony): stages whose game theme (style) is not installed are HIDDEN by default; "Show stages with missing themes"
-    // (config "ShowMissingThemes", off) lists them greyed with a "Needs theme: <name>" chip. Opening one asks first (kit modal with
-    // the pack's Discord thread, Play anyway, Back). Missing = StyleCatalog::missing (aliases / twins / bases are installed).
-    static constexpr const char* kShowMissingLabel = "Show stages with missing themes";
+    // Stages whose game theme (style) is not installed are always listed (TV box test; #110 hid them), with a "Needs extra
+    // content" chip. Opening one asks first ("This level needs extra content": Download and play, or Back; never Play anyway).
+    // Missing = StyleCatalog::missing (aliases / twins / bases are installed).
+    static constexpr const char* kShowMissingLabel = "Show levels that need extra content";  // no button any more (tests only)
     void setShowMissingThemes(bool on);  // the saved setting; does not call the hook
     bool showMissingThemes() const { return showMissing_; }
     void setShowMissingHook(std::function<void(bool)> f) { onShowMissing_ = std::move(f); }
     void toggleShowMissing();
     bool styleMissing(const std::string& style) const;  // the style needs a theme pack that is not installed
+    // TV box test: Play on a stage whose style pack is missing offers "Download <Title> (xx MB) and play". The app answers
+    // which pack brings a style (from the cached signed list; nullopt = none: the question offers the Discord thread) and starts
+    // the download (false = another one is running); packDone tells the hub it finished, and the stage then plays.
+    struct PackOffer {
+        std::string packId, title, size;  // size: the whole download (the pack and what it requires that is missing)
+        bool restart = false;  // installed this run, but only the next start can use it
+        std::vector<std::string> names;  // every pack the download brings, short names ("Super Mario Bros. 3", "Mario Core")
+    };
+    static constexpr const char* kNeedsContentTitle = "This level needs extra content";
+    static constexpr const char* kNeedsContentBadge = "Needs extra content";
+    static std::string offerLine(const PackOffer& o);
+    void setPackHooks(std::function<std::optional<PackOffer>(const std::string& style)> offer, std::function<bool(const std::string& packId)> start) {
+        packOffer_ = std::move(offer);
+        packStart_ = std::move(start);
+    }
+    // onScreen: LEVELS is the screen showing (review: never start a stage from behind another screen; a toast says it is ready).
+    void packDone(bool ok, bool needsRestart, bool onScreen = true);
+    // A pack was mounted: which styles are installed is worked out again (review: a cached "SMB missing" said restart).
+    void packsChanged() { themeCat_.reset(); }
+    bool waitingForPack() const { return !packWait_.packId.empty(); }
+    static std::string downloadLabel(const PackOffer& o);
     bool themesButtonShown() const { return barRects_[kBarThemes].w > 0; }
     Action pressThemesButton() { return activateBar(kBarThemes); }
     size_t hiddenByTheme() const { return hiddenByTheme_; }  // stages the last filter left out for a missing theme
 
 private:
     enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate, Code };
-    enum class Zone { List, Bar };
+    // Tabs: MY / GAME / ONLINE reached with Up from the first line (TV box test, N-13: a remote has no L / R / Q / E)
+    enum class Zone { List, Bar, Tabs };
     enum class TextPurpose { Search, Rename, OnlineCode };
-    // kBarSource: ONLINE's server switch; kBarReady: "Only show ready levels" (GAME / ONLINE, when a verdict file loaded)
+    // kBarSource: ONLINE's server switch; kBarReady: "Only show ready levels" (never drawn since the TV box test; tests press it)
     enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarReady, kBarThemes, kBarCount };
 
     std::vector<LevelInfo>& list();
@@ -357,7 +388,7 @@ private:
     verified::Table verified_;
     bool verifiedLoaded_ = false;
     verified::HashCache hashes_;
-    bool onlyReady_ = true;
+    bool onlyReady_ = false;  // TV box test: no level is hidden by its verdict (the switch is gone; tests may still turn it on)
     std::function<void(bool)> onOnlyReady_;
     std::vector<VerifyMark> onlineMark_;
     bool brokenOk_ = false;       // "Play anyway" picked: the play action runs without asking again
@@ -367,8 +398,15 @@ private:
     void markLists();             // the current tab's marks (cache hits after the first list load)
     VerifyMark focusedMark() const;   // the focused GAME / ONLINE row's mark (Listed for the player's own uploads)
     bool askIfBroken(const std::string& playLabel);  // a Broken row: opens the question and returns true
-    bool showMissing_ = false;
+    bool showMissing_ = true;  // stages that need a missing style are listed (never hidden by default; tests may turn it off)
     std::function<void(bool)> onShowMissing_;
+    std::function<std::optional<PackOffer>(const std::string&)> packOffer_;
+    std::function<bool(const std::string&)> packStart_;
+    PackOffer offer_;  // the open missing-style question's pack (packId "" = the old question)
+    struct PackWait {  // a "Download ... and play" in flight: what to play when it is done
+        std::string packId, title, playLabel, actionPath;
+        int tab = 0, focus = 0;
+    } packWait_;
     mutable std::shared_ptr<StyleCatalog> themeCat_;
     size_t hiddenByTheme_ = 0;
     std::string missingName_;  // the style the missing-theme modal is about

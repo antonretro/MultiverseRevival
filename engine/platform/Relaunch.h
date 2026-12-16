@@ -6,7 +6,7 @@
 // "Restart now" (Options > Wonder 3D backgrounds, Beta 6; Anthony: "Shouldn't it restart it for me?"): the renderer is
 // picked before the window opens (app/main.cpp), so that option needs a fresh start. This starts a new copy of the game
 // (the same exe, the same arguments, the same working folder) after the config is saved; the caller then quits cleanly.
-// Desktop only (Windows, Linux). It never waits for, signals or closes any other process.
+// Windows, Linux, and Android 7-9 (N-14). It never waits for, signals or closes any other process.
 namespace mvr::relaunch {
 
 struct Plan {
@@ -20,7 +20,14 @@ struct Plan {
 // paths survive); Linux: /proc/self/exe + /proc/self/cmdline.
 void captureLaunch();
 const Plan& launchPlan();
-bool supported();  // desktop builds only
+bool supported();  // desktop builds, and Android 7-9 (N-14: the activity restarts itself; Android 10+ blocks it)
+// N-14: leaving Theme Packs offers "Restart now?" only when a pack needs it, it was not asked yet this run, the game can
+// restart itself, and (review) never from the editor (unsaved work) and never while another pack is still downloading.
+inline bool offerRestart(bool needsRestart, bool askedBefore, bool canRestart, bool fromEditor, bool downloading) {
+    return needsRestart && !askedBefore && canRestart && !fromEditor && !downloading;
+}
+// Android: true after a restart was scheduled; the process must exit once the game has quit cleanly (app/main.cpp).
+bool exitAfterQuit();
 
 // Windows command-line quoting (the rules CommandLineToArgvW / the MSVC and MinGW C runtimes undo).
 std::string quoteArg(const std::string& a);

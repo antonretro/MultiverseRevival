@@ -19,6 +19,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -26,6 +27,7 @@
 #include <sys/stat.h>
 #include "engine/audio/Audio.h"
 #include "engine/render/TexturePrefetch.h"
+#include "engine/platform/Relaunch.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
 #include "engine/platform/Teardown.h"
@@ -173,5 +175,10 @@ int main(int argc, char** argv) {
     mvr::shutdownBeforeRenderer();  // audio threads, prefetch workers, the UI kit's fonts / icons / tooltip layer (Teardown.h)
     IMG_Quit();
     window.close();
+#ifdef __ANDROID__
+    // N-14 "Restart now": the activity starts the app again shortly; end this process after the clean quit, so the new
+    // activity gets fresh native state instead of this run's statics (engine/platform/Relaunch.cpp).
+    if (mvr::relaunch::exitAfterQuit()) std::_Exit(0);  // after the clean quit (saved): no static destructors on a dying VM (review)
+#endif
     return 0;
 }

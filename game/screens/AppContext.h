@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -40,6 +41,7 @@
 #include "game/packs/ThemePack.h"
 #include "game/screens/AppScreen.h"
 #include "game/screens/BugReportDialog.h"
+#include "game/screens/LinkPanel.h"
 #include "game/screens/Display.h"
 #include "game/screens/LaunchArgs.h"
 #include "game/screens/ScreenFlags.h"
@@ -113,6 +115,10 @@ struct AppContext {
     void openProfile(int tab = 0);   // the title's player card: the Profile screen, Back returns to the title
     void applyWindow();
     void applyLogo();  // Options > Logo: picks the title / credits logo picture (game/ui/TitleLogos.h)
+    // The mounted packs' "notice" lines (Mario Core: the Nintendo trademark notice) to the title footer and the credits, in
+    // the UI language. None in the base game. Called at start, after a pack mounts, and when the language changes.
+    void applyPackNotice();
+    std::string packNoticeLang;  // the language applyPackNotice last used (AppFrame re-applies on a change)
     void openUpdate();
     using Fx = SceneTransition::Kind;
     void transition(Fx kind, int frames, std::function<void()> then);
@@ -132,6 +138,8 @@ struct AppContext {
     mvr::packs::PackFetch packFetch;
     std::set<std::string> costumeAsked;
     bool packsNeedRestart = false;  // a pack mounted this run brought a data folder only the next start reads (tick)
+    bool fetchNeedsRestart = false;  // the running download did (its own toast and packDone; review)
+    bool packsRestartAsked = false;  // N-14: leaving Theme Packs asked "Restart now?" this run (asked once)
     // "Welcome back" (game/packs/WelcomeBack.h): on the first start after a Beta 6 or older, the signed pack list is fetched
     // on a worker thread; tick() asks once, at the title, to download the styles the player's saved levels use.
     struct WelcomeBackFetch {
@@ -161,6 +169,11 @@ struct AppContext {
     bool askPackNeeds(const LaunchArgs::PackNeeds& n);  // "X also needs Mario Core. Download it now (N MB)?" or a toast
     std::vector<LaunchArgs::PackNeeds> packsAwaitingNeeds;  // installed from a file, mounted once a download brings its needs
     std::string mountPacksAwaitingNeeds();  // after a download: mounts them; what to add to the download's toast
+    // N-14 / TV box test: data folders a pack brought while the game runs join the game now (the play viewer, the levels hub,
+    // the style checks). False: nothing was added (the caller then asks for a restart).
+    bool useDataDirsNow(const std::vector<std::string>& arrived);
+    // The pack that brings `style`, from the cached signed list (the hub's "Download <Title> (xx MB) and play").
+    std::optional<mvr::LevelsHub::PackOffer> packOfferFor(const std::string& style) const;
     void tickPackFileJobs();
     void drawDownloadProgress(SDL_Renderer* r);  // the pill at the top while packFetch is busy
     void startFromTitle(size_t index);
@@ -332,6 +345,7 @@ struct AppContext {
     bool screenshotQueued = false;  // F12: the next frame is saved to <user dir>/Screenshots (game/screens/Screenshot.h)
     bool bugReportQueued = false;   // Shift+F12 / Pause > Report a bug: a BugReport zip of the next frame (game/screens/BugReport.h)
     mvr::BugReportDialog bugDialog;  // "Bug report saved" over any screen once the zip is written (game/screens/BugReportDialog.h)
+    mvr::LinkPanel linkPanel;  // N-21: a link no browser took, as text + QR code, over everything (links::open's fallback)
     std::vector<mail::Mail> mailAll;  // the inbox, built from the changelog (and the player's name)
     bool mailBuilt = false;
     MyLevelsScreen myLevels;

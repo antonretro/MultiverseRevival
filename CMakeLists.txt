@@ -91,6 +91,7 @@ add_library(mvr_engine STATIC
     engine/platform/FileDialog.cpp
     engine/platform/Vfs.cpp
     engine/platform/Relaunch.cpp
+    engine/platform/OpenLink.cpp
     engine/net/Http.cpp
     engine/net/HttpWire.cpp
     engine/net/HttpSockets.cpp
@@ -113,6 +114,8 @@ add_library(mvr_engine STATIC
     engine/ui/UiKit.cpp
     engine/ui/Anim.cpp
     engine/ui/Kit.cpp
+    engine/ui/QrCode.cpp
+    engine/ui/FocusNav.cpp
     engine/ui/Loading.cpp
     engine/ui/IconFont.cpp
 )
@@ -357,6 +360,7 @@ set(MVR_APP_SOURCES
     game/screens/Screenshot.cpp
     game/screens/BugReport.cpp
     game/screens/BugReportDialog.cpp
+    game/screens/LinkPanel.cpp
     game/screens/Help.cpp
     game/screens/Mail.cpp
     game/screens/MyLevels.cpp
@@ -875,6 +879,12 @@ add_executable(mvr_final_tests tests/final_objects_test.cpp)
 target_link_libraries(mvr_final_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_final_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# QR codes for links the game cannot open (engine/ui/QrCode.h, N-21), checked against tools/qr_reference.py: build/mvr_qr_tests
+add_executable(mvr_qr_tests tests/qr_test.cpp game/screens/LinkPanel.cpp)  # LinkPanel is an app source, not in mvr_game
+target_link_libraries(mvr_qr_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_qr_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # UI languages (engine/ui/Lang.h): folding, the data/ours/lang files, English fallback: build/mvr_lang_tests [repo dir]
 add_executable(mvr_lang_tests tests/lang_test.cpp)

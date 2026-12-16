@@ -128,6 +128,8 @@ public:
     void wheel(int dy);
     void pressInstall() { installClicked_ = true; }  // pad Y / the I key: same as the Install button
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    int zone() const { return zone_; }  // D-pad zone: 0 list, 1 footer buttons, 2 kind tabs (tests)
+    int buttonFocus() const { return btnFocus_; }  // in zone 1: 1 Install all, 2 Select all, 3 Install
 
 private:
     struct Hits {
@@ -147,6 +149,9 @@ private:
     std::string error_, busy_;
     std::vector<std::string> pending_;
     int focus_ = 0, hoverRow_ = -1, hoverBtn_ = -1;  // buttons: 0 back, 1 install all, 2 select all, 3 install, 4 retry
+    // D-pad zones (TV box test, N-12: a remote has no Y / L / R): 0 the list, 1 the footer buttons (btnFocus_ 1-3 as
+    // above), 2 the kind tabs. Up from the first row reaches the tabs, Down from the last row the buttons.
+    int zone_ = 0, btnFocus_ = 3;
     float scroll_ = 0;
     bool backClicked_ = false, installClicked_ = false, allClicked_ = false, selectClicked_ = false, retryClicked_ = false;
     int toggleRow_ = -1, tabClicked_ = -1, filterClicked_ = -1;

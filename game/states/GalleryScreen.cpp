@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "engine/platform/Vfs.h"
 
@@ -252,7 +253,9 @@ void GalleryScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
 
     if (shots_.empty()) {
         kit::icon(r, Icon::Gallery, body.cx(), body.cy() - 14, 20, L.textDim);
-        kit::textMid(r, kit::fit("No screenshots yet. Press F12 in the game to take one.", kBody, body.w - 20), body.cx(), body.cy() + 2, 12, kBody, L.textDim,
+        // N-8 (review): a pad / remote has no F12; the pause menu's Screenshot is its way.
+        kit::textMid(r, kit::fit(PadPrompts::active ? "No screenshots yet. Pause the game and pick Screenshot to take one."
+                                                    : "No screenshots yet. Press F12 in the game to take one.", kBody, body.w - 20), body.cx(), body.cy() + 2, 12, kBody, L.textDim,
                      kit::Align::Center);
     } else if (!viewing_) {
         const float avail = body.w - 12;
@@ -340,8 +343,11 @@ void GalleryScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
         kit::button(r, anim::id("shots.folder"), folder_, "Open folder", false, {folder_.contains(px_, py_), false, btn_ == kBtnFolder && !confirm_, false}, Icon::Folder);
         bx = folder_.r() + kGap;
     }
-    const std::string hint = cv.pixel ? (viewing_ ? "Left / Right picture" : "Enter: view")
-                                      : (viewing_ ? "Left / Right: picture   Delete: delete   Esc: back" : "Arrows: choose   Enter: view   Esc: back");
+    // N-8: pad / TV remote words when a pad is in use (the Delete button stays on screen for a remote)
+    const std::string ok = Prompt::label(Prompt::Confirm), back = Prompt::label(Prompt::Back);
+    const std::string hint = cv.pixel ? (viewing_ ? "Left / Right picture" : PadPrompts::active ? ok + ": view" : std::string("Enter: view"))
+                             : PadPrompts::active ? (viewing_ ? "Left / Right: picture   " + back + ": back" : Prompt::move() + ": choose   " + ok + ": view   " + back + ": back")
+                                                  : (viewing_ ? "Left / Right: picture   Delete: delete   Esc: back" : "Arrows: choose   Enter: view   Esc: back");
     if (bx + 60 < cv.w - kM)
         kit::textMid(r, kit::fit(hint, kSmall, cv.w - kM - bx - 4, kit::Weight::Bold), cv.w - kM, foot.y, footH, kSmall, L.textDim, kit::Align::Right,
                      kit::Weight::Bold);
