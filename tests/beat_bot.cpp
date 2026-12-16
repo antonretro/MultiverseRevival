@@ -190,7 +190,10 @@ struct Bot {
         if (var.jumpEnemies) {
             const float pvx = v.playerVx();
             for (const Enemy& e : v.enemies()) {
-                if (e.state() != Enemy::State::Walk || std::fabs(e.y() - y) >= 24.0f) continue;
+                // Level with him, or below and ahead (walking off a ledge onto them: CandyNights 1-1's cave, two Goombas
+                // 48 px down; a jump there comes down on top of them instead of into their side).
+                const float dy = e.y() - y;
+                if (e.state() != Enemy::State::Walk || dy <= -24.0f || dy >= 80.0f) continue;
                 const float ahead = e.x() - x, closing = std::max(0.0f, pvx - e.vx());
                 if (ahead > -8.0f && ahead < 30.0f + 14.0f * closing) enemy = true;
             }
