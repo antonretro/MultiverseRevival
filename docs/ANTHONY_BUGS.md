@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 82** (target 0) · open 17 · needs-repro 20 · fixed-unshipped 20 · proof-owed 25 · proven 49 (not counted) · updated 2026-12-16
+**Open: 81** (target 0) · open 17 · needs-repro 21 · fixed-unshipped 20 · proof-owed 23 · proven 50 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -78,6 +78,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-149 | SMB1 Reimagined: Luigi drawn inside the lower ledge mid-jump | Anthony | needs-repro | play | E:/mvr_tmp/treevalley/anthony.png (his shot) |
 | G-16 | Camera froze in Thwomp Caves | Anthony | needs-repro | play | 12-16 proof pass: camera followed Mario through the first area and into the pipe cave on the installed build (E:/mvr_tmp/b65/proof_b6/proof/G-16_thwomp_caves_camera_follows.png); no freeze seen; where did it freeze? |
 | A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | needs-repro | ui | 12-16 proof pass: no Talking Flower picture ships (searched built-in levels + resources); a picture NPC whose picture is missing shows neoarc's sprite; needs the online level |
+| A-61 | Music block sound bad in SMB1 (d8031587) | Anthony | needs-repro | play | 2 approaches (theme with no music; subtracting Overworld.ogg) could not isolate the SMB notes from the stage music: E:/mvr_tmp/b65/proof_b6/proof/A-61_note_match.txt (best SMB<->SMW note match 0.2-0.45). Needs a stage with no music (a silent BGM option) or a Demo 2.1 recording of the same notes to compare the sound font |
 | GH-32 | Level lists: hovering during the start transition launches the wrong level: input dropped while fx blocks input (d07dca03) | GitHub, Anthony | fixed-unshipped | ui | no shot possible (transition) |
 | GH-39 | Skewer: draw order + stops at tiles: crate box 1c65673c, stops at solid / breaks bricks 07a35c75 + 0a72386f (hidden blocks pass, 2.1) | GitHub | fixed-unshipped | draw, play | P65/play/skewer_crate.png, P65/draw/proof (39) |
 | D-1 | Android: in-game bug report button does nothing (AabanM): zip copied to Download/MultiverseRevival (1cc00512, ReportBridge) | Discord | fixed-unshipped | ui | needs an APK build + shot |
@@ -118,9 +119,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-55 | HUD text black outlines: off by default + toggle (c06938fb) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-55_hud_no_outline.png (installed Beta 6, build 2318) |
 | A-56 | Stomped Galoomba vanishes instantly (409d8c2e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
 | A-57 | Thwomps too eager + flying "football" (Chuck art, 331ec977) | Anthony | proof-owed | play | e6c10184 shots (worker build) |
-| A-58 | Music volume ignored on a stage (d8031587) | Anthony | proof-owed | play | — |
 | A-60 | Double white heart left of the hearts on the lives card (9e1ee388) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-60_lives_card_no_white_heart.png (hearts mode: card shows lives only, HUD 3 red hearts) (installed Beta 6, build 2318) |
-| A-61 | Music block sound bad in SMB1 (d8031587) | Anthony | proof-owed | play | — |
 | A-63 | Wiggler head faces the wrong way (d0a795d1) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-63_wiggler_head.png (installed Beta 6, build 2318) |
 | A-64 | Crate not solid for Mario / Wiggler / enemies (c1be27e9) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-64_crate_solid.png (installed Beta 6, build 2318) |
 | A-66 | Climbing animation wrong in some styles (264b561e) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-66_climb_SMB_SMW_NSMBU.png + A-66_vine_climb_SMB3.png (SMB, SMB3, SMW, NSMBU) (installed Beta 6, build 2318) |
@@ -152,6 +151,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| A-58 | Music volume ignored on a stage (d8031587) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-58_music_volume_notes.txt: disk-audio capture, music blocks: music volume 100 -> notes audible (66/103 windows), music 0 with sound 100 -> silent (0/93) (installed Beta 6, build 2318) |
 | G-31 | Jump sound missing (AccAppsBlued): wall-jump sound d2fe19c4; audio, needs an SE log | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-31_wallkick_onsets.txt + G-31_wallkick_slide_kick.png: disk-audio capture; wall run has 2 JumpSmall onsets (jump + the kick off the wall), the mid-air no-wall control only 1 (installed Beta 6, build 2318) |
 | G-38 | Air Spin needs its own sound (a1beb708) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-38_airspin_onsets.txt + G-38_airspin_vs_control.png: AirSpin card + Spin (RB) in mid-air plays SMW JumpSpinOnce (xcorr 0.96 at the press); control without the card 0.18; Mario floats in the spin (installed Beta 6, build 2318) |
 | A-119 | Stage music keeps playing in the menus (3dd56be3) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-119_walk15_music_log.txt: padwalk 15 on the installed Beta 6 copy: stage asks Overworld; after pause > Back to Levels (and after Restart, then Back) the menu is on StageList again, back to the title = Title; all music checks ok (installed Beta 6, build 2318) |
