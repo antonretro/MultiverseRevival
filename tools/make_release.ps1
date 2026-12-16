@@ -40,7 +40,8 @@ param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS, [switch]
       [switch]$NoAddonPaks,
       # World-language fonts (OFL; never in git): Noto Sans CJK / Arabic and Unifont with their licence files. They are
       # copied into data\ours\Resources\Font (git-ignored) so every pak carries them; 3DS / Wii keep only Unifont.
-      [string]$FontDir = 'E:\mvr_fonts',
+      # Missing folder = the release stops (Beta 7 keeps CJK in the base so every language works offline at first start).
+      [Alias('FontsDir')][string]$FontDir = 'E:\mvr_fonts',
       # Beta 7 base game (no Nintendo assets): tools/make_base_data.py assembles a play folder (CandyArcade, Candy Nights,
       # our sounds/songs + default.SF2, neoarc's menu songs, our Ours minus the pack files) and every package is made
       # from it instead of -PlayFolder's Data. Styles, costumes and icons are Theme Packs.
@@ -65,7 +66,11 @@ if (Test-Path $FontDir) {
         if (-not (Test-Path $dest) -or (Get-Item $dest).Length -ne $f.Length) { Copy-Item $f.FullName $dest -Force }
     }
 } else {
-    Write-Warning "No ${FontDir}: Japanese / Chinese / Korean / Arabic text will show only where Unifont or the system font has it"
+    # Loud, not a warning (review, Dec 16): a release without them shows no Japanese / Chinese / Korean / Arabic text.
+    throw "No world-language fonts folder ${FontDir} (Noto Sans CJK / Arabic + Unifont, OFL). Copy it there or pass -FontsDir <folder>."
+}
+foreach ($need in 'NotoSansCJK-Regular.ttc', 'NotoSansCJK-Bold.ttc') {
+    if (-not (Test-Path "$fontOut\Noto\$need")) { throw "World-language font $need is missing from ${FontDir}; pass -FontsDir <folder> with the full set." }
 }
 # The Revival ability cards AbilityCard{Double,Long,Triple}Jump.png (Demo 2.1 art, Nintendo-derived, never in git): made into
 # data\ours from the play folder's Demo 2.1 data before any pak takes data\ours, so no package ships without them.
