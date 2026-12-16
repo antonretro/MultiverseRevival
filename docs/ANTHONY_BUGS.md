@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 60** (target 0) · open 18 · needs-repro 22 · fixed-unshipped 20 · proof-owed 0 · proven 72 (not counted) · updated 2026-12-16
+**Open: 58** (target 0) · open 15 · needs-repro 22 · fixed-unshipped 21 · proof-owed 0 · proven 74 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -45,20 +45,17 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | GH-20 | Editor panels: moving / docking glitchy (A-52; needs a rewrite of the dock code) | GitHub, Anthony | open | ui | — |
 | GH-54a | Spin jump: shouldn't twirl while spin jumping; check vs Demo 2.1 (rest of #54 = features, below) | GitHub | open | play | — |
 | GH-55 | Settings > menu style Classic does nothing: make it apply or remove the option | GitHub | open | ui | — |
-| GH-56 | SMB3-family styles (SMAS/SMB3/SMA4) differ on shared sprites (Yoshi...); SMB2 walk 2 frames. Fix real sheet mismatches only | GitHub | open | draw | — |
 | G-41 | Android: editor in NSMBWii/NSMBU fills the screen with a whole sprite sheet (HD sheet vs GPU max texture) | Anthony (AccAppsBlued) | open | ui | — |
 | A-62 | In-level message box: redesign (62b: spacing, wrap, style-matched skin, 2-3 variants for his pick) + SMB1 empty reserve box check | Anthony | open | ui | — |
 | A-65 | Mega Mushroom vs 2.1: smashing fixed (see A-175); full compare (grow-in, duration, music, pipes, goal) + shrink-back transition not done | Anthony | open | play | P65/play/mega_smash.png (smash only) |
 | A-80 | Flagpole top as an invisible wall (+ setting): d51d0ae7 was a guess and was reverted (779be538); find it in the decomp | Anthony | open | play | — |
 | A-87 | Title screen hitches when the attract stage switches: preload the next one, frame-time graph (living background 021ddef8 is in) | Anthony | open | ui | — |
-| A-91 | SMB1 hill backdrops smear vertical lines up from the hilltops on some stages | Anthony | open | draw | — |
 | A-97 | Stage thumbnails out of date after engine changes: re-render auto thumbnails (ship tool step) | Anthony | open | coord | — |
 | A-134 | Mushroom from a ? block under a low ceiling glitches | Anthony | open | play | — |
 | A-139 | SML1 stages: SMB HUD's white text hard to read on light backgrounds (outline/shadow; pending his pick) | Anthony | open | draw | — |
 | A-131 | NPC floats after its crate breaks (4678743e, 3acd8cf1) | Anthony | open | play | REOPENED 12-16: the NPC stays in the air after its crate breaks (installed Beta 6, the build's own crate-break hook): E:/mvr_tmp/b65/proof_b6/proof/A-131_REOPENED_npc_floats_after_crate_break.png |
 | N-1 | Profile > Name > Rename with a Name change coupon does nothing: stays on Profile, no keyboard, coupon not used (a paid action that does nothing). Suspected: the A press / click that picks Rename carries into the Name screen and confirms the unchanged name at once (Profile.cpp EditName -> Name::update Done) | proof pass | open | ui | E:/mvr_tmp/b65/proof_b6/proof/FINDING_rename_with_coupon_stays_on_profile.png (installed Beta 6, build 2318; proof config Coupons=1, footer "You have 1"; A press and click both stay on Profile; without a coupon A opens the Shop as designed) |
 | N-2 | Walking from one crate onto the next: Mario flips to the falling pose for one tick at the seam (vy 0.33, JumpDown at t=116) | proof pass | open | play | E:/mvr_tmp/b65/proof_b6/proof/GH-7_crate_trace.txt (installed Beta 6, build 2318) |
-| A-87b | Title crossfade: both stages keep updating (021ddef8). REOPENED: the outgoing stage freezes during its 40-tick fade-out (tickAttract returns before viewer.tick() while FadeOut); fade through black, no crossfade | Anthony | open | ui | E:/mvr_tmp/b65/proof_b6/proof/A-87b_title_fade_motion.txt + A-87b_fadeout_frozen_koopa.png (installed Beta 6, build 2318) |
 | GH-3 | SMW Bob-omb + Galoomba walk backwards (A-35): every SMW sheet faces right and both paths mirror; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-4 | SMW Super Star upside down while bouncing (A-37): frames upright in every sheet; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-9 | Ice-frozen enemies float in water; timer freeze differs from ice (A-42): already in code (Enemy::floatFrozen), not shown | GitHub, Anthony | needs-repro | play | — |
@@ -101,6 +98,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-174 | Big shells break the whole column they hit | Anthony | fixed-unshipped | play | P65/play/big_shell.png |
 | A-175 | Mega Mario smashes bricks / blocks / terrain (b5022a09) | Anthony | fixed-unshipped | play | P65/play/mega_smash.png |
 | A-176 | 3DS menus cramped / clipped text (544f3b62, 877d43df, b5dee363) | Anthony | fixed-unshipped | ui | P65/ui/176_*.png (real 3DS check owed) |
+| A-87b | Title crossfade: both stages keep updating (021ddef8). REOPENED: the outgoing stage freezes during its 40-tick fade-out (tickAttract returns before viewer.tick() while FadeOut); fade through black, no crossfade | Anthony | fixed-unshipped | ui | E:/mvr_tmp/b65/proof_b6/proof/A-87b_fix_fade_motion.txt + A-87b_fix_fadeout_frames.png: fixed by f0f237c3 (merged int51 d14535c6): the stage keeps ticking through its fade-out; motion during fade-out 0.30-0.50 vs 0.30-0.43 before it (Beta 6: 0.012-0.036, frozen); worker build, 70 frames |
 | G-23 | Bob-omb / POW fall through the floor (crates part done + shot) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-23_bobomb_pow_on_floor.png (Bob-omb + POW; crates shot earlier) (installed Beta 6, build 2318) |
 | GH-2 | Player hitbox from each style's own sprite (G-10; per-sprite boxes 1f937095): shot for every style owed | GitHub, Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/GH-2_hitbox_20_styles.png: Show hitboxes on, small Mario standing in 20 styles (SMB..NSMBU, SML1/2, WL/WL2, Yoshi Island, Stickman, CandyArcade): each box fits that style's own sprite (narrow SMA4/SML1, taller NSMB) (installed Beta 6, build 2318) |
 | G-37 | Layering by 2.1 priority bands (b6-layers16, edc45a6a) | Anthony (AccAppsBlued) | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-37_layers.txt + G-37_layers_SMB_SMW.png + G-37_yoshi_over_goomba_boo_over_pipe.png: Yoshi (61) in front of a Goomba (59), Boo (75) in front of a pipe (71), SMB and SMW, as in 2.1's priority table (installed Beta 6, build 2318) |
@@ -173,6 +171,8 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-22 | Blurry cards, green lines on cards | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-22_cards_numbers.txt + G-22_cards_zoom_SMW.png / G-22_cards_SMW.png / G-22_cards_SMB3.png: real 4x window, stage intro with 14 ability cards: hard pixel edges (57-63 colours in the card row), 0 columns/rows of green line (installed Beta 6, build 2318) |
 | G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-24_challenge_game_over.txt + G-24_challenge_game_over.png: a real Challenge run from the title to its game over: GAME OVER with Continue / Back to Challenge / Main menu (installed Beta 6, build 2318) |
 | A-135 | Hitbox overlay not smooth at 120/144 Hz (use the sprite's interpolated position) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-135_box_vs_sprite.txt + A-135_box_on_sprite_frames.png: fix 2d9590a8 is in Beta 6; uncapped frame rate, every presented frame dumped while walking: hurt box sits 4 screen px from the sprite-placed box in all 63 frames, frame-to-frame steps 1/5/11/13 px (in-between-tick positions) (installed Beta 6, build 2318) |
+| A-91 | SMB1 hill backdrops smear vertical lines up from the hilltops on some stages | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-91_notes.txt + A-91_no_smear_4_themes.png: fixed by 534e8e23 (backdrop top-row stretch only for a one-colour sky, in Beta 6); tall SMB stages at 4x in 7 themes, including the 3 hill layers the old stretch smeared (Autumn/Desert/PipeLand): clean sky above every hill (installed Beta 6, build 2318) |
+| N-3 | mvr_anim_tests crashed in about 13% of runs (access violation 0xC0000005; 2/15, 3/40 from C:/mvr/ship/build; 0/100 under gdb): the test destroyed its software renderer while the kit fonts still held that renderer's textures (the game frees them first: test-only) | suite run | proven | coordinator | fixed by int51 060ecf01: 0/60 crashes after the fix (coordinator's suite runs); test-only, players never had it |
 
 ## Not counted: features, 1.x, decisions, not bugs
 
@@ -187,6 +187,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
   - A-125 2x enemy sizes.
   - A-120 moves.
   - A-49 DMCA-free theme.
+  - GH-56 (moved out of the bug table 2026-12-16): each style uses its own console's real sprites (NES Yoshi in SMB3, SNES in SMAS, GBA in SMA4; NES SMB2's 2-frame walk), E:/mvr_tmp/b65/proof_b6/proof/GH-56_yoshi_by_style.png. Matching / extra-frame art and SNES / GBA SMB2 styles are 1.x ideas.
 - **Approved features, after bugs reach 0** (coordinator brief):
   - GH-54b extras: multi-twirl, spin wind, look-up per style, smooth-scroll setting, more power-ups.
   - Enhancement issues GH-41 to GH-52.
