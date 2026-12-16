@@ -35,6 +35,8 @@ std::string lower(std::string s) {
 int noteKey(int levelHeightTiles, int ty, bool big) { return noteKeyAt(levelHeightTiles, ty, big ? 2 : 4); }
 
 int noteKeyAt(int levelHeightTiles, int ty, int octave) {
+    // The octave can come from a downloaded level's Tuner text: clamp it before the multiply (a MIDI key is 0..127 anyway).
+    octave = std::clamp(octave, 0, 10);
     return std::clamp(octave * 12 + (levelHeightTiles - ty - 3), 0, 127);
 }
 
@@ -67,7 +69,12 @@ void parseTunerOctaves(const std::string& text, std::vector<std::pair<int, int>>
         const std::string pair = text.substr(a, b - a);
         const size_t bar = pair.find('|');
         if (bar != std::string::npos && pair.find('|', bar + 1) == std::string::npos) {  // exactly two parts
-            const int program = std::atoi(pair.substr(0, bar).c_str()), octave = std::atoi(pair.substr(bar + 1).c_str());
+            // strtol, not atoi (out-of-range text is undefined for atoi); clamped to what a key can use. -1 stays -1 (= default).
+            auto num = [](const std::string& s) {
+                const long v = std::strtol(s.c_str(), nullptr, 10);
+                return static_cast<int>(std::clamp(v, -1000L, 1000L));
+            };
+            const int program = num(pair.substr(0, bar)), octave = std::clamp(num(pair.substr(bar + 1)), -1, 10);
             programOctave.erase(std::remove_if(programOctave.begin(), programOctave.end(),
                                                [&](const std::pair<int, int>& p) { return p.first == program; }),
                                 programOctave.end());

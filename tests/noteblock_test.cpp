@@ -58,6 +58,10 @@ static void rules() {
     CHECK(oct.size() == 2 && tunedOctave(oct, 1, 4) == 1 && tunedOctave(oct, 127, 4) == 1 && tunedOctave(oct, 114, 4) == 4, "Octave pairs: listed programs take the octave, others keep the default");
     parseTunerOctaves("114|6,bad,1|2|3,114|5,7|-1", oct);
     CHECK(tunedOctave(oct, 114, 4) == 5 && tunedOctave(oct, 7, 2) == 2 && tunedOctave(oct, 1, 4) == 1, "Later pairs win; -1 = the default; a pair must have exactly two parts");
+    parseTunerOctaves("114|999999999,2|-999999999999", oct);  // hostile text from an online level: no overflow
+    CHECK(tunedOctave(oct, 114, 4) == 10 && noteKeyAt(15, 12, tunedOctave(oct, 114, 4)) == 120 && noteKeyAt(15, 12, 999999999) == 120 &&
+              noteKeyAt(15, 12, -999999999) == 0 && tunedOctave(oct, 2, 4) == 4,
+          "Huge octaves are clamped (0..10) before octave * 12; a key stays 0..127");
     NoteState s;
     s.anims.push_back({3, 4, 4, -1});
     s.anims.push_back({5, 6, 3, 1});
@@ -322,6 +326,29 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 60; ++i) v.tick();
         CHECK(!v.notes().log.empty() && v.notes().log[0].program == 114 && v.notes().log[0].key == noteKeyAt(v.level().heightTiles, 11, 6),
               "A 2.1 Tuner \"Octave\" 114|6 puts Mario's notes in octave 6, for every block in the stage");
+
+        // A kicked shell that slides into a Music Block plays ITS enemy's instrument (hitter type 3002 -> program 12) [C].
+        v.newLevel("noteshell");
+        put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}});
+        v.editTile(15, 12, 168);  // in the shell's row (feet 208 -> body 192..208)
+        v.startPlaytest(60, 208);
+        v.setTestInput({}); v.tick();
+        v.testMakeShell(0);
+        PlayerInput right;
+        right.right = true;
+        v.setTestInput(right);  // walk into the resting shell: a side touch kicks it toward the block
+        bool kicked = false;
+        for (int i = 0; i < 80 && !kicked; ++i) {
+            v.tick();
+            kicked = !v.enemies().empty() && v.enemies()[0].state() == Enemy::State::ShellSliding;
+        }
+        v.setTestInput({});
+        for (int i = 0; i < 60; ++i) v.tick();
+        const NoteState::Hit* shellHit = nullptr;
+        for (const NoteState::Hit& h : v.notes().log)
+            if (h.tx == 15 && h.ty == 12 && !shellHit) shellHit = &h;
+        CHECK(kicked && shellHit && shellHit->program == hitterProgram(3002) && hitterProgram(3002) == 12,
+              "A kicked shell (3002) into a Music Block plays the shell's instrument, program 12");
 
         // Every style (Anthony: "the right sounds in all the themes, and they work correctly"): Note 4, Music 168, Marimba 256,
         // on land and under water. Landing hits it and bounces Mario 40+ px, a jump from below hits it, the Note Block's
