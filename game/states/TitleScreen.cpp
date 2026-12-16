@@ -203,7 +203,7 @@ void TitleScreen::reset() {
     frame_ = 0;
     leave_ = kLeaveFrames;
     slide_ = kMenuSlideFrames + 8;
-    menu_.setFocus(kNewGame);
+    menu_.setFocus(gAdventure ? kNewGame : kStageSelect);  // Beta 7: never the "coming soon" Multiplayer card first (N-7)
     zone_ = Zone::Row;
     top_ = lastTop_ = kTopGallery;
     sound_.clear();
@@ -430,17 +430,25 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
             pressStart_ = false;
             leave_ = slide_ = 0;
             frame_ = std::max(frame_, kLogoDropFrames + kLogoBounceFrames);  // a press skips the logo drop
-            menu_.setFocus(kNewGame);
+            menu_.setFocus(gAdventure ? kNewGame : kStageSelect);  // Beta 7: Multiplayer is "coming soon" (TV box test, N-7)
             zone_ = Zone::Row;
             ptrX_ = ptrY_ = -1;
             sound_ = MenuSound::Confirm;
         }
         return Action::None;
     }
-    if (tour_ >= 0) {  // the menu tour: confirm / Right / a click = Next, Back / Skip ends it, Left goes back a step
-        const bool next = tourNext_ || in.confirm || in.right, skip = tourSkip_ || in.cancel;
+    if (tour_ >= 0) {  // the menu tour: Left / Right move between Skip and Next, confirm presses the focused one,
+                       // a click presses the one clicked, Back ends it (TV box test, N-6: D-pad could never reach Skip)
+        const bool last = tour_ + 1 >= tourSteps();
+        if (last) tourOnSkip_ = false;  // the last step has only "Let's play!"
+        if (!last && (in.left || in.right)) {
+            const bool want = in.left;
+            if (want != tourOnSkip_) { tourOnSkip_ = want; sound_ = MenuSound::Move; }
+            return Action::None;
+        }
+        const bool next = tourNext_ || (in.confirm && !tourOnSkip_);
+        const bool skip = tourSkip_ || in.cancel || (in.confirm && tourOnSkip_);
         tourNext_ = tourSkip_ = false;
-        if (in.left && tour_ > 0) { --tour_; sound_ = MenuSound::Move; return Action::None; }
         if (skip || (next && tour_ + 1 >= tourSteps())) {
             tour_ = -1;
             sound_ = MenuSound::Confirm;
@@ -593,7 +601,7 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         }
     } else {
         // Ours: the Editor tile when there is no EditorCard.png (also the fallback when the Etc sheet has no picture):
-        // a night-sky gradient, ground tiles, a "?" block and the editor's grid cursor.
+        // a night-sky gradient, ground tiles and the mode's own icon.
         const float dim = 0.65f + 0.35f * lit;
         kit::roundGradient(r, art, 1.0f, kit::mix(kit::argb(0x000000), kit::argb(0x1C2458), dim),
                            kit::mix(kit::argb(0x000000), kit::argb(0x4C3C88), dim));
@@ -603,11 +611,12 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
             kit::fill(r, {gx, gy, cwid, art.b() - gy}, kit::mix(kit::argb(0x000000), kit::argb(0xB06020), dim));
             kit::fill(r, {gx, gy, cwid, 1.0f}, kit::mix(kit::argb(0x000000), kit::argb(0xE09840), dim));
         }
-        const float q = art.h * 0.26f;
-        const FRect blk{art.cx() - q / 2, art.y + (gy - art.y - q) / 2, q, q};
-        kit::fill(r, blk, kit::argb(0xF8D030));
-        kit::text(r, "?", blk.cx(), blk.y + q * 0.08f, q * 0.8f, kit::argb(0x804000), kit::Align::Center, kit::Weight::Heavy);
-        kit::roundFrame(r, blk.inset(-1.6f), 0.8f, 0.8f, kit::argb(0xFFFFFF));
+        // Each mode's own icon over the ground (TV box test, N-11: with no packs every card showed the same "?" block)
+        const kit::Icon ic = item == kNewGame ? kit::Icon::Friends : item == kStageSelect ? kit::Icon::Grid
+                             : item == kStagePack ? kit::Icon::Folder : item == kChallenge ? kit::Icon::Trophy
+                             : item == kEditor ? kit::Icon::Pencil : kit::Icon::Play;
+        const float q = art.h * 0.34f;
+        kit::icon(r, ic, art.cx(), art.y + (gy - art.y) / 2, q, kit::mix(kit::argb(0x000000), kit::argb(0xFFFFFF), dim), true);
     }
     if (item == kNewGame && !gAdventure) {  // Beta 7: the "Coming soon" ribbon across the top of the Multiplayer card (Anthony)
         const float bh = std::max(5.0f, std::round(art.h * 0.17f));
@@ -750,6 +759,7 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     const kit::Look& L = kit::look();
     if (pieces.empty()) {
         kit::text(r, "MARIO MULTIVERSE", cw / 2, (top + bottom) / 2 - 8 + dy, 14, L.textBright, kit::Align::Center, kit::Weight::Heavy);
+        logoBottom_ = (top + bottom) / 2 + 8 + dy;
         return;
     }
     float bx0 = 1e9f, bx1 = -1e9f, by0 = 1e9f, by1 = -1e9f;
@@ -776,6 +786,7 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     }
     const float ox = cw / 2 - (bx0 + bx1) / 2 * s, oy = top + std::max(0.0f, (availH - (by1 - by0) * s) / 2) - by0 * s + dy;
     auto place = [&](float x, float y, float w, float h) { return snapRect(FRect{ox + x * s, oy + y * s, w * s, h * s}, cs); };
+    logoBottom_ = oy + by1 * s;
     // (The wide dark shade behind the logo is gone: Anthony does not want anything darkening the stage behind it. Only the small
     // contact shadow below stays.)
     // A soft shadow under the whole logo so it reads over any stage.
@@ -893,7 +904,10 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const float bandH = std::round(size * (pix ? 1.9f : 1.75f));
             const float tw = kit::textW(press, size, pix ? kit::Weight::Bold : kit::Weight::Display);
             const float bandW = std::min(W - 8.0f, std::round(tw + bandH * 1.6f));
-            const FRect band{std::round((W - bandW) / 2), std::round(H * 0.62f - bandH / 2), bandW, bandH};
+            // Below the logo, never over it (TV box test, N-9: the band covered REVIVAL on a 1080p TV): 62 % down, or lower
+            // when the logo reaches that far, kept on screen.
+            const float bandY = std::min(H - bandH - 6.0f, std::max(H * 0.62f - bandH / 2, logoBottom_ + 4.0f));
+            const FRect band{std::round((W - bandW) / 2), std::round(bandY), bandW, bandH};
             kit::Opacity op(bandIn);
             // Anthony: "rounded corners on all 4, no dark bar, just the colour with the lines, then the text": a pill (all four
             // corners rounded), no shadow, no dark rule under it.
@@ -1172,8 +1186,8 @@ void TitleScreen::drawTour(SDL_Renderer* r) const {
     tourNextRect_ = {card.r() - pad - nw, card.b() - pad - bh, nw, bh};
     tourSkipRect_ = last ? FRect{} : FRect{tourNextRect_.x - 5 - sw, tourNextRect_.y, sw, bh};
     const bool overNext = tourNextRect_.contains(hoverX_, hoverY_), overSkip = tourSkipRect_.contains(hoverX_, hoverY_);
-    kit::button(r, anim::id("tour.next"), tourNextRect_, nextLabel, true, {overNext, false, true, false}, kit::Icon::Right);
-    if (!last) kit::button(r, anim::id("tour.skip"), tourSkipRect_, "Skip", false, {overSkip, false, false, false});
+    kit::button(r, anim::id("tour.next"), tourNextRect_, nextLabel, true, {overNext, false, !tourOnSkip_, false}, kit::Icon::Right);
+    if (!last) kit::button(r, anim::id("tour.skip"), tourSkipRect_, "Skip", false, {overSkip, false, tourOnSkip_, false});
 }
 
 }  // namespace mvr

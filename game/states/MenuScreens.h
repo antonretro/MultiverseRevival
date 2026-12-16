@@ -175,6 +175,7 @@ private:
     void drawTour(SDL_Renderer* r) const;
     int tour_ = -1;  // the step shown, -1 = no tour
     bool tourNext_ = false, tourSkip_ = false;
+    bool tourOnSkip_ = false;  // the tour's focused button (D-pad Left / Right): Skip or Next (TV box test, N-6)
     mutable kit::FRect tourNextRect_{}, tourSkipRect_{};
     bool isMode(int item) const;
     int sheetFrame(int item) const;  // Etc frame holding a mode's picture, or -1
@@ -183,6 +184,7 @@ private:
     void drawTile(SDL_Renderer* r, int item, kit::FRect rc, float lit) const;
     void drawChip(SDL_Renderer* r, kit::FRect rc, float lit, float alpha) const;
     void drawLogo(SDL_Renderer* r, float cw, float top, float bottom, float dy) const;
+    mutable float logoBottom_ = 0;  // where drawLogo's picture ended (UI units): PRESS ANY KEY stays below it (N-9)
     UiMenu menu_;
     Zone zone_ = Zone::Row;
     int top_ = kTopGallery, lastTop_ = kTopGallery;

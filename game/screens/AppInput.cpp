@@ -381,7 +381,7 @@ void AppContext::backEsc(SDL_Event& e) {
     up.type = SDL_KEYUP;
     up.key.state = SDL_RELEASED;
     SDL_PushEvent(&up);
-    mvr::PadPrompts::active = false;
+    mvr::PadPrompts::keyboardUsed();  // a click: key words again (not on a TV box)
 }
 
 bool AppContext::pollEvents() {

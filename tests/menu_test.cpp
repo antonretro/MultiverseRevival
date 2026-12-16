@@ -59,6 +59,19 @@ int main(int, char**) {
         CHECK(distinct > 60, "Close hop: sub-unit positions, not snapped to half units");
         CHECK(std::fabs(mvr::idleHop(1.0f / 60) - mvr::idleHop(0.0f)) < 0.05f, "Close hop: eases off the rest position (no hard bounce)");
     }
+    {  // N-6 (TV box test): the menu tour's Skip is reachable with the D-pad
+        TitleScreen t;
+        t.startTour();
+        t.update(press(&UiInput::right));
+        CHECK(t.touring() && t.tourStep() == 0, "Tour: Right only focuses Next, it does not turn the page");
+        t.update(press(&UiInput::confirm));
+        CHECK(t.touring() && t.tourStep() == 1, "Tour: OK on Next goes to the next step");
+        t.update(press(&UiInput::left));
+        CHECK(t.touring() && t.tourStep() == 1, "Tour: Left focuses Skip");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::TourDone && !t.touring(), "Tour: OK on Skip ends the tour");
+        t.startTour();
+        CHECK(t.update(press(&UiInput::cancel)) == TitleScreen::Action::TourDone, "Tour: Back still ends it");
+    }
     {
         TitleScreen t;
         CHECK(t.pressStart(), "Title opens on PRESS ANY KEY TO START");
@@ -66,7 +79,11 @@ int main(int, char**) {
               "Only an any-key press (or confirm) leaves the press-start page");
         t.update(press(&UiInput::any));
         CHECK(!t.pressStart() && t.sound() == MenuSound::Confirm, "Any key opens the menu with MenuTak");
-        CHECK(t.menu().focus() == TitleScreen::kNewGame && t.zone() == TitleScreen::Zone::Row, "Home starts on the ADVENTURE tile");
+        // N-7 (TV box test): with Adventure not out yet the first tile is MULTIPLAYER, "coming soon", so Home starts on LEVELS.
+        CHECK(t.menu().focus() == TitleScreen::kStageSelect && t.zone() == TitleScreen::Zone::Row,
+              "Home starts on LEVELS while the first tile is the coming-soon Multiplayer");
+        t.update(press(&UiInput::left));
+        CHECK(t.menu().focus() == TitleScreen::kNewGame, "Left reaches the Multiplayer tile");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kStageSelect, "Right skips the disabled CONTINUE");
         // Design pass (coordinator, 2026-12-01): between the mode tiles only the coin the focused tile pops plays (draw()).

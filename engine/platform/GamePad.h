@@ -133,8 +133,12 @@ constexpr PadStyle kDefaultPadStyle = PadStyle::Xbox;
 struct PadPrompts {
     static inline bool active = kPadOnlyPlatform;
     static inline PadStyle style = kDefaultPadStyle;
-    // A key press or a click switches the hints back to keys (not on the consoles).
-    static void keyboardUsed() { if (!kPadOnlyPlatform) active = false; }
+    // An Android TV box (leanback; Window::open): its remote's D-pad arrives as arrow keys, so hints stay in pad words
+    // ("Scroll with the D-Pad", no mouse wheel / F12) whatever is pressed (TV box test, N-8).
+    static inline bool tvBox = false;
+    static void setTvBox() { tvBox = true; active = true; }
+    // A key press or a click switches the hints back to keys (not on the consoles or a TV box).
+    static void keyboardUsed() { if (!kPadOnlyPlatform && !tvBox) active = false; }
 };
 
 class GamePad {

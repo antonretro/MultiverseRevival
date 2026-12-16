@@ -716,7 +716,8 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
                        : menu_.focus() == kOptions ? "All settings: sound, video, controls..."
                        : menu_.focus() == kEditLevel ? (editCopy_ ? "Opens a copy in My Levels" : "Opens this level in the editor")
                        : menu_.focus() == kScreenshot ? "Saves the game picture to the Gallery"
-                       : menu_.focus() == kBugReport ? "Saves a report file to send to AntonRetro (Shift+F12)"
+                       : menu_.focus() == kBugReport ? (PadPrompts::active ? "Saves a report file to send to AntonRetro"
+                                                                           : "Saves a report file to send to AntonRetro (Shift+F12)")
                                                      : "";
     const float pad = pixel ? 6.0f : 10.0f, bh = pane::buttonH(), gap = pixel ? 3.0f : 4.0f;
     const float headH = pixel ? 18.0f : 20.0f, hintH = kit::lineH(pane::kSmall) + (pixel ? 4.0f : 6.0f);
