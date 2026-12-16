@@ -1714,9 +1714,24 @@ void LevelViewer::updateBatch3() {
     }
 
     // Light Blocks (6041).
-    for (LightBlock& lb : b3_.lightBlocks) {
-        lb.tick(stageGravity_, stageH);
-        lb.tickLight(static_cast<int64_t>(playClock_));  // 2.1's stage frame counter (+0x36c), from 0 each run
+    // N-15: they fall like crates (Demo 2.1 factory case 0x1799 gives them the Crate's physics flags [C]): they land on solid
+    // and one-way tiles and stack on each other and on crates (LightBlock::tick / settleOn).
+    {
+        const auto lbSolid = [&](int tx, int ty) {
+            const TileCollision c = collisionAt(tx, ty);
+            return c == TileCollision::Solid || c == TileCollision::SemiSolid;
+        };
+        auto& lbs = b3_.lightBlocks;
+        for (size_t i = 0; i < lbs.size(); ++i) {
+            LightBlock& lb = lbs[i];
+            const float prevY = lb.y();
+            lb.tick(stageGravity_, stageH, lbSolid);
+            for (size_t j = 0; j < lbs.size(); ++j)
+                if (j != i) lb.settleOn(prevY, lbs[j].x() - 8.0f, lbs[j].y() - 16.0f, lbs[j].x() + 8.0f, lbs[j].y());
+            for (const StageGizmo& g : b3_.gizmos)
+                if (StageGizmo::isCrate(g)) lb.settleOn(prevY, g.left(), g.top(), g.right(), g.bottom());
+            lb.tickLight(static_cast<int64_t>(playClock_));  // 2.1's stage frame counter (+0x36c), from 0 each run
+        }
     }
 
     // Cannons (6024) and Cannon Balls (3037).

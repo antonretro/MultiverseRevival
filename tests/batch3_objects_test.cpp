@@ -209,6 +209,26 @@ static void expandedBatch3() {
     lb.tick(0.5f, 150.0f);
     CHECK(lb.y() > 100.0f, "LightBlock: falls under gravity when not carried");
     {
+        // N-15: a stack placed in the air over ground (rows 13+ solid) lands on the ground and stays stacked, instead of
+        // falling through the tiles to the stage bottom.
+        const auto ground = [](int, int ty) { return ty >= 13; };
+        std::vector<LightBlock> s{LightBlock(56, 144), LightBlock(56, 160), LightBlock(56, 128)};
+        for (int t = 0; t < 120; ++t)
+            for (size_t i = 0; i < s.size(); ++i) {
+                const float prevY = s[i].y();
+                s[i].tick(0.33f, 256.0f, ground);
+                for (size_t j = 0; j < s.size(); ++j)
+                    if (j != i) s[i].settleOn(prevY, s[j].x() - 8.0f, s[j].y() - 16.0f, s[j].x() + 8.0f, s[j].y());
+            }
+        std::vector<float> ys{s[0].y(), s[1].y(), s[2].y()};
+        std::sort(ys.begin(), ys.end());
+        CHECK(nearf(ys[0], 176.0f) && nearf(ys[1], 192.0f) && nearf(ys[2], 208.0f) && s[1].onGround(),
+              "LightBlock: a falling stack lands on the ground tiles (bottoms 208 / 192 / 176), not the stage bottom");
+        LightBlock inWall(200, 220);  // placed inside the ground: no snap up, stays put on the stage floor rule
+        inWall.tick(0.33f, 256.0f, ground);
+        CHECK(inWall.y() > 220.0f, "LightBlock: one placed inside a tile is not lifted out of it");
+    }
+    {
         LightBlock glow(0, 0);
         CHECK(glow.lit() == 0, "LightBlock: starts unlit (dark frame shows)");
         glow.tickLight(0);

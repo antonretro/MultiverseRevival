@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace mvr {
@@ -60,17 +61,55 @@ public:
         }
     }
 
-    void tick(float gravity, float floorY) {
+    // Fall. Demo 2.1 builds the Light Block with the Crate's physics flags (EventFactory case 0x1799: +0x128 = 1, +0x129 = 1,
+    // +0x2d = 0, the same as the Crate, case 0x17b1; Rain / Snow use 0x101) [C], so it falls like a crate: gravity, capped at
+    // 4 px a tick (StageGizmo::kCrateMaxFall [guess]), and it lands on the first solid tile under its 16 px box. x / y are the
+    // bottom centre. solid(tx, ty) says whether a tile blocks (the crate rule: solid or one-way). N-15: it used to fall
+    // through every tile to the stage bottom. Without a tile test (solid empty) only the stage floor stops it.
+    template <class SolidFn>
+    void tick(float gravity, float floorY, const SolidFn& solid) {
         if (carried_) return;
-        if (y_ < floorY) {
-            vy_ += gravity;
-            y_ += vy_;
-            if (y_ >= floorY) {
-                y_ = floorY;
-                vy_ = 0.0f;
-            }
+        vy_ = std::min(vy_ + gravity, kMaxFall);
+        onGround_ = false;
+        const float ny = y_ + vy_;
+        if (vy_ > 0.0f) {
+            const int row = static_cast<int>(std::floor(ny / 16.0f));
+            const int c0 = static_cast<int>(std::floor((x_ - 8.0f) / 16.0f)), c1 = static_cast<int>(std::floor((x_ + 8.0f - 0.01f) / 16.0f));
+            // Only a row the bottom enters this tick: a block placed inside a tile does not snap up out of it.
+            if (row * 16.0f >= y_ - 0.01f)
+                for (int c = c0; c <= c1; ++c)
+                    if (solid(c, row)) {
+                        y_ = row * 16.0f;
+                        vy_ = 0.0f;
+                        onGround_ = true;
+                        return;
+                    }
+        }
+        y_ = ny;
+        if (y_ >= floorY) {
+            y_ = floorY;
+            vy_ = 0.0f;
+            onGround_ = true;
         }
     }
+    void tick(float gravity, float floorY) {
+        tick(gravity, floorY, [](int, int) { return false; });
+    }
+    // Stack on a solid box (another Light Block, a Crate) the block's bottom entered this tick from above; the 81fbc680 crate
+    // rule: no settle without a vertical move, and boxes it already overlapped before the move (placed overlapping) are left
+    // alone. prevY = y before this tick's tick().
+    void settleOn(float prevY, float l, float t, float r, float b) {
+        if (carried_ || y_ == prevY) return;
+        if (!(x_ - 8.0f < r - 0.01f && x_ + 8.0f > l + 0.01f && y_ - 16.0f < b && y_ > t)) return;
+        if (std::min(prevY, b) - std::max(prevY - 16.0f, t) > 0.01f) return;  // inside it already
+        if (y_ - 8.0f < (t + b) * 0.5f) {
+            y_ = t;
+            if (vy_ > 0.0f) vy_ = 0.0f;
+            onGround_ = true;
+        }
+    }
+    bool onGround() const { return onGround_; }
+    static constexpr float kMaxFall = 4.0f;
 
 private:
     float x_ = 0;
@@ -78,6 +117,7 @@ private:
     float vy_ = 0;
     float radius_ = 96.0f;
     bool carried_ = false;
+    bool onGround_ = false;
     int cycle_ = 0;
     int lit_ = 0;
     int lightRadius_ = 0;
