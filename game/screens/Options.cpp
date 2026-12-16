@@ -5,6 +5,7 @@
 #include "game/screens/Screens.h"
 #include "app/Version.h"
 #include "engine/platform/Relaunch.h"
+#include "game/packs/PackFileType.h"
 
 namespace mvr::screens {
 
@@ -87,6 +88,14 @@ void Options::update(const UiInput& in) {
         case mvr::OptionsScreen::Action::Tutorial:
             if (a.optionsReturn == ScreenId::Title) a.startTutorial(nullptr);  // not from the pause menu (a stage is open)
             break;
+        case mvr::OptionsScreen::Action::PackFiles: {  // Windows: per-user file type, only on this press
+            std::string error;
+            if (mvr::packs::registerPackFileType(error))
+                a.gameToasts.push("Done! Double-click a .mvrpack file to install it.", false);
+            else
+                a.gameToasts.push("Could not set it up: " + error, true);
+            break;
+        }
         case mvr::OptionsScreen::Action::Back:
             a.screen = a.optionsReturn;
             if (a.screen == ScreenId::Title) a.title->showMenu();

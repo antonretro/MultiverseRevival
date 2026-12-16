@@ -563,6 +563,18 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.limitSpriteCount == 2, "LimitSpriteCount is saved and loaded");
         }
+        // .mvrpack file type (Beta 7 step 3b): a Go row, Windows only, in the Game tab; it never changes the config.
+        CHECK(OptionsScreen::kind(OptionsScreen::kPackFiles) == OptionsScreen::Kind::Go &&
+                  OptionsScreen::goAction(OptionsScreen::kPackFiles) == OptionsScreen::Action::PackFiles &&
+                  OptionsScreen::goAction(OptionsScreen::kWhatsNew) == OptionsScreen::Action::WhatsNew,
+              "Open .mvrpack files: a Go row with its own action");
+#ifdef _WIN32
+        CHECK(OptionsScreen::tabOf(OptionsScreen::kPackFiles) == OptionsScreen::kTabGame &&
+                  std::string(OptionsScreen::sectionOf(OptionsScreen::kPackFiles)) == "THEME PACKS",
+              "Open .mvrpack files: Game tab, THEME PACKS section (Windows)");
+#else
+        CHECK(OptionsScreen::tabOf(OptionsScreen::kPackFiles) == -1, "Open .mvrpack files: no row off Windows");
+#endif
         o.update(press(&UiInput::down));  // Object shadow (Demo 2.1 ObjectShadow, batch 11)
         CHECK(o.config.objectShadow == 1 && o.valueText(OptionsScreen::kObjectShadow) == "Style default",
               "Object shadow starts at Style default (2.1's default)");

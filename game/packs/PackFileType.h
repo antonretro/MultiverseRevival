@@ -1,0 +1,13 @@
+#pragma once
+// "Open .mvrpack files with Multiverse Revival" (Beta 7, docs/BETA7_MODULAR_PLAN.md section 1b / step 3b).
+// Windows: a per-user file type under HKCU\Software\Classes (no admin), pointing at this exe with "%1"; the game then
+// installs the file at start (packs::installPackFile, called from parseLaunchArgs). Set only when the player presses the
+// Options button, never silently. Other platforms: false (Android uses its intent filter instead).
+#include <string>
+
+namespace mvr::packs {
+
+// True when the file type now opens this exe. `error`: one short line for a toast when false.
+bool registerPackFileType(std::string& error);
+
+}  // namespace mvr::packs
