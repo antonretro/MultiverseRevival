@@ -5328,6 +5328,7 @@ void LevelViewer::tick() {
             player_.setSlippery(onIce() || onSlipperyCustomBlock());  // Ice 120 / a Custom Block with Friction < 1 under the feet
             PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : input_);
             if (swallowJump_) in.jump = false;  // the press that closed a message box
+            if (alwaysRun_) in.run = true;  // Options > Always run (N-25): the physics only, not the Run button's press
             // Ground pound states 0xe / 0xf / 0x10 read no direction, jump or run (FUN_005dbfa0 / 005dc4a0 / 005dc560 [C]): vx stays 0.
             if (pounding_ || poundLandAge_ >= 0) in = PlayerInput{};
             // The propeller jump needs empty hands (+0x44 == 0 [C]): carrying, Up + Jump is a normal jump.
@@ -5579,7 +5580,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
         if (player_.swimming() && !player_.onGround()) return pick("CarrySwim", "Swim");
         if (!player_.onGround()) return pick("CarryJump", player_.vy() < 0 ? "Jump" : "JumpDown");
         if (player_.crouching()) return pick("CarryCrouch", "Crouch");
-        if (std::fabs(player_.vx()) > 0.05f) return pick("CarryRun", playeranim::groundAnim(player_.vx(), input_.run, marioMinRun_));
+        if (std::fabs(player_.vx()) > 0.05f) return pick("CarryRun", playeranim::groundAnim(player_.vx(), input_.run || alwaysRun_, marioMinRun_));
         if (input_.up) return pick("CarryLookUp", "Idle");
         return pick("CarryIdle", "Idle");
     }
@@ -5596,7 +5597,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (player_.slopeSliding()) return look.animation("Slide") ? "Slide" : "Crouch";
     if (player_.crouching()) return "Crouch";
     if (player_.skidding()) return "Skid";
-    if (std::fabs(player_.vx()) > 0.05f) return playeranim::groundAnim(player_.vx(), input_.run, marioMinRun_);
+    if (std::fabs(player_.vx()) > 0.05f) return playeranim::groundAnim(player_.vx(), input_.run || alwaysRun_, marioMinRun_);
     return "Idle";
 }
 

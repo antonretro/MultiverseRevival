@@ -444,6 +444,23 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 1000 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears 600 ticks later");
 
+        // N-25 Always run: holding only Right (a TV remote's d-pad), Mario reaches running speed; off, he stays at walking speed.
+        {
+            float top[2] = {0, 0};
+            for (int on = 0; on < 2; ++on) {
+                v.newLevel("b2alwaysrun");
+                v.setAlwaysRun(on == 1);
+                v.startPlaytest(40, 208);
+                for (int c = 0; c < 60; ++c) v.setTileForTests(c, 13, 0x0E);  // a long floor (row 13, top 208), after the start
+                key(v, SDLK_RIGHT, true);
+                for (int t = 0; t < 150; ++t) { play(v, 1); top[on] = std::max(top[on], v.playerVx()); }
+                key(v, SDLK_RIGHT, false);
+            }
+            v.setAlwaysRun(false);
+            std::printf("      always run: top speed off %.2f, on %.2f px/tick\n", top[0], top[1]);
+            CHECK(top[1] > top[0] + 0.5f, "N-25: Always run reaches running speed with only Right held");
+        }
+
         // Goal Post: the bar scores by height, then the remaining time turns into points (50 a unit, a unit a tick, decomp
         // GameStateHitGoalPost::vfunction4), then the stage ends.
         v.newLevel("b2post");

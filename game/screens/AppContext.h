@@ -112,6 +112,8 @@ struct AppContext {
     void openStats();                // Profile on the Stats tab (F8 / pad X on the title: hidden shortcuts)
     void openProfile(int tab = 0);   // the title's player card: the Profile screen, Back returns to the title
     void applyWindow();
+    // Options > Always run's automatic default (N-25): on for an Android TV box with no pad; passes the result to the viewer.
+    void refreshAlwaysRun();
     void applyLogo();  // Options > Logo: picks the title / credits logo picture (game/ui/TitleLogos.h)
     void openUpdate();
     using Fx = SceneTransition::Kind;
