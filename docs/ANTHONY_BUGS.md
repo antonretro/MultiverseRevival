@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 59** (target 0) · open 16 · needs-repro 22 · fixed-unshipped 21 · proof-owed 0 · proven 74 (not counted) · updated 2026-12-16
+**Open: 59** (target 0) · open 17 · needs-repro 21 · fixed-unshipped 21 · proof-owed 0 · proven 74 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -60,13 +60,13 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | GH-3 | SMW Bob-omb + Galoomba walk backwards (A-35): every SMW sheet faces right and both paths mirror; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-4 | SMW Super Star upside down while bouncing (A-37): frames upright in every sheet; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-9 | Ice-frozen enemies float in water; timer freeze differs from ice (A-42): already in code (Enemy::floatFrozen), not shown | GitHub, Anthony | needs-repro | play | — |
-| GH-11 | Custom enemy sprite origin wrong / flipped (A-48, "Thomas goes a little bit crazy"): Thomas level draws right here; needs the reporter's level | GitHub, Anthony | needs-repro | draw | — |
+| GH-11 | Custom enemy sprite origin wrong / flipped (A-48, "Thomas goes a little bit crazy"): Thomas level draws right here; needs the reporter's level. Code read 12-16: ours draws the picture bottom-centre at the feet (LevelViewerBatch2.cpp drawCustomEnemyArt; the "Beta 5.1 row 48" rule is not from the decomp). Demo 2.1's PixelArtMetaEnemy::Render (FUN_004aee00) passes the object X/Y to the shared sprite draw (stage+0xc0 vfunc 0x4c), so the pivot comes from how the picture is registered (PixelArtAttachable::InitSprite FUN_005afaa0 -> FUN_005c6a00); not traced to a number. Plan: number check, not eyeballing: one stage with a 3068 + a 16x24 picture on flat ground, run Demo 2.1 and ours, compare the picture's bounding box against the ground row and X | GitHub, Anthony | needs-repro | draw | — |
 | GH-18 | Theme picker slow (G-12, A-107): first open 4.7 s cold, later 3-146 ms (dc04882d shipped); needs his timing | GitHub, Anthony | needs-repro | ui | — |
 | GH-30 | Cheep Cheep stuck inside a tile: only a 1-tile water pocket flips it in place | GitHub | needs-repro | play | — |
 | GH-37 | Enemies stacked inside each other: 2.1 turn rule already ported [C] | GitHub | needs-repro | play | — |
 | GH-53 | Android (aminmaryo1387-boop): shell carry, stomps, Goombas, flagpole/castle + timer work on PC (24290579); power-up visuals, Yoshi art, solid walls not reproduced; reporter asked for level + device. Stays open | GitHub | needs-repro | play | P65/play/a53_*.png, carry_shell.png, goal_*.png |
-| D-2 | Greenish missing texture + wrong layering in an NSMBDS theme (AabanM): 38 themes checked, no misses; needs his shot | Discord | needs-repro | draw | — |
-| G-6 | Toad low-res in NSMBWii / HD styles: NSMBWii now has its own Toad sheets (7f34fd66); check the low-res look | Anthony | needs-repro | draw | P65/play/toad_nsmbu_nsmbwii.png |
+| D-2 | Greenish missing texture + wrong layering in an NSMBDS theme (AabanM): 38 themes checked, no misses; needs his shot. Code read 12-16: no fallback in our draw code is green (a missing sprite draws nothing, or the style's/shared copy), so a green tile has to come from the theme's own files or a style it borrows from; the theme name + shot decide it. Plan once known: load his theme with the tile-coverage script (each Tile*/FarBackground* the stage asks for, and which folder it resolved from) | Discord | needs-repro | draw | — |
+| G-6 | Toad low-res in NSMBWii / HD styles: confirmed, the cause is the art files, not the engine. v7.8's and Classic 2019's NSMBWii + NSMBU ToadSmall.png is pixel-identical to NSMB DS's sheet, and their ToadSmall@2x / YellowToadSmall@2x are that sprite doubled (89-91% of opaque 2x2 blocks flat; Mario's @2x: 1-6%). The engine loads the @2x correctly. The only real HD Toad art in any data folder is Wonder's. 7f34fd66 was a proof-test change, not new sheets. Fix = real NSMBW/NSMBU Toad sprites (his NSMBW disc), an art job like GH-56: suggest moving it to 1.x ideas | Anthony | open | draw | P65/play/toad_nsmbu_nsmbwii.png; check script: share of flat 2x2 blocks per @2x sheet (draw notes 12-16) |
 | G-13 | Invisible platforms | Anthony | needs-repro | Anthony (his level) | — |
 | G-14 | Mario pushed out from under a block | Anthony | needs-repro | Anthony (level + inputs) | — |
 | G-39 | Holding Spin doesn't change spin height: 2.1 adds nothing (a1beb708); Anthony to confirm | Anthony (AccAppsBlued) | needs-repro | Anthony | E:/mvr_tmp/proof_b6c/shots/airspin/airspin_rows.png |
