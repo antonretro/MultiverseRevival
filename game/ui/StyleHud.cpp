@@ -1,5 +1,6 @@
 #include "game/ui/StyleHud.h"
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <SDL.h>
@@ -180,9 +181,18 @@ bool StyleHud::sheetHasOutline(const std::string& pngPath, const SpriteSheet& sh
     return edge >= 20 && dark * 10 >= edge * 6;
 }
 
+StyleHud::LightSky StyleHud::lightSkyLook() {
+    static const LightSky look = [] {
+        const char* e = std::getenv("MVR_HUD_LIGHTSKY");  // dev only: comparison shots (A-139)
+        const std::string s = e ? e : "";
+        return s == "outline" ? LightSky::Outline : s == "shadow" ? LightSky::Shadow : LightSky::Dark;
+    }();
+    return look;
+}
+
 HudTreatment StyleHud::treatmentFor(bool multiverseMode) const {
     if (outlineMode_ == 1) return HudTreatment::Outline;   // Options > Text outline: On
-    if (needsOutline(multiverseMode)) return HudTreatment::Outline;  // white art on a light sky (also with Text outline Off, the default)
+    if (needsOutline(multiverseMode)) return lightSkyTreatment(multiverseMode);  // white art on a light sky (also with Text outline Off, the default)
     if (outlineMode_ == 2) return HudTreatment::None;      // Off
     if (gameBoy_ && styleOutline_ < 0) return HudTreatment::None;  // Game Boy ink: no outline, no shadow
     if (styleOutline_ >= 0) return static_cast<HudTreatment>(styleOutline_);  // the style's own setting (MvrHudText)
@@ -195,7 +205,7 @@ HudTreatment StyleHud::treatmentFor(bool multiverseMode) const {
 // that is None, so they never sit bare on a white cloud (SMAS). An explicit choice (Options, MvrHudText) applies to both.
 HudTreatment StyleHud::letterTreatment(bool multiverseMode) const {
     const HudTreatment pictures = treatmentFor(multiverseMode);
-    if (needsOutline(multiverseMode)) return HudTreatment::Outline;
+    if (needsOutline(multiverseMode)) return lightSkyTreatment(multiverseMode);
     if (outlineMode_ != 0 || styleOutline_ >= 0 || !baked_) return pictures;
     if (colouredOutline()) return HudTreatment::Outline;  // words outlined in the digits' own colour (letterOutline_, row 160)
     const HudTreatment game = multiverseMode ? HudTreatment::Outline : treatmentFor(look_);
@@ -425,8 +435,12 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
     // Mode::Multiverse draws the original layout, so Auto keeps its outline there.
     const TreatmentScope outline(treatmentFor(mode == Mode::Multiverse), letterTreatment(mode == Mode::Multiverse));
     if (mode == Mode::Multiverse || look_ == HudLook::Multiverse) {
-        // The original arrangement, in the style's own art (what the original game draws).
+        // The original arrangement, in the style's own art (what the original game draws). A-139 dark look: in the style's
+        // Game Boy ink on a light sky.
+        const unsigned savedInk = Hud::ink();
+        if (darkInk(true)) Hud::setInk(tint_);
         hud().draw(r, tex(), v, tick, Hud::Layout::Modern, screenW);
+        Hud::setInk(savedInk);
         return;
     }
     // Same safe area as Hud::draw.
@@ -493,8 +507,8 @@ void StyleHud::drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const 
         return;
     }
     // A banner picture has no outline of its own even when the digits do (baked_ looks at the digits and head).
-    const TreatmentScope outline(needsOutline() ? HudTreatment::Outline : treatmentFor(false),
-                                 needsOutline() ? HudTreatment::Outline : letterTreatment(false));
+    const TreatmentScope outline(needsOutline() ? lightSkyTreatment(false) : treatmentFor(false),
+                                 needsOutline() ? lightSkyTreatment(false) : letterTreatment(false));
     hud().drawBanner(r, tex(), b, cx, cy);
 }
 

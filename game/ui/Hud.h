@@ -104,6 +104,10 @@ public:
     // The treatment every HUD element is drawn with right now (StyleHud sets it for the length of one draw; the default is
     // Outline, which BitmapFont::setOutlineEnabled(false) turns into a shadow, like before).
     static void setTreatment(HudTreatment t);
+    // Every HUD picture and letter is multiplied by this colour (default white = unchanged). StyleHud sets it for the length of
+    // one draw: A-139's dark look draws the white Multiverse HUD in a Game Boy style's own ink on a light sky. Ours.
+    static void setInk(unsigned argb);
+    static unsigned ink();
     // The treatment of the LETTERS (the shared font has no baked outline even when a style's picture sheet has one). Default: the
     // same as the pictures'. Ours.
     static void setLetterTreatment(HudTreatment t);

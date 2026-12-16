@@ -58,8 +58,16 @@ int Hud::frameFor(char c, int tick) {
 namespace {
 HudTreatment gTreatment = HudTreatment::Outline;
 HudTreatment gLetters = HudTreatment::Outline;
+unsigned gInk = 0xFFFFFFFFu;  // Hud::setInk
+unsigned inked(unsigned argb) {
+    if (gInk == 0xFFFFFFFFu) return argb;
+    auto ch = [&](int s) { return (((argb >> s) & 0xFFu) * ((gInk >> s) & 0xFFu) / 0xFFu) << s; };
+    return ch(24) | ch(16) | ch(8) | ch(0);
+}
 }  // namespace
 
+void Hud::setInk(unsigned argb) { gInk = argb; }
+unsigned Hud::ink() { return gInk; }
 void Hud::setTreatment(HudTreatment t) { gTreatment = t; gLetters = t; }
 void Hud::setLetterTreatment(HudTreatment t) { gLetters = t; }
 HudTreatment Hud::letterTreatment() { return gLetters; }
@@ -68,6 +76,7 @@ HudTreatment Hud::treatment() { return gTreatment; }
 void Hud::letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb,
                   unsigned outlineArgb) {
     using S = BitmapFont::Style;
+    argb = inked(argb);
     switch (gLetters) {
     case HudTreatment::None: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Plain); break;
     case HudTreatment::Shadow: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Shadow); break;
@@ -87,6 +96,7 @@ void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, uns
     if (index < 0 || index >= static_cast<int>(sheet_.frames.size())) return;
     SDL_Texture* t = tex.get(sheet_.image);
     if (!t) return;
+    argb = inked(argb);  // here, not before the fallback above (it would multiply twice)
     const SpriteFrame& f = sheet_.frames[index];
     SDL_Rect src{f.x, f.y, f.w, f.h};
     SDL_Rect dst{x - static_cast<int>(f.ox), y - static_cast<int>(f.oy), f.w, f.h};
