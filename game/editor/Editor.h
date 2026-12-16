@@ -899,6 +899,11 @@ private:
     bool showUnavailable_ = false;             // View > Show objects with no art in this style
     mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)
     mutable std::set<int> paletteArtIcon_;  // platform types whose icon comes from the drawn art (row 159, paletteSheet)
+    std::map<int, std::vector<uint32_t>> paletteArtCells_;  // their palette cells (ARGB), kept to decide again on a texture reload
+    uint64_t paletteArtGen_ = ~0ull;                         // viewer texturesGeneration() paletteArtIcon_ was decided with
+    // paletteSheet()'s fast path: the same style / theme / textures as last time -> the same sheet, no key strings built.
+    std::string paletteFastStyle_, paletteFastTheme_, paletteName_;
+    uint64_t paletteFastGen_ = ~0ull;
     std::string undoWhat_;                     // what the next pushUndo() is for (History panel)
     std::vector<std::string> undoNames_, redoNames_;
 

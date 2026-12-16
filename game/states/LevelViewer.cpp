@@ -19,6 +19,8 @@
 #include <fstream>
 #include <map>
 #include <new>
+#include <set>
+#include <tuple>
 #include <unordered_set>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/assets/AbilityFlag.h"
@@ -1772,7 +1774,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
         const int fi0 = costume::isCostumeItem(it.type()) ? costume::kMysteryItemFrame : it.frame(tick_);
         // While the P timer runs, a spinning coin holds frame 1 and a Big Coin holds its first frame
         // (StaticCoin::vfunction223 @00555dc0, BigCoin::vfunction223 @0055c7c0; confirmed).
-        const int fi = pSwitchTicks_ > 0 && it.kind() == Item::Kind::Coin ? 1
+        const int fi = pSwitchTicks_ > 0 && it.kind() == Item::Kind::Coin && it.type() != 2024 ? 1  // KeyCoin: no P read
                       : pSwitchTicks_ > 0 && it.kind() == Item::Kind::BigCoin
                           ? 0x37 + 4 * (it.type() == 2038 ? 1 : it.type() == 2039 ? 2 : 0)
                           : fi0;
@@ -1794,9 +1796,11 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
                 if (const SpriteAnimation* a = is->sheet.animation("Idle"); a && !a->frames.empty()) {
                     // Stage clock + P-timer hold: StaticCoin 2001 (FUN_004ba690) and the Big Coins 2037-2039 (FUN_004c2c30)
                     // only. The KeyCoin 2024 is a Kind::Coin too, but its FUN_004be6d0 never reads the P timer and runs on
-                    // its own +0xe8 with delay 4 [C] (#15 review).
+                    // its own +0xe8 with delay 4, 2 once touched (state 7) [C] (#15 review: FUN_004be6d0's +0xe4 == 2 branch
+                    // @004be6f7 pushes [esi+0xe8], 4 / 2, 0; the stage clock & 0x1f >> 3 is its Item.sprite branch, Item::frame).
                     const bool coin = it.type() == 2001 || (it.type() >= 2037 && it.type() <= 2039);
-                    const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : it.type() == 2001 ? 8 : 4;
+                    const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay)
+                                         : it.type() == 2001 ? 8 : it.type() == 2024 && it.popping() ? 2 : 4;
                     const uint64_t n = a->frames.size();
                     const uint64_t clock = coin ? tick_ : static_cast<uint64_t>(std::max(0, it.age()));
                     // Only the coins hold their first frame under the P timer (StaticCoin / BigCoin check it; the Mushroom's
@@ -2783,13 +2787,19 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
         };
         // Beta 6.5 row 170 (Anthony: pipes drew behind jump-through platforms): a pipe that comes out below the platform into
         // open air passes THROUGH it (a pipe from the ground up through a floating Semi Solid) and stays in front, as 2.1
-        // draws every pipe (45 over the platform's 14 / 15). Only a pipe planted into terrain (platform cells, ground or
-        // slopes all the way down to its end) is hidden by it.
+        // draws every pipe (45 over the platform's 14 / 15). Only a pipe planted into terrain (platform cells, ground, slopes,
+        // or any tile that blocks: hard blocks, bricks, ? blocks) all the way down to its end is hidden by it. Only the same
+        // pipe's own cells count (PipeTile::obj): a sideways pipe in the air under it does not make it "pass through".
+        std::set<std::tuple<int, int, int>> pipeObjCells;
+        for (const PipeTile& pt : pipeTiles_) pipeObjCells.insert({pt.tx, pt.ty, pt.obj});
         const auto passesThrough = [&](const PipeTile& pt) {
-            for (int ty = pt.ty + 1; ty < level_.heightTiles && pipeCells.count({pt.tx, ty}); ++ty) {
+            for (int ty = pt.ty + 1; ty < level_.heightTiles && pipeObjCells.count({pt.tx, ty, pt.obj}); ++ty) {
                 const size_t c = static_cast<size_t>(ty) * level_.widthTiles + pt.tx;
                 const uint16_t d = c < display_.size() ? static_cast<uint16_t>(display_[c]) : 0;
-                if (!platformAt.count(c) && !GroundAutoTile::isGround(d) && !isSlopeTile(d)) return true;
+                const uint16_t raw = level_.tileAt(pt.tx, ty);
+                const bool terrain = platformAt.count(c) || GroundAutoTile::isGround(d) || isSlopeTile(d) ||
+                                     tileCollision(raw) != TileCollision::None;
+                if (!terrain) return true;
             }
             return false;
         };

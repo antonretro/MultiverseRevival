@@ -393,7 +393,9 @@ int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, cons
 // body 14); one coming from above the top row sinks into the platform. Returns failures.
 int pipeStemCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& style, const std::string& theme,
                   const std::string& outDir) {
-    auto stage = [&](int pipeDy, int length = 5) {  // pipeDy: the pipe's top row from the platform's top row; -100 = no pipe
+    // bricks: a brick row under the body at top + 4 .. top + 5 (columns 10-11); sideways: a pipe facing left in the air at
+    // top + 4 right under the body (row 170 review: neither may count as the pipe coming out into the air).
+    auto stage = [&](int pipeDy, int length = 5, bool bricks = false, bool sideways = false) {  // pipeDy -100 = no pipe
         v.newLevel("Pipe stem test");
         v.levelData()["GameTheme"] = style;
         v.levelData()["Theme"] = theme;
@@ -401,7 +403,13 @@ int pipeStemCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const st
         const int top = v.level().heightTiles - 9;
         v.levelData()["MapObject"].push_back({{"Type", 1021}, {"X", 9}, {"Y", top}, {"Width", 4}, {"Height", 4}});
         if (pipeDy != -100) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", top + pipeDy}, {"Length", length}});
+        if (sideways) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 9}, {"Y", top + 4}, {"Direction", 2}, {"Length", 4}});
         v.objectsChanged();
+        if (bricks) {
+            for (int ty = top + 4; ty <= top + 5; ++ty)
+                for (int tx = 10; tx <= 11; ++tx) v.setTileForTests(tx, ty, 1);
+            v.objectsChanged();
+        }
         v.setCamera(0, 1e9);
         v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, false);
         v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, false);
@@ -415,6 +423,8 @@ int pipeStemCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const st
     stage(-100);  // warm-up
     // through (row 170): from above the cap down past the body's bottom into open air: in front, like 2.1 (pipe 45 over 14 / 15)
     const Img alone = stage(-100), hang = stage(1), sunk = stage(-2), through = stage(-2, 8);
+    const Img brickBase = stage(-100, 5, true), intoBricks = stage(-2, 8, true);
+    const Img sideBase = stage(-100, 5, false, true), overSideways = stage(-2, 6, false, true);
     const int top = v.level().heightTiles - 9;
     auto changed = [&](const Img& img) {  // the pipe columns, platform rows below the top one
         int n = 0;
@@ -425,7 +435,18 @@ int pipeStemCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const st
     };
     const int shown = changed(hang), covered = changed(sunk), crossing = changed(through);
     const bool ok = shown > 400 && covered < shown / 2;
-    const bool throughOk = crossing > 400;
+    // the body rows only (top + 1 .. top + 3), each against its own baseline
+    auto bodyChanged = [&](const Img& base, const Img& img) {
+        int n = 0;
+        for (int y = std::max(0, (top + 1) * 16 - gEditCamY); y < std::min(kH, (top + 4) * 16 - gEditCamY); ++y)
+            for (int x = std::max(0, 10 * 16 - gEditCamX); x < std::min(kW, 12 * 16 - gEditCamX); ++x)
+                if (dist(base.at(x, y), img.at(x, y)) > 6) ++n;
+        return n;
+    };
+    const int inBricks = bodyChanged(brickBase, intoBricks), overSide = bodyChanged(sideBase, overSideways);
+    const bool throughOk = crossing > 400 && inBricks < shown / 2 && overSide < shown / 2;
+    std::printf("%-10s %-18s %s  %d px shown of a pipe planted through the cap into bricks, %d px of one over a sideways pipe\n",
+                style.c_str(), "pipe planted", inBricks < shown / 2 && overSide < shown / 2 ? "ok  " : "FAIL", inBricks, overSide);
     if (!outDir.empty()) {
         savePng(hang, fs::path(outDir) / ("stem_" + style + ".png"));
         savePng(through, fs::path(outDir) / ("through_" + style + ".png"));

@@ -467,6 +467,7 @@ public:
     const std::vector<std::string>& styleSpriteDirs() const { return styleSpriteDirs_; }
     const std::string& themeName() const { return level_.theme; }
     const std::string& styleName() const { return level_.gameTheme; }
+    uint64_t texturesGeneration() const { return texturesGen_; }  // bumps when the style's textures are replaced (caches key on it)
     const std::vector<std::string>& dataDirs() const { return dataDirs_; }
     // Editor "Hide from screen": skip drawing tiles / objects.
     void setHidden(bool tiles, bool objects) { hideTiles_ = tiles; hideObjects_ = objects; }
