@@ -185,10 +185,23 @@ struct Bot {
                 pit = edge < 9.0f + static_cast<float>(var.edgeBias);
             }
         }
-        if (var.jumpEnemies)
-            for (const Enemy& e : v.enemies())
-                if (e.state() == Enemy::State::Walk && e.x() > x && e.x() - x < 44.0f && std::fabs(e.y() - y) < 24.0f) enemy = true;
-        if (onGround && (wall || pit || enemy) && jumpLeft <= 0) jumpLeft = (wallH >= 3 || pit) ? var.holdFrames + 12 : var.holdFrames;
+        // Enemy on approach (b65): the trigger distance grows with the closing speed (a Goomba walking at him while he runs
+        // closes ~4 px a tick, so a fixed 44 px came too late), and one just behind his centre still counts.
+        if (var.jumpEnemies) {
+            const float pvx = v.playerVx();
+            for (const Enemy& e : v.enemies()) {
+                if (e.state() != Enemy::State::Walk || std::fabs(e.y() - y) >= 24.0f) continue;
+                const float ahead = e.x() - x, closing = std::max(0.0f, pvx - e.vx());
+                if (ahead > -8.0f && ahead < 30.0f + 14.0f * closing) enemy = true;
+            }
+        }
+        // Low ceiling (b65): under a ledge a full jump bonks and drops him back onto the enemy; a short hop clears a Goomba.
+        int headroom = 0;
+        while (headroom < 4 && !solid(tx, fy - 1 - headroom)) ++headroom;
+        if (onGround && (wall || pit || enemy) && jumpLeft <= 0) {
+            jumpLeft = (wallH >= 3 || pit) ? var.holdFrames + 12 : var.holdFrames;
+            if (enemy && !wall && !pit && headroom < 4) jumpLeft = std::min(jumpLeft, 6);
+        }
         if (jumpLeft > 0) { in.jump = true; --jumpLeft; }
         // last-resort wiggle when stuck a long time and no target worked
         if (stuckTicks > 220) {
