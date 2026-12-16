@@ -172,7 +172,7 @@ public:
     // #110 (Anthony): stages whose game theme (style) is not installed are HIDDEN by default; "Show stages with missing themes"
     // (config "ShowMissingThemes", off) lists them greyed with a "Needs theme: <name>" chip. Opening one asks first (kit modal with
     // the pack's Discord thread, Play anyway, Back). Missing = StyleCatalog::missing (aliases / twins / bases are installed).
-    static constexpr const char* kShowMissingLabel = "Show stages with missing themes";
+    static constexpr const char* kShowMissingLabel = "Show levels that need extra content";  // no button any more (tests only)
     void setShowMissingThemes(bool on);  // the saved setting; does not call the hook
     bool showMissingThemes() const { return showMissing_; }
     void setShowMissingHook(std::function<void(bool)> f) { onShowMissing_ = std::move(f); }
@@ -182,9 +182,13 @@ public:
     // which pack brings a style (from the cached signed list; nullopt = none, the old Discord / Play anyway question) and starts
     // the download (false = another one is running); packDone tells the hub it finished, and the stage then plays.
     struct PackOffer {
-        std::string packId, title, size;
+        std::string packId, title, size;  // size: the whole download (the pack and what it requires that is missing)
         bool restart = false;  // installed this run, but only the next start can use it
+        std::vector<std::string> names;  // every pack the download brings, short names ("Super Mario Bros. 3", "Mario Core")
     };
+    static constexpr const char* kNeedsContentTitle = "This level needs extra content";
+    static constexpr const char* kNeedsContentBadge = "Needs extra content";
+    static std::string offerLine(const PackOffer& o);
     void setPackHooks(std::function<std::optional<PackOffer>(const std::string& style)> offer, std::function<bool(const std::string& packId)> start) {
         packOffer_ = std::move(offer);
         packStart_ = std::move(start);
@@ -377,7 +381,7 @@ private:
     verified::Table verified_;
     bool verifiedLoaded_ = false;
     verified::HashCache hashes_;
-    bool onlyReady_ = true;
+    bool onlyReady_ = false;  // TV box test: no level is hidden by its verdict (the switch is gone; tests may still turn it on)
     std::function<void(bool)> onOnlyReady_;
     std::vector<VerifyMark> onlineMark_;
     bool brokenOk_ = false;       // "Play anyway" picked: the play action runs without asking again

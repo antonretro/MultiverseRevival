@@ -764,7 +764,24 @@ bool StyleCatalog::missing(const std::string& style) const {
     if (!packFor(s) && !rawSettings(s).raw().is_object())
         for (const PackInfo& p : gPacks)
             if (lower(p.id) == lower(s)) return false;
-    return lower(s) != "smb" && baseOf(s).empty() && !rawSettings(s).raw().is_object();
+    if (rawSettings(s).raw().is_object()) return false;
+    // TV box test (Anthony: "the most messed up Mario theme"): SMB used to be never missing, from the 2019 data where it is the
+    // root folder. In the Beta 7 base game it IS missing until Mario Core is installed, and so are the add-ons built on it.
+    if (lower(s) == "smb") return !smbInstalled();
+    if (const std::string b = baseOf(s); !b.empty()) return lower(b) != lower(s) && missing(b);
+    return true;
+}
+
+bool StyleCatalog::smbInstalled() const {
+    if (smbKnown_ && smbDirs_ == dirs_) return smbHere_;
+    smbKnown_ = true;
+    smbDirs_ = dirs_;
+    smbHere_ = packFor("SMB") != nullptr;
+    for (const std::string& root : dirs_) {
+        if (smbHere_) break;
+        smbHere_ = vfs::exists(fs::path(root) / "Resources" / "GameThemes" / "SMB") || vfs::exists(fs::path(root) / "Resources" / "Sprite");
+    }
+    return smbHere_;
 }
 
 StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::string& theme) const {

@@ -304,8 +304,11 @@ int main(int argc, char** argv) {
             hub.setFocusRow(0);
             hub.update(press(&UiInput::confirm));
             hub.runAction("Play");
-            const std::string dl = LevelsHub::downloadLabel({"SuperMarioBros3", "Super Mario Bros. 3", "12.0 MB", false});
-            CHECK(hub.popupOpen() && dl == "Download Super Mario Bros. 3 (12.0 MB) and play", "The missing-style question offers the pack");
+            const LevelsHub::PackOffer offer{"SuperMarioBros3", "Super Mario Bros. 3", "26.5 MB", false, {"Super Mario Bros. 3", "Mario Core"}};
+            const std::string dl = LevelsHub::downloadLabel(offer);
+            CHECK(hub.popupOpen() && dl == "Download and play", "The extra-content question offers Download and play");
+            CHECK(LevelsHub::offerLine(offer) == "Super Mario Bros. 3 + Mario Core \xC2\xB7 26.5 MB", "It names every pack and the real total");
+            CHECK(std::string(LevelsHub::kNeedsContentTitle) == "This level needs extra content", "Title wording (Anthony's TV test)");
             hub.runAction(dl);
             CHECK(started == "SuperMarioBros3" && hub.waitingForPack() && !hub.popupOpen(), "The button starts that pack's download");
             hub.packDone(true, false);

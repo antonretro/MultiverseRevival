@@ -355,12 +355,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
         config.editorScaleSaved = true;
         if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     }
-    // LEVELS: "Only show ready levels" (verified levels list) is remembered in config.json ("OnlyReadyLevels").
-    levelsHub->setOnlyReady(config.onlyReadyLevels);
-    levelsHub->setOnlyReadyHook([this](bool on) {
-        config.onlyReadyLevels = on;
-        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
-    });
+    // LEVELS: the "Only show ready levels" switch is gone (TV box test), so a saved "OnlyReadyLevels" no longer filters anything.
     // #110's "Show stages with missing themes" switch is gone (TV box test): stages that need a missing style are always
     // listed, and Play offers the pack (config "ShowMissingThemes" is no longer read for the hub).
     levelsHub->setPackHooks([this](const std::string& style) { return packOfferFor(style); },
@@ -1940,23 +1935,31 @@ std::optional<mvr::LevelsHub::PackOffer> AppContext::packOfferFor(const std::str
     const std::vector<fs::path> dirs = mvr::packs::themePacksDirs();
     mvr::packs::PackList list;
     if (style.empty() || dirs.empty() || !mvr::packs::cachedPackList(dirs.front() / ".list", list)) return std::nullopt;
-    auto same = [](const std::string& a, const std::string& b) {
-        return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
-                   return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
-               });
+    const mvr::packs::ListEntry* e = list.findStyle(style);
+    if (!e) return std::nullopt;
+    // A pack's short name: "Mario Core (shared sounds, music and SMB)" -> "Mario Core".
+    auto shortName = [](const mvr::packs::ListEntry& p) {
+        const std::string n = p.name.empty() ? p.id : p.name;
+        const size_t cut = n.find(" (");
+        return cut == std::string::npos ? n : n.substr(0, cut);
     };
-    for (const mvr::packs::ListEntry& e : list.packs) {
-        if (e.kind != "style" && e.kind != "core") continue;
-        const std::vector<std::string> styles = e.styles.empty() ? std::vector<std::string>{e.id} : e.styles;
-        if (std::none_of(styles.begin(), styles.end(), [&](const std::string& s) { return same(s, style); })) continue;
-        mvr::LevelsHub::PackOffer o;
-        o.packId = e.id;
-        o.restart = missingPacks({e.id}).empty();  // installed this run, its folder not readable yet
-        if (const uint64_t bytes = o.restart ? 0 : packDownloadBytes(list, {e.id})) o.size = mvr::packs::sizeText(bytes);
-        o.title = styles.size() == 1 && e.kind == "style" && !e.name.empty() ? e.name : mvr::StyleCatalog::displayName(style);
-        return o;
-    }
-    return std::nullopt;
+    mvr::LevelsHub::PackOffer o;
+    o.packId = e->id;
+    o.restart = missingPacks({e->id}).empty();  // installed this run, its folder not readable yet
+    o.title = shortName(*e);
+    // Every pack the download brings (the pack, then what it requires that is not installed), as the prompt lists them.
+    std::vector<std::string> seen;
+    std::function<void(const std::string&)> add = [&](const std::string& id) {
+        if (std::find(seen.begin(), seen.end(), id) != seen.end() || missingPacks({id}).empty()) return;
+        seen.push_back(id);
+        if (const mvr::packs::ListEntry* p = list.find(id)) {
+            o.names.push_back(shortName(*p));
+            for (const std::string& r : p->requires_) add(r);
+        }
+    };
+    add(e->id);
+    if (const uint64_t bytes = o.restart ? 0 : packDownloadBytes(list, {e->id})) o.size = mvr::packs::sizeText(bytes);
+    return o;
 }
 
 // Options > Wonder 3D backgrounds > "Restart now" (Anthony: "Shouldn't it restart it for me?"): save the config, start a

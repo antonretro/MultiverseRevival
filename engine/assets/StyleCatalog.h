@@ -140,6 +140,11 @@ private:
     const std::map<std::string, Extra>& extras(const std::string& base) const;  // lower-case merged name -> source
 
     std::vector<std::string> dirs_;
+    // Whether the game folders hold the SMB look (TV box test): Resources/GameThemes/SMB (Demo 2.1, Mario Core) or a root
+    // Resources/Sprite (2019 data, where SMB is the root folder). The Beta 7 base game has neither. Read once per dirs_.
+    bool smbInstalled() const;
+    mutable std::vector<std::string> smbDirs_;
+    mutable bool smbHere_ = false, smbKnown_ = false;
     nlohmann::json fallbacks_ = nlohmann::json::object();
     mutable std::map<std::string, std::vector<std::string>> pictures_;  // style -> lower-case .png stems in familyDirs
     mutable std::map<std::string, ThemeSettings> settings_;

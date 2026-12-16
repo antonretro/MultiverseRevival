@@ -884,7 +884,7 @@ void LevelsHub::setShowMissingThemes(bool on) {
 void LevelsHub::toggleShowMissing() {
     showMissing_ = !showMissing_;
     applyFilter();
-    showToast(showMissing_ ? "Stages with missing themes are listed (greyed out)" : "Stages with missing themes are hidden");
+    showToast(showMissing_ ? "Levels that need extra content are listed" : "Levels that need extra content are hidden");  // tests only now
     if (onShowMissing_) onShowMissing_(showMissing_);
 }
 
@@ -899,37 +899,44 @@ bool LevelsHub::askIfMissingTheme(const std::string& playLabel) {
     if (packOffer_) {
         if (const std::optional<PackOffer> o = packOffer_(name)) {
             offer_ = *o;
-            popTitle_ = "This stage needs the " + o->title + " pack";
-            uploadMsg_ = o->restart ? "It is installed. Restart the game to use it." : "Download it once; it stays installed.";
+            popTitle_ = kNeedsContentTitle;
+            uploadMsg_ = o->restart ? o->title + " is installed. Restart the game to use it." : offerLine(*o);
             popMenu_ = UiMenu{};
-            popMenu_.columns = 1;
-            popMenu_.add("Back");
+            popMenu_.columns = 2;
             if (!o->restart) popMenu_.add(downloadLabel(*o));
-            popMenu_.setFocus(o->restart ? 0 : 1);  // the one thing to do here (Anthony's TV test); Back is one press up
+            popMenu_.add("Back");
+            popMenu_.setFocus(0);  // the one thing to do here (Anthony's TV test)
             popup_ = Popup::Confirm;
             sound_ = MenuSound::Confirm;
             return true;
         }
     }
+    // No pack on the content server brings it (or no pack list yet): the level never starts with stand-in art (Anthony: "the
+    // most messed up Mario theme"); the old "Play anyway" for a missing style is gone.
     offer_ = {};
-    popTitle_ = "This stage needs the " + name + " theme";
+    popTitle_ = kNeedsContentTitle;
     const std::string link = themeThreadLink(name);
-    uploadMsg_ = link.empty() ? "That theme pack is not installed, so it would be drawn with the nearest style."
-                              : "Get the pack from its Discord thread, or play with the nearest style.";
+    uploadMsg_ = link.empty() ? "It needs " + StyleCatalog::displayName(name) + ", which is not on the content server yet."
+                              : "It needs " + StyleCatalog::displayName(name) + ". Get it from its Discord thread.";
     popMenu_ = UiMenu{};
     popMenu_.columns = 2;
-    popMenu_.add("Back");
     if (!link.empty()) popMenu_.add("Open Discord thread");
-    popMenu_.add("Play anyway");
-    popMenu_.setFocus(0);  // the safe answer
-    missingName_ = name;
+    popMenu_.add("Back");
+    popMenu_.setFocus(0);
     popup_ = Popup::Confirm;
     sound_ = MenuSound::Confirm;
     return true;
 }
 
-std::string LevelsHub::downloadLabel(const PackOffer& o) {
-    return "Download " + o.title + (o.size.empty() ? std::string() : " (" + o.size + ")") + " and play";
+std::string LevelsHub::downloadLabel(const PackOffer&) { return "Download and play"; }
+
+// "Super Mario Bros. Lost Levels + Mario Core · 14 MB": every pack the download brings, and the real total.
+std::string LevelsHub::offerLine(const PackOffer& o) {
+    std::string s;
+    for (const std::string& n : o.names) s += (s.empty() ? "" : " + ") + n;
+    if (s.empty()) s = o.title;
+    if (!o.size.empty()) s += " \xC2\xB7 " + o.size;
+    return s;
 }
 
 void LevelsHub::packDone(bool ok, bool needsRestart) {
@@ -1038,9 +1045,10 @@ void LevelsHub::applyFilter() {
     if (filtersVerified()) {  // verified levels: Looks right first; Broken hidden (a search still finds it); ready-only toggle
         markLists();
         auto markAt = [&](size_t i) { return tab_ == Tab::Online ? (online_[i].mine ? VerifyMark::Listed : onlineMark(i)) : gameMark(i); };
-        const bool searching = !f.title.empty();
+        // TV box test (Anthony: "how are we supposed to check every level that's uploaded?"): no level is hidden by its verdict
+        // any more; the "Only show ready levels" switch is gone (onlyReady_ stays for tests). Built-in stages get fixed by the
+        // all-stages check instead of being hidden. Looks right still sorts first.
         if (onlyReady_) std::erase_if(shown_, [&](size_t i) { return !verified::shownWhenReadyOnly(markAt(i)); });
-        else if (!searching) std::erase_if(shown_, [&](size_t i) { return !verified::shownByDefault(markAt(i)); });
         std::stable_sort(shown_.begin(), shown_.end(), [&](size_t a, size_t b) {
             return verified::sortRank(markAt(a)) < verified::sortRank(markAt(b));
         });
@@ -2185,11 +2193,6 @@ bool LevelsHub::padButton(int button) {
         case PadButton::RightShoulder: setTab(static_cast<Tab>((static_cast<int>(tab_) + 1) % kTabCount)); sound_ = MenuSound::Move; return true;
         case PadButton::X: openSearch(); return true;
         case PadButton::Y: openFilter(); return true;
-        case PadButton::RightStick:  // "Only show ready levels" (its badge shows this button)
-            if (!filtersVerified()) return false;
-            toggleOnlyReady();
-            sound_ = MenuSound::Confirm;
-            return true;
         case PadButton::LeftTrigger: zone_ = Zone::List; moveFocus(-std::max(1, visRows_) * cols_); return true;   // a page up
         case PadButton::RightTrigger: zone_ = Zone::List; moveFocus(std::max(1, visRows_) * cols_); return true;   // a page down
         case PadButton::Back:  // reload the Online list (F5)
@@ -2425,7 +2428,6 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
         return true;
     }
     if (k == SDLK_F3) { openFilter(); return true; }
-    if (k == SDLK_v && !ctrl && filtersVerified()) { toggleOnlyReady(); sound_ = MenuSound::Confirm; return true; }  // the button's badge key
     if (k == SDLK_PAGEUP) { moveFocus(-visRows_ * cols_); return true; }
     if (k == SDLK_PAGEDOWN) { moveFocus(visRows_ * cols_); return true; }
     if (k == SDLK_HOME) { moveFocus(-rowCount()); return true; }
@@ -2552,8 +2554,7 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     };
     footIcons_ = compact_;
     if (!footIcons_) {
-        float need = kit::textW(kShowMissingLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12 + 4;
-        if (filtersVerified()) need += kit::textW(kReadyLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12 + 4;
+        float need = 0;  // the two switch buttons (ready levels, missing themes) are gone (TV box test)
         for (int i = 0; i < (source ? 4 : 3); ++i) need += labelW(i) + 4;
         footIcons_ = need > right - left - 60;  // 60 u: room for the position / summary line on the left
     }
@@ -2563,15 +2564,8 @@ void LevelsHub::layout(float W, float H, bool pixel) {
         barRects_[order[i]] = footIcons_ ? FRect{x, fcy - ib / 2, w, ib} : FRect{x, fcy - bh / 2, w, bh};
         x -= 4;
     }
-    // "Only show ready levels" (verified levels): left of the others, GAME / ONLINE only, when a verdict file loaded. A kit
-    // button with the label and an on/off switch; its key (V / R3) is a small badge on its corner, never the only way in.
+    // "Only show ready levels" switch: gone (TV box test). Its key (V / R3) still toggles it for tests only.
     barRects_[kBarReady] = {};
-    if (filtersVerified()) {
-        const float w = footIcons_ ? ib : kit::textW(kReadyLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
-        x -= w;
-        barRects_[kBarReady] = footIcons_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
-        x -= 4;
-    }
     // #110 "Show stages with missing themes" switch: gone (TV box test, Anthony: "No one can get any levels then"). Stages that
     // need a missing style are always listed with a "Needs <Style> pack" chip; Play offers to download the pack.
     barRects_[kBarThemes] = {};
@@ -2782,7 +2776,7 @@ void LevelsHub::drawMissingBadge(SDL_Renderer* r, FRect rc, int row) {
     const kit::Look& L = kit::look();
     kit::roundFill(r, rc, 3.0f, kit::withAlpha(L.bg, 0.62f));
     const float ts = kSmall - 0.3f;
-    const std::string tag = kit::fit("Needs " + StyleCatalog::displayName(name) + " pack", ts, rc.w - 12, kit::Weight::Bold);  // TV box test: listed, never hidden
+    const std::string tag = kit::fit(kNeedsContentBadge, ts, rc.w - 12, kit::Weight::Bold);  // TV box test: listed, never hidden
     const float w = chipW(tag, true, ts);
     kit::chip(r, rc.x + (rc.w - w) / 2, rc.b() - 14.0f, tag, kit::argb(0xE0A020), ts);
 }
@@ -2996,7 +2990,7 @@ void LevelsHub::drawList(SDL_Renderer* r) {
     } else if (shown_.empty() && tab_ != Tab::Mine) {
         kit::icon(r, Icon::Search, listR_.cx(), listR_.cy() - 18, 20, L.textDim);
         kit::textMid(r, "No results", listR_.cx(), listR_.cy() - 4, 12, 7.0f, L.text, kit::Align::Center, kit::Weight::Heavy);
-        kit::textMid(r, onlyReady_ && filtersVerified() ? kit::fit("To see all levels, turn off \"Only show ready levels\" below", kBody, listR_.w - 12) : std::string("Sadly!"),
+        kit::textMid(r, std::string("Sadly!"),
                      listR_.cx(), listR_.cy() + 8, 9, kBody, L.textDim, kit::Align::Center);
     }
 }
@@ -3288,47 +3282,6 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     }
     const float left = safe_.l + (pixel_ ? 6.0f : 10.0f);
     float leftBtn = barRects_[kBarSource].w > 0 ? std::min(barRects_[kBarSource].x, barRects_[kBarRandom].x) : barRects_[kBarRandom].x;
-    if (const FRect b = barRects_[kBarReady]; b.w > 0) {  // "Only show ready levels": label + on/off switch
-        leftBtn = std::min(leftBtn, b.x);
-        const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
-        const bool pr = pressDown_ && pressBar_ == kBarReady && h;
-        const uint32_t id = anim::id("lv.foot", 9);
-        if (footIcons_) kit::iconButton(r, id, b, onlyReady_ ? Icon::Check : Icon::List, {h, pr, false, false}, onlyReady_);
-        else {
-            kit::button(r, id, b, "", false, {h, pr, false, false}, Icon::None, kBody);  // the pill (hover / press look)
-            kit::textMid(r, kReadyLabel, b.x + 6, b.y, b.h, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
-            kit::toggle(r, anim::id("lv.foot", 10), b.r() - 6 - kit::kSwitchW, b.cy() - kit::kSwitchH / 2, onlyReady_);
-        }
-        {  // the shortcut (V on a keyboard, R3 / the right stick click on a pad), as a badge only
-            const std::string key = PadPrompts::active ? std::string(padButtonLabel(PadButton::RightStick, PadPrompts::style)) : std::string("V");
-            const float kw = std::max(6.0f, kit::textW(key, 11.0f / 3, kit::Weight::Heavy) + 3.0f);
-            const FRect kb{b.r() - kw + 1.5f, b.y - 2.5f, kw, 5.5f};
-            kit::badge(r, kb, key, kit::withAlpha(L.panelAlt, 0.95f), L.textSoft);
-        }
-        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarReady) || h);
-        kit::tooltip(r, anim::id("lv.tipf", 9), b,
-                     onlyReady_ ? "On: only Approved levels in the online lists"
-                                : "Off: every level, each marked (Looks right / Differs from 2.1 / Not checked yet)",
-                     true, show);
-    }
-    if (const FRect b = barRects_[kBarThemes]; b.w > 0) {  // #110: label + on/off switch, like the ready button
-        leftBtn = std::min(leftBtn, b.x);
-        const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
-        const bool pr = pressDown_ && pressBar_ == kBarThemes && h;
-        const uint32_t id = anim::id("lv.foot", 11);
-        if (footIcons_) kit::iconButton(r, id, b, showMissing_ ? Icon::Check : Icon::List, {h, pr, false, false}, showMissing_);
-        else {
-            kit::button(r, id, b, "", false, {h, pr, false, false}, Icon::None, kBody);
-            kit::textMid(r, kShowMissingLabel, b.x + 6, b.y, b.h, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
-            kit::toggle(r, anim::id("lv.foot", 12), b.r() - 6 - kit::kSwitchW, b.cy() - kit::kSwitchH / 2, showMissing_);
-        }
-        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarThemes) || h);
-        kit::tooltip(r, anim::id("lv.tipf", 11), b,
-                     showMissing_ ? "On: stages that need a theme you do not have are listed greyed out"
-                                  : hiddenByTheme_ ? ("Off: " + std::to_string(hiddenByTheme_) + " stages that need a missing theme are hidden").c_str()
-                                                   : "Off: stages that need a missing theme are hidden",
-                     true, show);
-    }
     const float maxW = leftBtn - 6 - left;
     const int shown = static_cast<int>(shown_.size()), at = indexOfRow(focus_);
     // "12 / 384" only on a stage row (not on "New level" or an empty list: was "- / 0"; pad-parity-2).
