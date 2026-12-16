@@ -77,16 +77,6 @@ struct Shapes {
 };
 const Shapes& shapes();
 void setShapes(const Shapes& s);
-// Options > Menu look: Classic (Beta 7): the original Demo 2.1 menu look on every kit menu, one switch. On: the classic
-// colours (classicLook: black translucent boxes, white text, gold focus, the 70 dim), square shapes, the game's pixel font
-// (not for CJK / Arabic / Cyrillic), and windows, panels, header strips and buttons drawn with the skin's UIElement art
-// (artPanel). Off: the theme and shapes from before come back. Needs setPixelFont's skin for the art (else colours only).
-Look classicLook();
-void setClassicMenus(bool on);
-bool classicMenus();
-// The skin's UIElement box (a PanelStyle number) filling rc, at a whole number of device pixels per art pixel, tinted
-// (0xAARRGGBB, times the kit opacity). False when there is no skin.
-bool artPanel(SDL_Renderer* r, FRect rc, int style, Argb tint = 0xFFFFFFFF);
 // The corner radius of a pressable rect under the current shapes.
 float pressR(const FRect& rc);
 // The corner radius of a window / modal card under the current shapes: rWindow, or 0 with squareWindows.

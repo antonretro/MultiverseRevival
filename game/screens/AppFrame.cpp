@@ -460,17 +460,10 @@ void AppContext::render(double alpha) {
             config.uiTheme = mvr::edlook::index();  // the editor picked one: the menus follow and it is saved
             saveConfig();
         }
-        // Options > Menu look: Classic restyles every kit menu (the original Demo 2.1 boxes, font and gold focus) over the UI
-        // theme; the editor keeps the UI theme (its Classic is the editor's own look).
-        static int appliedClassic = -1;
-        const int wantClassic = config.classicMenus && !workshop.active() ? 1 : 0;
-        if (config.uiTheme != applied || wantClassic != appliedClassic) {
-            mvr::kit::setClassicMenus(false);
+        if (config.uiTheme != applied) {
             mvr::edlook::set(config.uiTheme);
             mvr::edlook::applyToKit(config.uiTheme);
-            mvr::kit::setClassicMenus(wantClassic == 1);
             applied = config.uiTheme;
-            appliedClassic = wantClassic;
         }
     }
     // The area's accent colour (design pass), once per frame: overlays count (two changes a frame would restart the fade).
