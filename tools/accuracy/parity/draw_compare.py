@@ -16,7 +16,7 @@ Categories (per draw):
   order     two overlapping matched draws in the opposite order
   flip      matched, mirrored differently
   camera    the camera's top-left differs by more than 0.5 px
-Usage: python -I draw_compare.py --orig E:\\mvr_tmp\\parity\\draw\\orig --ours E:\\mvr_tmp\\parity\\draw\\ours
+Usage: python -I draw_compare.py --orig E:\\mvr_tmp\\parity\\draw2\\orig --ours E:\\mvr_tmp\\parity\\draw\\ours
                                  --out-dir E:\\mvr_c\\b6-parity\\docs\\accuracy\\work\\parity [--details <dir>]
 """
 import argparse
@@ -253,7 +253,7 @@ def compare(o, r):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--orig", default=r"E:\mvr_tmp\parity\draw\orig")
+    ap.add_argument("--orig", default=r"E:\mvr_tmp\parity\draw2\orig")  # patched character pick (see run_draw.py)
     ap.add_argument("--ours", default=r"E:\mvr_tmp\parity\draw\ours")
     ap.add_argument("--out-dir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..",
                                                        "docs", "accuracy", "work", "parity"))

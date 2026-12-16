@@ -26,6 +26,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--levels", default=r"E:\mvr_tmp\parity\levels")
     ap.add_argument("--work", default=r"E:\mvr_tmp\parity\draw")
+    # The original's dumps: draw2\orig was captured with the character pick patched to index 0 (b5b5b197); draw\orig is
+    # older (rand-picked characters) and must not be compared against (Dec 16: it made 23 levels look regressed).
+    ap.add_argument("--orig-dir", default=r"E:\mvr_tmp\parity\draw2\orig")
     ap.add_argument("--load-results", default=os.path.join(REPO, "docs", "accuracy", "work", "parity", "load_results.csv"))
     ap.add_argument("--revival-dump", default=r"E:\mvr_tmp\parity\bin\mvr_draw_dump.exe")
     ap.add_argument("--jobs", type=int, default=4)
@@ -45,7 +48,7 @@ def main():
             every[os.path.relpath(p, a.levels).replace("\\", "/").replace("/", "__")] = p
     ids = [i for i in ids if i in every]
     path_of = {i: every[i] for i in ids}
-    od, rd = os.path.join(a.work, "orig"), os.path.join(a.work, a.ours_name)
+    od, rd = a.orig_dir, os.path.join(a.work, a.ours_name)
     os.makedirs(od, exist_ok=True)
     os.makedirs(rd, exist_ok=True)
     stem = {i: i[:-len(".sfmb_map")] for i in ids}
