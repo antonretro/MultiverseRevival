@@ -1,6 +1,7 @@
 #include "game/ui/StyleHud.h"
 #include <algorithm>
 #include <filesystem>
+#include <map>
 #include <SDL.h>
 #include <SDL_image.h>
 #include "engine/assets/StyleCatalog.h"
@@ -144,7 +145,8 @@ bool StyleHud::standardLayout(const SpriteSheet& sheet) {
     return maxW - minW <= 8 && box.w >= 16 && box.h >= 8;  // ten digits of about one size (official sheets differ by up to 4 px), a box-sized frame 27
 }
 
-bool StyleHud::sheetHasOutline(const std::string& pngPath, const SpriteSheet& sheet) {
+bool StyleHud::sheetHasOutline(const std::string& pngPath, const SpriteSheet& sheet, unsigned* edgeArgb) {
+    std::map<Uint32, long> darkColours;  // dark edge colours, counted (for edgeArgb)
     SDL_Surface* raw = vfs::loadSurface(pngPath);  // through the pack (3DS keeps the sheets in MultiverseRevival.pak)
     if (!raw) return false;
     SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0);
@@ -165,11 +167,16 @@ bool StyleHud::sheetHasOutline(const std::string& pngPath, const SpriteSheet& sh
                 if (solid(x - 1, y) && solid(x + 1, y) && solid(x, y - 1) && solid(x, y + 1)) continue;  // not an edge pixel
                 const Uint32 c = px(x, y);
                 ++edge;
-                if (((c >> 16) & 0xFF) + ((c >> 8) & 0xFF) + (c & 0xFF) < 0x120) ++dark;
+                if (((c >> 16) & 0xFF) + ((c >> 8) & 0xFF) + (c & 0xFF) < 0x120) { ++dark; ++darkColours[c | 0xFF000000u]; }
             }
     }
     SDL_UnlockSurface(s);
     SDL_FreeSurface(s);
+    if (edgeArgb) {
+        *edgeArgb = 0xFF000000u;
+        long best = 0;
+        for (const auto& [c, n] : darkColours) if (n > best) { best = n; *edgeArgb = c; }
+    }
     return edge >= 20 && dark * 10 >= edge * 6;
 }
 
@@ -190,6 +197,7 @@ HudTreatment StyleHud::letterTreatment(bool multiverseMode) const {
     const HudTreatment pictures = treatmentFor(multiverseMode);
     if (needsOutline()) return HudTreatment::Outline;
     if (outlineMode_ != 0 || styleOutline_ >= 0 || !baked_) return pictures;
+    if (colouredOutline()) return HudTreatment::Outline;  // words outlined in the digits' own colour (letterOutline_, row 160)
     const HudTreatment game = multiverseMode ? HudTreatment::Outline : treatmentFor(look_);
     return game == HudTreatment::None ? HudTreatment::Shadow : game;
 }
@@ -225,6 +233,7 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
     own_.reset();
     ownTex_.reset();
     baked_ = false;
+    letterOutline_ = BitmapFont::kOutlineArgb;
     hd_ = false;
     hdSetting_ = -1;
     styleOutline_ = -1;
@@ -289,7 +298,15 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
             if (!sheet.frames.empty()) {
                 own_ = std::make_unique<Hud>(std::move(sheet), BitmapFont::fixedGrid());
                 own_->setPitch(pitch_);
-                baked_ = sheetHasOutline((fs::path(sheetDir_) / (image_ + ".png")).string(), own_->sheet());
+                unsigned edge = BitmapFont::kOutlineArgb;
+                baked_ = sheetHasOutline((fs::path(sheetDir_) / (image_ + ".png")).string(), own_->sheet(), &edge);
+                // The words take the digits' outline colour (row 160: SMAS's navy 1,0,111) only when it is a real colour
+                // (channels 0x30 or more apart: not the dark greys of SMB3 / SMW / SML2 / Wonder) and the style's game look
+                // leaves its words bare (the flat SMB family). Every other style's text stays exactly as it was (MarioInKA's
+                // red-outlined digits keep their black-outlined words).
+                const unsigned er = (edge >> 16) & 0xFFu, eg = (edge >> 8) & 0xFFu, eb = edge & 0xFFu;
+                if (baked_ && treatmentFor(look_) == HudTreatment::None && std::max({er, eg, eb}) - std::min({er, eg, eb}) >= 0x30u)
+                    letterOutline_ = edge;
                 own_->setBakedOutline(baked_);
                 own_->setFallback(shared_, sharedTex_);
                 std::vector<std::string> dirs{sheetDir_};
@@ -367,7 +384,7 @@ void StyleHud::nums(SDL_Renderer* r, std::string_view s, int x, int y, int tick,
 }
 
 void StyleHud::label(SDL_Renderer* r, std::string_view s, int x, int y) const {
-    Hud::letters(r, hud().font(), tex(), s, x, y, tint_);
+    Hud::letters(r, hud().font(), tex(), s, x, y, tint_, letterOutline_);
 }
 
 void StyleHud::bar(SDL_Renderer* r, int x, int y, int w, int h, unsigned argb) const {

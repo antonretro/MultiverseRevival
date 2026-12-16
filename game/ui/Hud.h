@@ -109,7 +109,9 @@ public:
     static HudTreatment letterTreatment();
     static HudTreatment treatment();
     // Letters of a HUD string in the current treatment (None: plain, Shadow: soft 1 px shadow, Outline, Outline + shadow).
-    static void letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb);
+    // `outlineArgb`: the outline's colour (black, or a style's own digit outline: StyleHud, row 160).
+    static void letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb,
+                        unsigned outlineArgb = BitmapFont::kOutlineArgb);
 
     // A HUD text cut to `maxChars` characters with ".." at the end when it is longer (a long level name must never run into
     // the next slot, e.g. TIME). Ours.

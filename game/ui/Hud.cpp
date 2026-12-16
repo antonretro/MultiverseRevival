@@ -65,16 +65,17 @@ void Hud::setLetterTreatment(HudTreatment t) { gLetters = t; }
 HudTreatment Hud::letterTreatment() { return gLetters; }
 HudTreatment Hud::treatment() { return gTreatment; }
 
-void Hud::letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb) {
+void Hud::letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb,
+                  unsigned outlineArgb) {
     using S = BitmapFont::Style;
     switch (gLetters) {
     case HudTreatment::None: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Plain); break;
     case HudTreatment::Shadow: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Shadow); break;
     case HudTreatment::OutlineShadow:
         font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Shadow);
-        font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline);
+        font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline, outlineArgb);
         break;
-    default: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline); break;
+    default: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline, outlineArgb); break;
     }
 }
 
