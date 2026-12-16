@@ -1,6 +1,5 @@
 #include "game/ui/StyleHud.h"
 #include <algorithm>
-#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <unordered_map>
@@ -215,15 +214,6 @@ bool StyleHud::sheetHasOutline(const std::string& pngPath, const SpriteSheet& sh
         for (const auto& [c, n] : darkColours) if (n > best) { best = n; *edgeArgb = c; }
     }
     return edge >= 20 && dark * 10 >= edge * 6;
-}
-
-StyleHud::LightSky StyleHud::lightSkyLook() {
-    static const LightSky look = [] {
-        const char* e = std::getenv("MVR_HUD_LIGHTSKY");  // dev only: comparison shots (A-139)
-        const std::string s = e ? e : "";
-        return s == "outline" ? LightSky::Outline : s == "shadow" ? LightSky::Shadow : LightSky::Dark;
-    }();
-    return look;
 }
 
 HudTreatment StyleHud::treatmentFor(bool multiverseMode) const {

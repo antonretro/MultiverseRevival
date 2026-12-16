@@ -146,18 +146,11 @@ private:
     bool needsOutline(bool multiverseMode = false) const {
         return lightSky_ && !gameBoy_ && (multiverseMode || tint_ == 0xFFFFFFFF) && styleOutline_ < 0;
     }
-    // A-139 (Anthony): how the white HUD reads on a light sky. Dark (default): a style with a Game Boy ink (SML1) draws the HUD in
-    // that ink with no outline, like real Super Mario Land; styles with no ink keep the outline. Outline: white + 1 px dark outline
-    // (before). Shadow: white + 1 px drop shadow down-right. Only the dev env MVR_HUD_LIGHTSKY=outline|dark|shadow picks another
-    // (comparison shots); not a player option.
-    enum class LightSky { Outline, Dark, Shadow };
-    static LightSky lightSkyLook();
-    bool darkInk(bool multiverseMode) const {
-        return needsOutline(multiverseMode) && lightSkyLook() == LightSky::Dark && tint_ != 0xFFFFFFFF;
-    }
+    // A-139 (Anthony picked "the most authentic", 12-16): on a light sky, a style with a Game Boy ink (SML1) draws the HUD in
+    // that ink with no outline, like real Super Mario Land. Light-sky styles with no ink keep the white + 1 px dark outline.
+    bool darkInk(bool multiverseMode) const { return needsOutline(multiverseMode) && tint_ != 0xFFFFFFFF; }
     HudTreatment lightSkyTreatment(bool multiverseMode) const {
-        if (darkInk(multiverseMode)) return HudTreatment::None;
-        return lightSkyLook() == LightSky::Shadow ? HudTreatment::Shadow : HudTreatment::Outline;
+        return darkInk(multiverseMode) ? HudTreatment::None : HudTreatment::Outline;
     }
     bool gameBoy_ = false;     // a four-colour style: its HUD is dark ink already, an outline makes blobs of it
     bool hd_ = false;          // see hd()

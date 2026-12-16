@@ -203,7 +203,9 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
     // queues the head at depth 0x50 and the " *%03d" text at 0x51 (confirmed; Demo 2.1's lives row at 0x005b26ee: 0x6d / 0x6e),
     // the higher one in front (inferred: NSMB's head frame 25 carries a teal brush stroke made to run under the digits).
     // Drawn last, that stroke covered the top half of "x 003" (Anthony, NSMB BlueBeach, Multiverse HUD).
-    frame(r, tex, kHeadFrame[c], 20, 22 + dy);
+    // A-139 (12-16, the "most authentic" pick): in a Game Boy ink (SML1's dark look) there is no head, only " *003", like
+    // real SML1's HUD, which shows no face. The ink tinted the head to a flat silhouette anyway.
+    if (gInk == 0xFFFFFFFFu) frame(r, tex, kHeadFrame[c], 20, 22 + dy);
     text(r, tex, " *" + digits(v.lives, 3), 20, 14 + dy, tick);
 
     // Coins — FUN_00480600(16, 28).
