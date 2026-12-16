@@ -1159,7 +1159,20 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
         if (in.cancel) return Action::Back;
         return Action::None;
     }
-    if (in.up) moveFocus(-cols_);
+    if (zone_ == Zone::Tabs) {  // N-13: Left / Right change tab, Down / OK go back to the list
+        if (in.left || in.right) {
+            setTab(static_cast<Tab>((static_cast<int>(tab_) + (in.left ? kTabCount - 1 : 1)) % kTabCount));
+            zone_ = Zone::Tabs;  // setTab sends the focus to the list
+            sound_ = MenuSound::Move;
+        }
+        if (in.down || in.confirm) { zone_ = Zone::List; sound_ = MenuSound::Move; }
+        if (in.cancel) return Action::Back;
+        return Action::None;
+    }
+    if (in.up) {
+        if (focus_ / std::max(1, cols_) == 0) { zone_ = Zone::Tabs; sound_ = MenuSound::Move; }
+        else moveFocus(-cols_);
+    }
     if (in.down) {
         if (focus_ / cols_ >= lineCount() - 1) { zone_ = Zone::Bar; sound_ = MenuSound::Move; }
         else moveFocus(cols_);
@@ -3274,7 +3287,8 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         std::string hint = PadPrompts::active  // device-aware glyphs (pad parity 3/6)
                                ? Prompt::label(Prompt::Confirm) + " open   " + Prompt::label(Prompt::Alt) + " search   " + Prompt::label(Prompt::Alt2) +
                                      " filter   " + (tab_ == Tab::Online ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " reload   " : std::string()) +
-                                     Prompt::tabs() + " tabs   " + Prompt::label(Prompt::Back) + " back"
+                                     (PadPrompts::tvBox ? std::string("Up, then Left / Right:") : Prompt::tabs()) + " tabs   " +  // N-13: a remote has no L / R
+                                     Prompt::label(Prompt::Back) + " back"
                                : std::string("Enter open   / search   F3 filter   Q/E tabs   Esc back");
         if (tab_ == Tab::Online && !PadPrompts::active) hint = "Enter open   / search   F3 filter   F5 reload   Q/E tabs";
         if (!compact_) kit::textMid(r, kit::fit(hint, 3.8f, maxW, kit::Weight::Bold), left, fcy, lh, 3.8f, L.textDim, kit::Align::Left, kit::Weight::Bold);
@@ -3323,6 +3337,7 @@ void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     float rad = kit::rCard;
     if (popup_ == Popup::None) {
         if (zone_ == Zone::List && rimTarget_.w > 0) target = rimTarget_;
+        else if (zone_ == Zone::Tabs) target = tabRects_[static_cast<int>(tab_)];  // N-13: the focus rim on the open tab
         else if (zone_ == Zone::Bar) {
             target = barRects_[barFocus_];
             rad = barFocus_ == kBarSearch && !compact_ ? target.h / 2 : kit::pressR(target);  // pills / circles (design pass)

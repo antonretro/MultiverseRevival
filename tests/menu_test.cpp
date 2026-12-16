@@ -9,6 +9,7 @@
 #include "engine/audio/PauseMusic.h"
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
+#include "game/states/PlayModeScreens.h"
 #include "game/player/Character.h"
 #include "game/states/StageClearScreen.h"
 #include "game/levels/StageRecords.h"
@@ -58,6 +59,35 @@ int main(int, char**) {
         CHECK(worst < 0.25f, "Close hop: no frame moves more than a quarter unit (no visible steps)");
         CHECK(distinct > 60, "Close hop: sub-unit positions, not snapped to half units");
         CHECK(std::fabs(mvr::idleHop(1.0f / 60) - mvr::idleHop(0.0f)) < 0.05f, "Close hop: eases off the rest position (no hard bounce)");
+    }
+    {  // N-12 (TV box test): Theme Packs' tabs and footer buttons are reachable with a remote (no Y / L / R)
+        ThemePacksScreen tp;
+        tp.open();
+        tp.setList({{"A", "style", "Pack A", "", 1, false}, {"B", "style", "Pack B", "", 1, false}, {"C", "costume", "Pack C", "", 1, false}},
+                   {{"style", "Styles"}, {"costume", "Costumes"}}, "");
+        tp.update(press(&UiInput::up));
+        CHECK(tp.zone() == 2, "Theme Packs: Up from the first row reaches the tabs");
+        tp.update(press(&UiInput::down));
+        tp.update(press(&UiInput::down));
+        tp.update(press(&UiInput::down));
+        CHECK(tp.zone() == 1 && tp.buttonFocus() == 3, "Theme Packs: Down past the last row reaches Install");
+        tp.update(press(&UiInput::left));
+        CHECK(tp.buttonFocus() == 2, "Theme Packs: Left steps to Select all");
+        tp.update(press(&UiInput::confirm));
+        tp.update(press(&UiInput::right));
+        CHECK(tp.update(press(&UiInput::confirm)) == ThemePacksScreen::Action::Install && tp.toInstall().size() == 2,
+              "Theme Packs: OK on Select all, then on Install, installs both packs of the tab");
+        tp.update(press(&UiInput::up));
+        tp.update(press(&UiInput::up));
+        tp.update(press(&UiInput::up));
+        tp.update(press(&UiInput::right));
+        tp.update(press(&UiInput::down));
+        tp.update(press(&UiInput::down));
+        tp.update(press(&UiInput::left));
+        tp.update(press(&UiInput::left));
+        CHECK(tp.buttonFocus() == 1 && tp.update(press(&UiInput::confirm)) == ThemePacksScreen::Action::Install &&
+                  tp.toInstall() == std::vector<std::string>{"C"},
+              "Theme Packs: Right on the tabs opens Costumes; Install all there installs its pack");
     }
     {  // N-6 (TV box test): the menu tour's Skip is reachable with the D-pad
         TitleScreen t;

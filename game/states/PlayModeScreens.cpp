@@ -721,6 +721,8 @@ void ThemePacksScreen::open() {
     error_.clear();
     pending_.clear();
     focus_ = 0;
+    zone_ = 0;
+    btnFocus_ = 3;
     scroll_ = 0;
     hoverRow_ = hoverBtn_ = -1;
     backClicked_ = installClicked_ = allClicked_ = selectClicked_ = retryClicked_ = false;
@@ -884,6 +886,46 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
     if (retry) { sound_ = MenuSound::Confirm; return Action::Retry; }
     if (loading_ || rows_.empty()) { sound_ = hover; return Action::None; }
     const std::vector<int> vis = shown();
+    // D-pad zones (TV box test, N-12): a remote has no Y / L / R, so the tabs (above the list) and the footer's Install all /
+    // Select all / Install (below it) are reached with Up / Down and stepped with Left / Right; OK presses.
+    if (zone_ == 2) {  // the kind tabs
+        const int nt = static_cast<int>(tabs_.size());
+        if (in.left || in.right) {
+            tab_ = (tab_ + (in.left ? nt - 1 : 1)) % nt;
+            focus_ = 0;
+            scroll_ = 0;
+            sound_ = MenuSound::Move;
+            return Action::None;
+        }
+        if (in.down || in.confirm) { zone_ = 0; sound_ = MenuSound::Move; return Action::None; }
+        if (tab < 0 && filt < 0 && toggle < 0 && !inst && !all && !sel) { sound_ = hover; return Action::None; }
+        zone_ = 0;  // a click elsewhere: back to the list
+    } else if (zone_ == 1) {  // the footer buttons
+        if (in.left || in.right) {
+            const int nb = std::clamp(btnFocus_ + (in.left ? -1 : 1), 1, 3);
+            if (nb != btnFocus_) { btnFocus_ = nb; sound_ = MenuSound::Move; }
+            return Action::None;
+        }
+        if (in.up) { zone_ = 0; sound_ = MenuSound::Move; return Action::None; }
+        if (in.confirm) {
+            if (btnFocus_ == 2) selectClicked_ = true;
+            else if (btnFocus_ == 1) allClicked_ = true;
+            else installClicked_ = true;
+            const Action a = update(UiInput{});  // the same path as a click on that button
+            zone_ = 1;  // the focus stays on the button pressed
+            return a;
+        }
+        if (tab < 0 && filt < 0 && toggle < 0 && !inst && !all && !sel) { sound_ = hover; return Action::None; }
+        zone_ = 0;
+    } else if (!vis.empty() && (in.up && focus_ == 0)) {
+        zone_ = 2;
+        sound_ = MenuSound::Move;
+        return Action::None;
+    } else if (vis.empty() ? in.down : (in.down && focus_ == static_cast<int>(vis.size()) - 1)) {
+        zone_ = 1;
+        sound_ = MenuSound::Move;
+        return Action::None;
+    }
     // Tabs: L / R or a click. Filter: Left / Right or a click.
     int newTab = tab;
     if (in.prevTab) newTab = (tab_ + static_cast<int>(tabs_.size()) - 1) % static_cast<int>(tabs_.size());
@@ -967,7 +1009,7 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         std::vector<kit::TabItem> items;
         for (const Tab& t : tabs_) items.push_back({t.label, Icon::None});
         tabRects_.clear();
-        kit::tabs(r, anim::id("tp.tabs"), s.strip, items, tab_, -1, &tabRects_, kSmall);
+        kit::tabs(r, anim::id("tp.tabs"), s.strip, items, tab_, -1, &tabRects_, kSmall, false, zone_ == 2);  // N-12: D-pad focus
         const Hits h = hits();
         for (size_t i = 0; i < h.filters.size(); ++i) {
             const bool on = static_cast<int>(i) == filter_;
@@ -989,7 +1031,7 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const FRect rc{s.list.x, s.list.y + (static_cast<float>(k) - sc) * s.rowH, s.list.w - 4, s.rowH - 2};
                 if (rc.b() < s.list.y - 2 || rc.y > s.list.b() + 2) continue;
                 const ThemePackRow& row = rows_[static_cast<size_t>(vis[static_cast<size_t>(k)])];
-                const bool foc = k == focus_, hov = k == hoverRow_, on = checked_[static_cast<size_t>(vis[static_cast<size_t>(k)])];
+                const bool foc = zone_ == 0 && k == focus_, hov = k == hoverRow_, on = checked_[static_cast<size_t>(vis[static_cast<size_t>(k)])];
                 kit::roundFill(r, rc, kit::rCard, foc ? lk.hover : hov ? kit::withAlpha(lk.hover, 0.5f) : kit::withAlpha(lk.panel, 0.55f));
                 // The check mark (installed rows show a green tick and cannot be ticked).
                 const float bs = rc.h - 6;
@@ -1067,14 +1109,21 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             int nChecked = 0;
             for (size_t i = 0; i < rows_.size(); ++i) nChecked += checked_[i] && !rows_[i].installed ? 1 : 0;
             const bool idle = busy_.empty();
-            kit::button(r, anim::id("tp.all"), s.all, "Install all", false, bi(hoverBtn_ == 1, false, !idle || have == total), Icon::Import);
-            kit::button(r, anim::id("tp.select"), s.select, "Select all", false, bi(hoverBtn_ == 2, false), Icon::Check);
-            kit::button(r, anim::id("tp.install"), s.install, "Install (" + std::to_string(nChecked) + ")", true,
-                        bi(hoverBtn_ == 3, false, !idle || nChecked == 0), Icon::Import);
+            // N-12: the D-pad's footer focus shows as the kit focus ring
+            auto padOn = [&](int b) { return zone_ == 1 && btnFocus_ == b; };
+            kit::Interact allSt = bi(hoverBtn_ == 1, false, !idle || have == total), selSt = bi(hoverBtn_ == 2, false),
+                          instSt = bi(hoverBtn_ == 3, false, !idle || nChecked == 0);
+            allSt.focused = padOn(1);
+            selSt.focused = padOn(2);
+            instSt.focused = padOn(3);
+            kit::button(r, anim::id("tp.all"), s.all, "Install all", false, allSt, Icon::Import);
+            kit::button(r, anim::id("tp.select"), s.select, "Select all", false, selSt, Icon::Check);
+            kit::button(r, anim::id("tp.install"), s.install, "Install (" + std::to_string(nChecked) + ")", true, instSt, Icon::Import);
             const float right = s.all.x - 8;
+            const std::string tabsKey = PadPrompts::tvBox ? std::string("Up, then Left / Right:") : Prompt::tabs();  // N-12: no L / R on a remote
             const std::string line = !busy_.empty() ? busy_
-                                                     : (cv.pixel ? Prompt::label(Prompt::Confirm) + " tick, " + Prompt::tabs() + " tabs"
-                                                                 : Prompt::label(Prompt::Confirm) + " to tick, " + Prompt::tabs() + " change tab");
+                                                     : (cv.pixel ? Prompt::label(Prompt::Confirm) + " tick, " + tabsKey + " tabs"
+                                                                 : Prompt::label(Prompt::Confirm) + " to tick, " + tabsKey + " change tab");
             kit::textMid(r, kit::fit(line, kSmall, right - left), left, s.f.foot.y, s.f.foot.h, kSmall, busy_.empty() ? lk.textDim : lk.accent,
                          kit::Align::Left, kit::Weight::Bold);
         }

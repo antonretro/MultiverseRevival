@@ -232,6 +232,16 @@ int main(int argc, char** argv) {
         hub.setShowMissingThemes(true);
         hub.open();
         CHECK(hub.tab() == LevelsHub::Tab::Mine && hub.shownCount() == 3, "Hub opens on MY LEVELS with the files");
+        {  // N-13 (TV box test): a remote reaches MY / GAME / ONLINE with Up from the first line, then Left / Right
+            hub.update(press(&UiInput::up));
+            CHECK(hub.inTabsZone(), "N-13: Up on the first line focuses the tabs");
+            hub.update(press(&UiInput::right));
+            CHECK(hub.tab() == LevelsHub::Tab::Game && hub.inTabsZone(), "N-13: Right on the tabs opens GAME LEVELS, focus stays on the tabs");
+            hub.update(press(&UiInput::left));
+            CHECK(hub.tab() == LevelsHub::Tab::Mine && hub.inTabsZone(), "N-13: Left goes back to MY LEVELS");
+            hub.update(press(&UiInput::down));
+            CHECK(!hub.inTabsZone() && hub.focusRow() == 0, "N-13: Down returns to the list");
+        }
         CHECK(hub.focusRow() == 0 && hub.update(press(&UiInput::confirm)) == LevelsHub::Action::NewLevel, "Row 0 is New level");
         CHECK(hub.newLevelName() == "New level 1", "New level name");
         hub.update(press(&UiInput::down));

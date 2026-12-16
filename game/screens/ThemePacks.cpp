@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "engine/platform/GamePad.h"
+#include "engine/platform/Relaunch.h"
 #include "engine/platform/Vfs.h"
 #include "game/packs/PackDownload.h"
 #include "game/packs/PackMount.h"
@@ -131,6 +132,21 @@ void ThemePacks::update(const UiInput& in) {
     a.themePacksScreen.setBusy(a.packFetch.progressText());
     switch (a.themePacksScreen.update(in)) {
         case ThemePacksScreen::Action::Back:
+            // N-14 (TV box test): a pack that brought a data folder missing at start is read only from the next start, so
+            // leaving Theme Packs offers "Restart now" (once a run) where the game can restart itself (desktop; Android
+            // 7-9, engine/platform/Relaunch.h). Later = as before (the toast / the editor's message says it).
+            if (a.packsNeedRestart && !a.packsRestartAsked && mvr::relaunch::supported()) {
+                a.packsRestartAsked = true;
+                const ScreenId back = a.packsReturn == ScreenId::Editor && a.editor ? ScreenId::Editor : ScreenId::Title;
+                a.packsReturn = ScreenId::Title;
+                a.askYesNo("The packs you installed are ready after a restart. Restart the game now?", "Later", "Restart now",
+                           [this, back](bool yes) {
+                               if (yes && a.restartGame()) return;  // saves, starts the new copy, quits
+                               if (back == ScreenId::Title) a.title->showMenu();
+                               a.screen = back;
+                           }, mvr::kit::Icon::Reset, true);
+                break;
+            }
             if (a.packsReturn == ScreenId::Editor && a.editor) {  // opened from the editor's style picker: back into the editor
                 a.packsReturn = ScreenId::Title;
                 a.screen = ScreenId::Editor;

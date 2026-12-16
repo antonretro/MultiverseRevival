@@ -132,6 +132,7 @@ struct AppContext {
     mvr::packs::PackFetch packFetch;
     std::set<std::string> costumeAsked;
     bool packsNeedRestart = false;  // a pack mounted this run brought a data folder only the next start reads (tick)
+    bool packsRestartAsked = false;  // N-14: leaving Theme Packs asked "Restart now?" this run (asked once)
     // "Welcome back" (game/packs/WelcomeBack.h): on the first start after a Beta 6 or older, the signed pack list is fetched
     // on a worker thread; tick() asks once, at the title, to download the styles the player's saved levels use.
     struct WelcomeBackFetch {

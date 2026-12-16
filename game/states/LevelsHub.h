@@ -104,6 +104,7 @@ public:
 
     // State, for tests and the caller.
     Tab tab() const { return tab_; }
+    bool inTabsZone() const { return zone_ == Zone::Tabs; }  // N-13 (tests)
     void setTab(Tab t);
     LevelFilter& filter() { return filter_[static_cast<int>(tab_)]; }
     void applyFilter();                 // after changing filter() directly
@@ -179,7 +180,8 @@ public:
 
 private:
     enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate, Code };
-    enum class Zone { List, Bar };
+    // Tabs: MY / GAME / ONLINE reached with Up from the first line (TV box test, N-13: a remote has no L / R / Q / E)
+    enum class Zone { List, Bar, Tabs };
     enum class TextPurpose { Search, Rename, OnlineCode };
     // kBarSource: ONLINE's server switch; kBarReady: "Only show ready levels" (GAME / ONLINE, when a verdict file loaded)
     enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarReady, kBarThemes, kBarCount };
