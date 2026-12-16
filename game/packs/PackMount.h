@@ -42,4 +42,9 @@ std::vector<std::string> withFolderPacks(const std::vector<std::string>& dataDir
 // then by id. A requirement cycle cannot happen for usable packs in practice; if it does, the rest go in id order.
 std::vector<const Installed*> mountOrder(const std::vector<Installed>& packs);
 
+// Android: PackFileBridge.java copies a .mvrpack opened with the game into the app cache (cache/incoming). Once it is
+// installed (or refused) that copy is ours to remove. Any other path (a file on a PC, the player's own file) is never
+// touched; other platforms: does nothing.
+void removeIncomingCopy(const std::string& path);
+
 }  // namespace mvr::packs

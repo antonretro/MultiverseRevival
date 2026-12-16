@@ -146,6 +146,14 @@ PackFetch::Done PackFetch::poll() {
     return d;
 }
 
+bool PackFetch::mountFile(const std::string& file, const std::string& version) {
+    if (!vfs::mount(file, vfs::baseDir())) return false;
+    std::lock_guard<std::mutex> lock(st_->mu);
+    st_->mounted.push_back(fs::path(file).stem().string());
+    st_->mountedVer.emplace_back(fs::path(file).stem().string(), version);
+    return true;
+}
+
 InstalledVersions PackFetch::installedVersions() const {
     InstalledVersions out;
     for (const Installed& p : lastMount().packs)

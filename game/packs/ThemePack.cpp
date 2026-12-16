@@ -541,6 +541,7 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
     checkAlone(p, opt);
     r.id = p.manifest.id;
     r.name = p.manifest.name.empty() ? p.manifest.id : p.manifest.name;
+    r.version = p.manifest.version;
     if (p.status == Status::Broken) { r.error = p.problem; return r; }
     if (p.status == Status::NeedsNewerGame) { r.error = r.name + ": " + p.problem; return r; }
     if (!validId(r.id) || r.id.front() == '.') { r.error = "The pack's id is not valid."; return r; }

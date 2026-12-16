@@ -143,6 +143,8 @@ struct AppContext {
     void startWelcomeBack();
     void tickWelcomeBack();
     void tickPackFileAsk();  // at the title: one Ask per args.packFilesToConfirm entry ("Replace" / "Keep the downloaded one")
+    void installPackFileNow(const std::string& path, bool replaceOk);  // a .mvrpack while running: install, mount, toast
+    void tickIncomingPackFiles();  // Android: polls PackFileBridge for "Open with" on a running game
     void drawDownloadProgress(SDL_Renderer* r);  // the pill at the top while packFetch is busy
     void startFromTitle(size_t index);
     LevelViewer::Event clearCheckEvent(LevelViewer::Event ev);

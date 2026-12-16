@@ -2,6 +2,9 @@
 #include "game/editor/BotSwitch.h"
 #include <SDL.h>
 #include <SDL_image.h>
+#ifdef __ANDROID__
+#include <jni.h>  // PackFileBridge (tickIncomingPackFiles)
+#endif
 #include "engine/ui/Loading.h"
 #include "engine/assets/StyleCatalog.h"
 #include "engine/assets/LevelFormat.h"
@@ -540,19 +543,76 @@ void AppContext::tickPackFileAsk() {
     askYesNo(ask.name + " is already installed from the theme server.\nReplace it with the pack in \"" + file + "\"?",
              "Keep the downloaded one", "Replace with the file",
              [this, ask](bool yes) {
-                 if (yes) {
-                     std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
-                     if (dirs.empty()) dirs.push_back(std::filesystem::path(mvr::vfs::userDir()) / "ThemePacks");
-                     mvr::packs::ScanOptions opt;
-                     opt.gameVersion = MVR_VERSION;
-                     const mvr::packs::FileInstall r = mvr::packs::installPackFile(std::filesystem::u8path(ask.file), dirs,
-                                                                                   packFetch.mountedIds(), opt, /*replaceOk*/ true);
-                     if (!r.ok) gameToasts.push("Could not install it: " + r.error, true);
-                     else gameToasts.push(r.waiting ? "Installed " + r.name + " from file. Restart the game to use it."
-                                                    : "Installed " + r.name + " from file!", false);
-                 }
+                 if (yes) installPackFileNow(ask.file, /*replaceOk*/ true);
+                 else mvr::packs::removeIncomingCopy(ask.file);
                  screen = ScreenId::Title;
              }, mvr::kit::Icon::Import);
+}
+
+// While the game runs (the Ask above, or Android's "Open with" on a running game): install, then mount it at once when
+// nothing had that pack open; an update of an open pack waits as .new for the next start.
+void AppContext::installPackFileNow(const std::string& path, bool replaceOk) {
+    std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
+    if (dirs.empty()) dirs.push_back(std::filesystem::path(mvr::vfs::userDir()) / "ThemePacks");
+    mvr::packs::ScanOptions opt;
+    opt.gameVersion = MVR_VERSION;
+    std::vector<std::string> inUse = mvr::packs::lastMount().mountedIds;  // open since the start...
+    for (const std::string& id : packFetch.mountedIds()) inUse.push_back(id);  // ...and since (downloads, earlier files)
+    const std::filesystem::path file = std::filesystem::u8path(path);
+    const mvr::packs::FileInstall r = mvr::packs::installPackFile(file, dirs, inUse, opt, replaceOk);
+    if (r.needsConfirm) {  // a downloaded pack has this id: ask at the title first (tickPackFileAsk); keep the copy till then
+        args.packFilesToConfirm.push_back({path, r.name});
+        return;
+    }
+    mvr::packs::removeIncomingCopy(path);
+    if (!r.ok) { gameToasts.push("Could not install " + file.filename().string() + ": " + r.error, true); return; }
+    if (r.alreadyThere) { gameToasts.push(r.name + " is already installed.", false); return; }
+    if (!r.waiting && packFetch.mountFile(r.dest.string(), r.version)) {
+        gameToasts.push("Installed " + r.name + " from file! It is ready to use.", false);
+        return;
+    }
+    gameToasts.push("Installed " + r.name + " from file. Restart the game to use it.", false);
+}
+
+// Android, a running game: one queued "Open with" file a second (PackFileBridge.takeIncomingPack over JNI).
+void AppContext::tickIncomingPackFiles() {
+#ifdef __ANDROID__
+    static int wait = 0;
+    if (++wait < 60) return;
+    wait = 0;
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
+    if (!activity) return;
+    std::string path;
+    jclass actCls = env->GetObjectClass(activity);
+    jmethodID getLoader = env->GetMethodID(actCls, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject loader = getLoader ? env->CallObjectMethod(activity, getLoader) : nullptr;
+    jclass loaderCls = env->FindClass("java/lang/ClassLoader");
+    jmethodID loadClass = env->GetMethodID(loaderCls, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+    jstring cname = env->NewStringUTF("com.antonretro.multiverse.PackFileBridge");
+    jclass bridge = loader && loadClass ? static_cast<jclass>(env->CallObjectMethod(loader, loadClass, cname)) : nullptr;
+    if (env->ExceptionCheck()) { env->ExceptionClear(); bridge = nullptr; }
+    if (bridge) {
+        jmethodID m = env->GetStaticMethodID(bridge, "takeIncomingPack", "()Ljava/lang/String;");
+        if (m) {
+            jstring res = static_cast<jstring>(env->CallStaticObjectMethod(bridge, m));
+            if (env->ExceptionCheck()) { env->ExceptionClear(); res = nullptr; }
+            if (res) {
+                if (const char* c = env->GetStringUTFChars(res, nullptr)) { path = c; env->ReleaseStringUTFChars(res, c); }
+                env->DeleteLocalRef(res);
+            }
+        } else {
+            env->ExceptionClear();
+        }
+        env->DeleteLocalRef(bridge);
+    }
+    env->DeleteLocalRef(cname);
+    env->DeleteLocalRef(loaderCls);
+    if (loader) env->DeleteLocalRef(loader);
+    env->DeleteLocalRef(actCls);
+    env->DeleteLocalRef(activity);
+    if (!path.empty()) installPackFileNow(path, false);
+#endif
 }
 
 void AppContext::tickWelcomeBack() {
