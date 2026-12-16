@@ -91,7 +91,11 @@ def read_theme_settings(folder):
             b = open(p, 'rb').read()
             if sfmb_json.is_encrypted(b):
                 b = sfmb_json.decrypt(b)
-            j = json.loads(b.decode('utf-8-sig'))
+            if b.startswith(b"Neoarc's bJson"):  # v7.25 / Styles: binary json (ASMB's BaseTheme was never read)
+                import sfmb_map
+                j = sfmb_map.load(p)
+            else:
+                j = json.loads(b.decode('utf-8-sig'))
             return j if isinstance(j, dict) else {}
         except Exception:
             return {}
@@ -443,66 +447,119 @@ def _sprite_frame0(png, sprite):
         return None
 
 
-def make_icon(play, g, out_path, size=96):
-    """A square icon: the pack's first far background (cover-cropped, pixel-scaled) with its player sprite standing on
-    it; a plain coloured tile with the id's initials when the pack has neither."""
-    from PIL import Image, ImageDraw
-    bg = player = None
-    for rel in g.folders:
-        root = os.path.join(play, rel)
+def _flat(im, limit=0.97):
+    """True when one colour covers `limit` of the picture (a blank tile, a one-colour sky)."""
+    c = im.convert('RGB').getcolors(1 << 18) or []
+    return bool(c) and max(c)[0] >= limit * im.width * im.height
+
+
+def _style_dirs(play, name):
+    """Every folder of a style called `name` in the play folder (GameThemes/<name> in any data folder, Data/Styles/<name>)."""
+    out = []
+    data = os.path.join(play, 'Data')
+    for d in sorted(os.listdir(data)) if os.path.isdir(data) else []:
+        for cand in (os.path.join(data, d, 'Resources', 'GameThemes', name), os.path.join(data, d, name)
+                     if d == 'Styles' else None):
+            if cand and os.path.isdir(cand):
+                out.append(cand)
+    return out
+
+
+def _find_player(roots):
+    """The first frame of the style's own Mario (big first, as the good icons show him)."""
+    for root in roots:
         for dp, dn, fn in os.walk(root):
             dn.sort()
             names = {f.lower(): f for f in fn}
-            if bg is None:
-                for f in sorted(fn):
-                    fl = f.lower()
-                    if fl.endswith('.png') and '@2x' not in fl and (fl.startswith('farbackgroundoverworld') or fl.startswith('farbackground')):
-                        try:
-                            bg = Image.open(os.path.join(dp, f)).convert('RGBA')
-                            if bg.width >= 16 and bg.height >= 16:
-                                break
-                        except Exception:
-                            pass
-                        bg = None
-            if player is None:
-                for base in ('mariobig', 'mario', 'mariosmall', 'player', 'stickman'):
-                    if base + '.png' in names and base + '.sprite' in names:
-                        player = _sprite_frame0(os.path.join(dp, names[base + '.png']), os.path.join(dp, names[base + '.sprite']))
-                        if player:
-                            break
-            if bg is not None and player is not None:
-                break
-        if bg is not None and player is not None:
-            break
-    if g.kind == 'costume':  # the costume's own first frame (os.walk above does not open single files)
+            for base in ('mariobig', 'mario', 'mariosmall', 'player', 'stickman'):
+                if base + '.png' in names and base + '.sprite' in names:
+                    pl = _sprite_frame0(os.path.join(dp, names[base + '.png']), os.path.join(dp, names[base + '.sprite']))
+                    if pl is not None and pl.getbbox():
+                        return pl
+    return None
+
+
+def _find_background(roots):
+    """The style's Overworld far background first (it was the alphabetically first one: AirShip), then any other;
+    flat ones (one colour) do not count."""
+    from PIL import Image
+    found = []
+    for root in roots:
+        for dp, dn, fn in os.walk(root):
+            dn.sort()
+            for f in sorted(fn):
+                fl = f.lower()
+                if fl.endswith('.png') and '@2x' not in fl and fl.startswith('farbackground'):
+                    found.append((0 if fl == 'farbackgroundoverworld.png' else 1, os.path.join(dp, f)))
+    for _, p in sorted(found):
+        try:
+            bg = Image.open(p).convert('RGBA')
+        except Exception:
+            continue
+        if bg.width >= 16 and bg.height >= 16 and not _flat(bg):
+            return bg
+    return None
+
+
+def _sky_colour(roots):
+    for root in roots:
+        c = read_theme_settings(root).get('ColorSky')
+        if isinstance(c, int) and not isinstance(c, bool) and c & 0xFFFFFF:
+            return ((c >> 16) & 255, (c >> 8) & 255, c & 255, 255)
+    return (92, 148, 252, 255)  # the SMB sky (ColorSky -9401345 in most styles)
+
+
+CORE_MARIO = ['Data/Demo 2.1/Resources/Sprite']  # MarioCore's Mario: what the game draws when a style has none
+
+
+class IconError(ValueError):
+    pass
+
+
+def make_icon(play, g, out_path, size=96):
+    """A square icon in one template: the style's Overworld far background (else its sky colour) with its Mario standing
+    on it. A style with no Mario of its own uses its BaseTheme's, else MarioCore's (as the game does); Music shows
+    MarioCore's Mario. Never a letter placeholder: a pack with no picture raises IconError (Dec 16)."""
+    from PIL import Image
+    roots = [os.path.join(play, rel) for rel in g.folders if os.path.isdir(os.path.join(play, rel))]
+    player = None
+    if g.kind == 'costume':  # the costume's own first frame (single files, not folders)
         pngs = [f for f in g.folders if f.lower().endswith('.png') and '@2x' not in f]
         sprites = [f for f in g.folders if f.lower().endswith('.sprite')]
         if pngs and sprites:  # its own layout (CostumeNNN.sprite) first, else the shared Costume.sprite
             own = pngs[0][:-4] + '.sprite'
             player = _sprite_frame0(os.path.join(play, pngs[0]), os.path.join(play, own if own in sprites else sprites[-1]))
-    if bg is None and player is None:
-        h = int(hashlib.sha1(g.id.encode()).hexdigest()[:6], 16)
-        icon = Image.new('RGBA', (size, size), ((h >> 16) & 255 | 64, (h >> 8) & 255 | 64, h & 255 | 64, 255))
-        dr = ImageDraw.Draw(icon)
-        txt = ''.join(w[0] for w in re.split(r'[\s_.-]+', g.id) if w)[:3] or g.id[:3]
-        dr.text((size // 2, size // 2), txt.upper(), fill=(255, 255, 255, 255), anchor='mm')
-        icon = icon.resize((size, size))
-    else:
-        icon = Image.new('RGBA', (size, size), (90, 140, 230, 255))
-        if bg is not None:
+    bg = _find_background(roots) if g.kind in ('style', 'core', 'levels') else None
+    if player is None and g.kind != 'costume':
+        player = _find_player(roots)
+        base = next((read_theme_settings(r).get('BaseTheme') for r in roots if read_theme_settings(r).get('BaseTheme')), '')
+        if player is None and base:
+            player = _find_player(_style_dirs(play, base))
+        if player is None:
+            player = _find_player([os.path.join(play, p) for p in CORE_MARIO])
+    if player is None:
+        raise IconError('no player sprite for ' + g.id)
+    icon = Image.new('RGBA', (size, size), _sky_colour(roots))
+    if bg is not None:
+        if min(bg.width, bg.height) > size:
+            s = min(bg.width, bg.height)
+            bg = bg.crop((0, bg.height - s, s, bg.height)).resize((size, size), Image.BOX)
+        else:
             k = max(1, -(-size // min(bg.width, bg.height)))  # integer scale that covers the square
-            if min(bg.width, bg.height) > size:
-                k = 1
-                s = min(bg.width, bg.height)
-                bg = bg.crop((0, bg.height - s, s, bg.height)).resize((size, size), Image.BOX)
-            else:
-                bg = bg.resize((bg.width * k, bg.height * k), Image.NEAREST)
-                bg = bg.crop((0, bg.height - size, size, bg.height))
-            icon.alpha_composite(bg)
-        if player is not None:
-            k = max(1, min(3, (size * 2 // 3) // max(player.width, player.height)))
-            pl = player.resize((player.width * k, player.height * k), Image.NEAREST)
-            icon.alpha_composite(pl, ((size - pl.width) // 2, size - pl.height - size // 10))
+            bg = bg.resize((bg.width * k, bg.height * k), Image.NEAREST)
+            bg = bg.crop((0, bg.height - size, size, bg.height))
+        icon.alpha_composite(bg)
+    player = player.crop(player.getbbox())
+    h = max(player.width, player.height)
+    if h > size * 0.8:  # big HD frames: whole-number shrink
+        d = -(-h // int(size * 0.8))
+        player = player.resize((max(1, player.width // d), max(1, player.height // d)), Image.NEAREST)
+    else:  # pixel frames: whole-number zoom to about 2/3 of the icon (NSMBW's 25x33 Mario was drawn 1x)
+        k = max(1, min(4, round(size * 0.65 / h)))
+        player = player.resize((player.width * k, player.height * k), Image.NEAREST)
+    icon.alpha_composite(player, ((size - player.width) // 2, size - player.height - size // 10))
+    if _flat(icon):
+        raise IconError('icon would be one colour: ' + g.id)
     icon.save(out_path, 'PNG', optimize=True)
 
 
@@ -689,6 +746,8 @@ def main():
     ap.add_argument('--cache', help='cache folder (default <out>/.cache); keep it outside the upload folder')
     ap.add_argument('--dry-run', action='store_true', help='list the packs and their folders, write nothing')
     ap.add_argument('--finalize', action='store_true', help='only rewrite (and sign) the lists from the packs.json already in --out')
+    ap.add_argument('--icons-only', action='store_true', help='only redraw icons/ (not costumes) and rewrite + sign the lists; '
+                    'pack files stay as they are')
     ap.add_argument('--review-sheet', metavar='DIR', help='only draw the numbered sheets of costumes waiting for approval')
     args = ap.parse_args()
     approved = approved_costumes()
@@ -700,6 +759,18 @@ def main():
         write_lists(args.out, by_id, args.sign)
         return
     groups = plan_groups(args.play, set(args.base), args.stages)
+    if args.icons_only:
+        os.makedirs(os.path.join(args.out, 'icons'), exist_ok=True)
+        by_id = {p['id']: p for p in json.load(open(os.path.join(args.out, 'packs.json'), encoding='utf-8'))['packs']}
+        n = 0
+        for g in groups:
+            if g.kind != 'costume' and g.id in by_id:
+                make_icon(args.play, g, os.path.join(args.out, 'icons', g.id + '.png'))
+                by_id[g.id]['icon'] = 'icons/%s.png' % g.id
+                n += 1
+        print(n, 'icons drawn')
+        write_lists(args.out, by_id, args.sign)
+        return
     if args.review_sheet:
         sheets, n = write_review_sheets(args.play, groups, approved, args.review_sheet)
         print(n, 'costumes waiting;', len(sheets), 'sheet(s) in', args.review_sheet)
@@ -741,10 +812,7 @@ def main():
             continue
         icon = os.path.join(args.out, 'icons', g.id + '.png')
         if write and not os.path.isfile(icon):
-            try:
-                make_icon(args.play, g, icon)
-            except Exception as ex:
-                print('  icon failed for', g.id, ex)
+            make_icon(args.play, g, icon)  # IconError stops the run: no pack without a real icon
         entry = dict(old.get(g.id, {}))
         name = '%s-%s.mvrpack' % (g.id, args.version)
         for console in variants:
