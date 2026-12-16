@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <memory>
 #include <set>
 #include <string>
@@ -105,6 +106,9 @@ public:
     // State, for tests and the caller.
     Tab tab() const { return tab_; }
     bool inTabsZone() const { return zone_ == Zone::Tabs; }  // N-13 (tests)
+    // A style pack installed this run brought a data folder (N-14): styles are checked against the new list and GAME LEVELS
+    // is read again on its next show. Then, if a Play waited for that pack, it starts (packReady).
+    void setDataDirs(std::vector<std::string> dirs);
     void setTab(Tab t);
     LevelFilter& filter() { return filter_[static_cast<int>(tab_)]; }
     void applyFilter();                 // after changing filter() directly
@@ -174,6 +178,20 @@ public:
     void setShowMissingHook(std::function<void(bool)> f) { onShowMissing_ = std::move(f); }
     void toggleShowMissing();
     bool styleMissing(const std::string& style) const;  // the style needs a theme pack that is not installed
+    // TV box test: Play on a stage whose style pack is missing offers "Download <Title> (xx MB) and play". The app answers
+    // which pack brings a style (from the cached signed list; nullopt = none, the old Discord / Play anyway question) and starts
+    // the download (false = another one is running); packDone tells the hub it finished, and the stage then plays.
+    struct PackOffer {
+        std::string packId, title, size;
+        bool restart = false;  // installed this run, but only the next start can use it
+    };
+    void setPackHooks(std::function<std::optional<PackOffer>(const std::string& style)> offer, std::function<bool(const std::string& packId)> start) {
+        packOffer_ = std::move(offer);
+        packStart_ = std::move(start);
+    }
+    void packDone(bool ok, bool needsRestart);
+    bool waitingForPack() const { return !packWait_.packId.empty(); }
+    static std::string downloadLabel(const PackOffer& o);
     bool themesButtonShown() const { return barRects_[kBarThemes].w > 0; }
     Action pressThemesButton() { return activateBar(kBarThemes); }
     size_t hiddenByTheme() const { return hiddenByTheme_; }  // stages the last filter left out for a missing theme
@@ -369,8 +387,15 @@ private:
     void markLists();             // the current tab's marks (cache hits after the first list load)
     VerifyMark focusedMark() const;   // the focused GAME / ONLINE row's mark (Listed for the player's own uploads)
     bool askIfBroken(const std::string& playLabel);  // a Broken row: opens the question and returns true
-    bool showMissing_ = false;
+    bool showMissing_ = true;  // stages that need a missing style are listed (never hidden by default; tests may turn it off)
     std::function<void(bool)> onShowMissing_;
+    std::function<std::optional<PackOffer>(const std::string&)> packOffer_;
+    std::function<bool(const std::string&)> packStart_;
+    PackOffer offer_;  // the open missing-style question's pack (packId "" = the old question)
+    struct PackWait {  // a "Download ... and play" in flight: what to play when it is done
+        std::string packId, title, playLabel, actionPath;
+        int tab = 0, focus = 0;
+    } packWait_;
     mutable std::shared_ptr<StyleCatalog> themeCat_;
     size_t hiddenByTheme_ = 0;
     std::string missingName_;  // the style the missing-theme modal is about

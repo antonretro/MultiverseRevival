@@ -192,6 +192,17 @@ void LevelsHub::rescanMine() {
     for (LevelInfo& lv : mine_) meta_.fill(lv);
 }
 
+void LevelsHub::setDataDirs(std::vector<std::string> dirs) {
+    if (dirs.empty() || dirs == dataDirs_) return;
+    dataDirs_ = std::move(dirs);
+    themeCat_.reset();  // styleMissing builds it again from the new folders
+    gameScanned_ = false;
+    if (tab_ == Tab::Game) {
+        ensureGame();
+        applyFilter();
+    }
+}
+
 void LevelsHub::ensureGame() {
     if (gameScanned_) return;
     gameScanned_ = true;
@@ -882,6 +893,25 @@ bool LevelsHub::askIfMissingTheme(const std::string& playLabel) {
     const std::string name = focusedMissingTheme();
     if (name.empty()) return false;
     brokenPlay_ = playLabel;
+    missingName_ = name;
+    // TV box test (Anthony: "No one can get any levels then"): a style the signed pack list offers gets ONE button that
+    // downloads the pack (and what it needs, e.g. Mario Core) and then plays the stage (packDone).
+    if (packOffer_) {
+        if (const std::optional<PackOffer> o = packOffer_(name)) {
+            offer_ = *o;
+            popTitle_ = "This stage needs the " + o->title + " pack";
+            uploadMsg_ = o->restart ? "It is installed. Restart the game to use it." : "Download it once; it stays installed.";
+            popMenu_ = UiMenu{};
+            popMenu_.columns = 1;
+            popMenu_.add("Back");
+            if (!o->restart) popMenu_.add(downloadLabel(*o));
+            popMenu_.setFocus(o->restart ? 0 : 1);  // the one thing to do here (Anthony's TV test); Back is one press up
+            popup_ = Popup::Confirm;
+            sound_ = MenuSound::Confirm;
+            return true;
+        }
+    }
+    offer_ = {};
     popTitle_ = "This stage needs the " + name + " theme";
     const std::string link = themeThreadLink(name);
     uploadMsg_ = link.empty() ? "That theme pack is not installed, so it would be drawn with the nearest style."
@@ -896,6 +926,28 @@ bool LevelsHub::askIfMissingTheme(const std::string& playLabel) {
     popup_ = Popup::Confirm;
     sound_ = MenuSound::Confirm;
     return true;
+}
+
+std::string LevelsHub::downloadLabel(const PackOffer& o) {
+    return "Download " + o.title + (o.size.empty() ? std::string() : " (" + o.size + ")") + " and play";
+}
+
+void LevelsHub::packDone(bool ok, bool needsRestart) {
+    if (packWait_.packId.empty()) return;
+    const PackWait w = packWait_;
+    packWait_ = {};
+    if (!ok) return;  // the app's toast says why
+    if (needsRestart) {
+        showToast(w.title + " is installed. Restart the game to play this stage.");
+        return;
+    }
+    // Still on the same stage, nothing open on top: play it as the button said. Otherwise only say it is ready.
+    if (popup_ != Popup::None || static_cast<int>(tab_) != w.tab || focus_ != w.focus) {
+        showToast(w.title + " is ready. Open the stage to play it.");
+        return;
+    }
+    actionPath_ = w.actionPath;
+    pending_ = runAction(w.playLabel);  // the style is installed now, so no question; a still-missing one asks again
 }
 
 bool LevelsHub::askIfBroken(const std::string& playLabel) {
@@ -1620,6 +1672,16 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
             SDL_OpenURL(link.c_str());
             showToast("Opened the " + missingName_ + " thread in your browser");
         }
+        return Action::None;
+    }
+    if (!offer_.packId.empty() && label == downloadLabel(offer_)) {  // "Download <Style> (xx MB) and play"
+        closePopup();
+        if (!packStart_ || !packStart_(offer_.packId)) {
+            showToast("Another download is running. Try again when it is done.");
+            return Action::None;
+        }
+        packWait_ = {offer_.packId, offer_.title, brokenPlay_, actionPath_, static_cast<int>(tab_), focus_};
+        showToast("Downloading " + offer_.title + "... the stage starts when it is ready.");
         return Action::None;
     }
     if (label == "Back" || label == "Back to stage list" || label == "No, keep it") { closePopup(); return Action::None; }
@@ -2510,13 +2572,9 @@ void LevelsHub::layout(float W, float H, bool pixel) {
         barRects_[kBarReady] = footIcons_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
         x -= 4;
     }
-    // #110 "Show stages with missing themes": the same kind of switch button, left of the others, on every tab.
+    // #110 "Show stages with missing themes" switch: gone (TV box test, Anthony: "No one can get any levels then"). Stages that
+    // need a missing style are always listed with a "Needs <Style> pack" chip; Play offers to download the pack.
     barRects_[kBarThemes] = {};
-    {
-        const float w = footIcons_ ? ib : kit::textW(kShowMissingLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
-        x -= w;
-        barRects_[kBarThemes] = footIcons_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
-    }
 }
 
 void LevelsHub::drawBackground(SDL_Renderer*, const UiSkin&, int, int) const {}
@@ -2724,7 +2782,7 @@ void LevelsHub::drawMissingBadge(SDL_Renderer* r, FRect rc, int row) {
     const kit::Look& L = kit::look();
     kit::roundFill(r, rc, 3.0f, kit::withAlpha(L.bg, 0.62f));
     const float ts = kSmall - 0.3f;
-    const std::string tag = kit::fit("Needs theme: " + name, ts, rc.w - 12, kit::Weight::Bold);
+    const std::string tag = kit::fit("Needs " + StyleCatalog::displayName(name) + " pack", ts, rc.w - 12, kit::Weight::Bold);  // TV box test: listed, never hidden
     const float w = chipW(tag, true, ts);
     kit::chip(r, rc.x + (rc.w - w) / 2, rc.b() - 14.0f, tag, kit::argb(0xE0A020), ts);
 }

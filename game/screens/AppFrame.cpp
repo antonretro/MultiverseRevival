@@ -108,9 +108,16 @@ void AppContext::tick() {
         // style pack of a base-only game brings Data/v7.8) is only read from the next start. Say which, honestly.
         // Only the listed folders that were missing at start count (review: with command-line data folders nothing is
         // "missing", so a download is never wrongly told to restart).
-        if (d.mounted > 0)
-            for (const std::string& dir : args.missingDataDirs)
-                if (mvr::vfs::exists(dir)) packsNeedRestart = true;
+        // N-14 / TV box test: such a folder is now added while the game runs (useDataDirsNow), so the stage that waited for
+        // the pack plays at once; packsNeedRestart stays for what could not be added.
+        if (d.mounted > 0) {
+            std::vector<std::string> arrived;
+            for (auto it = args.missingDataDirs.begin(); it != args.missingDataDirs.end();) {
+                if (mvr::vfs::exists(*it)) { arrived.push_back(*it); it = args.missingDataDirs.erase(it); }
+                else ++it;
+            }
+            if (!arrived.empty() && !useDataDirsNow(arrived)) packsNeedRestart = true;
+        }
         if (d.finished) {
             std::string msg = d.message;
             if (d.ok && (packsNeedRestart || d.waiting > 0)) msg += " Restart the game to use it.";
@@ -121,6 +128,7 @@ void AppContext::tick() {
             // The editor's style picker: rows stop saying "Downloading..." and its "Not installed" group is read again
             // (ok: installed / restart to use; failed: offered again, the toast above says why).
             if (editor) editor->packDownloadsDone();
+            if (levelsHub) levelsHub->packDone(d.ok, packsNeedRestart || d.waiting > 0);  // a "Download ... and play" plays now
         }
     }
     tickPackFileJobs();  // .mvrpack installs on the worker, and files handed over by a second start

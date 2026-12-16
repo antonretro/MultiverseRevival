@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -162,6 +163,11 @@ struct AppContext {
     bool askPackNeeds(const LaunchArgs::PackNeeds& n);  // "X also needs Mario Core. Download it now (N MB)?" or a toast
     std::vector<LaunchArgs::PackNeeds> packsAwaitingNeeds;  // installed from a file, mounted once a download brings its needs
     std::string mountPacksAwaitingNeeds();  // after a download: mounts them; what to add to the download's toast
+    // N-14 / TV box test: data folders a pack brought while the game runs join the game now (the play viewer, the levels hub,
+    // the style checks). False: nothing was added (the caller then asks for a restart).
+    bool useDataDirsNow(const std::vector<std::string>& arrived);
+    // The pack that brings `style`, from the cached signed list (the hub's "Download <Title> (xx MB) and play").
+    std::optional<mvr::LevelsHub::PackOffer> packOfferFor(const std::string& style) const;
     void tickPackFileJobs();
     void drawDownloadProgress(SDL_Renderer* r);  // the pill at the top while packFetch is busy
     void startFromTitle(size_t index);

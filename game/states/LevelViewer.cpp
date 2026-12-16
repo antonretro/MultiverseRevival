@@ -3383,6 +3383,13 @@ bool LevelViewer::characterAvailable(const std::string& name) const {
     return false;
 }
 
+void LevelViewer::setDataDirs(std::vector<std::string> dirs) {
+    if (dirs.empty() || dirs == dataDirs_) return;
+    dataDirs_ = std::move(dirs);  // levelRoots_ index the old list: the primary folder stays first, so old indexes keep their folder
+    catalog_.setDataDirs(dataDirs_);
+    if (!chosenCharacter_.empty()) loadPlayerSprites();
+}
+
 void LevelViewer::setCharacter(const std::string& name) {
     chosenCharacter_ = character::normalize(name);
     if (!dataDirs_.empty()) loadPlayerSprites();

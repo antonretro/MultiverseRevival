@@ -361,11 +361,10 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
         config.onlyReadyLevels = on;
         if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     });
-    levelsHub->setShowMissingThemes(config.showMissingThemes);  // #110
-    levelsHub->setShowMissingHook([this](bool on) {
-        config.showMissingThemes = on;
-        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
-    });
+    // #110's "Show stages with missing themes" switch is gone (TV box test): stages that need a missing style are always
+    // listed, and Play offers the pack (config "ShowMissingThemes" is no longer read for the hub).
+    levelsHub->setPackHooks([this](const std::string& style) { return packOfferFor(style); },
+                            [this](const std::string& packId) { return packFetch.start({packId}); });  // with its requires
     applyLogo();  // Options > Logo: title + credits
     options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
     mvr::relaunch::captureLaunch();  // Options > Wonder 3D backgrounds > Restart now: this exe, these arguments, this folder
@@ -1924,6 +1923,42 @@ void AppContext::saveConfig() {
     if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     syncCreator();  // the profile (name, icon) may have changed
 }
+bool AppContext::useDataDirsNow(const std::vector<std::string>& arrived) {
+    std::vector<std::string> dirs = args.dataDirs;
+    for (const std::string& d : arrived)
+        if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);  // after the others: the primary stays first
+    if (dirs == args.dataDirs) return false;
+    args.dataDirs = dirs;
+    viewer.setDataDirs(dirs);
+    if (levelsHub) levelsHub->setDataDirs(dirs);
+    thumbViewer.reset();  // made again from args.dataDirs when a picture is next needed
+    for (const std::string& d : arrived) SDL_Log("Data folder added while running: %s", d.c_str());
+    return true;
+}
+
+std::optional<mvr::LevelsHub::PackOffer> AppContext::packOfferFor(const std::string& style) const {
+    const std::vector<fs::path> dirs = mvr::packs::themePacksDirs();
+    mvr::packs::PackList list;
+    if (style.empty() || dirs.empty() || !mvr::packs::cachedPackList(dirs.front() / ".list", list)) return std::nullopt;
+    auto same = [](const std::string& a, const std::string& b) {
+        return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
+                   return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+               });
+    };
+    for (const mvr::packs::ListEntry& e : list.packs) {
+        if (e.kind != "style" && e.kind != "core") continue;
+        const std::vector<std::string> styles = e.styles.empty() ? std::vector<std::string>{e.id} : e.styles;
+        if (std::none_of(styles.begin(), styles.end(), [&](const std::string& s) { return same(s, style); })) continue;
+        mvr::LevelsHub::PackOffer o;
+        o.packId = e.id;
+        o.restart = missingPacks({e.id}).empty();  // installed this run, its folder not readable yet
+        if (const uint64_t bytes = o.restart ? 0 : packDownloadBytes(list, {e.id})) o.size = mvr::packs::sizeText(bytes);
+        o.title = styles.size() == 1 && e.kind == "style" && !e.name.empty() ? e.name : mvr::StyleCatalog::displayName(style);
+        return o;
+    }
+    return std::nullopt;
+}
+
 // Options > Wonder 3D backgrounds > "Restart now" (Anthony: "Shouldn't it restart it for me?"): save the config, start a
 // new copy (same exe, arguments and working folder), then quit the normal way. If it fails the game keeps running.
 bool AppContext::restartGame() {

@@ -290,9 +290,29 @@ int main(int argc, char** argv) {
         hub.filter().style = "SMB3";
         hub.applyFilter();
         CHECK(hub.shownCount() == 2, "Style filter on GAME LEVELS");
-        hub.setShowMissingThemes(false);  // the default: SMB3 is not installed in the fake data, so its stages are hidden
-        CHECK(hub.shownCount() == 0, "#110: stages with a missing game style are hidden by default");
+        hub.setShowMissingThemes(false);  // the old #110 default (now tests only): SMB3 is not installed in the fake data, so its stages hide
+        CHECK(hub.shownCount() == 0, "#110: stages with a missing game style are hidden when the (tests-only) switch is off");
         hub.setShowMissingThemes(true);
+        CHECK(hub.shownCount() == 2 && !hub.themesButtonShown(), "TV box test: missing-style stages are listed and the switch is gone");
+        {  // TV box test: Play on a missing-style stage offers ONE "Download <Title> (size) and play" button
+            std::string started;
+            hub.setPackHooks([](const std::string& style) -> std::optional<LevelsHub::PackOffer> {
+                                 if (style != "SMB3") return std::nullopt;
+                                 return LevelsHub::PackOffer{"SuperMarioBros3", "Super Mario Bros. 3", "12.0 MB", false};
+                             },
+                             [&](const std::string& id) { started = id; return true; });
+            hub.setFocusRow(0);
+            hub.update(press(&UiInput::confirm));
+            hub.runAction("Play");
+            const std::string dl = LevelsHub::downloadLabel({"SuperMarioBros3", "Super Mario Bros. 3", "12.0 MB", false});
+            CHECK(hub.popupOpen() && dl == "Download Super Mario Bros. 3 (12.0 MB) and play", "The missing-style question offers the pack");
+            hub.runAction(dl);
+            CHECK(started == "SuperMarioBros3" && hub.waitingForPack() && !hub.popupOpen(), "The button starts that pack's download");
+            hub.packDone(true, false);
+            CHECK(!hub.waitingForPack() && hub.popupOpen(), "When it is done the stage plays (here the fake style is still missing, so it asks again)");
+            hub.runAction("Back");
+            hub.setPackHooks(nullptr, nullptr);
+        }
         hub.filter() = {};
         hub.applyFilter();
         hub.setFocusRow(0);
