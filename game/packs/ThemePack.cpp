@@ -9,6 +9,8 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <optional>
+#include <thread>
 #include <nlohmann/json.hpp>
 
 #include "game/update/UpdateCheck.h"
@@ -533,10 +535,12 @@ bool installedFromFile(const fs::path& packFile) {
 }
 
 void clearInstalledFromFile(const fs::path& packFile) {
-    fs::path mark = packFile;
+    fs::path mark = packFile, waiting = packFile;
     mark += ".local";
+    waiting += ".new.local";  // a from-file update waiting for restart: the download replaces it too
     std::error_code ec;
     fs::remove(mark, ec);
+    fs::remove(waiting, ec);
 }
 
 namespace {
@@ -562,30 +566,136 @@ fs::path tempPart(const fs::path& dir) {
     return dir / (".from-file-" + std::to_string(now) + "-" + std::to_string(counter++) + ".file.part");
 }
 
+// Removes one of our temp copies. Windows: a file written a moment ago can still be open in a virus scanner / the
+// indexer, and the first remove fails (seen in the tests); a few short retries, then it is left to removeStaleFileParts.
+void removeTemp(const fs::path& p) {
+    for (int i = 0; i < 20; ++i) {
+        std::error_code ec;
+        if (fs::remove(p, ec) || !fs::exists(p, ec)) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+}
+
+enum class Copy { Ok, Failed, Cancelled };
+
+// 1 MiB at a time, stopping when `cancel` is set (the game quitting) or more than `maxBytes` arrive (a file that grows
+// while it is read). The destination is a temp name: a stopped copy is never in place.
+Copy copyChunked(const fs::path& from, const fs::path& to, uint64_t maxBytes, const std::atomic<bool>* cancel) {
+    std::ifstream in(from, std::ios::binary);
+    std::ofstream out(to, std::ios::binary | std::ios::trunc);
+    if (!in || !out) return Copy::Failed;
+    std::vector<char> buf(1 << 20);
+    uint64_t total = 0;
+    while (in) {
+        if (cancel && cancel->load()) return Copy::Cancelled;
+        in.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+        const std::streamsize n = in.gcount();
+        if (n <= 0) break;
+        total += static_cast<uint64_t>(n);
+        if (total > maxBytes) return Copy::Failed;
+        out.write(buf.data(), n);
+        if (!out) return Copy::Failed;
+    }
+    if (in.bad()) return Copy::Failed;
+    out.close();
+    return out ? Copy::Ok : Copy::Failed;
+}
+
 // Moves `from` to `to`, replacing it; across folders (another drive) by copying first.
-bool moveOver(const fs::path& from, const fs::path& to) {
+bool moveOver(const fs::path& from, const fs::path& to, const std::atomic<bool>* cancel) {
     std::error_code ec;
     if (from.parent_path() == to.parent_path()) {
-        fs::rename(from, to, ec);
-        return !ec;
+        for (int i = 0; i < 20; ++i) {  // a scanner may still hold the fresh copy for a moment (removeTemp)
+            fs::rename(from, to, ec);
+            if (!ec) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        return false;
     }
     const fs::path tmp = tempPart(to.parent_path());
-    if (!fs::copy_file(from, tmp, fs::copy_options::overwrite_existing, ec) || ec) { fs::remove(tmp, ec); return false; }
+    if (copyChunked(from, tmp, UINT64_MAX, cancel) != Copy::Ok) { removeTemp(tmp); return false; }
     fs::rename(tmp, to, ec);
-    if (ec) { fs::remove(tmp, ec); return false; }
-    fs::remove(from, ec);
+    if (ec) { removeTemp(tmp); return false; }
+    removeTemp(from);
     return true;
 }
 
 }  // namespace
 
+bool isPackFileArg(const fs::path& p) {
+    const std::string ext = lower(p.extension().string());
+    if (ext == ".mvrpack") return true;
+    std::error_code ec;
+    return ext == ".pak" && fs::is_regular_file(p, ec) && looksLikeThemePack(p);
+}
+
+std::vector<std::string> withoutPackFiles(const std::vector<std::string>& args, const std::vector<std::string>& valueFlags) {
+    std::vector<std::string> out;
+    for (size_t i = 0; i < args.size(); ++i) {
+        const bool flag = std::find(valueFlags.begin(), valueFlags.end(), args[i]) != valueFlags.end();
+        if (flag && i + 1 < args.size()) {  // a flag and its value stay together
+            out.push_back(args[i]);
+            out.push_back(args[++i]);
+            continue;
+        }
+        if (!isPackFileArg(fs::u8path(args[i]))) out.push_back(args[i]);
+    }
+    return out;
+}
+
+void removeStaleFileParts(const std::vector<fs::path>& dirs) {
+    std::error_code ec;
+    for (const fs::path& d : dirs)
+        for (fs::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string n = pathText(it->path().filename());
+            if (n.rfind(".from-file-", 0) != 0 || n.size() <= 10 || n.compare(n.size() - 10, 10, ".file.part") != 0) continue;
+            // Older than a minute since its last write: a copy in progress writes every 1 MiB, so it is never this old.
+            std::error_code t;
+            const auto when = fs::last_write_time(it->path(), t);
+            if (t || fs::file_time_type::clock::now() - when < std::chrono::seconds(60)) continue;
+            std::error_code rm;
+            fs::remove(it->path(), rm);
+        }
+}
+
 FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& dirs, const std::vector<std::string>& inUse,
-                            const ScanOptions& opt, bool replaceOk, uint64_t maxBytes) {
+                            const ScanOptions& opt, bool replaceOk, uint64_t maxBytes, const std::atomic<bool>* cancel) {
     FileInstall r;
     std::error_code ec;
     if (!fs::is_regular_file(file, ec)) { r.error = "That file could not be found."; return r; }
     if (dirs.empty()) { r.error = "No ThemePacks folder."; return r; }
     if (fs::file_size(file, ec) > maxBytes || ec) { r.error = "The file is too big to be a theme pack."; return r; }
+
+    // The installed pack with this id (any ThemePacks folder, any file name), if any.
+    ScanOptions quick = opt;
+    quick.measureFolders = false;
+    auto findMatch = [&](const std::string& id) -> std::optional<Installed> {
+        for (const fs::path& d : dirs)
+            for (const Installed& q : scan(d, quick))
+                if (q.status != Status::Broken && q.status != Status::Duplicate && iequals(q.manifest.id, id)) return q;
+        return std::nullopt;
+    };
+
+    // 0. Would this replace a downloaded / official pack? Then ask before copying anything (review): the source's own
+    //    manifest names it. Only a hint for the question; after "Replace" everything below runs on the copy again.
+    {
+        const Installed s = scanPak(file);
+        if (s.status != Status::Broken && validId(s.manifest.id))
+            if (const std::optional<Installed> m = findMatch(s.manifest.id); m && m->isPak) {
+                r.id = s.manifest.id;
+                r.name = s.manifest.name.empty() ? s.manifest.id : s.manifest.name;
+                r.version = s.manifest.version;
+                if (fs::equivalent(file, m->path, ec)) {  // the installed file itself: nothing to copy
+                    r.ok = r.alreadyThere = true;
+                    r.dest = m->path;
+                    return r;
+                }
+                if (!replaceOk && !installedFromFile(m->path)) {
+                    r.needsConfirm = true;
+                    return r;
+                }
+            }
+    }
 
     // 1. Copy first (review: no check-then-copy race): every check below reads OUR copy, which nobody else can swap.
     //    The first folder that takes it wins (the game folder can be read-only: then the user folder).
@@ -593,12 +703,14 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
     for (const fs::path& d : dirs) {
         fs::create_directories(d, ec);
         const fs::path t = tempPart(d);
-        if (fs::copy_file(file, t, fs::copy_options::overwrite_existing, ec) && !ec) { part = t; tempDir = d; break; }
-        fs::remove(t, ec);
+        const Copy c = copyChunked(file, t, maxBytes, cancel);
+        if (c == Copy::Ok) { part = t; tempDir = d; break; }
+        removeTemp(t);
+        if (c == Copy::Cancelled) { r.error = "Cancelled."; return r; }
     }
-    if (part.empty()) { r.error = "Could not copy the pack (disk full, or the ThemePacks folder is read-only?)."; return r; }
+    if (part.empty()) { r.error = "Could not copy the pack (disk full, too big, or the ThemePacks folder is read-only?)."; return r; }
     auto fail = [&](std::string why) {
-        fs::remove(part, ec);
+        removeTemp(part);
         r.error = std::move(why);
         return r;
     };
@@ -606,10 +718,12 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
     // 2. Check the copy: size, footer + index bounds, every entry path, the manifest.
     if (fs::file_size(part, ec) > maxBytes || ec) return fail("The file is too big to be a theme pack.");
     std::vector<PakEntry> entries;
+    bool indexOk = false;
     {
-        std::ifstream f(part, std::ios::binary);
-        if (!f || !readIndex(f, entries)) return fail("Not a theme pack file (damaged or unfinished download?)");
+        std::ifstream f(part, std::ios::binary);  // closed before fail(): Windows cannot delete a file that is open
+        indexOk = f && readIndex(f, entries);
     }
+    if (!indexOk) return fail("Not a theme pack file (damaged or unfinished download?)");
     for (const PakEntry& e : entries)
         if (!safeRel(e.path) || e.path.find('\\') != std::string::npos) return fail("The pack has an unsafe file path inside.");
     Installed p = scanPak(part);
@@ -625,21 +739,12 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
 
     // 3. A pack with this id already installed? Replace THAT pack (whatever its file name), asking first unless it came
     //    from a file too. A folder / legacy pack is never touched: say so.
-    ScanOptions quick = opt;
-    quick.measureFolders = false;
-    const Installed* match = nullptr;
-    std::vector<Installed> found;
-    for (const fs::path& d : dirs) {
-        found = scan(d, quick);
-        for (const Installed& q : found)
-            if (q.status != Status::Broken && q.status != Status::Duplicate && iequals(q.manifest.id, r.id)) { match = &q; break; }
-        if (match) break;
-    }
+    const std::optional<Installed> match = findMatch(r.id);
     fs::path target;
     bool open = false;
     if (match) {
         if (fs::equivalent(file, match->path, ec)) {
-            fs::remove(part, ec);
+            removeTemp(part);
             r.ok = r.alreadyThere = true;
             r.dest = match->path;
             return r;
@@ -648,7 +753,7 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
             return fail(r.name + " is installed as a folder (" + pathText(match->path.filename()) +
                         "). Remove that folder first to install this file.");
         if (!replaceOk && !installedFromFile(match->path)) {
-            fs::remove(part, ec);
+            removeTemp(part);
             r.needsConfirm = true;
             return r;
         }
@@ -661,10 +766,13 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
     // 4. In place: over the old pack, or as "<file>.new" when it is open (promoted at the next start).
     fs::path dest = target;
     if (open) dest += ".new";
-    if (!moveOver(part, dest)) return fail("Could not install the pack (is the old one open?).");
-    fs::path mark = target;
+    if (cancel && cancel->load()) return fail("Cancelled.");  // quitting: the copy is complete, but nothing is moved
+    if (!moveOver(part, dest, cancel)) return fail("Could not install the pack (is the old one open?).");
+    // The "installed from file" mark belongs to the file it describes: "<pack>.local" when live, "<pack>.new.local" while
+    // it waits (promotePending moves it with the pack), so a .new that never goes live never marks the pack in use.
+    fs::path mark = dest;
     mark += ".local";
-    std::ofstream(mark, std::ios::binary) << pathText(file.filename()) << "\n";  // the "installed from file" mark
+    std::ofstream(mark, std::ios::binary) << pathText(file.filename()) << "\n";
     // Stale marks of packs that are gone (review nit): one sweep per install.
     for (const fs::path& d : dirs)
         for (fs::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec)) {

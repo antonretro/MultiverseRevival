@@ -50,6 +50,10 @@ struct LaunchArgs {
 // Reads the command line (and args.txt on the 3DS SD card), then MVR_DATA, then data_folders.txt next to the exe; style
 // pack folders go to the style catalog; MVR_SNAPSHOT.
 LaunchArgs parseLaunchArgs(int argc, char** argv);
+
+// The flags parseLaunchArgs reads a value after ("--play-level x.mvrpack": that value is never a pack file to install,
+// and "Restart now" keeps it; packs::withoutPackFiles).
+const std::vector<std::string>& launchValueFlags();
 // The folders data_folders.txt lists, in order, made absolute (none dropped). Beta 7: a pack installed while the game
 // runs can bring in a listed folder that was missing at start; it is used from the next start (tick says so).
 std::vector<std::string> listedDataFolders();

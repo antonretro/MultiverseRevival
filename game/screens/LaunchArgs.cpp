@@ -40,25 +40,18 @@ std::vector<std::string> listedDataFolders() {
     return out;
 }
 
-// A command-line file the game installs as a theme pack: any ".mvrpack" (a bad one gets a "Could not install" toast), and
-// a ".pak" only when it is a theme pack inside (never the game's own MultiverseRevival.pak / Wonder.pak data files).
-static bool isPackFileArg(const std::string& arg) {
-    const std::filesystem::path p = std::filesystem::u8path(arg);
-    std::string ext = p.extension().string();
-    for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    if (ext == ".mvrpack") return true;
-    return ext == ".pak" && packs::looksLikeThemePack(p);
+const std::vector<std::string>& launchValueFlags() {
+    static const std::vector<std::string> kFlags = {
+        "--snapshot", "--pan", "--editor-style", "--levels", "--stage-clear", "--editor-level", "--record", "--bot-result",
+        "--play-level", "--dialogue-shot", "--game-over", "--intro", "--play", "--hud-style", "--attract-style", "--pad-script",
+        "--profile-layout", "--profile-style", "--size"};
+    return kFlags;
 }
 
 // Flags followed by a value (the loop below): their value is never read as a pack file.
 static bool takesValue(const std::string& a) {
-    static const char* const kFlags[] = {"--snapshot", "--pan", "--editor-style", "--levels", "--stage-clear", "--editor-level",
-                                         "--record", "--bot-result", "--play-level", "--dialogue-shot", "--game-over", "--intro",
-                                         "--play", "--hud-style", "--attract-style", "--pad-script", "--profile-layout",
-                                         "--profile-style", "--size"};
-    for (const char* f : kFlags)
-        if (a == f) return true;
-    return false;
+    const std::vector<std::string>& f = launchValueFlags();
+    return std::find(f.begin(), f.end(), a) != f.end();
 }
 
 LaunchArgs parseLaunchArgs(int argc, char** argv) {
@@ -80,11 +73,16 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         // window exists (no frozen window); a game that is already open gets the file instead (PackHandoff.h).
         {
             std::vector<std::filesystem::path> files;
+            bool flags = false;
             for (int i = 1; i < argc; ++i) {
                 if (!argv[i]) continue;
+                if (argv[i][0] == '-' && argv[i][1] == '-') flags = true;
                 if (takesValue(argv[i])) { ++i; continue; }  // "--play-level x.mvrpack": a flag's value, not a pack
-                if (isPackFileArg(argv[i])) files.push_back(std::filesystem::u8path(argv[i]));
+                if (packs::isPackFileArg(std::filesystem::u8path(argv[i]))) files.push_back(std::filesystem::u8path(argv[i]));
             }
+            // Test / snapshot / tool runs (any "--" flag) never take part: no mutex, no hand-off either way. A player's
+            // start has no flags (double-click, Start menu, a file opened with the game).
+            if (flags) packs::skipHandoff();
             if (packs::anotherGameRunning() && !files.empty() && packs::handOffFiles(files)) {
                 SDL_Log("packs: %u file(s) handed to the game that is already open", static_cast<unsigned>(files.size()));
                 la.handedOff = true;
@@ -92,6 +90,7 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
             }
             std::vector<std::filesystem::path> dirs = packs::themePacksDirs();
             if (dirs.empty()) dirs.push_back(std::filesystem::path(vfs::userDir()) / "ThemePacks");
+            if (packs::ownsHandoff()) packs::removeStaleFileParts(dirs);  // an install cut off by a hard kill (first game only)
             for (const std::filesystem::path& file : files) {
                 const packs::FileInstall r = packs::installPackFile(file, dirs, {}, packOpt);
                 SDL_Log("packs: install %s: %s", packs::pathText(file).c_str(),
@@ -168,7 +167,7 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
             const size_t xpos = v.find('x');
             if (xpos != std::string::npos) { forceW = std::atoi(v.c_str()); forceH = std::atoi(v.c_str() + xpos + 1); }
         }
-        else if (isPackFileArg(a)) continue;  // installed above
+        else if (packs::isPackFileArg(std::filesystem::u8path(a))) continue;  // installed above
         else dataDirs.push_back(a);
     }
     if (dataDirs.empty())
