@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 79** (target 0) · open 28 · needs-repro 20 · fixed-unshipped 31 · proof-owed 0 · proven 76 (not counted) · updated 2026-12-16
+**Open: 80** (target 0) · open 29 · needs-repro 20 · fixed-unshipped 31 · proof-owed 0 · proven 76 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -80,6 +80,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | N-21 | Discord button silent with no browser; show link + QR (TV box) | Anthony (Beta 7) | open | beta7 | |
 | N-22 | Title mode cards cover the logo (TV box) | Anthony (Beta 7) | open | beta7 | |
 | N-23 | SMB-style level on Android: black sky + white icons over the score | Anthony (Beta 7, TV box) | needs-repro | draw | Level/pack to find (ask TV session for a shot or name); suspects: backdrop not loaded (texture size limit, cf. G-41) or HUD light-sky ink (A-139 logic). After N-18 |
+| N-24 | Custom enemy "PowerUp" read as an item it drops; in Demo 2.1 it is the size flag | review (GH-11) | open | draw | 2.1 property table FUN_0049d0f0 puts PowerUp at +0x7c as one byte; FUN_00483340 scales 1.0 / 2.0 on it. Ours: CustomEnemy.cpp:636 dropPowerUp = spec.powerUp ([guess]), so PowerUp 1 may drop an item 2.1 never drops. Decomp read of 2.1's custom enemy death first, no change yet |
 | GH-3 | SMW Bob-omb + Galoomba walk backwards (A-35): every SMW sheet faces right and both paths mirror; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-4 | SMW Super Star upside down while bouncing (A-37): frames upright in every sheet; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-9 | Ice-frozen enemies float in water; timer freeze differs from ice (A-42): already in code (Enemy::floatFrozen), not shown | GitHub, Anthony | needs-repro | play | — |
