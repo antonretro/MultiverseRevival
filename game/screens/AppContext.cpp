@@ -504,7 +504,11 @@ void AppContext::start() {
 
 void AppContext::startWelcomeBack() {
     welcomeStyles.clear();
-    for (const mvr::LevelInfo& lv : mvr::scanMyLevels(saveDir)) welcomeStyles.push_back(lv.style);
+    // scanMyLevels lists files only; the style comes from the file (loadMeta). Once, on the upgrade's first start.
+    for (mvr::LevelInfo& lv : mvr::scanMyLevels(saveDir)) {
+        if (!lv.metaLoaded) mvr::loadMeta(lv);
+        if (!lv.broken) welcomeStyles.push_back(lv.style);
+    }
     const std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
     if (welcomeStyles.empty() || dirs.empty()) {  // no saved levels: nothing of theirs to bring back, now or later
         if (config.welcomeBackPending) { config.welcomeBackPending = false; saveConfig(); }
