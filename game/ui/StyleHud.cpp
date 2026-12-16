@@ -59,12 +59,12 @@ bool iequalsPrefix(const std::string& name, std::string_view prefix) {
 // The ink the stage itself is drawn in (A-139, ours): of the theme's Tile<suffix>.png (the first suffix the style has),
 // the darker of its two most-used opaque colours. SML1 Overworld: the pale ground (207,154,159) and its dark maroon
 // edge (93,42,54) -> maroon, where gameBoyInk's first-found picture (FarBackgroundAirShip) gave navy. 0 = none found.
-unsigned themeInk(const std::string& dir, const std::vector<std::string>& tileSuffixes) {
+unsigned themeInkScan(const std::string& dir, const std::vector<std::string>& tileSuffixes) {
     for (const std::string& suffix : tileSuffixes) {
         if (suffix.empty()) continue;
         const fs::path p = fs::path(dir) / ("Tile" + suffix + ".png");
         if (!vfs::exists(p)) continue;
-        SDL_Surface* raw = IMG_Load(p.string().c_str());
+        SDL_Surface* raw = vfs::loadSurface(p);  // through the pack: on 3DS the sheet is only in MultiverseRevival.pak
         if (!raw) continue;
         SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0);
         SDL_FreeSurface(raw);
@@ -91,12 +91,12 @@ unsigned themeInk(const std::string& dir, const std::vector<std::string>& tileSu
 
 // Darkest colour of a 2-4 colour (Game Boy) picture in `dir`, or 0 when the style's art is not that kind.
 // Looks at the style's tile and background pictures (ours).
-unsigned gameBoyInk(const std::string& dir) {
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(dir, ec)) {
+unsigned gameBoyInkScan(const std::string& dir) {
+    for (const vfs::Entry& e : vfs::list(dir)) {  // pack and disk (3DS: the pack only)
+        if (e.is_directory()) continue;
         const std::string n = e.path().filename().string();
         if (e.path().extension() != ".png" || !(iequalsPrefix(n, "Tile") || iequalsPrefix(n, "FarBackground"))) continue;
-        SDL_Surface* raw = IMG_Load(e.path().string().c_str());
+        SDL_Surface* raw = vfs::loadSurface(e.path());
         if (!raw) continue;
         SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0);
         SDL_FreeSurface(raw);
@@ -122,6 +122,22 @@ unsigned gameBoyInk(const std::string& dir) {
         return 0xFF000000u | *std::min_element(colours.begin(), colours.end(), [&](unsigned a, unsigned b) { return lum(a) < lum(b); });
     }
     return 0;
+}
+
+// Both scans read every pixel of a sheet: once per style folder (and suffix list) is enough, not on every stage load.
+unsigned gameBoyInk(const std::string& dir) {
+    static std::map<std::string, unsigned> cache;
+    const auto it = cache.find(dir);
+    if (it != cache.end()) return it->second;
+    return cache[dir] = gameBoyInkScan(dir);
+}
+unsigned themeInk(const std::string& dir, const std::vector<std::string>& tileSuffixes) {
+    static std::map<std::string, unsigned> cache;
+    std::string key = dir;
+    for (const std::string& s : tileSuffixes) key += '|' + s;
+    const auto it = cache.find(key);
+    if (it != cache.end()) return it->second;
+    return cache[key] = themeInkScan(dir, tileSuffixes);
 }
 
 // Switches the global outline to what this HUD wants for the length of one draw call, then puts it back.
