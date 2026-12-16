@@ -625,7 +625,8 @@ DrawOffset drawOffset(int id) {
 
 DrawOffset drawOffsetFor(const Sheet& s) {
     DrawOffset o = drawOffset(s.id);
-    if (o.dx != 0 || o.dy != 0 || s.ownLayout || s.sheet.image.empty()) return o;
+    // A hand entry that only moves the body sideways (e.g. 135 Balloon Fighter, dx 2) still gets the measured feet fix.
+    if (o.dy != 0 || s.ownLayout || s.sheet.image.empty()) return o;
     static std::map<std::string, float> cache;  // per picture
     auto it = cache.find(s.sheet.image);
     if (it == cache.end()) {
