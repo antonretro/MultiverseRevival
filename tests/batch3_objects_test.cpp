@@ -1102,8 +1102,9 @@ static void stageGizmos() {
         bool apart = true;
         for (int i = 0; i < 120; ++i)
             for (StageGizmo& c : st) {
+                const float py = c.y;
                 c.tickCrate(0.25f, 800, floor, true, static_cast<uint32_t>(i * 13 + (&c == &st[0] ? 0 : 5)));
-                c.settleOnCrates(st);
+                c.settleOnCrates(st, py);
                 apart = apart && !overlap(st[0], st[1]);
             }
         CHECK(apart && st[0].y < 192.0f, "Crates: a stack floating up in water never overlaps");
@@ -1111,10 +1112,22 @@ static void stageGizmos() {
         std::vector<StageGizmo> col{StageGizmo{6065, 64, 100, true}, StageGizmo{6065, 64, 120, true}, StageGizmo{6065, 64, 140, true}};
         for (int i = 0; i < 120; ++i)
             for (StageGizmo& c : col) {
+                const float py = c.y;
                 c.tickCrate(0.25f, 800, floor);
-                c.settleOnCrates(col);
+                c.settleOnCrates(col, py);
             }
         CHECK(nearf(col[2].y, 192.0f) && nearf(col[1].y, 176.0f) && nearf(col[0].y, 160.0f), "Crates: a dropped column stacks 192 / 176 / 160");
+        // Placed 8 px into each other on the floor (Pumpkin_Patch_Panic x 296, Demo 2.1 draw dump [T]): both stay on the floor.
+        std::vector<StageGizmo> ov{StageGizmo{6065, 64, 176, true}, StageGizmo{6065, 72, 176, true}};
+        ov[0].hTiles = 2;  // 32 tall, top 176 (bottom 208)
+        ov[1].wTiles = 5; ov[1].hTiles = 3; ov[1].y = 160;  // 48 tall, top 160 (bottom 208)
+        for (int i = 0; i < 60; ++i)
+            for (StageGizmo& c : ov) {
+                const float py = c.y;
+                c.tickCrate(0.25f, 800, floor);
+                c.settleOnCrates(ov, py);
+            }
+        CHECK(nearf(ov[0].bottom(), 208.0f) && nearf(ov[1].bottom(), 208.0f), "Crates: two placed overlapping both stay on the floor (not lifted onto each other)");
         // Side by side on the floor: a push stops at the neighbour.
         std::vector<StageGizmo> row{StageGizmo{6065, 64, 192, true}, StageGizmo{6065, 82, 192, true}};
         CHECK(nearf(row[0].crateRoomX(5.0f, row), 2.0f) && nearf(row[1].crateRoomX(-5.0f, row), -2.0f), "Crates: a push stops flush at the next crate");

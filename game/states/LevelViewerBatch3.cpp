@@ -1996,8 +1996,9 @@ void LevelViewer::updateBatch3() {
                 if (c.crateHp >= c.magnetHp) continue;
                 c.magnetHeld = false;
             }
+            const float prevY = c.y;
             c.tickCrate(stageGravity_, stageH, crateSolid, objectInWater(c.x + c.width() * 0.5f, c.y + c.height() * 0.5f), floatRand());
-            c.settleOnCrates(gz);
+            c.settleOnCrates(gz, prevY);
         }
         moveCrateContents();  // what a crate holds rides with it (no tick of its own)
         tickCrateWaits();
