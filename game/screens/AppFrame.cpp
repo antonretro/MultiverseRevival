@@ -180,6 +180,7 @@ void AppContext::tick() {
     touch.setItemButton((screen == ScreenId::Play || (screen == ScreenId::Editor && editor->playtesting())) &&
                         viewer.hasAbility(mvr::ability::ItemBox));
     mvr::Audio::get().pump();  // a song waiting for its background decode starts here, on any screen
+    if (linkPanel.active()) { linkPanel.update(ui); ui = {}; return; }  // N-21: the link + QR code is up (over everything)
     if (bugDialog.active()) { bugDialog.update(ui); ui = {}; return; }  // "Bug report saved" is up: the screen behind waits
     if(int launch=workshop.takeLaunch();launch>=0){
         endRun();run=Run::None;fromHub=false;viewer.newGame();if(!openLevelOrToast((size_t)launch)){ui={};return;}workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=ScreenId::Play;ui={};return;
@@ -527,6 +528,7 @@ void AppContext::render(double alpha) {
     if (kitDemo.active()) kitDemo.draw(r, skin);
     if (osk.active()) osk.draw(r, skin);  // the on-screen keyboard over everything (3DS: also on the touch screen)
     if (bugDialog.active()) bugDialog.draw(r, skin);  // "Bug report saved" (game/screens/BugReportDialog.h)
+    if (linkPanel.active()) linkPanel.draw(r, skin);  // N-21: "Open this link on your phone" (game/screens/LinkPanel.h)
     if (flags().savesStats && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
     if (flags().savesStats && mvr::mail::takeDirty()) saveConfig();   // read / deleted mail
     if (flags().savesStats && mvr::shop::takeDirty()) saveConfig();   // coins spent, bought items

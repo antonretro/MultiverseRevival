@@ -20,6 +20,7 @@
 #include "engine/assets/StyleCatalog.h"
 #include "engine/platform/FileDialog.h"
 #include "engine/platform/GamePad.h"
+#include "engine/platform/OpenLink.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "game/levels/LevelThumbnails.h"
@@ -1710,8 +1711,7 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     if (runShareAction(label, shareResult)) return shareResult;
     if (label == "Open Discord thread") {  // the missing-theme modal stays open
         if (const std::string link = themeThreadLink(missingName_); !link.empty()) {
-            SDL_OpenURL(link.c_str());
-            showToast("Opened the " + missingName_ + " thread in your browser");
+            if (links::open(link)) showToast("Opened the " + missingName_ + " thread in your browser");  // else link + QR (N-21)
         }
         return Action::None;
     }

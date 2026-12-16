@@ -32,6 +32,7 @@
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/Lang.h"
+#include "engine/platform/OpenLink.h"
 #include "game/player/Costume.h"
 #include "engine/platform/FileDialog.h"
 #include "game/levels/ImportOld.h"
@@ -370,6 +371,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
         mvr::lang::set(config.language);
     }
     applyPackNotice();  // after the language: Mario Core's notice in it (title footer + credits)
+    mvr::links::setFallback([this](const std::string& url) { linkPanel.open(url); });  // N-21: no browser -> link + QR code
     if (neoarcService) neoarcService->setPicturesEnabled(config.neoarcPictures);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
     stageRecords.load((fs::path(configPath).parent_path() / "stage_records.json").string());  // STAGE CLEAR best time / score
