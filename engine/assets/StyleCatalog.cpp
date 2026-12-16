@@ -849,7 +849,7 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
                 lower(theme).find(lower(kv[0].get<std::string>())) != std::string::npos)
                 if (std::string hit = find(list, kv[1].get<std::string>()); !hit.empty()) return {s, hit};
     if (raw.is_object())
-        if (std::string hit = find(list, raw.value("MvrThemeDefault", std::string())); !hit.empty()) return {s, hit};
+        if (std::string hit = find(list, rawSettings(s).rawValue("MvrThemeDefault", std::string())); !hit.empty()) return {s, hit};  // a non-string value: none (A-86)
     return {s, theme};
 }
 
