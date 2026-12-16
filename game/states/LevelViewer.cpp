@@ -615,6 +615,12 @@ void LevelViewer::setupLevel() {
         if (!st.empty())
             for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
                 if (vfs::exists(f / "Sprite")) styleSpriteDirs_.push_back((f / "Sprite").string());
+    // I_ item sheets (itemSheet): only the version each of style / BaseTheme takes its settings (ItemSpriteVersion) from,
+    // so the v7.25 copies (SMB clones) never lend SMB3 / NSMB an I_Coin their Demo-era pack does not have (#17 review).
+    itemSpriteDirs_.clear();
+    for (const std::string& st : {style, base})
+        if (!st.empty())
+            for (std::string& d : catalog_.settingsSpriteDirs(st)) itemSpriteDirs_.push_back(std::move(d));
     styleBlocksVanish_ = tj.value("MvrBlocksVanish", false);
     styleWalkStride_ = tj.value("MvrWalkStridePx", 0.0f);
     // Tier of each style folder (0 the style, 1 its BaseTheme, 2 SMB): decided here, because a pack's folder is not
@@ -1778,17 +1784,22 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
         // MagicOrb FUN_004c4660, KeyCoin FUN_004be6d0, Clock FUN_004c1330 ...) plays "Idle" through FUN_005a5c30 (FUN_005a5eb0
         // in the P-switch / 0x4f case). NSMBW's I_Coin: 30 frames, 2 ticks each (#17); the other items: #15 (HD styles drew the
         // 8-bit Item.sprite). A set costume (2801+N) is not in the I_ table and keeps the Item.sprite shroom (2.1's lookup
-        // misses it). The default delay when the sheet gives none is the enemies' (drawEnemies), placed by eye. Rising out of
-        // a block it is cropped like the Item.sprite frames below.
+        // misses it). Every coin animates, placed or freed (2.1: +0xe4 == 2 for any StaticCoin whose sheet was found). Delay:
+        // the animation's own, else the one each slot function pushes (FUN_005a5c30 takes it when the animation's +0x28 is
+        // -1) [C]: StaticCoin 8 (004ba6cc), KeyCoin 4 (004be711), every other item 4 (Mushroom 004ba150, BigCoin 004c2cab ...).
+        // Clock: the coins (StaticCoin, BigCoin) use the stage tick ([d4]+0xec) [C]; the others their own +0xe8, taken as
+        // the item's age [I]. Rising out of a block it is cropped like the Item.sprite frames below.
         if (it.type() > 0 && !costume::isCostumeItem(it.type()) && fi0 >= 0) {
             if (const ESheet* is = itemSheet(it.type())) {
                 if (const SpriteAnimation* a = is->sheet.animation("Idle"); a && !a->frames.empty()) {
-                    const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6;
+                    const bool coin = it.kind() == Item::Kind::Coin || it.kind() == Item::Kind::BigCoin;
+                    const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : it.type() == 2001 ? 8 : 4;
                     const uint64_t n = a->frames.size();
+                    const uint64_t clock = coin ? tick_ : static_cast<uint64_t>(std::max(0, it.age()));
                     // Only the coins hold their first frame under the P timer (StaticCoin / BigCoin check it; the Mushroom's
                     // FUN_004ba120 always animates).
-                    const bool hold = pSwitchTicks_ > 0 && (it.kind() == Item::Kind::Coin || it.kind() == Item::Kind::BigCoin);
-                    const int cf = a->frames[hold ? 0 : static_cast<size_t>((tick_ % (n * delay)) / delay)];
+                    const bool hold = pSwitchTicks_ > 0 && coin;
+                    const int cf = a->frames[hold ? 0 : static_cast<size_t>((clock % (n * delay)) / delay)];
                     if (cf >= 0 && cf < static_cast<int>(is->sheet.frames.size())) {
                         const SpriteFrame& f = is->sheet.frames[static_cast<size_t>(cf)];
                         const float top = it.y() - f.oy;
@@ -4785,7 +4796,10 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
 
 // I_<Name> item sheets: Demo 2.1's type -> sheet table (_global.c:28434-28529 [C], the same table as the E_ names) and
 // FUN_0055ff30 [C]: an item type (2000-2999) uses its own sheet only with ItemSpriteVersion 2 and when the style has one,
-// else Item.sprite. Looked for in the style's own Sprite folders, like the E_ sheets.
+// else Item.sprite. Looked for in the style's and its BaseTheme's folders: 2.1 loads the I_ table in the same function as the
+// E_ sheets (FUN_00611980, the 0x7d0-0xbb7 loop under ThemeSetting +400 == 2) through the same FUN_00613950 lookup, so the
+// BaseTheme inheritance is the E_ sheets' [I]. Only the version each takes its settings from (itemSpriteDirs_, #17 review):
+// ItemSpriteVersion comes from there, and the v7.25 SMB-clone copies are not that style's 2.1 data.
 const LevelViewer::ESheet* LevelViewer::itemSheet(int type) {
     if (itemSpriteVersion_ != 2) return nullptr;
     struct Name { int type; const char* key; };
@@ -4806,7 +4820,7 @@ const LevelViewer::ESheet* LevelViewer::itemSheet(int type) {
     auto it = sharedSheets_.find(slot);
     if (it == sharedSheets_.end()) {
         ESheet es;
-        for (const std::string& dir : styleSpriteDirs_) {
+        for (const std::string& dir : itemSpriteDirs_) {
             if (!vfs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;
             try {
                 es.sheet = loadSprite(dir, key);

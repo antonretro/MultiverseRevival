@@ -1258,6 +1258,7 @@ private:
     std::string semiIconKey_;
     int semiIconSubType_ = 0;
     std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders
+    std::vector<std::string> itemSpriteDirs_;        // the same, only the version each takes its settings from (I_ sheets)
     uint64_t tick_ = 0;
 
     // Enemies with behaviour (Goomba, Koopas). Other enemy types are still drawn statically.
