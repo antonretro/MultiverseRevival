@@ -24,6 +24,7 @@ public:
     Done poll();  // main thread, once a frame
     // "Installing 3 / 20: Costume: Bowser (45%)" while busy, "" otherwise (the Theme Packs screen's footer).
     std::string progressText() const;
+    float progress() const;  // 0..1 over the whole fetch (packs done + the current one's share); 0 when idle
     // Ids mounted so far by this fetcher (the Theme Packs screen marks them installed).
     std::vector<std::string> mountedIds() const;
 

@@ -104,6 +104,7 @@ static mvr::kit::Area areaFor(mvr::ScreenId id) {
 void AppContext::tick() {
     // Beta 7: a missing costume downloading in the background is mounted as soon as it arrives (wearable at the next shroom).
     if (const mvr::packs::PackFetch::Done d = packFetch.poll(); d.finished) gameToasts.push(d.message, !d.ok);
+    tickWelcomeBack();  // Beta 7 "Welcome back": asks once at the title when the pack list has arrived
     if (args.botWatch && screen == ScreenId::Editor && editor) {  // --bot-watch: "Watch bot play" at once, quit once it is over
         static int phase = 0, wait = 0, tries = 0;
         if (phase == 0 && ++wait > 30) {
@@ -540,6 +541,7 @@ void AppContext::render(double alpha) {
     if (!display.loadingOnBottom())  // 3DS: the spinner goes to the touch screen when the menu is there (Display::drawSecondary)
 #endif
     mvr::loading::drawOverlay(r);  // b55: the "Loading ..." spinner while anything makes the player wait (engine/ui/Loading.h)
+    drawDownloadProgress(r);  // Beta 7: packs downloading in the background (Welcome back, missing-pack prompt, Theme Packs)
     if (gameToasts.size() > 0) {  // the game's toasts, over everything (the screenshot above never shows them)
         mvr::kit::loadFonts(r);
         const mvr::kit::Canvas cv = mvr::kit::begin(r);

@@ -98,6 +98,13 @@ std::string PackFetch::progressText() const {
            " (" + std::to_string(st_->percent) + "%)";
 }
 
+float PackFetch::progress() const {
+    std::lock_guard<std::mutex> lock(st_->mu);
+    if (!st_->running || st_->total <= 0) return 0.0f;
+    const float f = (static_cast<float>(std::min(st_->done, st_->total)) + st_->percent / 100.0f) / static_cast<float>(st_->total);
+    return std::min(1.0f, std::max(0.0f, f));
+}
+
 std::vector<std::string> PackFetch::mountedIds() const {
     std::lock_guard<std::mutex> lock(st_->mu);
     return st_->mounted;

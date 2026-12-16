@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <utility>
@@ -129,6 +130,18 @@ struct AppContext {
     // (game/packs/PackFetch.h); tick() mounts each as it arrives.
     mvr::packs::PackFetch packFetch;
     std::set<std::string> costumeAsked;
+    // "Welcome back" (game/packs/WelcomeBack.h): on the first start after a Beta 6 or older, the signed pack list is fetched
+    // on a worker thread; tick() asks once, at the title, to download the styles the player's saved levels use.
+    struct WelcomeBackFetch {
+        std::mutex mu;
+        bool done = false, ok = false;
+        mvr::packs::PackList list;
+    };
+    std::shared_ptr<WelcomeBackFetch> welcomeFetch;  // null: nothing to offer
+    std::vector<std::string> welcomeStyles;          // one per saved level: its game style
+    void startWelcomeBack();
+    void tickWelcomeBack();
+    void drawDownloadProgress(SDL_Renderer* r);  // the pill at the top while packFetch is busy
     void startFromTitle(size_t index);
     LevelViewer::Event clearCheckEvent(LevelViewer::Event ev);
     void ensurePacks();

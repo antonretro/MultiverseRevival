@@ -10,6 +10,7 @@
 
 #include "game/packs/PackCrypto.h"
 #include "game/packs/PackDownload.h"
+#include "game/packs/WelcomeBack.h"
 
 namespace fs = std::filesystem;
 using namespace mvr::packs;
@@ -133,6 +134,37 @@ int main() {
         std::string s;
         f >> s;
         CHECK(s == "new" && !fs::exists(dir / "A.mvrpack.new"), "pending update replaced the old pack");
+    }
+    {  // Welcome back (game/packs/WelcomeBack.h): upgrading from Beta 6 offers the styles of the player's own levels.
+        CHECK(offerWelcomeBack("1.0 Beta 6", true, "1.0 Beta 7"), "Beta 6 -> 7 offers");
+        CHECK(offerWelcomeBack("", true, "1.0 Beta 7"), "a pre-Beta-4 config offers");
+        CHECK(!offerWelcomeBack("", false, "1.0 Beta 7"), "a fresh install never offers");
+        CHECK(!offerWelcomeBack("1.0 Beta 7", true, "1.0 Beta 7"), "same version: no");
+        CHECK(!offerWelcomeBack("1.0 Beta 7", true, "1.0"), "a later update: no");
+        PackList list;
+        auto add = [&](const char* id, const char* kind, std::vector<std::string> styles, std::vector<std::string> req, uint64_t size) {
+            ListEntry e;
+            e.id = id; e.kind = kind; e.name = std::string(id) + " name"; e.styles = std::move(styles); e.requires_ = std::move(req); e.size = size;
+            list.packs.push_back(e);
+        };
+        add("MarioCore", "core", {"SMB"}, {}, 90u << 20);
+        add("SMB3", "style", {}, {"MarioCore"}, 4u << 20);
+        add("SMW", "style", {}, {"MarioCore"}, 2u << 20);
+        add("Candy", "style", {}, {}, 1u << 20);
+        // Saved levels: SMW twice, SMB3 once, SMB (in MarioCore), CandyArcade (built in), an unknown style.
+        const std::vector<std::string> used{"SMB3", "SMW", "SMW", "SMB", "CandyArcade", "Nope", ""};
+        auto here = [](const std::string& s) { return s == "CandyArcade"; };
+        WelcomeBackOffer o = welcomeBackOffer(list, used, {}, here);
+        CHECK(o.ids.size() == 3 && o.ids[0] == "MarioCore", "MarioCore first, each pack once");
+        CHECK(o.names.size() == 3 && o.names[0] == "SMW name" && o.names[1] == "SMB3 name", "most-used style named first");
+        CHECK(o.bytes == (96u << 20), "total size");
+        o = welcomeBackOffer(list, used, {"MarioCore"}, here);
+        CHECK(o.ids.size() == 2 && o.bytes == (6u << 20), "an installed pack is not offered again");
+        CHECK(welcomeBackOffer(list, {"CandyArcade"}, {}, here).empty(), "only built-in styles: nothing to offer");
+        CHECK(welcomeBackOffer(PackList{}, used, {}, here).empty(), "no list (offline): nothing to offer");
+        CHECK(sizeText(96u << 20) == "96.0 MB" && sizeText(830 * 1024) == "830 KB", "sizeText");
+        const std::string q = welcomeBackQuestion(welcomeBackOffer(list, used, {}, here));
+        CHECK(q.find("3 styles") != std::string::npos && q.find("96.0 MB") != std::string::npos, "question names count and size");
     }
     if (failures == 0) std::printf("theme pack download tests passed\n");
     return failures == 0 ? 0 : 1;
