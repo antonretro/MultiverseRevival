@@ -11,12 +11,13 @@ struct NoteState {
     struct Hit { NoteKind kind; int tx, ty, key, program, dir; };
 
     std::vector<NoteTuner> tuners;
+    std::vector<std::pair<int, int>> octaves;  // program -> octave, from every Tuner's "Octave" (2.1, stage-wide)
     std::vector<Anim> anims;
     std::vector<Hit> log;  // every hit since the level started (tests read it; capped)
     int hits = 0;
     int sideCooldown = 0;
 
-    void reset() { tuners.clear(); anims.clear(); log.clear(); hits = 0; sideCooldown = 0; }
+    void reset() { tuners.clear(); octaves.clear(); anims.clear(); log.clear(); hits = 0; sideCooldown = 0; }
 
     // Vertical offset of a block's drawing, px (negative = up).
     int offset(int tx, int ty) const {

@@ -1371,13 +1371,13 @@ int LevelViewer::shellHitOtherEnemies(float l, float top, float r, float bottom,
     return attackEnemies(l, top, r, bottom, hit::Shell, fromX, AttackLists::NoMain);
 }
 
-void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
+void LevelViewer::hitBlock(int tx, int ty, bool byShell, int hitterType) {
     hitFlashTx_ = tx; hitFlashTy_ = ty; hitFlashTicks_ = 12;  // hitbox overlay flash (cheap, always recorded)
     // A Solid 1027 cell: 2.1 wrote the Solid's piece over the tile (FUN_0051f430 pass 0x14), so a ? / brick / note block
     // under it is gone: hit like plain ground (nothing happens).
     if (solidCovers(tx, ty)) return;
     const uint16_t id = level_.tileAt(tx, ty);
-    if (noteKind(id) != NoteKind::None) { noteHit(tx, ty, -1); return; }  // Note / Music / Marimba block (NoteBlock.h)
+    if (noteKind(id) != NoteKind::None) { noteHit(tx, ty, -1, hitterType); return; }  // Note / Music / Marimba block (NoteBlock.h)
     const int index = ty * level_.widthTiles + tx;
     auto content = blockContents_.find(index);
     const bool hasItem = content != blockContents_.end();
@@ -4327,11 +4327,11 @@ void LevelViewer::updateEnemies() {
                         if (switched) continue;
                         switched = true;
                     }
-                    hitBlock(tx, by, true);
+                    hitBlock(tx, by, true, e.type());
                     ++hit;
                 }
             } else if (isBlock(tx, ty)) {
-                hitBlock(tx, ty, true);
+                hitBlock(tx, ty, true, e.type());  // a shell's music block plays its enemy's instrument (N-5)
                 ++hit;
             }
             if (hit == 0) playSE("HitBlock");
