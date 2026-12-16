@@ -127,6 +127,10 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         if (action == mvr::GameConfig::kPause) {
             if (p.down) editor->handleEvent(keyEvent(SDLK_ESCAPE, true));
         } else if (action >= 0) {
+            // Two buttons on one action (Run = X or B): letting go of one while the other is down keeps it held (as Play::pad).
+            if (!p.down)
+                for (int other : config.pad[action])
+                    if (other >= 0 && other != p.button && pads.held(other)) return;
             editor->handleEvent(keyEvent(defaultKeys[action], p.down));
         }
         return;
