@@ -26,6 +26,7 @@
   version show | clear | import FILE.json | set --version "1.0 Beta 4" [--build N] [--date D] [--title T] [--page URL]
           [--download windows=URL ...] [--change "line" ...]   the update notice at /version.json (no game files live on the server)
 """
+import datetime
 import os
 import sys
 import time
@@ -184,6 +185,7 @@ elif cmd == "import-official":
         pass
     packs = {}
     added = skipped = bad = 0
+    dated = set()  # level ids whose dates this run set
     seen = set()  # the same level twice in the file (2.1 and 7.8 copies) counts once, also in a dry run
     for line in open(files[0], encoding="utf-8"):
         if not line.strip():
@@ -201,6 +203,17 @@ elif cmd == "import-official":
             bad += 1
             continue
         dup = s.find_duplicate(info.content_hash)
+        created = None  # the level's creation date (make_level_upload.py "created", Dec 16): new rows and existing ones
+        if isinstance(r.get("created"), str):
+            try:
+                created = datetime.datetime.strptime(r["created"], "%Y-%m-%d").replace(
+                    hour=12, tzinfo=datetime.timezone.utc).timestamp()
+            except ValueError:
+                created = None
+        if dup and created is not None and dup["id"] not in dated:
+            dated.add(dup["id"])
+            if "--dry-run" not in rest:
+                s.set_dates(dup["id"], created, bool(r.get("created_approx")))
         if info.content_hash in seen or dup:
             skipped += 1
             if dup and "--dry-run" not in rest and r.get("collection"):  # already here: still part of its stage pack
@@ -212,7 +225,11 @@ elif cmd == "import-official":
         if "--dry-run" in rest:
             added += 1
             continue
-        lid, code, _ = s.import_level(info, "", {"clear_ms": 0, "official": True}, dbm.APPROVED)
+        lid, code, _ = s.import_level(info, "", {"clear_ms": 0, "official": True}, dbm.APPROVED, created=created,
+                                      updated=created)
+        if created is not None:
+            s.set_dates(lid, created, bool(r.get("created_approx")))
+            dated.add(lid)
         s.set_collection(lid, r.get("collection"), ",".join(r.get("sources") or []), int(r.get("order") or 0))
         if r.get("collection"):
             packs.setdefault(r["collection"], []).append(lid)
@@ -227,6 +244,7 @@ elif cmd == "import-official":
             made += 1
         for lid in ids:
             s.add_to_stagepack(pid, lid)
+    print(f"{'would date' if '--dry-run' in rest else 'dated'} {len(dated)} level(s)")
     print(f"{'would add' if '--dry-run' in rest else 'added'} {added}, already here {skipped}, unreadable {bad}"
           + ("" if "--dry-run" in rest else f"; stage packs: {made} new, {len(packs)} filled"))
 elif cmd == "stagepacks":

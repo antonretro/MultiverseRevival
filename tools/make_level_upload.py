@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import zlib
@@ -43,6 +44,57 @@ def stagepack_info(folder):
     return {}
 
 
+# When each level was made (Anthony, Dec 16: "their dates from when they were created"). The play folder's file dates are
+# copy dates and the level files hold no date, so, in order: a date in the file name (DevelopmentShowcase161019 =
+# 2016-10-19), the earliest date in its stage pack's readme / text files, else the build date (PE link time, confirmed
+# from recovery/bin, docs/credits_and_trivia.md) of the earliest version that shipped it, marked approximate.
+SOURCE_BUILT = {'2019': '2019-11-17', 'v7.8': '2021-08-21', 'v7.25': '2023-01-01', 'Demo 2.1': '2025-08-31'}
+_DATE_PATTERNS = [
+    (re.compile(r'(?<!\d)(20[12]\d)[-./](0[1-9]|1[0-2])[-./](0[1-9]|[12]\d|3[01])(?!\d)'), (0, 1, 2)),  # 2020-04-15
+    (re.compile(r'(?<!\d)(0[1-9]|[12]\d|3[01])[-./](0[1-9]|1[0-2])[-./](20[12]\d)(?!\d)'), (2, 1, 0)),  # 15/04/2020
+]
+
+
+def _valid(y, m, d):
+    import datetime
+    try:
+        return datetime.date(int(y), int(m), int(d)).isoformat()
+    except ValueError:
+        return None
+
+
+def text_dates(folder):
+    """Every date written in a stage pack's readme / text files."""
+    out = []
+    for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if not f.lower().endswith(('.txt', '.md', '.json')):
+            continue
+        try:
+            t = open(os.path.join(folder, f), encoding='utf-8', errors='replace').read()
+        except OSError:
+            continue
+        for rx, order in _DATE_PATTERNS:
+            for m in rx.finditer(t):
+                g = m.groups()
+                d = _valid(g[order[0]], g[order[1]], g[order[2]])
+                if d:
+                    out.append(d)
+    return out
+
+
+def created_for(row, pack_dates):
+    """(date 'YYYY-MM-DD', how, approximate)."""
+    m = re.search(r'(?<!\d)(\d{2})(\d{2})(\d{2})(?!\d)', os.path.splitext(row['file'])[0])
+    if m:
+        d = _valid(2000 + int(m.group(1)), m.group(2), m.group(3))
+        if d and '2016-06-17' <= d <= SOURCE_BUILT[min(row['sources'], key=lambda s: SOURCE_BUILT[s])]:
+            return d, 'file name', False
+    if pack_dates.get(row['collection']):
+        return min(pack_dates[row['collection']]), 'stage pack readme', False
+    first = min(row['sources'], key=lambda s: SOURCE_BUILT[s])
+    return SOURCE_BUILT[first], 'build date of ' + first, True
+
+
 def natural(s):
     import re
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r'(\d+)', s)]
@@ -61,6 +113,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     levels = {}  # sha1 -> row
     collections = {}
+    pack_dates = {}  # stage pack id -> dates in its readme / text files
     for rel, source in FOLDERS:
         mroot = os.path.join(a.play, rel, 'Resources', 'Map')
         if not os.path.isdir(mroot):
@@ -72,6 +125,7 @@ def main():
             if os.path.isdir(p):
                 cid, files = entry, [os.path.join(p, f) for f in sorted(os.listdir(p), key=natural) if f.lower().endswith(LEVEL_EXT)]
                 info = stagepack_info(p)
+                pack_dates.setdefault(entry, []).extend(text_dates(p))
             elif entry.lower().endswith(LEVEL_EXT):
                 cid, files, info = 'Demo levels (' + source + ')', [p], {'Name': 'Demo levels', 'Creator': 'various'}
             else:
@@ -95,6 +149,8 @@ def main():
                 if source not in row['sources']:
                     row['sources'].append(source)
     rows = sorted(levels.values(), key=lambda r: (r['collection'].lower(), r['order']))
+    for r in rows:
+        r['created'], r['created_how'], r['created_approx'] = created_for(r, pack_dates)
     if a.tool:
         lst = os.path.join(a.out, 'paths.txt')
         with open(lst, 'w', encoding='utf-8', newline='\n') as fh:

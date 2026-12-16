@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS reserved_owners(name_key TEXT PRIMARY KEY, name TEXT,
 """
 
 META = ("id,public_code,title,creator,description,game_theme,theme,version,likes,downloads,created,updated,"
-        "length(code) AS code_chars,clear_ms,status,collection,source,collection_order,"
+        "length(code) AS code_chars,clear_ms,status,collection,source,collection_order,created_approx,"
         "EXISTS(SELECT 1 FROM thumbs t WHERE t.level_id=levels.id) AS has_thumb,"
         "EXISTS(SELECT 1 FROM creator_icons c WHERE c.level_id=levels.id) AS has_creator_icon,"
         "(SELECT c.bg FROM creator_icons c WHERE c.level_id=levels.id) AS creator_bg,"
@@ -100,7 +100,9 @@ class Store:
                "proof": "TEXT", "status": "TEXT DEFAULT 'approved'", "updated": "REAL", "uploader_ip": "TEXT",
                "code_version": "INTEGER", "uploader_id": "TEXT",
                # Beta 7: the game's own stages, moved out of the game (Anthony, Dec 14): which stage pack, from which version
-               "collection": "TEXT", "source": "TEXT", "collection_order": "INTEGER"}
+               "collection": "TEXT", "source": "TEXT", "collection_order": "INTEGER",
+               # Dec 16 (Anthony: "their dates from when they were created"): 1 = the date is the version's build date
+               "created_approx": "INTEGER DEFAULT 0"}
         for col, typ in add.items():
             if col not in have:
                 self.db.execute(f"ALTER TABLE levels ADD COLUMN {col} {typ}")
@@ -177,6 +179,13 @@ class Store:
                 "SELECT 1 FROM bans WHERE (kind='ip' AND value=?) OR (kind='creator' AND lower(value)=lower(?))", (ip, creator)).fetchone() is not None
 
     # ---- levels ----
+    def set_dates(self, lid, created, approx=False):
+        """An official level's creation date (import-official): created, and updated with it, nothing else changes."""
+        with self.lock:
+            self.db.execute("UPDATE levels SET created=?, updated=?, created_approx=? WHERE id=?",
+                            (float(created), float(created), 1 if approx else 0, lid))
+            self.db.commit()
+
     def find_duplicate(self, content_hash, exclude_id=None):
         with self.lock:
             r = self.db.execute("SELECT id, public_code FROM levels WHERE content_hash=? AND status!=? AND id IS NOT ?",

@@ -62,6 +62,39 @@ class AdminCli(unittest.TestCase):
         self.assertEqual((listed[0]["collection"], listed[0]["collection_order"]), ("Classic", 1))
         s.db.close()
 
+    def test_import_official_dates(self):
+        # Dec 16 (Anthony): official levels show when they were made: new rows get "created", rows already imported
+        # get their dates fixed (only the dates), and the approximate flag is kept.
+        import datetime
+        import json
+        sys.path.insert(0, HERE)
+        from test_server import make_code
+        path = os.path.join(self.tmp, "levels.jsonl")
+
+        def write(rows):
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.writelines(json.dumps(r) + "\n" for r in rows)
+
+        write([{"collection": "Showcase", "order": 1, "file": "a.map", "sources": ["2019"], "code": make_code()}])
+        self.assertEqual(self.run_admin("import-official", path)[0], 0)  # an older import: no date, so "now"
+        a = make_code()
+        b = make_code(Title="Other")
+        write([{"collection": "Showcase", "order": 1, "file": "a.map", "sources": ["2019"], "code": a,
+                "created": "2016-10-19", "created_approx": False},
+               {"collection": "Showcase", "order": 2, "file": "b.map", "sources": ["2019"], "code": b,
+                "created": "2019-11-17", "created_approx": True}])
+        code, out = self.run_admin("import-official", path)
+        self.assertEqual(code, 0, out)
+        self.assertIn("dated 2 level(s)", out)
+        s = dbm.Store(self.db)
+        rows = {r["title"]: dict(r) for r in s.db.execute("SELECT title, created, updated, created_approx, version FROM levels "
+                                                           "WHERE collection='Showcase'")}
+        day = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date().isoformat()
+        self.assertEqual((day(rows["Test Level"]["created"]), day(rows["Test Level"]["updated"])), ("2016-10-19", "2016-10-19"))
+        self.assertEqual((rows["Test Level"]["created_approx"], rows["Test Level"]["version"]), (0, 1))
+        self.assertEqual((day(rows["Other"]["created"]), rows["Other"]["created_approx"]), ("2019-11-17", 1))
+        s.db.close()
+
 
 if __name__ == "__main__":
     unittest.main()
