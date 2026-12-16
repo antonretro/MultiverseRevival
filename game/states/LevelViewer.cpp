@@ -2435,6 +2435,9 @@ void LevelViewer::buildStructures() {
         for (PipeTile& pt : pipeTiles_)
             if (pt.obj >= 0 && buried[pt.obj]) pt.overGround = true;
     }
+    // Row 170: each pipe's own cells (tx, ty, PipeTile::obj) for drawStructures' passesThrough, made once per build (not per frame).
+    pipeObjCells_.clear();
+    for (const PipeTile& pt : pipeTiles_) pipeObjCells_.insert({pt.tx, pt.ty, pt.obj});
     // Ground under a pipe drawn in front of it is covered: it does not count as a neighbour when the ground picks its
     // pieces, so the wall a pipe runs into shows its side edge where the pipe meets it (Anthony, NSMBWii 1-1 Goomba Plains:
     // the pipe at X 43 sits on the wall's edge column, which left the visible wall without a side). Ours.
@@ -2790,10 +2793,8 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
         // draws every pipe (45 over the platform's 14 / 15). Only a pipe planted into terrain (platform cells, ground, slopes,
         // or any tile that blocks: hard blocks, bricks, ? blocks) all the way down to its end is hidden by it. Only the same
         // pipe's own cells count (PipeTile::obj): a sideways pipe in the air under it does not make it "pass through".
-        std::set<std::tuple<int, int, int>> pipeObjCells;
-        for (const PipeTile& pt : pipeTiles_) pipeObjCells.insert({pt.tx, pt.ty, pt.obj});
-        const auto passesThrough = [&](const PipeTile& pt) {
-            for (int ty = pt.ty + 1; ty < level_.heightTiles && pipeObjCells.count({pt.tx, ty, pt.obj}); ++ty) {
+        const auto passesThrough = [&](const PipeTile& pt) {  // pipeObjCells_: made in buildStructures
+            for (int ty = pt.ty + 1; ty < level_.heightTiles && pipeObjCells_.count({pt.tx, ty, pt.obj}); ++ty) {
                 const size_t c = static_cast<size_t>(ty) * level_.widthTiles + pt.tx;
                 const uint16_t d = c < display_.size() ? static_cast<uint16_t>(display_[c]) : 0;
                 const uint16_t raw = level_.tileAt(pt.tx, ty);

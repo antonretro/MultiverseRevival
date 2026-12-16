@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <set>
+#include <tuple>
 #include <map>
 #include <cmath>
 #include <filesystem>
@@ -974,6 +975,7 @@ private:
     struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
                       bool overGround = false; int obj = -1; int layer = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
+    std::set<std::tuple<int, int, int>> pipeObjCells_;  // (tx, ty, obj) of pipeTiles_, rebuilt with them (row 170 passesThrough)
     std::vector<PipeTile> pipeRoots_;  // vertical pipe bodies one cell into the ground (drawPipeRoots), made in buildStructures
     std::string sharedPipeFile_;     // the first Demo 2.1-order Pipe.png in the data folders (the ramps for generated colours); only
     bool sharedPipeTried_ = false;   // this folder search is sticky, the per-style fallback is decided in pipeArt_
