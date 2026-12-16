@@ -1205,16 +1205,24 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
     }
     if (popup_ != Popup::None) return updatePopup(in);
     if (zone_ == Zone::Bar) {
-        auto step = [&](int d) {  // skip buttons not shown right now (the Server switch outside ONLINE)
-            for (int n = 0; n < kBarCount; ++n) {
-                barFocus_ = (barFocus_ + d + kBarCount) % kBarCount;
-                if (barRects_[barFocus_].w > 0) break;
+        // N-20: Left / Right go to the nearest shown button on the same row ON SCREEN (the code order put Back next to
+        // Surprise me, so a TV remote walked from the bottom row to the top-left Back). Up / Down leave the row for the list.
+        auto step = [&](int d) {
+            const FRect& cur = barRects_[barFocus_];
+            int best = -1;
+            float bestDx = 0;
+            for (int b = 0; b < kBarCount; ++b) {
+                const FRect& o = barRects_[b];
+                if (b == barFocus_ || o.w <= 0 || std::fabs(o.cy() - cur.cy()) > std::max(cur.h, o.h)) continue;
+                const float dx = (o.cx() - cur.cx()) * static_cast<float>(d);
+                if (dx > 0 && (best < 0 || dx < bestDx)) { best = b; bestDx = dx; }
             }
-            sound_ = MenuSound::Move;
+            if (best >= 0) { barFocus_ = best; sound_ = MenuSound::Move; }
         };
         if (in.left) step(-1);
         if (in.right) step(1);
-        if (in.up) { zone_ = Zone::List; sound_ = MenuSound::Move; }
+        const bool top = barRects_[barFocus_].cy() < listR_.y;  // Back / Search / Filter in the header
+        if ((top && in.down) || (!top && in.up)) { zone_ = top ? Zone::Tabs : Zone::List; sound_ = MenuSound::Move; }
         if (in.confirm) { sound_ = MenuSound::Confirm; return activateBar(barFocus_); }
         if (in.cancel) return Action::Back;
         return Action::None;
@@ -1226,6 +1234,11 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
             sound_ = MenuSound::Move;
         }
         if (in.down || in.confirm) { zone_ = Zone::List; sound_ = MenuSound::Move; }
+        if (in.up && barRects_[kBarSearch].w > 0) {  // N-20: the header buttons (Search, Filter, Back) by pad
+            zone_ = Zone::Bar;
+            barFocus_ = kBarSearch;
+            sound_ = MenuSound::Move;
+        }
         if (in.cancel) return Action::Back;
         return Action::None;
     }
@@ -1234,7 +1247,14 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
         else moveFocus(-cols_);
     }
     if (in.down) {
-        if (focus_ / cols_ >= lineCount() - 1) { zone_ = Zone::Bar; sound_ = MenuSound::Move; }
+        if (focus_ / cols_ >= lineCount() - 1) {  // N-20: the bottom row's first button (Surprise me), not the top-right Search
+            zone_ = Zone::Bar;
+            sound_ = MenuSound::Move;
+            int first = -1;
+            for (int b = 0; b < kBarCount; ++b)
+                if (barRects_[b].w > 0 && barRects_[b].y > listR_.cy() && (first < 0 || barRects_[b].x < barRects_[first].x)) first = b;
+            if (first >= 0) barFocus_ = first;
+        }
         else moveFocus(cols_);
     }
     if (cols_ > 1) {  // grid: left / right move along the line
@@ -1333,8 +1353,21 @@ LevelsHub::Action LevelsHub::detailButton(int k) {
 }
 
 LevelsHub::Action LevelsHub::pickRandom() {
+    static_assert(kBarRandomForTests == kBarRandom && kBarBackForTests == kBarBack && kBarSearchForTests == kBarSearch,
+                  "the tests' bar numbers follow BarItem");
     if (shown_.empty()) { showToast("No results"); return Action::None; }
-    const int i = std::rand() % static_cast<int>(shown_.size());
+    // N-20 (TV box test: "Surprise me goes back"): pick among the levels that play right now (style installed, not Broken),
+    // so the surprise opens a level instead of a question whose safe answer is Back. Only when none can, any listed level.
+    std::vector<int> ready;
+    for (int k = 0; k < static_cast<int>(shown_.size()); ++k) {
+        const size_t si = shown_[static_cast<size_t>(k)];
+        if (!missingThemeOfRow(si).empty()) continue;
+        if (filtersVerified() && tab_ == Tab::Online && !online_[si].mine && onlineMark(si) == VerifyMark::Broken) continue;
+        if (filtersVerified() && tab_ == Tab::Game && gameMark(si) == VerifyMark::Broken) continue;
+        ready.push_back(k);
+    }
+    const int i = ready.empty() ? std::rand() % static_cast<int>(shown_.size())
+                                : ready[static_cast<size_t>(std::rand() % static_cast<int>(ready.size()))];
     focus_ = i + (tab_ == Tab::Mine ? 1 : 0);
     clampView();
     if (tab_ == Tab::Online) return askIfBroken("Play stage") ? Action::None : playStage(online_[shown_[i]]);

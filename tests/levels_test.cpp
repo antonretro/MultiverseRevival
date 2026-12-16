@@ -242,6 +242,26 @@ int main(int argc, char** argv) {
             hub.update(press(&UiInput::down));
             CHECK(!hub.inTabsZone() && hub.focusRow() == 0, "N-13: Down returns to the list");
         }
+        {  // N-20 (TV box test: "Surprise me goes back"): Down from the last line reaches the bottom row's first button
+            // (Surprise me), Left from it never walks to the top-left Back, and Up from the tabs reaches Search.
+            hub.layoutForTests(416, 240);
+            for (int k = 0; k < 10 && hub.barFocusForTests() < 0; ++k) hub.update(press(&UiInput::down));
+            CHECK(hub.barFocusForTests() == LevelsHub::kBarRandomForTests, "N-20: Down from the last line focuses Surprise me");
+            hub.update(press(&UiInput::left));
+            CHECK(hub.barFocusForTests() == LevelsHub::kBarRandomForTests, "N-20: Left from Surprise me stays (no jump to Back)");
+            hub.update(press(&UiInput::right));
+            CHECK(hub.barFocusForTests() != LevelsHub::kBarBackForTests && hub.barFocusForTests() != LevelsHub::kBarSearchForTests,
+                  "N-20: Right stays on the bottom row");
+            hub.update(press(&UiInput::up));
+            CHECK(hub.barFocusForTests() < 0 && !hub.inTabsZone(), "N-20: Up from the bottom row returns to the list");
+            for (int k = 0; k < 10 && !hub.inTabsZone(); ++k) hub.update(press(&UiInput::up));
+            hub.update(press(&UiInput::up));
+            CHECK(hub.barFocusForTests() == LevelsHub::kBarSearchForTests, "N-20: Up from the tabs reaches Search");
+            hub.update(press(&UiInput::down));
+            CHECK(hub.inTabsZone(), "N-20: Down from the header returns to the tabs");
+            hub.update(press(&UiInput::down));
+            for (int k = 0; k < 10 && hub.focusRow() > 0; ++k) hub.update(press(&UiInput::up));
+        }
         CHECK(hub.focusRow() == 0 && hub.update(press(&UiInput::confirm)) == LevelsHub::Action::NewLevel, "Row 0 is New level");
         CHECK(hub.newLevelName() == "New level 1", "New level name");
         hub.update(press(&UiInput::down));

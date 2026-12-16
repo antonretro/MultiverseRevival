@@ -106,6 +106,10 @@ public:
     // State, for tests and the caller.
     Tab tab() const { return tab_; }
     bool inTabsZone() const { return zone_ == Zone::Tabs; }  // N-13 (tests)
+    // N-20 (tests): the bar's pad focus (BarItem number, -1 outside the bar) and its hit rects without a renderer.
+    int barFocusForTests() const { return zone_ == Zone::Bar ? barFocus_ : -1; }
+    void layoutForTests(float w, float h) { layout(w, h, false); }
+    static constexpr int kBarRandomForTests = 1, kBarBackForTests = 0, kBarSearchForTests = 4;
     // A style pack installed this run brought a data folder (N-14): styles are checked against the new list and GAME LEVELS
     // is read again on its next show. Then, if a Play waited for that pack, it starts (packReady).
     void setDataDirs(std::vector<std::string> dirs);
