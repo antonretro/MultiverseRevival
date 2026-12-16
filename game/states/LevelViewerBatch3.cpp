@@ -2016,9 +2016,14 @@ void LevelViewer::updateBatch3() {
             // Riding a crate that moves (sinks, bobs in water, gets pushed): while Mario stood on it last tick and his feet are still
             // within 6 px above its top with no jump, he stays ON it. Without this the grounded flag flickered between ground and air
             // each time the top slipped away from him, and idle / walk / run flickered with it. Ours.
-            const bool rode = crateRide_ == &g && player_.vy() >= 0.0f && cx0 + player_.halfWidth() > g.left() && cx0 - player_.halfWidth() < g.right();
+            const bool over = cx0 + player_.halfWidth() > g.left() && cx0 - player_.halfWidth() < g.right();
+            const bool rode = crateRide_ == &g && player_.vy() >= 0.0f && over;
+            // Feet exactly on a crate's top count as standing on it, even if it is not the crate of last tick: walking from one
+            // crate onto the next (same height) left Mario on neither for a tick (the box test is strict), so he showed JumpDown
+            // at the seam (N-2). The original's int boxes count a shared edge (see the Giant Mario note above) [I].
+            const bool onTop = player_.vy() >= 0.0f && over && std::fabs(cy0 - g.top()) <= 0.01f;
             if (!h.hit) {
-                if (rode && cy0 <= g.top() + 0.01f && g.top() - cy0 <= 6.0f) { player_.standOn(g.top()); crateRideNow_ = &g; }
+                if ((rode && cy0 <= g.top() + 0.01f && g.top() - cy0 <= 6.0f) || onTop) { player_.standOn(g.top()); crateRideNow_ = &g; }
                 continue;
             }
             if (h.landOn) { player_.standOn(h.landY); crateRideNow_ = &g; continue; }
