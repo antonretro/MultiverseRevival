@@ -91,6 +91,9 @@ public:
     // Every pack folder that joins this official style's entry (winner or loser), for the picker's preview fingerprint.
     static std::vector<std::filesystem::path> twinPackFolders(const std::vector<std::string>& roots, const std::string& style);
     std::vector<std::string> spriteDirs(const std::string& style) const;  // existing <root>/.../<style>/Sprite, newest first
+    // The Sprite folder of the one version the style's gameplay settings come from (settings(): the newest that is not a
+    // v7.25 copy of SMB's). Sheets whose use a setting decides (I_ items: ItemSpriteVersion) come from there only.
+    std::vector<std::string> settingsSpriteDirs(const std::string& style) const;
     std::string baseOf(const std::string& addOn) const;  // "SMW" for "SMWE", else ""
     // Twins (ours, Beta 6): a style shown inside another style's picker entry instead of beside it ("" = listed itself).
     // SML1GB -> SML1 (the same art in Game Boy green; its themes join as "<Theme> (Game Boy)"); a "<Style> DEMO2" community

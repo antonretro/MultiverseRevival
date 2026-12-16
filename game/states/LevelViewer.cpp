@@ -615,6 +615,12 @@ void LevelViewer::setupLevel() {
         if (!st.empty())
             for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
                 if (vfs::exists(f / "Sprite")) styleSpriteDirs_.push_back((f / "Sprite").string());
+    // I_ item sheets (itemSheet): only the version each of style / BaseTheme takes its settings (ItemSpriteVersion) from,
+    // so the v7.25 copies (SMB clones) never lend SMB3 / NSMB an I_Coin their Demo-era pack does not have (#17 review).
+    itemSpriteDirs_.clear();
+    for (const std::string& st : {style, base})
+        if (!st.empty())
+            for (std::string& d : catalog_.settingsSpriteDirs(st)) itemSpriteDirs_.push_back(std::move(d));
     styleBlocksVanish_ = tj.value("MvrBlocksVanish", false);
     styleWalkStride_ = tj.value("MvrWalkStridePx", 0.0f);
     // Tier of each style folder (0 the style, 1 its BaseTheme, 2 SMB): decided here, because a pack's folder is not
@@ -1770,14 +1776,16 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
                       : pSwitchTicks_ > 0 && it.kind() == Item::Kind::BigCoin
                           ? 0x37 + 4 * (it.type() == 2038 ? 1 : it.type() == 2039 ? 2 : 0)
                           : fi0;
-        // A placed coin (StaticCoin 2001) in a style with I_Coin and ItemSpriteVersion 2: the sheet's "Idle" animation at the
-        // sheet's own speed, first + (timer % (count * delay)) / delay, held on its first frame while the P timer runs
-        // (Demo 2.1 FUN_004ba690 -> FUN_005a5c30 / FUN_005a5eb0 [C]). NSMBW's I_Coin: 30 frames, 2 ticks each (#17). The
-        // default delay when the sheet gives none is the enemies' (drawEnemies), placed by eye.
-        if (it.kind() == Item::Kind::Coin && it.isPlaced() && it.type() == 2001 && it.state() != Item::State::Emerging) {
+        // A coin (StaticCoin 2001: placed, or freed by a P-switch / an enemy) in a style with I_Coin and ItemSpriteVersion 2:
+        // the sheet's "Idle" animation, first + (stage tick % (count * delay)) / delay, held on its first frame while the P
+        // timer runs (Demo 2.1 FUN_004ba690 -> FUN_005a5c30 / FUN_005a5eb0 [C]). 2.1 animates every StaticCoin whose own
+        // sheet was found (+0xe4 == 2, FUN_0055ff30), not only placed ones (#17 review). NSMBW's I_Coin: 30 frames, 2 ticks
+        // each. Delay: the animation's own, else 8, the value FUN_004ba690 pushes (004ba6cc push 8; FUN_005a5c30 takes it
+        // when the animation's +0x28 is -1) [C].
+        if (it.kind() == Item::Kind::Coin && it.type() == 2001 && it.state() != Item::State::Emerging) {
             if (const ESheet* is = itemSheet(2001)) {
                 if (const SpriteAnimation* a = is->sheet.animation("Idle"); a && !a->frames.empty()) {
-                    const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6;
+                    const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 8;
                     const uint64_t n = a->frames.size();
                     const int cf = a->frames[pSwitchTicks_ > 0 ? 0 : static_cast<size_t>((tick_ % (n * delay)) / delay)];
                     if (cf >= 0 && cf < static_cast<int>(is->sheet.frames.size())) {
@@ -4770,7 +4778,10 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
 
 // I_<Name> item sheets: Demo 2.1's type -> sheet table (_global.c:28434-28529 [C], the same table as the E_ names) and
 // FUN_0055ff30 [C]: an item type (2000-2999) uses its own sheet only with ItemSpriteVersion 2 and when the style has one,
-// else Item.sprite. Looked for in the style's own Sprite folders, like the E_ sheets.
+// else Item.sprite. Looked for in the style's and its BaseTheme's folders: 2.1 loads the I_ table in the same function as the
+// E_ sheets (FUN_00611980, the 0x7d0-0xbb7 loop under ThemeSetting +400 == 2) through the same FUN_00613950 lookup, so the
+// BaseTheme inheritance is the E_ sheets' [I]. Only the version each takes its settings from (itemSpriteDirs_, #17 review):
+// ItemSpriteVersion comes from there, and the v7.25 SMB-clone copies are not that style's 2.1 data.
 const LevelViewer::ESheet* LevelViewer::itemSheet(int type) {
     if (itemSpriteVersion_ != 2) return nullptr;
     struct Name { int type; const char* key; };
@@ -4791,7 +4802,7 @@ const LevelViewer::ESheet* LevelViewer::itemSheet(int type) {
     auto it = sharedSheets_.find(slot);
     if (it == sharedSheets_.end()) {
         ESheet es;
-        for (const std::string& dir : styleSpriteDirs_) {
+        for (const std::string& dir : itemSpriteDirs_) {
             if (!vfs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;
             try {
                 es.sheet = loadSprite(dir, key);
