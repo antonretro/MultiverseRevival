@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 60** (target 0) · open 17 · needs-repro 23 · fixed-unshipped 20 · proof-owed 0 · proven 72 (not counted) · updated 2026-12-16
+**Open: 59** (target 0) · open 16 · needs-repro 23 · fixed-unshipped 20 · proof-owed 0 · proven 72 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -45,7 +45,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | GH-20 | Editor panels: moving / docking glitchy (A-52; needs a rewrite of the dock code) | GitHub, Anthony | open | ui | — |
 | GH-54a | Spin jump: shouldn't twirl while spin jumping; check vs Demo 2.1 (rest of #54 = features, below) | GitHub | open | play | — |
 | GH-55 | Settings > menu style Classic does nothing: make it apply or remove the option | GitHub | open | ui | — |
-| GH-56 | SMB3-family styles (SMAS/SMB3/SMA4) differ on shared sprites (Yoshi...); SMB2 walk 2 frames. Fix real sheet mismatches only | GitHub | open | draw | — |
 | G-41 | Android: editor in NSMBWii/NSMBU fills the screen with a whole sprite sheet (HD sheet vs GPU max texture) | Anthony (AccAppsBlued) | open | ui | — |
 | A-62 | In-level message box: redesign (62b: spacing, wrap, style-matched skin, 2-3 variants for his pick) + SMB1 empty reserve box check | Anthony | open | ui | — |
 | A-65 | Mega Mushroom vs 2.1: smashing fixed (see A-175); full compare (grow-in, duration, music, pipes, goal) + shrink-back transition not done | Anthony | open | play | P65/play/mega_smash.png (smash only) |
@@ -187,6 +186,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
   - A-125 2x enemy sizes.
   - A-120 moves.
   - A-49 DMCA-free theme.
+  - GH-56 (moved out of the bug table 2026-12-16): each style uses its own console's real sprites (NES Yoshi in SMB3, SNES in SMAS, GBA in SMA4; NES SMB2's 2-frame walk), E:/mvr_tmp/b65/proof_b6/proof/GH-56_yoshi_by_style.png. Matching / extra-frame art and SNES / GBA SMB2 styles are 1.x ideas.
 - **Approved features, after bugs reach 0** (coordinator brief):
   - GH-54b extras: multi-twirl, spin wind, look-up per style, smooth-scroll setting, more power-ups.
   - Enhancement issues GH-41 to GH-52.
