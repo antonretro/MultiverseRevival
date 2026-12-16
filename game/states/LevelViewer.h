@@ -550,6 +550,9 @@ public:
     void saveLevelJson(const std::string& path);
     // Draws tile `id` from the open theme's tile sheet at screen (x, y) (16x16); false if the sheet lacks it.
     bool drawTile(uint16_t id, int x, int y);
+    // A palette icon sample of a tile platform (1013 Island, 1019 Mushroom Island ...): its cells as the game builds them, 3 wide
+    // and 2 tall at the stage's top-left (Beta 6.5 row 154: the icon is the platform's own art). Empty for other types.
+    std::vector<struct PlatformCell> platformIconCells(int type) const;
     // A tile the level's own sheet has no picture for (a blank cell, or an id past the sheet's end like the Marimba Block
     // 256 in a 16-row sheet): the first sheet in the fallback chain that has one (Anthony: "do they have Wii? then just
     // use them"). NSMB family (NSMBU, NSMBWii, NSMBR, NSMB): the sibling styles in that order, then the shared Demo 2.1 /

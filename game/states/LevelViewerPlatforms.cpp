@@ -37,6 +37,12 @@ std::vector<PlatformCell> LevelViewer::platformCellsOf(const nlohmann::json& o) 
     return cells;
 }
 
+std::vector<PlatformCell> LevelViewer::platformIconCells(int type) const {
+    if (!isPlatformObject("MapObject", type)) return {};
+    const nlohmann::json o = {{"Type", type}, {"X", 0}, {"Y", 0}, {"Width", 3}, {"Height", 2}};
+    return platformCellsOf(o);
+}
+
 // Writes the tiles of one 1021 / 1016 / 1027 / 1019 / 1013 object: drawn like the pipes; Solid cells block, Semi cells are one-way floors.
 void LevelViewer::addPlatformCells(const nlohmann::json& o) {
     const int type = o.value("Type", 0), y = o.value("Y", 0);
