@@ -62,6 +62,34 @@ class AdminCli(unittest.TestCase):
         self.assertEqual((listed[0]["collection"], listed[0]["collection_order"]), ("Classic", 1))
         s.db.close()
 
+    def test_set_meta_fills_style(self):
+        # Dec 16 (coordinator): official levels with no GameTheme get SMB (the game's rule), new ones at import and old
+        # ones through set-meta; a style already set is never changed.
+        import json
+        sys.path.insert(0, HERE)
+        from test_server import make_code
+        path = os.path.join(self.tmp, "levels.jsonl")
+        blank = make_code(GameTheme="", Title="Blank")
+        smb3 = make_code(GameTheme="SMB3", Title="Three")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.writelines(json.dumps(r) + "\n" for r in [
+                {"collection": "C", "order": 1, "file": "a.map", "sources": ["2019"], "code": blank},
+                {"collection": "C", "order": 2, "file": "b.map", "sources": ["2019"], "code": smb3}])
+        self.assertEqual(self.run_admin("import-official", path)[0], 0)
+        s = dbm.Store(self.db)
+        styles = lambda: {r["title"]: r["game_theme"] for r in s.db.execute("SELECT title, game_theme FROM levels WHERE collection='C'")}
+        self.assertEqual(styles(), {"Blank": "SMB", "Three": "SMB3"})
+        s.db.execute("UPDATE levels SET game_theme='' WHERE title='Blank'")  # as an older import left it
+        s.db.commit()
+        code, out = self.run_admin("set-meta", path, "--dry-run")
+        self.assertIn("would set 1 style(s); already set 1", out)
+        self.assertEqual(styles()["Blank"], "")
+        code, out = self.run_admin("set-meta", path)
+        self.assertEqual(code, 0, out)
+        self.assertIn("set 1 style(s); already set 1; no such level 0; unreadable 0", out)
+        self.assertEqual(styles(), {"Blank": "SMB", "Three": "SMB3"})
+        self.assertIn("set 0 style(s); already set 2", self.run_admin("set-meta", path)[1])  # safe to repeat
+
     def test_import_official_dates(self):
         # Dec 16 (Anthony): official levels show when they were made: new rows get "created", rows already imported
         # get their dates fixed (only the dates), and the approximate flag is kept.

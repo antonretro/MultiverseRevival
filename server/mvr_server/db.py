@@ -186,6 +186,14 @@ class Store:
                             (float(created), float(created), 1 if approx else 0, lid))
             self.db.commit()
 
+    def fill_game_theme(self, lid, style):
+        """Sets game_theme only where it is empty (set-meta: official levels with no GameTheme). True when it changed."""
+        with self.lock:
+            cur = self.db.execute("UPDATE levels SET game_theme=? WHERE id=? AND (game_theme IS NULL OR game_theme='')",
+                                  (style, lid))
+            self.db.commit()
+            return cur.rowcount > 0
+
     def find_duplicate(self, content_hash, exclude_id=None):
         with self.lock:
             r = self.db.execute("SELECT id, public_code FROM levels WHERE content_hash=? AND status!=? AND id IS NOT ?",

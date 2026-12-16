@@ -27,6 +27,15 @@ class LevelCodeError(ValueError):
     pass
 
 
+# A level with no GameTheme plays as SMB in the game (LevelLibrary.cpp / LevelViewer.cpp: gameTheme.empty() ? "SMB").
+DEFAULT_STYLE = "SMB"
+
+
+def resolved_style(game_theme):
+    """The style the game plays a level in: its GameTheme, or SMB when it has none."""
+    return (game_theme or "").strip() or DEFAULT_STYLE
+
+
 @dataclass
 class LevelInfo:
     version: int
