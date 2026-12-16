@@ -135,7 +135,10 @@ void AppContext::tick() {
             // The editor's style picker: rows stop saying "Downloading..." and its "Not installed" group is read again
             // (ok: installed / restart to use; failed: offered again, the toast above says why).
             if (editor) editor->packDownloadsDone();
-            if (levelsHub) levelsHub->packDone(d.ok, restart, screen == ScreenId::Levels);  // a "Download ... and play" plays now
+            // On screen = LEVELS showing with nothing over it (review: the link panel, the bug window, the on-screen keyboard).
+            if (levelsHub)
+                levelsHub->packDone(d.ok, restart,
+                                    screen == ScreenId::Levels && !linkPanel.active() && !bugDialog.active() && !osk.active());  // a "Download ... and play" plays now
         }
     }
     tickPackFileJobs();  // .mvrpack installs on the worker, and files handed over by a second start

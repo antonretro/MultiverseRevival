@@ -98,7 +98,8 @@ static void manifestTests() {
     CHECK(parseManifest(R"({"id":"MarioCore","kind":"core","version":"1.0"})", m, err) &&
               noticeFor(m, "en") == std::string(kNintendoNotice),
           "old Mario Core without \"notice\": the Nintendo line anyway");
-    CHECK(parseManifest(R"({"id":"OtherCore","kind":"core"})", m, err) && !noticeFor(m, "en").empty(), "any core pack: the line too");
+    CHECK(parseManifest(R"({"id":"OtherCore","kind":"core"})", m, err) && noticeFor(m, "en").empty(),
+          "a fan-made core pack without a notice: no Nintendo line");
     CHECK(!parseManifest("{not json", m, err) && err == "not valid JSON", "bad JSON refused");
     CHECK(!parseManifest(R"({"name":"x"})", m, err) && err == "no id", "missing id refused");
     CHECK(!parseManifest(R"({"id":"../evil"})", m, err), "path id refused");

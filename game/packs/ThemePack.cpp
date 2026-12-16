@@ -419,7 +419,7 @@ bool parseManifest(std::string_view json, Manifest& out, std::string& error) {
 }
 
 std::string noticeFor(const Manifest& m, const std::string& lang) {
-    if (m.notice.empty()) return m.id == "MarioCore" || m.kind == Kind::Core ? mvr::lang::tr(kNintendoNotice) : std::string();
+    if (m.notice.empty()) return m.id == "MarioCore" ? mvr::lang::tr(kNintendoNotice) : std::string();  // never a fan-made core
     if (auto it = m.notice.find(lang); it != m.notice.end()) return it->second;
     if (auto it = m.notice.find("en"); it != m.notice.end()) return it->second;
     return m.notice.begin()->second;

@@ -66,7 +66,7 @@ struct Manifest {
 // pack). A newer "format" still parses (the scan marks it NeedsNewerGame). Unknown keys are ignored.
 bool parseManifest(std::string_view json, Manifest& out, std::string& error);
 // The pack's notice in UI language `lang` (else English, else any), "" when it has none.
-// Review: a Mario Core built before the notice field (id MarioCore or kind core, no "notice") gets kNintendoNotice
+// Review: a Mario Core built before the notice field (id MarioCore, no "notice"; not other core packs) gets kNintendoNotice
 // (translated through the UI language files), so the line never goes missing with an old pack.
 std::string noticeFor(const Manifest& m, const std::string& lang);
 inline constexpr const char* kNintendoNotice =
