@@ -229,6 +229,51 @@ int Backdrop::decorationAt(int px, int py) const {
     return -1;
 }
 
+unsigned Backdrop::topColour(const TextureCache& tex, unsigned fallback) const {
+    for (const Layer& l : layers_) {  // the first layer with a picture is the back-most one (drawLayers' "sky")
+        const std::string path = tex.pathOf(l.imageName);
+        if (path.empty()) continue;
+        unsigned out = fallback;
+        if (SDL_Surface* raw = vfs::loadSurface(path)) {
+            if (SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0)) {
+                SDL_Rect src{0, 0, s->w, s->h};
+                if (l.sheet && !l.sheet->frames.empty()) {
+                    const SpriteFrame& f = l.sheet->frames.front();
+                    src = {f.x, f.y, f.w, f.h};
+                }
+                src.w = std::min(src.w, s->w - src.x);
+                src.h = std::min(src.h, s->h - src.y) / 2;  // the upper half: a tall picture fixed to the bottom shows its middle at the top of the screen
+                if (src.x >= 0 && src.y >= 0 && src.w > 0 && src.h > 0 && SDL_LockSurface(s) == 0) {
+                    // The band's most common opaque colour: the sky itself (an average let SML1's clouds pull its cream
+                    // under the light-sky line).
+                    std::unordered_map<unsigned, uint32_t> counts;
+                    uint64_t n = 0;
+                    for (int y = src.y; y < src.y + src.h; ++y) {
+                        const auto* row = static_cast<const Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch;
+                        for (int x = src.x; x < src.x + src.w; ++x) {
+                            const Uint8* p = row + x * 4;
+                            if (p[3] < 128) continue;
+                            ++counts[(static_cast<unsigned>(p[0]) << 16) | (static_cast<unsigned>(p[1]) << 8) | p[2]];
+                            ++n;
+                        }
+                    }
+                    SDL_UnlockSurface(s);
+                    // Mostly see-through (hills, a skyline over the clear colour): the clear colour is what the HUD sits on.
+                    if (n * 10 >= static_cast<uint64_t>(src.w) * src.h * 6) {
+                        uint32_t best = 0;
+                        for (const auto& [rgb, c] : counts)
+                            if (c > best) { best = c; out = rgb; }
+                    }
+                }
+                SDL_FreeSurface(s);
+            }
+            SDL_FreeSurface(raw);
+        }
+        return out;
+    }
+    return fallback;
+}
+
 void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint) const {
     // Free rendering: the layers are placed from the float camera themselves, so no extra sub-pixel shift.
     const bool free = worldFree();
