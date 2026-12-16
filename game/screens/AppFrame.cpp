@@ -120,6 +120,21 @@ void AppContext::tick() {
         }
     }
     tickPackFileJobs();  // .mvrpack installs on the worker, and files handed over by a second start
+    {
+        // Tests only: MVR_TEST_RESTART_TICKS=N presses "Restart now" after N ticks. An environment variable, never a flag:
+        // a "--" flag keeps the game out of the .mvrpack hand-off that this proves (restart after a double-click launch).
+        // Cleared first, so the restarted game does not restart again.
+        static int restartIn = [] { const char* v = std::getenv("MVR_TEST_RESTART_TICKS"); return v ? std::atoi(v) : 0; }();
+        if (restartIn > 0 && --restartIn == 0) {
+#ifdef _WIN32
+            _putenv("MVR_TEST_RESTART_TICKS=");
+#else
+            unsetenv("MVR_TEST_RESTART_TICKS");
+#endif
+            SDL_Log("test: restarting (MVR_TEST_RESTART_TICKS)");
+            restartGame();
+        }
+    }
     tickPackFileAsk();  // a .mvrpack opened with the game whose id is a downloaded pack: ask before replacing it
     tickWelcomeBack();  // Beta 7 "Welcome back": asks once at the title when the pack list has arrived
     if (args.botWatch && screen == ScreenId::Editor && editor) {  // --bot-watch: "Watch bot play" at once, quit once it is over
