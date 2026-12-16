@@ -149,6 +149,7 @@ struct AppContext {
     struct PackFileJobs {
         std::mutex mu;
         int running = 0;
+        std::atomic<bool> cancel{false};  // shutdown(): the copy stops at its next 1 MiB chunk, nothing is moved in place
         std::vector<std::pair<std::filesystem::path, mvr::packs::FileInstall>> done;
     };
     std::shared_ptr<PackFileJobs> packFileJobs = std::make_shared<PackFileJobs>();

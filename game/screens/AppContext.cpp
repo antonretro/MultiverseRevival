@@ -576,7 +576,8 @@ void AppContext::startPackFileInstall(const std::filesystem::path& file, bool re
         mvr::packs::FileInstall r;
         try {
             std::lock_guard<std::mutex> one(oneAtATime);
-            r = mvr::packs::installPackFile(file, dirs, inUse, opt, replaceOk);
+            if (!jobs->cancel) r = mvr::packs::installPackFile(file, dirs, inUse, opt, replaceOk, mvr::packs::kMaxPackFileBytes,
+                                                               &jobs->cancel);
         } catch (const std::exception& e) {
             r.error = e.what();
         }
@@ -664,6 +665,17 @@ void AppContext::runLoop() {
 }
 
 void AppContext::shutdown() {
+    // A .mvrpack install still copying (review): stop it and wait for the worker, so it never runs into exit-time
+    // teardown. It stops within one 1 MiB chunk; the cap only covers a stuck disk, and even then only its own dot-named
+    // ".file.part" is left (never a half pack in place; the next start sweeps it).
+    packFileJobs->cancel = true;
+    for (int waited = 0; waited < 300; ++waited) {
+        {
+            std::lock_guard<std::mutex> lock(packFileJobs->mu);
+            if (packFileJobs->running == 0) break;
+        }
+        SDL_Delay(10);
+    }
     // Window memory: the last spot / size goes to the config file (only if it changed; the profile sync is not needed here).
     if (windowSpotDirty && !config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     mvr::loading::setPresenter({});  // the presenter captures this AppContext; nothing may call it after app.reset() (review)

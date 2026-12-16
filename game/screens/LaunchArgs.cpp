@@ -92,6 +92,7 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
             }
             std::vector<std::filesystem::path> dirs = packs::themePacksDirs();
             if (dirs.empty()) dirs.push_back(std::filesystem::path(vfs::userDir()) / "ThemePacks");
+            if (!packs::anotherGameRunning()) packs::removeStaleFileParts(dirs);  // an install cut off by a hard kill
             for (const std::filesystem::path& file : files) {
                 const packs::FileInstall r = packs::installPackFile(file, dirs, {}, packOpt);
                 SDL_Log("packs: install %s: %s", packs::pathText(file).c_str(),

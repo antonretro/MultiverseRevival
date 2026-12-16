@@ -562,15 +562,40 @@ fs::path tempPart(const fs::path& dir) {
     return dir / (".from-file-" + std::to_string(now) + "-" + std::to_string(counter++) + ".file.part");
 }
 
+enum class Copy { Ok, Failed, Cancelled };
+
+// 1 MiB at a time, stopping when `cancel` is set (the game quitting) or more than `maxBytes` arrive (a file that grows
+// while it is read). The destination is a temp name: a stopped copy is never in place.
+Copy copyChunked(const fs::path& from, const fs::path& to, uint64_t maxBytes, const std::atomic<bool>* cancel) {
+    std::ifstream in(from, std::ios::binary);
+    std::ofstream out(to, std::ios::binary | std::ios::trunc);
+    if (!in || !out) return Copy::Failed;
+    std::vector<char> buf(1 << 20);
+    uint64_t total = 0;
+    while (in) {
+        if (cancel && cancel->load()) return Copy::Cancelled;
+        in.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+        const std::streamsize n = in.gcount();
+        if (n <= 0) break;
+        total += static_cast<uint64_t>(n);
+        if (total > maxBytes) return Copy::Failed;
+        out.write(buf.data(), n);
+        if (!out) return Copy::Failed;
+    }
+    if (in.bad()) return Copy::Failed;
+    out.close();
+    return out ? Copy::Ok : Copy::Failed;
+}
+
 // Moves `from` to `to`, replacing it; across folders (another drive) by copying first.
-bool moveOver(const fs::path& from, const fs::path& to) {
+bool moveOver(const fs::path& from, const fs::path& to, const std::atomic<bool>* cancel) {
     std::error_code ec;
     if (from.parent_path() == to.parent_path()) {
         fs::rename(from, to, ec);
         return !ec;
     }
     const fs::path tmp = tempPart(to.parent_path());
-    if (!fs::copy_file(from, tmp, fs::copy_options::overwrite_existing, ec) || ec) { fs::remove(tmp, ec); return false; }
+    if (copyChunked(from, tmp, UINT64_MAX, cancel) != Copy::Ok) { fs::remove(tmp, ec); return false; }
     fs::rename(tmp, to, ec);
     if (ec) { fs::remove(tmp, ec); return false; }
     fs::remove(from, ec);
@@ -579,8 +604,20 @@ bool moveOver(const fs::path& from, const fs::path& to) {
 
 }  // namespace
 
+void removeStaleFileParts(const std::vector<fs::path>& dirs) {
+    std::error_code ec;
+    for (const fs::path& d : dirs)
+        for (fs::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string n = pathText(it->path().filename());
+            if (n.rfind(".from-file-", 0) == 0 && n.size() > 10 && n.compare(n.size() - 10, 10, ".file.part") == 0) {
+                std::error_code rm;
+                fs::remove(it->path(), rm);
+            }
+        }
+}
+
 FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& dirs, const std::vector<std::string>& inUse,
-                            const ScanOptions& opt, bool replaceOk, uint64_t maxBytes) {
+                            const ScanOptions& opt, bool replaceOk, uint64_t maxBytes, const std::atomic<bool>* cancel) {
     FileInstall r;
     std::error_code ec;
     if (!fs::is_regular_file(file, ec)) { r.error = "That file could not be found."; return r; }
@@ -593,10 +630,12 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
     for (const fs::path& d : dirs) {
         fs::create_directories(d, ec);
         const fs::path t = tempPart(d);
-        if (fs::copy_file(file, t, fs::copy_options::overwrite_existing, ec) && !ec) { part = t; tempDir = d; break; }
+        const Copy c = copyChunked(file, t, maxBytes, cancel);
+        if (c == Copy::Ok) { part = t; tempDir = d; break; }
         fs::remove(t, ec);
+        if (c == Copy::Cancelled) { r.error = "Cancelled."; return r; }
     }
-    if (part.empty()) { r.error = "Could not copy the pack (disk full, or the ThemePacks folder is read-only?)."; return r; }
+    if (part.empty()) { r.error = "Could not copy the pack (disk full, too big, or the ThemePacks folder is read-only?)."; return r; }
     auto fail = [&](std::string why) {
         fs::remove(part, ec);
         r.error = std::move(why);
@@ -661,7 +700,8 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
     // 4. In place: over the old pack, or as "<file>.new" when it is open (promoted at the next start).
     fs::path dest = target;
     if (open) dest += ".new";
-    if (!moveOver(part, dest)) return fail("Could not install the pack (is the old one open?).");
+    if (cancel && cancel->load()) return fail("Cancelled.");  // quitting: the copy is complete, but nothing is moved
+    if (!moveOver(part, dest, cancel)) return fail("Could not install the pack (is the old one open?).");
     fs::path mark = target;
     mark += ".local";
     std::ofstream(mark, std::ios::binary) << pathText(file.filename()) << "\n";  // the "installed from file" mark

@@ -4,6 +4,7 @@
 // build/mvr_theme_pack_tests
 #include <miniz.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -374,6 +375,23 @@ int main() {
             const fs::path tpB = dir / "inst_fallback";
             r = installPackFile(good, {blocked, tpB}, {}, o);
             CHECK(r.ok && fs::is_regular_file(tpB / "SMWX.mvrpack"), "install: falls back to the next ThemePacks folder");
+        }
+
+        // Quitting mid-install: a set cancel flag stops the copy, nothing is left or installed.
+        {
+            const fs::path tpC = dir / "inst_cancel";
+            std::atomic<bool> quit{true};
+            r = installPackFile(good, {tpC}, {}, o, false, kMaxPackFileBytes, &quit);
+            CHECK(!r.ok && !fs::exists(tpC / "SMWX.mvrpack") && !hasPart(tpC), "install: cancelled -> nothing left");
+            std::atomic<bool> go{false};
+            r = installPackFile(good, {tpC}, {}, o, false, kMaxPackFileBytes, &go);
+            CHECK(r.ok && fs::is_regular_file(tpC / "SMWX.mvrpack"), "install: an unset cancel flag installs");
+            // A copy cut off by a hard kill is swept at the next start; a paused download's .part is not ours.
+            writeFile(tpC / ".from-file-123-0.file.part", "half");
+            writeFile(tpC / "SMB3.mvrpack.part", "download");
+            removeStaleFileParts({tpC});
+            CHECK(!fs::exists(tpC / ".from-file-123-0.file.part") && fs::exists(tpC / "SMB3.mvrpack.part") &&
+                      fs::exists(tpC / "SMWX.mvrpack"), "removeStaleFileParts: only our own leftovers");
         }
 
         // A stale mark (its pack deleted by hand) reads false and is removed.
