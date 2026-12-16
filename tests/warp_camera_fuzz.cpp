@@ -41,13 +41,23 @@ int run(LevelViewer& v, const PlayerInput& in, int ticks) {
     return -1;
 }
 
-void report(const std::string& what, int bad, const LevelViewer& v, bool moved) {
+void report(const std::string& what, int bad, LevelViewer& v, bool moved) {
     ++cases;
     if (moved) ++warped;
     if (bad >= 0) {
         ++frozen;
         std::printf("FROZE: %s at tick %d: player %.1f,%.1f camera %.1f,%.1f stage %d\n", what.c_str(), bad, v.playerX(), v.player().y(),
                     v.cameraX(), v.cameraY(), v.stage());
+        // Does the camera ever catch up? (a slow catch-up or a warp still fading vs a real freeze)
+        v.setTestInput({});
+        int back = -1;
+        for (int t = 1; t <= 300 && back < 0; ++t) {
+            v.tick();
+            if (inView(v)) back = t;
+        }
+        if (back >= 0) std::printf("       back in view %d ticks later (camera %.1f,%.1f)\n", back, v.cameraX(), v.cameraY());
+        else std::printf("       STILL out of view after 300 ticks: player %.1f,%.1f camera %.1f,%.1f playing %d\n", v.playerX(), v.player().y(),
+                         v.cameraX(), v.cameraY(), v.playing() ? 1 : 0);
     } else if (verbose) {
         std::printf("ok:    %s%s: player %.1f,%.1f camera %.1f,%.1f stage %d\n", what.c_str(), moved ? "" : " (did not warp)", v.playerX(),
                     v.player().y(), v.cameraX(), v.cameraY(), v.stage());
