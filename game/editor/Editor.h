@@ -140,6 +140,8 @@ public:
     bool picking() const { return mode_ == Mode::Open; }
     void setUploadHook(std::function<void(const std::string& levelKey, const std::string& code)> hook) { uploadHook_ = std::move(hook); }
     void showMessage(std::string text) { toast(std::move(text)); }
+    // Beta 7: the style picker's "Get more styles..." button (shown only when set): main opens the Theme Packs screen.
+    void setMorePacksHook(std::function<void()> hook) { morePacks_ = std::move(hook); }
     bool switchEffectRunning() const { return fxTicks_ > 0; }
 
     // --- the D7 shell (EditorShell.cpp): dockable panels, Mario Maker hotbar, Minecraft inventory, popover ---
@@ -1068,6 +1070,7 @@ private:
     size_t playIndex_ = 0;
     std::string toast_;
     std::function<void(const std::string&, const std::string&)> uploadHook_;
+    std::function<void()> morePacks_;  // setMorePacksHook
     int toastTicks_ = 0;
     std::string hoverName_;
     uint64_t ticks_ = 0;

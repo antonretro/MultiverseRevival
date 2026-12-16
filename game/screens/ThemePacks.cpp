@@ -130,7 +130,15 @@ void ThemePacks::update(const UiInput& in) {
     a.themePacksScreen.markInstalled(a.packFetch.mountedIds());
     a.themePacksScreen.setBusy(a.packFetch.progressText());
     switch (a.themePacksScreen.update(in)) {
-        case ThemePacksScreen::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
+        case ThemePacksScreen::Action::Back:
+            if (a.packsReturn == ScreenId::Editor && a.editor) {  // opened from the editor's style picker: back into the editor
+                a.packsReturn = ScreenId::Title;
+                a.screen = ScreenId::Editor;
+                break;
+            }
+            a.title->showMenu();
+            a.screen = ScreenId::Title;
+            break;
         case ThemePacksScreen::Action::Retry: startList(); break;
         case ThemePacksScreen::Action::Install:
             if (!a.packFetch.start(a.themePacksScreen.toInstall())) a.gameToasts.push("A download is already running.", false);

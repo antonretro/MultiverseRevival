@@ -68,6 +68,7 @@
 #include <random>
 #include "game/states/MenuScreens.h"
 #include "game/states/PlayModeScreens.h"
+#include "game/screens/Screens.h"  // ThemePacks::startList (the editor's "Get more styles...")
 #include "game/ui/TitleLogos.h"
 #include "game/levels/Adventure.h"
 #include "game/levels/Tutorial.h"
@@ -278,6 +279,11 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     levelsHub->setNeoarcThumbnails(neoThumbs.get());
     editor->setThumbnails(thumbs.get());  // the Open list's detail pane shows level pictures too
     // File > Upload level online: the picture is the hub's card picture for the same file, if it has been made.
+    editor->setMorePacksHook([this] {  // the style picker's "Get more styles...": Theme Packs, Back returns to the editor
+        static_cast<mvr::screens::ThemePacks*>(screens.get(ScreenId::ThemePacks))->startList();
+        packsReturn = ScreenId::Editor;
+        screen = ScreenId::ThemePacks;
+    });
     editor->setUploadHook([this, saveDir = saveDir](const std::string& levelKey, const std::string& code) {
         const std::string path = (fs::path(saveDir) / levelKey).string();
         uploader->start(levelKey, code, thumbs ? thumbs->cachePath(mvr::levelInfoFor(path, mvr::LevelSource::Mine, "")) : std::string());

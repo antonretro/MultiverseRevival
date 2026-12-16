@@ -322,6 +322,7 @@ struct AppContext {
     HelpScreen helpScreen;      // the title's ? icon
     GalleryScreen galleryScreen;  // the title's Gallery icon
     ShopScreen shopScreen;        // the title's Shop icon
+    ScreenId packsReturn = ScreenId::Title;  // where Theme Packs' Back goes: the title, or the editor ("Get more styles...")
     ScreenId shopReturn = ScreenId::Title;  // where the Shop's Back goes: the title, or Profile when the rename coupon sent the player here
     bool nameNeedsCoupon = false;   // the name screen was opened from the profile (not the first launch): a changed name spends one coupon
     mvr::kit::Toasts gameToasts;  // short notes over any screen ("Saved to Gallery"), bottom right
