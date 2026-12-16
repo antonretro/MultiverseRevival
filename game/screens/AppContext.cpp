@@ -282,6 +282,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     editor->setMorePacksHook([this] {  // the style picker's "Get more styles...": Theme Packs, Back returns to the editor
         static_cast<mvr::screens::ThemePacks*>(screens.get(ScreenId::ThemePacks))->startList();
         packsReturn = ScreenId::Editor;
+        packsRestartAtOpen = packsNeedRestart;
         screen = ScreenId::ThemePacks;
     });
     editor->setUploadHook([this, saveDir = saveDir](const std::string& levelKey, const std::string& code) {
@@ -379,7 +380,7 @@ ScreenFlags AppContext::flags() const {
     nav.askOverMap = askOverMap;
     nav.askOverPause = askOverPause;
     nav.packsOverEditor = packsReturn == ScreenId::Editor;
-    nav.askOverHub = askOverHub;
+    nav.askOverHub = askOverHub && screen == ScreenId::Ask;
     return flagsFor(screen, nav);
 }
 
@@ -1264,7 +1265,8 @@ void AppContext::startLevel(size_t index) {
     // (review): say what is missing, then it plays in the fallback look. A legacy name that maps to an installed style is
     // not missing (StyleCatalog::missing); SMB counts by its folder (MarioCore).
     if (noStyleFolder && !styleMissing && !clearCheck && (style == "SMB" || viewer.catalog().missing(style)))
-        gameToasts.push("This level uses " + styleName + ", which isn't installed. Theme Packs on the title gets it.", true);
+        // With the list in hand the server has no pack for it: Theme Packs can't help, so it isn't named (review).
+        gameToasts.push("This level uses " + styleName + ", which isn't installed." + (haveList ? "" : " Theme Packs on the title gets it."), true);
     const std::vector<int> missing = mvr::costume::missingFor(args.dataDirs, viewer.level().raw);
     if ((styleMissing || !missing.empty()) && !clearCheck && (styleMissing || costumeAsked.insert(viewer.currentFile()).second)) {
         std::vector<std::string> ids;
@@ -1297,8 +1299,6 @@ void AppContext::startLevel(size_t index) {
         q += "\nDownload " + std::string(ids.size() == 1 ? "it" : "them") + " now" + size + "?";
         // Never a dead end (Beta 7 review): "Play anyway" plays it as it loaded (the fallback look); Download (the first,
         // main button, like Welcome back) fetches the packs, and with a style missing goes back to the list until it arrives.
-        // Over the list it was opened from (review: not a bare level background): the hub / My Levels stays drawn behind.
-        askOverHub = levelsHub && (playFrom == PlayFrom::Levels || playFrom == PlayFrom::MyLevels);
         askYesNo(q, "Play anyway", "Download" + size, [this, ids, styleMissing](bool yes) {
             askOverHub = false;
             if (yes && packFetch.start(ids))
@@ -1306,6 +1306,9 @@ void AppContext::startLevel(size_t index) {
             if (yes && styleMissing) { backFromFailedLoad(); return; }  // its style comes first: back to the list meanwhile
             beginLevelPlay();
         }, mvr::kit::Icon::Cloud, /*yesFirst*/ true);
+        // Over the list it was opened from (review: not a bare level background): the hub / My Levels stays drawn behind.
+        // Set after askYesNo, which clears it for every other question.
+        askOverHub = levelsHub && (playFrom == PlayFrom::Levels || playFrom == PlayFrom::MyLevels);
         return;
     }
     beginLevelPlay();
@@ -1730,6 +1733,7 @@ void AppContext::importOldLevels() {
 void AppContext::askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then,
                           mvr::kit::Icon icon, bool yesFirst) {
     ask.open(q, no, yes, icon, yesFirst);
+    askOverHub = false;  // only the missing-pack question is drawn over the hub (startLevel sets it after this call)
     askThen = std::move(then);
     screen = ScreenId::Ask;
 }

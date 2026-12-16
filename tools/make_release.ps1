@@ -56,6 +56,12 @@ $repo = Split-Path $PSScriptRoot -Parent
 if (-not $WiiBuild) { $WiiBuild = "$repo\build\wii" }
 if (-not $WinBuild) { $WinBuild = "$repo\build" }
 if (-not $WiiUBuild) { $WiiUBuild = "$repo\build\wiiu" }
+# No package switch = every package (before the font check below, which asks which ones ship Noto: review Dec 16).
+if (-not ($Windows -or $Android -or $WiiU -or $N3DS -or $Wii)) {
+    $Windows = $Android = $WiiU = $true
+    $N3DS = Test-Path "$N3dsBuild\MultiverseRevival.cia"  # only when a 3DS build is there
+    $Wii = Test-Path "$WiiBuild\apps\MultiverseRevival\boot.dol"  # only when a Wii build is there
+}
 
 # Fonts for the world languages (engine/ui/Kit.cpp setTextLanguage): Noto in Resources/Font/Noto, Unifont beside it.
 $fontOut = "$repo\data\ours\Resources\Font"
@@ -94,11 +100,6 @@ if ($Base) {
     if (-not (Test-Path "$cardSrc\Resources\Sprite\AbilityFlag.sprite")) { throw "No $cardSrc\Resources\Sprite\AbilityFlag.sprite for the ability cards" }
     python -I "$repo\tools\make_ability_cards.py" $cardSrc - "$repo\data\ours\Resources\Sprite" | Out-Host
     if ($LASTEXITCODE) { throw 'make_ability_cards failed' }
-}
-if (-not ($Windows -or $Android -or $WiiU -or $N3DS -or $Wii)) {
-    $Windows = $Android = $WiiU = $true
-    $N3DS = Test-Path "$N3dsBuild\MultiverseRevival.cia"  # only when a 3DS build is there
-    $Wii = Test-Path "$WiiBuild\apps\MultiverseRevival\boot.dol"  # only when a Wii build is there
 }
 $ver = ([regex]'MVR_VERSION "([^"]+)"').Match((Get-Content "$repo\app\Version.h" -Raw)).Groups[1].Value
 $tag = ($ver -replace 'Beta (\d+)', 'Beta$1') -replace ' ', '-'  # "1.0 Beta 2" -> 1.0-Beta2
