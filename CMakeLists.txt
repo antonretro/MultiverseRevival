@@ -115,6 +115,7 @@ add_library(mvr_engine STATIC
     engine/ui/Anim.cpp
     engine/ui/Kit.cpp
     engine/ui/QrCode.cpp
+    engine/ui/FocusNav.cpp
     engine/ui/Loading.cpp
     engine/ui/IconFont.cpp
 )

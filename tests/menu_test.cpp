@@ -20,6 +20,7 @@
 #include "engine/platform/Screen.h"
 #include "engine/platform/Relaunch.h"
 #include "engine/ui/ButtonGlyph.h"
+#include "engine/ui/FocusNav.h"
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -59,6 +60,30 @@ int main(int, char**) {
         CHECK(worst < 0.25f, "Close hop: no frame moves more than a quarter unit (no visible steps)");
         CHECK(distinct > 60, "Close hop: sub-unit positions, not snapped to half units");
         CHECK(std::fabs(mvr::idleHop(1.0f / 60) - mvr::idleHop(0.0f)) < 0.05f, "Close hop: eases off the rest position (no hard bounce)");
+    }
+    {  // #1 (TV box test): D-pad focus goes to the nearest item that way on screen (engine/ui/FocusNav.h)
+        using mvr::kit::FRect;
+        using mvr::kit::NavDir;
+        using mvr::kit::nearestInDirection;
+        // A header (Back left, Search + Filter right), a 3 x 2 grid, a footer of 2 buttons, one hidden item.
+        const std::vector<FRect> it = {
+            {4, 4, 20, 10},                                   // 0 Back
+            {300, 4, 60, 10},   {370, 4, 20, 10},             // 1 Search, 2 Filter
+            {20, 40, 100, 60},  {140, 40, 100, 60}, {260, 40, 100, 60},   // 3 4 5
+            {20, 110, 100, 60}, {140, 110, 100, 60}, {260, 110, 100, 60}, // 6 7 8
+            {20, 200, 60, 12},  {300, 200, 60, 12},           // 9 Surprise me, 10 Reset
+            {}};                                              // 11 hidden
+        CHECK(nearestInDirection(it, 3, NavDir::Right) == 4 && nearestInDirection(it, 4, NavDir::Down) == 7,
+              "FocusNav: grid moves along its row / column");
+        CHECK(nearestInDirection(it, 5, NavDir::Right) == -1, "FocusNav: nothing that way = -1 (no wrap to the next row)");
+        CHECK(nearestInDirection(it, 6, NavDir::Down) == 9 && nearestInDirection(it, 8, NavDir::Down) == 10,
+              "FocusNav: Down from the grid's last row reaches the footer button below it");
+        CHECK(nearestInDirection(it, 9, NavDir::Left) == -1 && nearestInDirection(it, 9, NavDir::Right) == 10,
+              "FocusNav: the footer row never jumps to the top-left Back");
+        CHECK(nearestInDirection(it, 5, NavDir::Up) == 1 && nearestInDirection(it, 3, NavDir::Up) == 0,
+              "FocusNav: Up from the grid reaches the header item above it");
+        CHECK(nearestInDirection(it, 11, NavDir::Up) == -1 && nearestInDirection(it, 0, NavDir::Down) == 3,
+              "FocusNav: hidden items are skipped and never a start");
     }
     {  // N-12 (TV box test): Theme Packs' tabs and footer buttons are reachable with a remote (no Y / L / R)
         ThemePacksScreen tp;
