@@ -1801,8 +1801,9 @@ void Editor::drawDockDrag() {
     }
     uint32_t under = 0;
     bool anyUnder = false;
+    const uint32_t moving = pdrag_.moveWindow ? pdrag_.group : 0;  // the window under the pointer is the one moving
     for (const dock::Node* g : dock_->groups())
-        if (g->rc.contains(mouseX_, mouseY_)) { under = g->id; anyUnder = true; }
+        if (g->id != moving && g->rc.contains(mouseX_, mouseY_)) { under = g->id; anyUnder = true; }
     if (anyUnder || dock_->canvas().contains(mouseX_, mouseY_))
         for (const auto& [side, rc] : dock_->compass(under)) {
             const bool on = t.kind == dock::DropTarget::OnGroup && t.side == side;
@@ -1827,9 +1828,12 @@ void Editor::drawDockDrag() {
         kit::roundFill(r_, {x, y, w, h}, kit::rCard, kit::withAlpha(K().accent, 0.25f));
         kit::roundFrame(r_, {x, y, w, h}, kit::rCard, 1, K().accent);
     }
-    // the ghost: 60% opacity, e3, tilted by speed (a slight offset here)
-    const kit::FRect ghost{static_cast<float>(mouseX_ - pdrag_.offX), static_cast<float>(mouseY_ - pdrag_.offY),
-                           static_cast<float>(std::min(pdrag_.w, 120)), static_cast<float>(std::min(pdrag_.h, 90))};
+    if (pdrag_.moveWindow) return;  // the window itself follows the pointer
+    // the ghost: 60% opacity, e3, held at the grab point (its header stays under the pointer, however wide the panel)
+    const int gw = std::min(pdrag_.w, 120), gh = std::min(pdrag_.h, 90);
+    const kit::FRect ghost{static_cast<float>(mouseX_ - std::min(pdrag_.offX, gw - 12)),
+                           static_cast<float>(mouseY_ - std::min(pdrag_.offY, dock::Layout::kHeader - 2)), static_cast<float>(gw),
+                           static_cast<float>(gh)};
     kit::Opacity op(0.6f);
     kit::shadow(r_, ghost, kit::rWindow, 3);
     kit::roundFill(r_, ghost.scaled(0.98f), kit::rWindow, K().panel);
@@ -1944,8 +1948,19 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         mouseX_ = e.motion.x;
         mouseY_ = e.motion.y;
         if (pdrag_.down) {
-            if (!pdrag_.lifted && (std::abs(mouseX_ - pdrag_.x0) > 4 || std::abs(mouseY_ - pdrag_.y0) > 4)) pdrag_.lifted = true;
-            if (pdrag_.lifted) pdrag_.target = dock_->dropAt(mouseX_, mouseY_, pdrag_.panel);
+            // GH-20 (docking felt glitchy): a click that wobbles a few pixels is still a click, a floating window moves
+            // with the pointer instead of a ghost, and letting go over the panel's own docked group changes nothing.
+            if (!pdrag_.lifted && (std::abs(mouseX_ - pdrag_.x0) > 6 || std::abs(mouseY_ - pdrag_.y0) > 6)) pdrag_.lifted = true;
+            if (pdrag_.lifted) {
+                if (pdrag_.moveWindow) {
+                    dock_->moveFloating(pdrag_.group, mouseX_ - pdrag_.offX, mouseY_ - pdrag_.offY);
+                    dockDirty_ = true;
+                }
+                pdrag_.target = dock_->dropAt(mouseX_, mouseY_, pdrag_.panel, pdrag_.moveWindow ? pdrag_.group : 0);
+                if (!pdrag_.moveWindow && pdrag_.target.kind == dock::DropTarget::Float)
+                    if (const dock::Node* g = dock_->groupById(pdrag_.group); g && !dock_->isFloating(g) && g->rc.contains(mouseX_, mouseY_))
+                        pdrag_.target = {};  // still over where it came from: no change
+            }
             return true;
         }
         if (splitDragId_) {
@@ -2001,11 +2016,27 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
             const bool lifted = pdrag_.lifted;
             pdrag_.down = false;
             pdrag_.lifted = false;
-            if (lifted) {
-                const dock::Rect fr{x - pdrag_.offX, y - pdrag_.offY, std::max(120, std::min(pdrag_.w, 160)), std::max(90, std::min(pdrag_.h, 200))};
+            if (lifted && pdrag_.moveWindow) {
+                // The window was moved live. Dropped on a target: dock the whole window there (every tab, same order).
                 dock::Node* g = dock_->groupById(pdrag_.group);
-                if (pdrag_.target.kind == dock::DropTarget::Float && g && dock_->isFloating(g) && g->tabs.size() == 1) dock_->moveFloating(g->id, fr.x, fr.y);
-                else dock_->apply(pdrag_.target, pdrag_.panel, fr);
+                const dock::DropTarget::Kind k = pdrag_.target.kind;
+                if (g && (k == dock::DropTarget::OnGroup || k == dock::DropTarget::Edge)) {
+                    const std::vector<dock::Panel> tabs = g->tabs;
+                    const dock::Panel shownPanel = tabs[static_cast<size_t>(std::clamp(g->active, 0, static_cast<int>(tabs.size()) - 1))];
+                    if (dock_->apply(pdrag_.target, tabs.front(), {})) {
+                        for (size_t i = 1; i < tabs.size(); ++i)
+                            if (dock::Node* to = dock_->groupOf(tabs.front())) dock_->dockTo(tabs[i], to->id, dock::Side::Centre);
+                        dock_->activate(shownPanel);
+                        sfx(UiSfx::Dock);
+                    }
+                }
+                dockDirty_ = true;
+                saveUiPrefs();
+            } else if (lifted && pdrag_.target.kind != dock::DropTarget::None) {
+                // A torn-off window opens under the pointer where the ghost was (the grab point kept inside it).
+                const int fw = std::max(120, std::min(pdrag_.w, 160)), fh = std::max(90, std::min(pdrag_.h, 200));
+                const dock::Rect fr{x - std::min(pdrag_.offX, fw - 12), y - std::min(pdrag_.offY, dock::Layout::kHeader - 2), fw, fh};
+                dock_->apply(pdrag_.target, pdrag_.panel, fr);
                 dockDirty_ = true;
                 sfx(UiSfx::Dock);
                 saveUiPrefs();
@@ -2282,6 +2313,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
             pdrag_.down = true;
             pdrag_.panel = p;
             pdrag_.group = gid;
+            pdrag_.moveWindow = dock_->isFloating(g) && g->tabs.size() == 1;  // a lone tab moves its window
             pdrag_.x0 = x;
             pdrag_.y0 = y;
             pdrag_.offX = x - g->rc.x;
@@ -2304,6 +2336,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
                 pdrag_.down = true;
                 pdrag_.panel = g->tabs[static_cast<size_t>(g->active)];
                 pdrag_.group = g->id;
+                pdrag_.moveWindow = dock_->isFloating(g);  // the empty header moves a floating window, every tab
                 pdrag_.x0 = x;
                 pdrag_.y0 = y;
                 pdrag_.offX = x - g->rc.x;

@@ -643,6 +643,7 @@ private:
     // --- the D7 shell ---
     struct PanelDrag {
         bool down = false, lifted = false;
+        bool moveWindow = false;  // a floating window dragged by its header: the window itself follows the pointer
         dock::Panel panel = dock::Panel::Palette;
         uint32_t group = 0;
         int x0 = 0, y0 = 0, offX = 0, offY = 0, w = 0, h = 0;

@@ -523,6 +523,43 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const uint32_t props = d.groupOf(dock::Panel::Properties)->id;
         CHECK(d.dockTo(dock::Panel::History, props, dock::Side::Centre) && d.groupOf(dock::Panel::History) == d.groupOf(dock::Panel::Properties),
               "Dock: drop it on Properties as a tab");
+        {  // GH-20 (moving / docking felt glitchy), with the real mouse
+            int tx = 0, ty = 0;
+            // A small wobble on a docked tab is a click: the panel stays docked.
+            ed.renderUi();
+            CHECK(ed.findButton("ptab:Properties", tx, ty), "GH-20: the Properties tab");
+            const dock::Node* pg = d.groupOf(dock::Panel::Properties);
+            const bool wasDocked = pg && !d.isFloating(pg);
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 4, ty + 2));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 9, ty + 3));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, tx + 9, ty + 3));
+            pg = d.groupOf(dock::Panel::Properties);
+            CHECK(wasDocked && pg && !d.isFloating(pg), "GH-20: a small drag on a docked tab doesn't tear the panel off");
+            // A floating window follows the pointer while it is dragged (no ghost) and stays where it is let go.
+            CHECK(d.toggleFloat(dock::Panel::History), "GH-20: float History");
+            ed.renderUi();
+            const dock::Node* fg = d.groupOf(dock::Panel::History);
+            const dock::Rect r0 = fg ? fg->rc : dock::Rect{};
+            CHECK(ed.findButton("ptab:History", tx, ty), "GH-20: the floating History tab");
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 15, ty + 10));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 30, ty + 20));
+            fg = d.groupOf(dock::Panel::History);
+            const bool live = fg && d.isFloating(fg) && fg->rc.x > r0.x && fg->rc.y > r0.y;
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, tx + 30, ty + 20));
+            fg = d.groupOf(dock::Panel::History);
+            CHECK(live && fg && d.isFloating(fg) && fg->rc.x > r0.x, "GH-20: a floating window moves with the pointer and stays there");
+            // Let go on the right window edge: the window docks there.
+            ed.renderUi();
+            CHECK(ed.findButton("ptab:History", tx, ty), "GH-20: the moved History tab");
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 20, ty));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, screenLayout().uiW - 1, ty));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, screenLayout().uiW - 1, ty));
+            fg = d.groupOf(dock::Panel::History);
+            CHECK(fg && !d.isFloating(fg), "GH-20: a window let go on the right edge docks there");
+        }
         CHECK(!d.remove(dock::Panel::Palette) || !d.shown(dock::Panel::Palette), "Close the palette panel");
         ed.setShellPreset(0);  // Window > Reset layout
         ed.renderUi();
