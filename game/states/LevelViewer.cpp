@@ -497,7 +497,9 @@ void LevelViewer::setupLevel() {
     // Toad of its own): never the Blue Toad standing in for him (release coordinator, Dec 14). Wonder: Mario, Luigi and Blue
     // Toad only (Anthony's Wonder cast rule).
     {
-        const std::string liftKey = style + "|" + base + "|" + playStyle;
+        // The mount count is in the key: a pack mounted live (a download, a .mvrpack) can bring hero sheets (Toad for the base
+        // CandyArcade), so the roster is worked out again instead of keeping "no Toad" until a restart.
+        const std::string liftKey = style + "|" + base + "|" + playStyle + "|" + std::to_string(vfs::addonCount());
         auto lit = heroLifts_.find(liftKey);
         if (lit == heroLifts_.end()) {
             HeroLift lift;
@@ -3256,7 +3258,8 @@ std::string LevelViewer::stageCharacter() const {
 void LevelViewer::loadPlayerSprites() {
     // The character in play: stageCharacter() (the choice, limited by the stage, the style and the roster).
     character_ = stageCharacter();
-    const nlohmann::json& tj = themeSettings_.raw();
+    static const nlohmann::json kNoStyleSettings = nlohmann::json::object();  // a style with no folder here (pack not installed)
+    const nlohmann::json& tj = themeSettings_.raw().is_object() ? themeSettings_.raw() : kNoStyleSettings;
     // Legacy / Mario-designed levels give all characters Mario's exact physics by default so Luigi/Toad don't break
     // Mario-tuned jumps. Character-specific stages (PlayableCharacters restricting to Luigi/Toad without Mario) or
     // levels opting in via "MVRCharacterPhysics": true use each character's unique physics (Anthony).

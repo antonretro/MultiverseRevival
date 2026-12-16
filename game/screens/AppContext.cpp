@@ -621,6 +621,11 @@ void AppContext::tickPackFileAsk() {
                 std::none_of(packsAwaitingNeeds.begin(), packsAwaitingNeeds.end(),
                              [&](const LaunchArgs::PackNeeds& w) { return w.dest == n.dest; }))
                 packsAwaitingNeeds.push_back(n);
+            if (missingPacks(n.needs).empty()) {  // its needs came meanwhile (a download elsewhere): mount it now if it waits
+                const std::string said = mountPacksAwaitingNeeds();
+                if (said.size() > 1) gameToasts.push(said.substr(1), false);
+                continue;
+            }
             if (askPackNeeds(n)) return;  // one question at a time; the next one on a later tick
         }
         return;
@@ -701,7 +706,13 @@ void AppContext::tickPackFileJobs() {
         // title offers what it needs, and the pack is mounted when that download finishes (mountPacksAwaitingNeeds).
         const bool complete = missingPacks(r.needs).empty();
         if (!complete) {
-            args.packFileNeeds.push_back({r.name, r.needs, r.waiting ? std::filesystem::path() : r.dest, r.id, r.version});
+            const LaunchArgs::PackNeeds n{r.name, r.needs, r.waiting ? std::filesystem::path() : r.dest, r.id, r.version};
+            args.packFileNeeds.push_back(n);
+            // Waiting from now, not only once the title asks (review): a download made on the Theme Packs screen before
+            // going back mounts it too (mountPacksAwaitingNeeds), instead of the title finding the needs met and dropping it.
+            if (!n.dest.empty() && std::none_of(packsAwaitingNeeds.begin(), packsAwaitingNeeds.end(),
+                                                [&](const LaunchArgs::PackNeeds& w) { return w.dest == n.dest; }))
+                packsAwaitingNeeds.push_back(n);
             gameToasts.push("Installed " + r.name + " from file.", false);
             continue;
         }
@@ -1223,7 +1234,9 @@ void AppContext::startLevel(size_t index) {
     // Beta 7 missing-pack prompt (Anthony): each pack the level uses that is not installed, marked Needed (its style: the
     // level can't play without it) or Optional (a costume: looks only, the level plays without it, no costume shown).
     // Asked once per level file; Download fetches them from the server (PackFetch, mounted as each arrives).
-    const std::string style = viewer.level().gameTheme;
+    // No GameTheme key (most Discord levels: only GameThemeUUID "SMB-IS-SFMB-DEFAULT-THEME") = SMB, as everywhere else
+    // (LevelViewer setupLevel / saveLevelAs): before, those never asked and played blank in the base game.
+    const std::string style = viewer.level().gameTheme.empty() ? std::string("SMB") : viewer.level().gameTheme;
     // Truly absent only (Beta 7 review): no folder for it AND the server's signed list (the last one cached) offers it as a
     // pack. A built-in style, or a name that played before through a fallback, never asks.
     bool styleMissing = false;
@@ -1777,8 +1790,12 @@ void AppContext::openOptions(ScreenId from) {
         options.yellowToadAvailable = true;  // from the title: he plays in every style with his art
         // Beta 7 base game: no installed style has a Toad sheet (CandyArcade ships without them) until a style pack brings one.
         // Not cached, so the Toads come back right after a pack install; the first sheet found ends the look.
+        // Where LevelViewer's roster lift looks too: each style's own sheets (a borrowed hero folder, NSMBWii for NSMBW, is a
+        // style of its own here) and the shared Resources/Sprite of every data folder (SMBLL borrows from it).
         bool toadAny = false;
-        {
+        for (const std::string& root : args.dataDirs)
+            if (mvr::vfs::exists(fs::path(root) / "Resources" / "Sprite" / "ToadSmall.sprite")) { toadAny = true; break; }
+        if (!toadAny) {
             const StyleCatalog& cat = viewer.catalog();
             for (const std::string& style : cat.styles()) {
                 for (const std::string& dir : cat.spriteDirs(style))

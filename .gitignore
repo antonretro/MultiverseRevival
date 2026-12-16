@@ -79,6 +79,8 @@ tests/padwalk/*.bmp
 # World-language fonts (OFL, shipped through the data pak, never git): Noto Sans CJK / Arabic, Unifont
 data/ours/Resources/Font/NotoSans*
 data/ours/Resources/Font/unifont*
+data/ours/Resources/Font/Unifont-LICENSE.txt
+data/ours/Resources/Font/Noto/
 # Nintendo-derived pictures (built from SMB1 / Hotel Mario art): local only
 data/ours/Resources/Sprite/Costumes/Costume1001.*
 data/ours/Resources/Sprite/Costumes/Costume167.*
