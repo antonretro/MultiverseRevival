@@ -302,8 +302,9 @@ struct StageCamera {
         }
         // Never lose him: feet stay within kKeepTop..kKeepBottom of the view whatever the speed.
         const double keepLo = py - viewH * kKeepBottom, keepHi = py - viewH * kKeepTop;
-        if (y < keepLo) { y = keepLo; if (velY < 0) velY = 0; }
-        else if (y > keepHi && canGoDown) { y = keepHi; if (velY > 0) velY = 0; }
+        // Moving the view down (y up) is the only direction CanGoDown locks: a fall into a pit must not drag it past the lock.
+        if (y < keepLo && canGoDown) { y = keepLo; if (velY < 0) velY = 0; }
+        else if (y > keepHi) { y = keepHi; if (velY > 0) velY = 0; }
     }
     // Horizontal look-ahead (ours; the parity exception above), one tick, no auto-scroll. Shared by the Revival camera and
     // the default (Original-vertical) camera, so both keep the same room ahead.

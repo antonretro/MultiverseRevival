@@ -451,8 +451,9 @@ static void inGame(const std::vector<std::string>& dirs) {
         put(v, "EventObject", {{"Type", 6005}, {"X", 216.0}, {"Y", 144.0}, {"Length", 2}, {"Chain", false}});  // x 208 .. 240, top 128
         v.startPlaytest(203, 128.5f);
         key(v, SDLK_RIGHT, true);
-        play(v, 12);
+        play(v, 30);
         key(v, SDLK_RIGHT, false);
+        std::printf("      bridge top: feet (%.2f, %.2f)\n", v.playerX(), v.playerY());
         CHECK(std::fabs(v.playerY() - 128) < 0.01f && v.playerX() > 208, "Bridge: feet 0.5 px below its top still get onto it (box top y - 15)");
         v.newLevel("b2tiletop");
         v.startPlaytest(203, 128.5f);

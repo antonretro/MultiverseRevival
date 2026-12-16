@@ -360,6 +360,26 @@ int main(int argc, char** argv) {
                 CHECK(ys.back() < base - 150, "N-18: climbing 16 tiles up (256 px; ~89 px of it inside the band), the view follows him up");
                 CHECK(maxStep < 4.0 && worstTop >= StageCamera::kKeepTop - 0.01, "N-18: the follow is smooth (no step over 4 px) and keeps him in view");
             }
+            // Review (batch 2): "CanGoDown": false locks the view against moving down, the keep-in-view limit included. A fall
+            // into a pit (feet far past the view's bottom) must leave the view where it was; climbing above it still follows.
+            {
+                StageCamera st;
+                st.levelW = 256 * 16;
+                st.levelH = 1600;
+                st.canGoDown = false;
+                st.startRevival(1000, 800, 1);
+                const double base = st.y;
+                double py = 800, vy = 0, lowest = base;
+                for (int i = 0; i < 180; ++i) {  // falling from the ground into a pit, 4 px per tick at most
+                    vy = std::min(vy + 0.3, 4.0);
+                    py += vy;
+                    st.followRevival(1000, py, 0, false, vy);
+                    lowest = std::max(lowest, st.y);
+                }
+                CHECK(lowest <= base + 1e-9, "CanGoDown off: a fall into a pit never moves the view down (keep-in-view limit too)");
+                for (int i = 0; i < 240; ++i) st.followRevival(1000, base + st.viewH * 0.05, 0, true, 0);  // standing high up
+                CHECK(st.y < base, "CanGoDown off: the view still follows him up");
+            }
         }
         {
             StageCamera c;  // look-ahead: Mario behind the middle in his walk direction
@@ -381,8 +401,8 @@ int main(int argc, char** argv) {
             run(c, px, py, vx, -2, 40, 352, nullptr, &jy);  // land 3 tiles higher
             std::vector<double> settle;
             run(c, px, py, vx, -2, 120, -1, nullptr, &settle);
-            CHECK(std::fabs(c.y - (352 - 240 * StageCamera::kFeetAt)) < 1.0 && smooth(settle),
-                  "Landing higher: the camera eases up to the new ground, smoothly");
+            // N-18 (Anthony #67 band): a landing 3 tiles higher stays inside the band, so the view holds (it used to re-centre).
+            CHECK(std::fabs(c.y - y0) < 0.5 && smooth(settle), "N-18: landing 3 tiles higher keeps the view (feet still inside the band)");
         }
         {
             StageCamera c;  // CanGoBack off
