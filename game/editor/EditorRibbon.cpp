@@ -366,6 +366,30 @@ int Editor::ribbonVisiblePaletteCells() const {
 
 void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float s, bool on) {
     const std::string id = baseId(rawId);
+    // Classic colour theme: neoarc's own ribbon icons (MarioMapEditor.exe RT_BITMAP 383 = 32 px, 384 = 16 px, 31 icons
+    // each, extracted by tools/extract_mapeditor_icons.py). Some show Mario / a Goomba, so the sheets ship in Mario Core
+    // (Data/Demo 2.1 Resources/Sprite), never in the base game; without them the Phosphor icons below stay.
+    if (edlook::index() == edlook::Classic) {
+        static const std::map<std::string, int> kOriginal = {
+            {"new", 0}, {"open", 1}, {"save", 2}, {"saveas", 3}, {"objects", 6}, {"settings", 7}, {"import", 8},
+            {"exportclassic", 9}, {"uploadcode", 9}, {"teststart", 10}, {"test", 11}, {"inputs", 13}, {"trail", 14},
+            {"ingame", 15}, {"undo", 16}, {"redo", 17}, {"manage", 18}, {"select", 19}, {"erase", 20}, {"theme", 21},
+            {"prefs", 22}, {"about", 23}, {"boundary", 27}};
+        const auto it = kOriginal.find(id);
+        TextureCache* tc = viewer_.textures();
+        const bool big = s >= 10.0f;
+        if (it != kOriginal.end() && tc) {
+            if (SDL_Texture* sheet = tc->get(big ? "MapEditorIcons32" : "MapEditorIcons16")) {
+                const int px = big ? 32 : 16;
+                const SDL_Rect src{it->second * px, 0, px, px};
+                const float d = s * 1.2f;  // the Phosphor icons' size
+                const SDL_FRect dst{cx - d / 2.0f, cy - d / 2.0f, d, d};
+                SDL_SetTextureAlphaMod(sheet, 255);
+                SDL_RenderCopyF(r_, sheet, &src, &dst);
+                return;
+            }
+        }
+    }
     const kit::Argb ink = on ? K().accentText : K().icon, acc = on ? K().accentText : K().accent;
     if (id.rfind("lock", 0) == 0) { kit::icon(r_, kit::Icon::Lock, cx, cy, s * 1.15f, on ? ink : K().iconOff, on); return; }
     // Phosphor when its font is there; without it (a damaged / partial install) our own drawings below, never a blank button.
