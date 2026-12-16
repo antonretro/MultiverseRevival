@@ -776,8 +776,12 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
         s = std::min(1.0f, availH / std::max(1.0f, by1 - by0));  // smooth: any size that fits, no stepping
     } else if (cs >= 1.5f) {
         // Whole screen pixels per logo pixel: the largest whole number that fits (never above 1 u per logo pixel).
+        // N-22 (TV box test: "the cards cover the logo" at 1080p): never over the space. The old "up to 12 % over rather
+        // than a big shrink" pushed the logo's bottom into the mode cards (raised when focused) at large UI sizes. When not
+        // even 1 screen pixel per logo pixel fits, it shrinks smoothly instead of overflowing.
         const float fit = std::min(1.0f, availH / std::max(1.0f, by1 - by0));
-        s = std::max(1.0f, std::floor(fit * cs * 1.12f)) / cs;  // up to 12 % over the space rather than a big shrink
+        const float whole = std::floor(fit * cs + 0.001f);
+        s = whole >= 1.0f ? whole / cs : fit;
     } else {
         for (float c : {1.0f, 0.75f, 0.5f}) {
             s = c;
