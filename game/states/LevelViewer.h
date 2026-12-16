@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <set>
+#include <tuple>
 #include <map>
 #include <cmath>
 #include <filesystem>
@@ -300,6 +301,9 @@ public:
     bool goalSequenceRunning() const { return goal_ != Goal::None; }  // the flagpole slide / walk / tally (the editor's bot does not call that "stuck")
     const std::string& chosenCharacter() const { return chosenCharacter_; }  // the choice before the style's limit (the editor's bot gives it back)
     bool characterAvailable(const std::string& name) const;  // Peach only where the style has a real Peach sheet
+    // Real Yellow Toad art in these hero folders (game lookup order): a Blue Toad there, and his sheet not a copy of it.
+    // Public and static for the tests (b65_play_proof).
+    static bool realYellowToadArt(const std::vector<std::string>& dirs);
     // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
     std::string stageCharacter() const;
     std::vector<std::string> stageListedCharacters() const;  // the stage's "PlayableCharacters" names (empty = anyone)
@@ -391,6 +395,7 @@ public:
     void openStyleSample(const std::string& style, const std::string& theme = "") { loadPreviewStage(style, theme.empty() ? previewThemes(style).front() : theme); }  // theme: dev shots (MVR_SHOT_THEME)
     void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
     bool styleHasBanner(Hud::Banner b) const { return styleHud_.hasOwnBanner(b); }  // else ResultBanner draws letters
+    unsigned hudLetterOutlineForTests() const { return styleHud_.letterOutline(); }  // row 160: the words' outline colour
     // The HUD's bottom status bar height (HUD units) while renderHud draws one (SMB3 / SMA4 per-game look), else 0. The app
     // puts it in ScreenLayout::bottomBarUnits before each world pass, so the view ends above the bar (bug #114).
     int hudBottomBarUnits() const {
@@ -463,6 +468,7 @@ public:
     const std::vector<std::string>& styleSpriteDirs() const { return styleSpriteDirs_; }
     const std::string& themeName() const { return level_.theme; }
     const std::string& styleName() const { return level_.gameTheme; }
+    uint64_t texturesGeneration() const { return texturesGen_; }  // bumps when the style's textures are replaced (caches key on it)
     const std::vector<std::string>& dataDirs() const { return dataDirs_; }
     // Editor "Hide from screen": skip drawing tiles / objects.
     void setHidden(bool tiles, bool objects) { hideTiles_ = tiles; hideObjects_ = objects; }
@@ -547,6 +553,18 @@ public:
     void saveLevelJson(const std::string& path);
     // Draws tile `id` from the open theme's tile sheet at screen (x, y) (16x16); false if the sheet lacks it.
     bool drawTile(uint16_t id, int x, int y);
+    // A palette icon sample of a tile platform (1013 Island, 1019 Mushroom Island ...): its cells as the game builds them, 3 wide
+    // and 2 tall at the stage's top-left (Beta 6.5 row 154: the icon is the platform's own art). Empty for other types.
+    std::vector<struct PlatformCell> platformIconCells(int type) const;
+    // Beta 6.5 row 159 (platform art = icon): Lift 6003, Sky Lift 6010, Boss Bridge 6005 and River Bridge 1016 draw the style's
+    // own MapObject frames / tiles. A pack whose DesignPalette cell shows other art (fan NSMBW: blue squares for its cyan-ball
+    // Sky Lift, a fence for its orange River Bridge, pillars for its blue Boss Bridge) gets the icon from the drawn art instead.
+    // `cell`: the 32 x 32 ARGB8888 palette cell. True when under half of its colours are in the drawn art, or under half of
+    // the art's colours in it (a redrawn but faithful icon, like the fan NSMBW yellow Lift, keeps its cell).
+    bool platformIconFromArt(int type, const std::vector<uint32_t>& cell);
+    // That icon: the MapObject frames (Lift 8 9 10, Sky Lift / Boss Bridge their piece x3) side by side, fitted in a `size`
+    // square at (x, y) (size <= 0: at 1x from (x, y)). River Bridge uses platformIconCells. False when the sheet lacks the frames.
+    bool drawPlatformArtIcon(int type, float x, float y, float size);
     // A tile the level's own sheet has no picture for (a blank cell, or an id past the sheet's end like the Marimba Block
     // 256 in a 16-row sheet): the first sheet in the fallback chain that has one (Anthony: "do they have Wii? then just
     // use them"). NSMB family (NSMBU, NSMBWii, NSMBR, NSMB): the sibling styles in that order, then the shared Demo 2.1 /
@@ -582,6 +600,7 @@ public:
             {"PipeBody / PipeHorz, Bill Blaster tops", 33},
             {"band Low: hazards (Thwomp, Podoboo, RotoDisc...) 36, NPCs 39, gizmos / events 46", 36},
             {"lifts and platforms", 46},
+            {"level text 6009 without IsFront (event default)", 46},
             {"items, coins, Goal Post bar", 47},
             {"band Enemy: enemy classes outside enemies_ (Wiggler 58)", 58},
             {"enemies, the enemy on Yoshi's tongue", 59},
@@ -704,6 +723,12 @@ public:
     int keyCoinMax() const { return keyCoinMax_; }  // KeyCoins this stage held when it loaded
     bool pairUnlockedForTest(int stage, int pair) const { return doorUnlocked(stage, pair); }
     int keysFlying() const { return static_cast<int>(keyFlights_.size()); }
+    bool keyFlightAt(size_t i, float& x, float& y) const {  // tests: where flying key i is
+        if (i >= keyFlights_.size()) return false;
+        x = keyFlights_[i].x(); y = keyFlights_[i].y();
+        return true;
+    }
+    bool heldKeyAt(int i, float& x, float& y) const { return i < keys_ && keyTrail_.keyAt(i, x, y); }  // tests: trailing key i
 
     // Testing / tools: hand Mario keys (the real pickup is a block item 2025, awkward to stage in a unit test).
     void giveKeys(int n) { keys_ += n; if (keys_ < 0) keys_ = 0; }
@@ -827,6 +852,7 @@ private:
     std::string chosenCharacter_ = "Mario";  // GameConfig choice
     std::string character_ = "Mario";        // in play: the choice, or Mario when the style does not allow it
     int enemySpriteVersion_ = 2;            // ThemeSettings "EnemySpriteVersion" (frame layout of Enemy.sprite)
+    int itemSpriteVersion_ = 2;             // ThemeSettings "ItemSpriteVersion": 2 = I_<Name> item sheets (itemSheet)
     void loadPlayerSprites();
     void warmFormSheet();
     SpriteSheet loadCharacterSheet(const char* marioSheet, const std::string& who = std::string());  // the character's sheet of that Mario sheet name (who: default the current character)
@@ -949,6 +975,7 @@ private:
     struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
                       bool overGround = false; int obj = -1; int layer = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
+    std::set<std::tuple<int, int, int>> pipeObjCells_;  // (tx, ty, obj) of pipeTiles_, rebuilt with them (row 170 passesThrough)
     std::vector<PipeTile> pipeRoots_;  // vertical pipe bodies one cell into the ground (drawPipeRoots), made in buildStructures
     std::string sharedPipeFile_;     // the first Demo 2.1-order Pipe.png in the data folders (the ramps for generated colours); only
     bool sharedPipeTried_ = false;   // this folder search is sticky, the per-style fallback is decided in pipeArt_
@@ -1046,9 +1073,25 @@ private:
     bool goalAllowed();
     void updateClearConditions();  // each play tick: ground contact, Enemy-class defeats, the feedback timers
     int keyCoinCur_ = 0, keyCoinMax_ = 0;  // KeyCoin (2024): "CurKeyCoin: %d / Max: %d" (ControllableObject, 7.8) [C]
-    std::vector<KeyFlight> keyFlights_;  // keys on their way to a locked door (DoorKey.h)
+    std::vector<KeyFlight> keyFlights_;  // keys in flight (DoorKey.h): Demo 2.1's last-KeyCoin key to Mario, or v7.8's to a door
     void updateKeyFlights();
     void drawKeyFlights(int cx, int cy);
+    KeyTrail keyTrail_;       // held keys follow Mario (Demo 2.1 DoorKey follow tick, DoorKey.h)
+    int keyTrailStage_ = -1;  // the trail is in this stage's coordinates; a stage change starts it again
+    float keyTrailLastX_ = 0, keyTrailLastY_ = 0;  // Mario last tick: a jump of 3+ tiles (a teleport, a same-stage pipe) restarts it
+    void updateKeyTrail();
+    void drawKeyTrail(int cx, int cy);
+    void countKeyCoin(float x, float y, int id);  // a KeyCoin was collected at (x, y): count it; the last one makes the key
+    // KeyCoins are one-shot per level [I] (review: a sub-area trip reloaded them and made a 2nd key). id = the block index
+    // (ty * width + tx) for one out of a block, -(1 + its tile index) for a placed one. Kept until resetDoors (death, restart).
+    std::set<std::pair<int, int>> keyCoinsTaken_;  // {stage, id}
+    std::map<int, int> wingedKeyOrigin_;  // a winged KeyCoin out of a block: its placed tile index -> the block index
+    // A placed KeyCoin's id (call before popUp: it moves the coin's start); a winged one out of a block keeps its block's id.
+    int keyIdOf(const Item& it) const {
+        const int tile = it.blockTy() * level_.widthTiles + it.blockTx();
+        if (auto o = wingedKeyOrigin_.find(tile); o != wingedKeyOrigin_.end()) return o->second;
+        return -(1 + tile);
+    }
     void unlockDoorWithKey(int pair, int farStage);  // a used key opens the pair here and its far end (LevelViewerDoors.cpp)
     bool pSwitchArmed_ = true, prevUp_ = false;
     PBlockSystem pBlocks_;  // P Block 81 -> 80 while the P timer runs (B14, StageTiles.h)
@@ -1204,6 +1247,7 @@ private:
     TextureCache::Found tileLookup_;     // how the tile sheet was found
     bool hdTextures_ = false;
     const ESheet* enemySheet(int type);              // E_<Name>.sprite for a type id, or nullptr
+    const ESheet* itemSheet(int type);               // I_<Name>.sprite for an item type id (ItemSpriteVersion 2), or nullptr
     std::unordered_map<int, ESheet> enemySheets_;
     // Pictures of E_ sheets borrowed from a sibling HD style (enemySheet): one cache per borrowed folder, cleared with
     // enemySheets_.
@@ -1227,6 +1271,7 @@ private:
     std::string semiIconKey_;
     int semiIconSubType_ = 0;
     std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders
+    std::vector<std::string> itemSpriteDirs_;        // the same, only the version each takes its settings from (I_ sheets)
     uint64_t tick_ = 0;
 
     // Enemies with behaviour (Goomba, Koopas). Other enemy types are still drawn statically.
@@ -1672,7 +1717,8 @@ private:
     PlatformState plat_;
     static bool isPlatformObject(const std::string& group, int type);
     void addPlatformCells(const nlohmann::json& o);
-    std::vector<struct PlatformCell> platformCellsOf(const nlohmann::json& o) const;  // game/objects/Platforms.h, no side effects
+    // game/objects/Platforms.h, no side effects. blankGrid: against an empty 16-tall stage, not this level's tiles (icons).
+    std::vector<struct PlatformCell> platformCellsOf(const nlohmann::json& o, bool blankGrid = false) const;
     void spawnPlatforms();
     void updatePlatforms();  // after Mario's tick: lifts move, carry him and catch him from above
     void drawPlatforms(int cx, int cy);
@@ -1727,6 +1773,7 @@ public:
         if (content == 2024) ++keyCoinMax_;  // the real count is made when the stage loads
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
+    void testWingBlockItem(int tx, int ty) { wingedBlockItems_[ty * level_.widthTiles + tx] = true; }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
     // A thrown POW dropped from half a tile up (tests).
     void testPowSlam(size_t i) { if (i < b3_.powBlocks.size()) { PowBlock& p = b3_.powBlocks[i]; p.setPosition(p.x(), p.y() - 8.0f); p.throwBlock(0.0f, 1.0f, true); } }

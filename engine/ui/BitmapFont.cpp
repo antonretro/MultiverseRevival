@@ -345,14 +345,14 @@ void BitmapFont::setOutlineEnabled(bool on) { gOutlineEnabled = on; }
 bool BitmapFont::outlineEnabled() { return gOutlineEnabled; }
 
 void BitmapFont::draw(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y, unsigned argb,
-                      Align align, Style style) const {
+                      Align align, Style style, unsigned outlineArgb) const {
     if (style == Style::Outline && !gOutlineEnabled) style = Style::Shadow;
     if (style == Style::Shadow) {
         drawRun(r, tex, text, x + 1, y + 1, kShadowArgb, align);
     } else if (style == Style::Outline) {
         // The outline keeps the text's own alpha (faded text gets a faded outline).
         const unsigned a = argb >> 24;
-        const unsigned outline = ((a ? a : 0xFFu) << 24) | (kOutlineArgb & 0xFFFFFFu);
+        const unsigned outline = ((a ? a : 0xFFu) << 24) | (outlineArgb & 0xFFFFFFu);
         if (!drawOutlineRun(r, tex, text, x, y, outline, align))
             for (int dy = -1; dy <= 1; ++dy)
                 for (int dx = -1; dx <= 1; ++dx)

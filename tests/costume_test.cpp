@@ -308,9 +308,13 @@ int main(int argc, char** argv) {
             costume::Sheet sh;
             if (!costume::load(dirs, id, sh)) continue;
             costume::IdleCheck c = costume::checkIdle(sh);
-            if (c.ok) { const costume::DrawOffset o = costume::drawOffset(id); c.feetErr += o.dy; c.centreErr += o.dx; }  // after its draw offset
+            if (c.ok) { const costume::DrawOffset o = costume::drawOffsetFor(sh); c.feetErr += o.dy; c.centreErr += o.dx; }  // after its draw offset
             if (!c.ok) { ++unreadable; std::printf("      costume %d Idle unreadable%s", id, "\n"); continue; }
-            if (std::fabs(c.feetErr) > 1.0f) { ++feetBad; std::printf("      costume %d feet %+.0f rows from the ground line (frame %dx%d)%s", id, c.feetErr, c.frameW, c.frameH, "\n"); }
+            // Beta 6.5 #35: a shared-layout costume stands exactly on the line (it hovered 1 px, inside the old 1 px slack).
+            if (!sh.ownLayout && costume::drawOffset(id).dy == 0 && std::fabs(c.feetErr) > 0.0f) {
+                ++feetBad;
+                std::printf("      costume %d (shared layout) feet %+.0f rows from the ground line%s", id, c.feetErr, "\n");
+            } else if (std::fabs(c.feetErr) > 1.0f) { ++feetBad; std::printf("      costume %d feet %+.0f rows from the ground line (frame %dx%d)%s", id, c.feetErr, c.frameW, c.frameH, "\n"); }
             if (std::fabs(c.centreErr) > 2.0f) { ++centreBad; std::printf("      costume %d body %+.1f columns off centre%s", id, c.centreErr, "\n"); }
             if (c.runs != 1) { ++multi; std::printf("      costume %d Idle draws %d separate bodies (frame %dx%d)%s", id, c.runs, c.frameW, c.frameH, "\n"); }
         }

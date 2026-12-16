@@ -789,7 +789,9 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     drawBlockTiles(cx, cy);  // falling Donut blocks, spinning Flip blocks (LevelViewerBlockTiles.cpp)
     drawKeyFlights(cx, cy);
     drawDoors(cx, cy);  // EventObject 6023 / 6020 (our layer; the original draws them from the event list too)
-    drawWarpZoneText(cx, cy, false);
+    drawKeyTrail(cx, cy);  // held keys following Mario, in front of the doors they open
+    // Level text without IsFront (WarpZoneText 6009, event default 46): drawn by render() after drawPlatforms, so platform
+    // tops (33 in Demo 2.1, docs/layer_order.md) never cover it (#31).
     drawWarpZoneMarkers(cx, cy);
 }
 

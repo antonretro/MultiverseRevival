@@ -82,7 +82,8 @@ public:
     //   '$' spinning coin  '*' x  '-' dash  '/' slash  \x01 white arrow  \x02 red arrow
     //   \x0F clock  '{' '+' '=' '}' collectible bar  '[' '~' '`' ']' white bracket set  '\n' new line
     void text(SDL_Renderer* r, TextureCache& tex, std::string_view s, int x, int y, int tick,
-              unsigned argb = 0xFFFFFFFF, int pitch = 0) const;  // pitch 0 = this HUD's pitch()
+              unsigned argb = 0xFFFFFFFF, int pitch = 0,  // pitch 0 = this HUD's pitch()
+              unsigned outlineArgb = 0xFF000000u) const;  // a char the sheet lacks: font letter, this outline (row 160)
     // Hud frame for a character, or -1 when it comes from the font. Public for tests.
     static int frameFor(char c, int tick);
 
@@ -109,7 +110,9 @@ public:
     static HudTreatment letterTreatment();
     static HudTreatment treatment();
     // Letters of a HUD string in the current treatment (None: plain, Shadow: soft 1 px shadow, Outline, Outline + shadow).
-    static void letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb);
+    // `outlineArgb`: the outline's colour (black, or a style's own digit outline: StyleHud, row 160).
+    static void letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb,
+                        unsigned outlineArgb = BitmapFont::kOutlineArgb);
 
     // A HUD text cut to `maxChars` characters with ".." at the end when it is longer (a long level name must never run into
     // the next slot, e.g. TIME). Ours.

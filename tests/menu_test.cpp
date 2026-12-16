@@ -1026,7 +1026,9 @@ int main(int, char**) {
             const auto dup = introPlan({"Mario", "Mario"}, all, "Mario", false, false);
             CHECK(!dup.selecting && dup.roster == V({0}), "intro plan: one hero listed twice: no select");
             // Beta 6 item 21: one scale for the whole row (NSMB: Mario 21, Luigi 20, Toad 23 px all draw x1, never Luigi x2 / Toad x1).
-            CHECK(StageIntroCard::heroScaleFor({21, 20, 23, 23}) == 1, "intro: a row with one tall hero draws everyone x1");
+            CHECK(StageIntroCard::heroScaleFor({21, 20, 23, 23}) == 2, "intro: NSMB-sized heroes draw x2, the same pixel size as SMB1 (b65)");
+            CHECK(StageIntroCard::heroScaleFor({32, 34, 33, 32}) == 2, "intro: Yoshi's Island / SML1-sized heroes still draw x2 (b65)");
+            CHECK(StageIntroCard::heroScaleFor({48, 48, 48}) == 1, "intro: the big HD-like sheets (Wonder / SM64) draw x1");
             CHECK(StageIntroCard::heroScaleFor({16, 16, 16, 16}) == 2, "intro: SMB1-sized heroes all draw x2");
             CHECK(StageIntroCard::heroScaleFor({20, 22, 20, 20}) == StageIntroCard::heroScaleFor({22, 20, 20, 20}), "intro: the scale does not depend on who is picked");
         }

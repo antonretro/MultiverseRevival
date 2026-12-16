@@ -65,16 +65,17 @@ void Hud::setLetterTreatment(HudTreatment t) { gLetters = t; }
 HudTreatment Hud::letterTreatment() { return gLetters; }
 HudTreatment Hud::treatment() { return gTreatment; }
 
-void Hud::letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb) {
+void Hud::letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb,
+                  unsigned outlineArgb) {
     using S = BitmapFont::Style;
     switch (gLetters) {
     case HudTreatment::None: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Plain); break;
     case HudTreatment::Shadow: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Shadow); break;
     case HudTreatment::OutlineShadow:
         font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Shadow);
-        font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline);
+        font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline, outlineArgb);
         break;
-    default: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline); break;
+    default: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline, outlineArgb); break;
     }
 }
 
@@ -108,14 +109,14 @@ void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, uns
 }
 
 void Hud::text(SDL_Renderer* r, TextureCache& tex, std::string_view s, int x, int y, int tick, unsigned argb,
-               int pitch) const {
+               int pitch, unsigned outlineArgb) const {
     if (pitch <= 0) pitch = pitch_;
     int pen = x;
     for (char c : s) {
         if (c == '\n') { pen = x; y += BitmapFont::kCell; continue; }
         const int f = frameFor(c, tick);
         if (f >= 0) frame(r, tex, f, pen, y, argb);
-        else if (c != ' ') letters(r, font_, tex, std::string_view(&c, 1), pen, y, argb);
+        else if (c != ' ') letters(r, font_, tex, std::string_view(&c, 1), pen, y, argb, outlineArgb);
         pen += pitch;
     }
 }
@@ -147,6 +148,7 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
     // column starts at H + 20 instead of 14 (confirmed). Label frame 33 at (x + 4, y + 8), then one frame per slot,
     // each advancing by its width (confirmed; the half-label-width start is from the call, rounding inferred).
     int top = 14;
+    int heartsBottom = -1000;  // the HP row's lowest drawn row (Beta 6.5 #5), so the left column can stay below it
     if (v.powerMeter) {  // SM64 style (ours): 64's meter, 40 px at the top centre (the 64x64 picture, or its @2x)
         constexpr int kMeter = 40;
         const SDL_Rect dst{w / 2 - kMeter / 2, 4, kMeter, kMeter};
@@ -160,6 +162,7 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
             const int f = i < v.hp ? 34 : i < v.hpMax ? 35 : 36;
             if (f >= static_cast<int>(sheet_.frames.size())) break;
             frame(r, tex, f, hx + static_cast<int>(sheet_.frames[f].ox), hy);
+            heartsBottom = std::max(heartsBottom, hy - static_cast<int>(sheet_.frames[f].oy) + sheet_.frames[f].h);
             hx += sheet_.frames[f].w;
         }
         top = v.hpSectionHeight + 20;
@@ -178,6 +181,11 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
             constexpr int kMinTop = 4;
             const int headTop = 22 + dy - static_cast<int>(h->sheet_.frames[static_cast<size_t>(hf)].oy);
             if (headTop < kMinTop) dy += kMinTop - headTop;
+            // Beta 6.5 #5 (SMW hearts, Blue Toad): the HP row's hearts (11 px tall, anchored 15 px up) reached below the
+            // row the column starts on, and the head's kMinTop push above moved the head up into them. The whole left
+            // column (head, lives, coins, P-meter) starts one pixel under the hearts' lowest row. Ours.
+            const int colTop = std::min(22 + dy - static_cast<int>(h->sheet_.frames[static_cast<size_t>(hf)].oy), 14 + dy);
+            if (colTop <= heartsBottom) dy += heartsBottom + 1 - colTop;
         }
     }
 

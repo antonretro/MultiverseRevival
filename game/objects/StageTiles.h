@@ -153,12 +153,10 @@ struct PBlockSystem {
     }
 };
 
-// The Weird form itself is applied by LevelViewer::setForm -> Player::setWeird; these are the same numbers, kept here
-// as the record of the item's effect. [guess] (see Player.h).
+// The Weird form itself is applied by LevelViewer::setForm -> Player::setWeird; its jump (Demo 2.1 jump state 0x1e,
+// FUN_005df630 [C]) and numbers live in Player.h.
 struct WeirdMarioForm {
     bool active = false;
-    static constexpr float kJumpMultiplier = 1.25f;
-    static constexpr float kGravityScale = 0.78f;
 };
 
 }  // namespace mvr
