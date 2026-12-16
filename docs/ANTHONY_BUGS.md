@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 99** (target 0) · open 16 · needs-repro 20 · fixed-unshipped 20 · proof-owed 43 · proven 31 (not counted) · updated 2026-12-16
+**Open: 96** (target 0) · open 16 · needs-repro 23 · fixed-unshipped 20 · proof-owed 37 · proven 34 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -75,6 +75,9 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-149 | SMB1 Reimagined: Luigi drawn inside the lower ledge mid-jump | Anthony | needs-repro | play | E:/mvr_tmp/treevalley/anthony.png (his shot) |
 | G-16 | Camera froze in Thwomp Caves | Anthony | needs-repro | play | 12-16 proof pass: camera followed Mario through the first area and into the pipe cave on the installed build (E:/mvr_tmp/b65/proof_b6/proof/G-16_thwomp_caves_camera_follows.png); no freeze seen; where did it freeze? |
 | A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | needs-repro | ui | 12-16 proof pass: no Talking Flower picture ships (searched built-in levels + resources); a picture NPC whose picture is missing shows neoarc's sprite; needs the online level |
+| G-20 | Signs auto-talk (needs Press to talk) | Anthony | needs-repro | ui | E:/mvr_tmp/b65/proof_b6/proof/G-20_sign_up_does_not_open.png: no auto-talk (proven), but in 2 approaches (proof mode + pad script) Up never opened the sign and no Talk prompt showed; need a real sign level (or the right Sign message field) to check press-to-talk, may be a bug |
+| G-43 | Big Mario held shell wrong position (b6-items15) | Anthony (AccAppsBlued) | needs-repro | play | 2 proof-mode approaches (run held + walk into the shell, SMW/SMB3) never got big Mario holding the shell (he stomped it, then lost it off-screen); needs a pad-script run with a real grab |
+| A-59 | Kicked shell vs Goombas; full shell review 59b; Koopa/shell boxes 59c (e1d84101, 5d3e85dd) | Anthony | needs-repro | play | 2 proof-mode approaches never got the shell kicked into the Goomba row (no stomp/kick happened with scripted input); needs a pad-script run |
 | GH-32 | Level lists: hovering during the start transition launches the wrong level: input dropped while fx blocks input (d07dca03) | GitHub, Anthony | fixed-unshipped | ui | no shot possible (transition) |
 | GH-39 | Skewer: draw order + stops at tiles: crate box 1c65673c, stops at solid / breaks bricks 07a35c75 + 0a72386f (hidden blocks pass, 2.1) | GitHub | fixed-unshipped | draw, play | P65/play/skewer_crate.png, P65/draw/proof (39) |
 | D-1 | Android: in-game bug report button does nothing (AabanM): zip copied to Download/MultiverseRevival (1cc00512, ReportBridge) | Discord | fixed-unshipped | ui | needs an APK build + shot |
@@ -101,7 +104,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-4 | NSMBWii sign low-res (kept its real sign, b5a51f9b) | Anthony | proof-owed | draw | — |
 | G-17 | Decorations follow the ground, deleted with it | Anthony | proof-owed | ui | — |
 | G-18 | Save As doesn't show in My Levels / keeps the old title | Anthony | proof-owed | ui | E:/mvr_tmp/proof_b6/shots/kit_saveas_hover.png (dialog only) |
-| G-20 | Signs auto-talk (needs Press to talk) | Anthony | proof-owed | ui | no auto-talk: E:/mvr_tmp/b65/proof_b6/proof/G-20_sign_no_autotalk.png; Up did not open the text in the script, press-to-talk shot owed |
 | G-22 | Blurry cards, green lines on cards | Anthony | proof-owed | ui | — |
 | G-23 | Bob-omb / POW fall through the floor (crates part done + shot) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-23_bobomb_pow_on_floor.png (Bob-omb + POW; crates shot earlier) (installed Beta 6, build 2318) |
 | G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proof-owed | ui | S69/row24_gameover_menu.png (free play) |
@@ -111,11 +113,9 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-36 | SMW goal gate in other styles: freeze + music restarts (b6-items15, 07ce6639) | Anthony (AccAppsBlued) | proof-owed | play | — |
 | G-37 | Layering by 2.1 priority bands (b6-layers16, edc45a6a) | Anthony (AccAppsBlued) | proof-owed | draw | — |
 | G-38 | Air Spin needs its own sound (a1beb708) | Anthony (AccAppsBlued) | proof-owed | play | NOTES/b6_batch3_shots/7_air_spin.png (frames) |
-| G-43 | Big Mario held shell wrong position (b6-items15) | Anthony (AccAppsBlued) | proof-owed | play | — |
 | G-44 | Yoshi tongue wrong position (b6-layers16) | Anthony (AccAppsBlued) | proof-owed | draw | — |
 | G-45 | REPEAT: piranha hiding in a block / ground shows below it (b6-sml2level, f02fe3d0) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-45_piranha_hidden_ground_pipe.png (installed Beta 6, build 2318) |
 | G-47 | Title background moves in 1 px steps; enemies frozen (b6-polish2, 021ddef8) | Anthony | proof-owed | ui | — |
-| G-48 | Thrown Galoomba layered in front of another, no hit (c8202ed7) | Anthony | proof-owed | play | E:/mvr_tmp/gameplay/galoomba_throw_strip.png (worker) |
 | G-49 | Ground pound somersaults, too floaty (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-49_pound_trace.txt (accel to 5 px/tick, no drift, 14-tick stall) (installed Beta 6, build 2318) |
 | G-51 | Blue line under the Autumn NSMBDS background (5632ecb4) | Anthony | proof-owed | draw | E:/mvr_tmp/proof_bgfix/autumn_hillside_before_after.png (worker) |
 | G-52 | Loading screen frozen, then crash (b6-loadfix, 4b157879) | Anthony | proof-owed | ui | E:/mvr_tmp/loadfix/ (worker) |
@@ -124,7 +124,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-56 | Stomped Galoomba vanishes instantly (409d8c2e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
 | A-57 | Thwomps too eager + flying "football" (Chuck art, 331ec977) | Anthony | proof-owed | play | e6c10184 shots (worker build) |
 | A-58 | Music volume ignored on a stage (d8031587) | Anthony | proof-owed | play | — |
-| A-59 | Kicked shell vs Goombas; full shell review 59b; Koopa/shell boxes 59c (e1d84101, 5d3e85dd) | Anthony | proof-owed | play | — |
 | A-60 | Double white heart left of the hearts on the lives card (9e1ee388) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-60_lives_card_no_white_heart.png (hearts mode: card shows lives only, HUD 3 red hearts) (installed Beta 6, build 2318) |
 | A-61 | Music block sound bad in SMB1 (d8031587) | Anthony | proof-owed | play | — |
 | A-63 | Wiggler head faces the wrong way (d0a795d1) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-63_wiggler_head.png (installed Beta 6, build 2318) |
@@ -159,14 +158,15 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-118 | SMB3 WORLD label cut off by the P-meter (586904f3) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
 | A-119 | Stage music keeps playing in the menus (3dd56be3) | Anthony | proof-owed | ui | — |
 | A-128 | Smooth mode: lifts still step in whole pixels (99644492) | Anthony | proof-owed | draw | — |
-| A-129 | Talking during i-frames leaves the player invisible (4678743e) | Anthony | proof-owed | play | — |
-| A-130 | NPC talk range too far (4678743e) | Anthony | proof-owed | play | — |
 | A-132 | Crate debris never disappears (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-132_crate_debris_gone.png (real pound break, debris gone by tick 300) (installed Beta 6, build 2318) |
 | A-133 | Magnets "just kind of there" (a3b86849) | Anthony | proof-owed | play | — |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| G-48 | Thrown Galoomba layered in front of another, no hit (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-48_thrown_galoomba_knocks_out_other.png: thrown Galoomba hits the second one, which is knocked out and falls through the ground (installed Beta 6, build 2318) |
+| A-129 | Talking during i-frames leaves the player invisible (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-129_talk_during_iframes_visible_after.png: Goomba hit -> flashing, Up opens the box, box closed, Mario visible again after the flash ends (installed Beta 6, build 2318) |
+| A-130 | NPC talk range too far (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-130_talk_range_16px_vs_48px.png: 16 px away shows the Talk prompt and Up opens the box; 48 px away no prompt, Up does nothing (installed Beta 6, build 2318) |
 | A-75 | Two Galoombas where one should be, Pebble Path (50e76891) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-75_pebble_path_no_duplicates.png + A-75_runtime_enemy_count.txt (level copy from E:/mvr_tmp/parity/levels/discord: 24 Galoombas in the file = 24 at run time; the only pair is the author's own stack at x 7984) (installed Beta 6, build 2318) |
 | A-81 | "1-1 but you are actually a turtle!" plays wrong (48d4fc24 JumpStyle 7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-81_turtle_level_plays.png (Discord archive copy: the Koopa follows the hidden Mario, hops when he jumps, drops its wings; 2.1 side-by-side not done) (installed Beta 6, build 2318) |
 
