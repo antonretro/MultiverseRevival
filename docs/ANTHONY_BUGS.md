@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 78** (target 0) · open 17 · needs-repro 21 · fixed-unshipped 20 · proof-owed 20 · proven 53 (not counted) · updated 2026-12-16
+**Open: 76** (target 0) · open 17 · needs-repro 21 · fixed-unshipped 20 · proof-owed 18 · proven 55 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -102,8 +102,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | GH-2 | Player hitbox from each style's own sprite (G-10; per-sprite boxes 1f937095): shot for every style owed | GitHub, Anthony | proof-owed | draw | P65/draw/hb_small.png, hb_big.png (exe only) |
 | GH-7 | Crates: standing on / pushing makes the player jerk (A-40, fixed 5.1, crateRide_): motion bug, needs a clip | GitHub, Anthony | proof-owed | play | — |
 | G-4 | NSMBWii sign low-res (kept its real sign, b5a51f9b) | Anthony | proof-owed | draw | — |
-| G-17 | Decorations follow the ground, deleted with it | Anthony | proof-owed | ui | — |
-| G-18 | Save As doesn't show in My Levels / keeps the old title | Anthony | proof-owed | ui | E:/mvr_tmp/proof_b6/shots/kit_saveas_hover.png (dialog only) |
 | G-22 | Blurry cards, green lines on cards | Anthony | proof-owed | ui | — |
 | G-23 | Bob-omb / POW fall through the floor (crates part done + shot) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-23_bobomb_pow_on_floor.png (Bob-omb + POW; crates shot earlier) (installed Beta 6, build 2318) |
 | G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proof-owed | ui | S69/row24_gameover_menu.png (free play) |
@@ -148,6 +146,8 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| G-17 | Decorations follow the ground, deleted with it | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-17_decorations_ground_vs_swapped_5_styles.png: NSMBWii, SMB3, SMBLL, SMB, SMW: theme bushes/plants on plain ground (left); the same columns turned to bricks (right) -> those decorations gone (rule checked live at draw, e12888b3) (installed Beta 6, build 2318) |
+| G-18 | Save As doesn't show in My Levels / keeps the old title | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-18_save_as_new_name_in_my_levels.png + G-18_title_property_zoom.png: editor Save as (pad Y keyboard) "G18 Old Title" -> "G18 Old Titleq": tab, Title property and the My Levels card all show the new name; file MyLevels/G18 Old Titleq.mmr written (installed Beta 6, build 2318) |
 | A-67 | Vertical camera dead zone (b2267e6f) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-67_camera_dead_zone.txt + A-67_bounce_ticks_120_133_139_146.png: note-block bounce in a 2-page level, camera read off the tile row per tick: view stops with Mario's feet at 0.247-0.249 of the view (cam 229 then <=225; the old 0.20 band stops at 237) (installed Beta 6, build 2318) |
 | A-77 | Camera weird after exiting a pipe (82fd9830 cut) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-77_pipe_exit_camera_frames.txt + A-77_pipe_exit_ticks_116_160.png: same-stage pipe 2300 px away, one shot per tick: one scene change at the exit tick, then only Mario moves (camera still, no pan) (installed Beta 6, build 2318) |
 | G-54 | Door warp pans instead of cutting + "Pan camera after warps" option (82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-54_door_warp_camera_frames.txt: door pair 2300 px apart; proof mode per tick: one frame change at the warp tick, then 0.0 change every tick (no pan); real game loop: the first frame after Up is already the final view (diff 0.0). Default cut proven; the "Pan camera after warps" option effect not measured (installed Beta 6, build 2318) |
