@@ -528,15 +528,21 @@ void LevelViewer::setupLevel() {
                 return false;
             };
             const auto ownArt = [&](const std::string& sheet) { return in(ownDirs, sheet) || in(lift.heroDirs, sheet); };
-            bool sharedYellow = false;
-            for (const auto& root : roots)
+            bool sharedYellow = false, sharedToad = false;
+            for (const auto& root : roots) {
                 if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / "YellowToadSmall.sprite")) sharedYellow = true;
+                if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / "ToadSmall.sprite")) sharedToad = true;
+            }
             // His sheet and the Toad's, in the game's lookup order (style, BaseTheme, borrowed): a Blue Toad and not a copy of him.
             std::vector<std::string> heroLookup = ownDirs;
             heroLookup.insert(heroLookup.end(), lift.heroDirs.begin(), lift.heroDirs.end());
             const bool ownToad = ownArt("ToadSmall");
             const bool ownYellow = realYellowToadArt(heroLookup);
             lift.noYellowToad = style == "Wonder" || playStyle == "Wonder" || (ownToad ? !ownYellow : !sharedYellow);
+            // No Toad sheet anywhere this style could draw him from (Beta 7 base game: CandyArcade ships without the Toad
+            // sheets it had copied from MarioArcade): no Toad. A saved / listed Toad plays as Mario, the picker hides him;
+            // a style pack that brings Toad art (or the shared Resources/Sprite one) offers him again.
+            lift.noToad = !ownToad && !sharedToad;
             if (!styleRules_.allCharacters) {
                 static const char* const kSuits[] = {"Shell", "Raccoon", "Weird", "Propeller", "Frog", "Hammer",
                                                      "Tanooki", "Penguin", "Ice", "Cloud", "Boomerang", "Bubble"};
@@ -564,7 +570,8 @@ void LevelViewer::setupLevel() {
         styleRules_.characters.insert(lift.characters.begin(), lift.characters.end());
         styleRules_.powerUps.insert(lift.powerUps.begin(), lift.powerUps.end());
         styleRules_.listedSuitsOnly = lift.listedSuitsOnly;
-        styleRules_.noYellowToad = lift.noYellowToad;
+        styleRules_.noYellowToad = lift.noYellowToad || lift.noToad;
+        styleRules_.noToad = lift.noToad;
     }
     // A pack's own hero list (pack.json "Characters", StyleCatalog::PackInfo::characters; SMB1 Reimagined = Mario only) narrows the
     // roster of the style that draws the level. Every roster check goes through characterAllowed, so the intro card, the editor's
@@ -3349,6 +3356,7 @@ static double cameraMinY(int levelH) { return std::min(0.0, cameraMaxY(levelH));
 bool LevelViewer::characterAvailable(const std::string& name) const {
     // Yellow Toad: only with real art of his own in this style (setupLevel's roster lift). Lists hide him like Peach.
     if (name == "YellowToad") return !styleRules_.noYellowToad;
+    if (name == "Toad") return !styleRules_.noToad;  // no Toad sheet for this style anywhere (setupLevel's roster lift)
     if (name != "Peach") return true;
     for (const std::string& dir : spriteDirs_) {
         std::string d = dir;

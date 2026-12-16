@@ -80,6 +80,7 @@ if ($Base) {
     if ($LASTEXITCODE) { throw 'make_base_data failed' }
     $PlayFolder = $basePlay
     $oursDir = "$basePlay\Ours"
+    $AddonFolders = @()  # no add-on paks in the base game: Wonder and the rest are Theme Packs (base check: no Data/ inside)
 } else {
     $cardSrc = "$PlayFolder\Data\Demo 2.1"
     if (-not (Test-Path "$cardSrc\Resources\Sprite\AbilityFlag.sprite")) { throw "No $cardSrc\Resources\Sprite\AbilityFlag.sprite for the ability cards" }

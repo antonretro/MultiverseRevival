@@ -586,12 +586,41 @@ bool AppContext::askPackNeeds(const LaunchArgs::PackNeeds& n) {
     return true;
 }
 
+// A download finished: the packs installed from a file that waited for it (a style waiting for Mario Core) are mounted
+// now when all they need is in use, so they work without a restart. What is said about them, for the download's toast:
+// " Super Mario Bros. 3 is ready to use too." or " Restart the game to use Super Mario Bros. 3." ("" when none waited).
+std::string AppContext::mountPacksAwaitingNeeds() {
+    std::vector<std::string> ready, restart;
+    for (auto it = packsAwaitingNeeds.begin(); it != packsAwaitingNeeds.end();) {
+        if (!missingPacks(it->needs).empty()) { ++it; continue; }  // still waiting (another download may bring it)
+        if (missingPacks({it->id}).empty()) { it = packsAwaitingNeeds.erase(it); continue; }  // in use already (downloaded)
+        // A data folder the needs brought that was missing at start is read only from the next start (packsNeedRestart).
+        if (!packsNeedRestart && packFetch.mountFile(it->dest, it->id, it->version)) ready.push_back(it->name);
+        else restart.push_back(it->name);
+        it = packsAwaitingNeeds.erase(it);
+    }
+    const auto join = [](const std::vector<std::string>& v) {
+        std::string s;
+        for (size_t i = 0; i < v.size(); ++i) s += (i ? (i + 1 == v.size() ? " and " : ", ") : "") + v[i];
+        return s;
+    };
+    std::string out;
+    if (!ready.empty()) out += " " + join(ready) + (ready.size() == 1 ? " is" : " are") + " ready to use too.";
+    if (!restart.empty() && !packsNeedRestart) out += " Restart the game to use " + join(restart) + ".";
+    return out;  // with packsNeedRestart the toast already says "Restart the game to use it."
+}
+
 void AppContext::tickPackFileAsk() {
     if (screen != ScreenId::Title) return;
     if (args.packFilesToConfirm.empty()) {  // the replace questions first, then what installed packs still need
         while (!args.packFileNeeds.empty()) {
             const LaunchArgs::PackNeeds n = args.packFileNeeds.front();
             args.packFileNeeds.erase(args.packFileNeeds.begin());
+            // Kept until a download (this question's, or one from the Theme Packs screen) brings what it needs.
+            if (!n.dest.empty() && !missingPacks(n.needs).empty() &&
+                std::none_of(packsAwaitingNeeds.begin(), packsAwaitingNeeds.end(),
+                             [&](const LaunchArgs::PackNeeds& w) { return w.dest == n.dest; }))
+                packsAwaitingNeeds.push_back(n);
             if (askPackNeeds(n)) return;  // one question at a time; the next one on a later tick
         }
         return;
@@ -668,11 +697,15 @@ void AppContext::tickPackFileJobs() {
         if (r.needsConfirm) { args.packFilesToConfirm.push_back({file, r.id, r.name}); continue; }  // asked at the title
         if (!r.ok) { gameToasts.push("Could not install " + mvr::packs::pathText(file.filename()) + ": " + r.error, true); continue; }
         if (r.alreadyThere) { gameToasts.push(r.name + " is already installed.", false); continue; }
-        // A pack whose needs are missing (a style without MarioCore) is not mounted now: it would draw without them. It is
-        // used from the next start; the title offers what it needs.
+        // A pack whose needs are missing (a style without MarioCore) is not mounted now: it would draw without them. The
+        // title offers what it needs, and the pack is mounted when that download finishes (mountPacksAwaitingNeeds).
         const bool complete = missingPacks(r.needs).empty();
-        if (!complete) args.packFileNeeds.push_back({r.name, r.needs});
-        if (complete && !r.waiting && packFetch.mountFile(r.dest, r.id, r.version)) {
+        if (!complete) {
+            args.packFileNeeds.push_back({r.name, r.needs, r.waiting ? std::filesystem::path() : r.dest, r.id, r.version});
+            gameToasts.push("Installed " + r.name + " from file.", false);
+            continue;
+        }
+        if (!r.waiting && packFetch.mountFile(r.dest, r.id, r.version)) {
             gameToasts.push("Installed " + r.name + " from file! It is ready to use.", false);
             continue;
         }
@@ -1739,8 +1772,21 @@ void AppContext::openOptions(ScreenId from) {
     if (from == ScreenId::Pause) {
         options.peachAvailable = viewer.characterAvailable("Peach") && viewer.styleRules().characterAllowed("Peach");
         options.yellowToadAvailable = viewer.characterAvailable("YellowToad");
+        options.toadAvailable = viewer.characterAvailable("Toad");
     } else {
         options.yellowToadAvailable = true;  // from the title: he plays in every style with his art
+        // Beta 7 base game: no installed style has a Toad sheet (CandyArcade ships without them) until a style pack brings one.
+        // Not cached, so the Toads come back right after a pack install; the first sheet found ends the look.
+        bool toadAny = false;
+        {
+            const StyleCatalog& cat = viewer.catalog();
+            for (const std::string& style : cat.styles()) {
+                for (const std::string& dir : cat.spriteDirs(style))
+                    if (mvr::vfs::exists(fs::path(dir) / "ToadSmall.sprite")) { toadAny = true; break; }
+                if (toadAny) break;
+            }
+        }
+        options.toadAvailable = toadAny;
         if (peachInAnyStyle < 0) {
             peachInAnyStyle = 0;
             const StyleCatalog& cat = viewer.catalog();

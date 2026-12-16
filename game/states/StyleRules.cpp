@@ -59,6 +59,7 @@ bool StyleRules::supportsPowerUp(const std::string& name, const std::string& cha
 
 bool StyleRules::characterAllowed(const std::string& character) const {
     if (character == "YellowToad" && noYellowToad) return false;
+    if ((character == "Toad" || character == "YellowToad") && noToad) return false;
     return allCharacters || characters.count(character == "YellowToad" ? std::string("Toad") : character) > 0;  // Yellow Toad: Toad's permission
 }
 

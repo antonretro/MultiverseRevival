@@ -820,6 +820,17 @@ int main(int, char**) {
             p.peachAvailable = true;
             CHECK(p.choices(OptionsScreen::kCharacter).size() == 5 && p.choices(OptionsScreen::kCharacter)[4] == "Peach",
                   "A style with a real Peach offers her as the fifth");
+            // Beta 7 base game: no Toad sheet anywhere: Mario and Luigi only, no empty slots; a saved Toad reads Mario
+            OptionsScreen b;
+            b.peachAvailable = false;
+            b.toadAvailable = false;
+            b.config.character = "YellowToad";
+            const std::vector<std::string> base = b.choices(OptionsScreen::kCharacter);
+            CHECK(base.size() == 2 && base[0] == "Mario" && base[1] == "Luigi", "No Toad art: the row is Mario and Luigi only");
+            CHECK(b.valueText(OptionsScreen::kCharacter) == "Mario" && b.config.character == "YellowToad",
+                  "Hidden Yellow Toad: the value reads Mario, the save keeps him for a style pack that brings him back");
+            b.toadAvailable = true;
+            CHECK(b.choices(OptionsScreen::kCharacter).size() == 4, "A style pack with Toad art: both Toads come back");
         }
         o.update(press(&UiInput::down));  // Show hitboxes
         CHECK(!o.config.showHitboxes && o.valueText(OptionsScreen::kShowHitboxes) == "Off", "Show hitboxes starts off");

@@ -31,6 +31,7 @@ struct StyleRules {
     // "YellowToad" uses its own entries instead of Toad's.
     std::set<std::string> listedSuitsOnly;
     bool noYellowToad = false;  // no real Yellow Toad art in the style (never the Blue Toad standing in), or Wonder's cast rule
+    bool noToad = false;        // no Toad sheet anywhere for the style (Beta 7 base CandyArcade): neither Toad plays
 
     static StyleRules from(const nlohmann::json& themeSettings);
     // Super Mario Maker rule (ours): an object whose pictures this style does not have is not in the style: hidden

@@ -454,6 +454,7 @@ public:
     // Peach on the Character row (Beta 6 #24a): only when the playing style has a real Peach sheet (the caller sets it on open).
     bool peachAvailable = true;
     bool yellowToadAvailable = true;  // the pause menu in a style without real Yellow Toad art hides him (b65 review)
+    bool toadAvailable = true;        // no Toad sheet for the style (pause) / in any installed style (title): both Toads hidden (Beta 7 base)
     std::vector<int> characterChoices() const;  // the row's heroes as indices into character::kNames
     int tab() const { return tab_; }
     void setTab(int t);

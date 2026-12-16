@@ -374,7 +374,9 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
 std::vector<int> OptionsScreen::characterChoices() const {
     std::vector<int> v;
     for (int i = 0; i < character::kCount; ++i)
-        if ((i != character::kPeach || peachAvailable) && (i != character::kYellowToad || yellowToadAvailable)) v.push_back(i);
+        if ((i != character::kPeach || peachAvailable) && (i != character::kYellowToad || (yellowToadAvailable && toadAvailable)) &&
+            (i != character::kToad || toadAvailable))
+            v.push_back(i);
     return v;
 }
 
