@@ -881,7 +881,7 @@ if(MINGW)
     target_link_options(mvr_final_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # QR codes for links the game cannot open (engine/ui/QrCode.h, N-21), checked against tools/qr_reference.py: build/mvr_qr_tests
-add_executable(mvr_qr_tests tests/qr_test.cpp)
+add_executable(mvr_qr_tests tests/qr_test.cpp game/screens/LinkPanel.cpp)  # LinkPanel is an app source, not in mvr_game
 target_link_libraries(mvr_qr_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_qr_tests PRIVATE -static -static-libgcc -static-libstdc++)

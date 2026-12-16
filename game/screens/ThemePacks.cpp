@@ -148,9 +148,8 @@ void ThemePacks::update(const UiInput& in) {
             // 7-9, engine/platform/Relaunch.h). Later = as before (the toast / the editor's message says it).
             // Review (beb6b703): never from the editor (a restart there would drop unsaved work; the editor keeps its
             // "Restart the game to use..." message) and never while another pack is still downloading. Later says it again.
-            if (a.packsNeedRestart && !a.packsRestartAsked && mvr::relaunch::supported() &&
-                !(a.packsReturn == ScreenId::Editor && a.editor) &&
-                a.packFetch.progressText().empty()) {
+            if (mvr::relaunch::offerRestart(a.packsNeedRestart, a.packsRestartAsked, mvr::relaunch::supported(),
+                                            a.packsReturn == ScreenId::Editor && a.editor, !a.packFetch.progressText().empty())) {
                 a.packsRestartAsked = true;
                 a.packsReturn = ScreenId::Title;
                 a.askYesNo("The packs you installed are ready after a restart. Restart the game now?", "Later", "Restart now",

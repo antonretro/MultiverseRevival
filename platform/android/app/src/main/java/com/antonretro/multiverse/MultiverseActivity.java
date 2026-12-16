@@ -28,7 +28,7 @@ public class MultiverseActivity extends SDLActivity {
         return Build.VERSION.SDK_INT < 29;
     }
 
-    // Starts this app again ~0.6 s from now (the game saves, quits cleanly, and its process exits in the meantime).
+    // Starts this app again 1.5 s from now (an exact alarm) (the game saves, quits cleanly, and its process exits in the meantime).
     public static boolean scheduleRestart(Activity a) {
         if (!canRestart() || a == null) return false;
         try {

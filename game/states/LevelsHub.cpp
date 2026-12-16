@@ -940,7 +940,7 @@ std::string LevelsHub::offerLine(const PackOffer& o) {
     return s;
 }
 
-void LevelsHub::packDone(bool ok, bool needsRestart) {
+void LevelsHub::packDone(bool ok, bool needsRestart, bool onScreen) {
     if (packWait_.packId.empty()) return;
     const PackWait w = packWait_;
     packWait_ = {};
@@ -950,7 +950,7 @@ void LevelsHub::packDone(bool ok, bool needsRestart) {
         return;
     }
     // Still on the same stage, nothing open on top: play it as the button said. Otherwise only say it is ready.
-    if (popup_ != Popup::None || static_cast<int>(tab_) != w.tab || focus_ != w.focus) {
+    if (!onScreen || popup_ != Popup::None || static_cast<int>(tab_) != w.tab || focus_ != w.focus) {
         showToast(w.title + " is ready. Open the stage to play it.");
         return;
     }
@@ -1364,7 +1364,7 @@ LevelsHub::Action LevelsHub::pickRandom() {
         const size_t si = shown_[static_cast<size_t>(k)];
         if (!missingThemeOfRow(si).empty()) continue;
         if (filtersVerified() && tab_ == Tab::Online && !online_[si].mine && onlineMark(si) == VerifyMark::Broken) continue;
-        if (filtersVerified() && tab_ == Tab::Game && gameMark(si) == VerifyMark::Broken) continue;
+        if (tab_ == Tab::Game && !verified_.empty() && gameMark(si) == VerifyMark::Broken) continue;  // review: filtersVerified() is ONLINE only
         ready.push_back(k);
     }
     const int i = ready.empty() ? std::rand() % static_cast<int>(shown_.size())

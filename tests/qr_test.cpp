@@ -2,6 +2,7 @@
 // 0/1 rows), for 6 links x 8 masks at versions 2..12 (6+ has the version blocks), plus capacity and auto mask.
 // The table comes from: python -I tools/qr_reference.py --hashes
 // Run: build/mvr_qr_tests   (exit code 0 = all passed)
+#define SDL_MAIN_HANDLED  // plain main()
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -121,6 +122,20 @@ int main() {
         back.cancel = true;
         panel.update(back);
         CHECK(!panel.active(), "Back closes the panel");
+        // Review: a TV remote's keys (AppInput hands an open overlay's key presses to LinkPanel::keyToUi).
+        for (const SDL_Keycode k : {SDLK_AC_BACK, SDLK_SELECT, SDLK_KP_ENTER}) {
+            panel.open("https://discord.gg/abc123");
+            mvr::UiInput key;
+            mvr::LinkPanel::keyToUi(k, -1, 0, 1, 2, 3, key);
+            panel.update(key);
+            CHECK(!panel.active(), k == SDLK_AC_BACK ? "remote Back (AC_BACK) closes the panel"
+                                                     : "remote OK (SELECT / KP_ENTER) presses Close");
+        }
+        {
+            mvr::UiInput key;
+            mvr::LinkPanel::keyToUi(SDLK_DOWN, -1, 0, 1, 2, 3, key);
+            CHECK(key.down && !key.confirm && !key.cancel, "an arrow is only an arrow");
+        }
         mvr::links::setOpenerForTests({});
         mvr::links::setFallback({});
     }

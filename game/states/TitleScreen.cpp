@@ -1059,7 +1059,11 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             line(credit, W - 6, H - 8.5f - step, kit::Align::Right, ink);
             const float maxW = W / 2 - 40.0f;  // stops short of the Credits pill
             std::string t = packNotice_;
-            if (const size_t dot = t.find(". "); kit::textW(t, fs) > maxW && dot != std::string::npos) t = t.substr(0, dot + 1);  // its first sentence
+            if (kit::textW(t, fs) > maxW) {  // its first sentence (review: ja / zh end one with "。", not ". ")
+                const size_t dot = t.find(". "), ideo = t.find("\xE3\x80\x82");
+                if (ideo != std::string::npos && ideo + 3 < t.size() && (dot == std::string::npos || ideo < dot)) t = t.substr(0, ideo + 3);
+                else if (dot != std::string::npos) t = t.substr(0, dot + 1);
+            }
             line(kit::fit(t, fs, maxW), W - 6, H - 8.5f, kit::Align::Right, ink);
         }
         if (!pressStart_ && leave_ >= kLeaveFrames) {

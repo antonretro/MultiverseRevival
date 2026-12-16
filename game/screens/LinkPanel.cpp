@@ -17,6 +17,17 @@ void LinkPanel::open(const std::string& url) {
     active_ = true;
 }
 
+void LinkPanel::keyToUi(SDL_Keycode sym, int action, int kUp, int kDown, int kLeft, int kRight, UiInput& ui) {
+    if (sym == SDLK_UP || action == kUp) ui.up = true;
+    if (sym == SDLK_DOWN || action == kDown) ui.down = true;
+    if (sym == SDLK_LEFT || action == kLeft) ui.left = true;
+    if (sym == SDLK_RIGHT || action == kRight) ui.right = true;
+    if (sym == SDLK_RETURN || sym == SDLK_z || sym == SDLK_SPACE || sym == SDLK_SELECT || sym == SDLK_KP_ENTER || sym == SDLK_MENU ||
+        sym == SDLK_AUDIOPLAY)
+        ui.confirm = true;
+    if (sym == SDLK_ESCAPE || sym == SDLK_x || sym == SDLK_BACKSPACE || sym == SDLK_AC_BACK) ui.cancel = true;
+}
+
 void LinkPanel::pointer(int x, int y, bool click) {
     if (!active_) return;
     ptrX_ = x;

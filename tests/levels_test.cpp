@@ -334,6 +334,12 @@ int main(int argc, char** argv) {
             hub.packDone(true, false);
             CHECK(!hub.waitingForPack() && hub.popupOpen(), "When it is done the stage plays (here the fake style is still missing, so it asks again)");
             hub.runAction("Back");
+            // Review: a download that ends while another screen shows never starts the stage behind it.
+            hub.update(press(&UiInput::confirm));
+            hub.runAction("Play");
+            hub.runAction(dl);
+            hub.packDone(true, false, false);
+            CHECK(!hub.waitingForPack() && !hub.popupOpen(), "Download done while LEVELS is not showing: nothing starts (a toast only)");
             hub.setPackHooks(nullptr, nullptr);
         }
         hub.filter() = {};

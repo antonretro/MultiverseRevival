@@ -526,14 +526,10 @@ bool AppContext::pollEvents() {
                 continue;
             }
             if (e.type == SDL_KEYDOWN && !e.key.repeat) {
+                // Review: a TV remote's Back / OK keys too (the Android remap below never reaches an open overlay).
                 const SDL_Keycode sym = e.key.keysym.sym;
-                const int action = config.actionForKey(sym);
-                if (sym == SDLK_UP || action == mvr::GameConfig::kUp) ui.up = true;
-                if (sym == SDLK_DOWN || action == mvr::GameConfig::kDown) ui.down = true;
-                if (sym == SDLK_LEFT || action == mvr::GameConfig::kLeft) ui.left = true;
-                if (sym == SDLK_RIGHT || action == mvr::GameConfig::kRight) ui.right = true;
-                if (sym == SDLK_RETURN || sym == SDLK_z || sym == SDLK_SPACE) ui.confirm = true;
-                if (sym == SDLK_ESCAPE || sym == SDLK_x || sym == SDLK_BACKSPACE) ui.cancel = true;
+                mvr::LinkPanel::keyToUi(sym, config.actionForKey(sym), mvr::GameConfig::kUp, mvr::GameConfig::kDown,
+                                        mvr::GameConfig::kLeft, mvr::GameConfig::kRight, ui);
                 continue;
             }
             // Key / mouse releases fall through to the game: a key or drag held when the dialog opened must

@@ -25,8 +25,9 @@ bool open(const std::string& url) {
     if (opener()) opened = opener()(url);
     else opened = SDL_OpenURL(url.c_str()) == 0;
     if (opened && !PadPrompts::tvBox) return true;
-    if (opened) SDL_Log("Link opened on a TV box, showing it too: %s", url.c_str());
-    else SDL_Log("No browser took the link (%s), showing it: %s", SDL_GetError(), url.c_str());
+    const std::string logged = url.substr(0, url.find('?'));  // review: no query (tokens) in the log, like HttpAndroid
+    if (opened) SDL_Log("Link opened on a TV box, showing it too: %s", logged.c_str());
+    else SDL_Log("No browser took the link (%s), showing it: %s", SDL_GetError(), logged.c_str());
     if (fallback()) fallback()(url);
     return false;
 }

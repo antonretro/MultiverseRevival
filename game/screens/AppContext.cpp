@@ -916,8 +916,7 @@ void AppContext::applyPackNotice() {
     if (notices.empty())
         for (const std::string& d : args.dataDirs)
             if (mvr::vfs::exists(fs::path(d) / "Resources" / "GameThemes" / "SMB") || mvr::vfs::exists(fs::path(d) / "Resources" / "Sprite")) {
-                notices.push_back(mvr::lang::tr("Mario and related characters are trademarks of Nintendo. This is a free fan project, "
-                                                "not affiliated with or endorsed by Nintendo."));
+                notices.push_back(mvr::lang::tr(mvr::packs::kNintendoNotice));
                 break;
             }
     std::string all;

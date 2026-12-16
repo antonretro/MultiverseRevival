@@ -123,6 +123,19 @@ def left_out(kind, rel):
 
 # MarioCore's pack.json "notice": the game shows it on the title, the credits and the pack's info only while MarioCore is
 # installed (by UI language; "en" when the language has none). The base game has no Nintendo line at all.
+# A pack whose content changed after its first upload gets a higher version, or installed copies never update (review:
+# Mario Core 1.0 had no notice; 1.1 adds it and the Classic icons). --version still sets every other pack's.
+PACK_VERSIONS = {'MarioCore': '1.1'}
+
+
+def pack_version(pack_id, default):
+    v = PACK_VERSIONS.get(pack_id)
+    if not v:
+        return default
+    as_tuple = lambda t: tuple(int(x) for x in t.split('.') if x.isdigit())
+    return v if as_tuple(v) > as_tuple(default) else default
+
+
 NINTENDO_NOTICE = {
     'en': 'Mario and related characters are trademarks of Nintendo. This is a free fan project, not affiliated with or endorsed by Nintendo.',
     'es': 'Mario y los personajes relacionados son marcas registradas de Nintendo. Este es un proyecto de fans gratuito, sin afiliación ni respaldo de Nintendo.',
@@ -645,7 +658,7 @@ def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
                 z = zlib.compress(data, 9)
                 w.add(rel, 1, z, len(data)) if len(z) < len(data) else w.add(rel, 0, data, len(data))
     manifest = {
-        'format': 1, 'id': g.id, 'kind': g.kind, 'name': g.name, 'version': args.version,
+        'format': 1, 'id': g.id, 'kind': g.kind, 'name': g.name, 'version': pack_version(g.id, args.version),
         'gameVersion': args.game_version, 'styles': g.styles,
         # MarioCore: every style (their art and sounds fall back to it) and every pack that links into it.
         'requires': [] if g.kind == 'core' else ['MarioCore'] if links or g.kind == 'style' else [],
@@ -849,7 +862,7 @@ def main():
         if write and not os.path.isfile(icon):
             make_icon(args.play, g, icon)  # IconError stops the run: no pack without a real icon
         entry = dict(old.get(g.id, {}))
-        name = '%s-%s.mvrpack' % (g.id, args.version)
+        name = '%s-%s.mvrpack' % (g.id, pack_version(g.id, args.version))
         for console in variants:
             out = os.path.join(args.out, 'packs', '3ds' if console else '', name)
             if not write:  # MarioCore only to fill core_links: reuse the built file's index is not enough, so rebuild to a temp

@@ -154,8 +154,8 @@ public:
 
     // Verified levels (game/levels/VerifiedLevels.h, Anthony's design, Beta 6). GAME and ONLINE only: every row carries its
     // mark ("Looks right" sorted first, "Revival", "Differs from 2.1", "Not checked yet"); Broken levels are left out unless a
-    // search names them, and playing one asks first (kBrokenAsk). The footer's "Only show ready levels" toggle (one kit
-    // button; V / R3 shown as a badge) lists only the "Looks right" ones. MY LEVELS and the player's own uploads are never
+    // search names them, and playing one asks first (kBrokenAsk). "Only show ready levels" (setOnlyReady: only the "Looks
+    // right" ones) has no button since the TV box test (off; tests only). MY LEVELS and the player's own uploads are never
     // filtered or badged. Without a verdict file nothing is filtered or badged.
     static constexpr const char* kBrokenTitle = "Broken level";
     static constexpr const char* kBrokenAsk = "This level may crash or can't be finished. Play anyway?";
@@ -173,9 +173,9 @@ public:
     bool readyButtonShown() const { return barRects_[kBarReady].w > 0; }  // after a draw()
     // Activates the footer's "Only show ready levels" button as a click / pad press on it would (tests).
     Action pressReadyButton() { return activateBar(kBarReady); }
-    // #110 (Anthony): stages whose game theme (style) is not installed are HIDDEN by default; "Show stages with missing themes"
-    // (config "ShowMissingThemes", off) lists them greyed with a "Needs theme: <name>" chip. Opening one asks first (kit modal with
-    // the pack's Discord thread, Play anyway, Back). Missing = StyleCatalog::missing (aliases / twins / bases are installed).
+    // Stages whose game theme (style) is not installed are always listed (TV box test; #110 hid them), with a "Needs extra
+    // content" chip. Opening one asks first ("This level needs extra content": Download and play, or Back; never Play anyway).
+    // Missing = StyleCatalog::missing (aliases / twins / bases are installed).
     static constexpr const char* kShowMissingLabel = "Show levels that need extra content";  // no button any more (tests only)
     void setShowMissingThemes(bool on);  // the saved setting; does not call the hook
     bool showMissingThemes() const { return showMissing_; }
@@ -183,7 +183,7 @@ public:
     void toggleShowMissing();
     bool styleMissing(const std::string& style) const;  // the style needs a theme pack that is not installed
     // TV box test: Play on a stage whose style pack is missing offers "Download <Title> (xx MB) and play". The app answers
-    // which pack brings a style (from the cached signed list; nullopt = none, the old Discord / Play anyway question) and starts
+    // which pack brings a style (from the cached signed list; nullopt = none: the question offers the Discord thread) and starts
     // the download (false = another one is running); packDone tells the hub it finished, and the stage then plays.
     struct PackOffer {
         std::string packId, title, size;  // size: the whole download (the pack and what it requires that is missing)
@@ -197,7 +197,10 @@ public:
         packOffer_ = std::move(offer);
         packStart_ = std::move(start);
     }
-    void packDone(bool ok, bool needsRestart);
+    // onScreen: LEVELS is the screen showing (review: never start a stage from behind another screen; a toast says it is ready).
+    void packDone(bool ok, bool needsRestart, bool onScreen = true);
+    // A pack was mounted: which styles are installed is worked out again (review: a cached "SMB missing" said restart).
+    void packsChanged() { themeCat_.reset(); }
     bool waitingForPack() const { return !packWait_.packId.empty(); }
     static std::string downloadLabel(const PackOffer& o);
     bool themesButtonShown() const { return barRects_[kBarThemes].w > 0; }
@@ -209,7 +212,7 @@ private:
     // Tabs: MY / GAME / ONLINE reached with Up from the first line (TV box test, N-13: a remote has no L / R / Q / E)
     enum class Zone { List, Bar, Tabs };
     enum class TextPurpose { Search, Rename, OnlineCode };
-    // kBarSource: ONLINE's server switch; kBarReady: "Only show ready levels" (GAME / ONLINE, when a verdict file loaded)
+    // kBarSource: ONLINE's server switch; kBarReady: "Only show ready levels" (never drawn since the TV box test; tests press it)
     enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarReady, kBarThemes, kBarCount };
 
     std::vector<LevelInfo>& list();

@@ -118,12 +118,16 @@ void AppContext::tick() {
                 if (mvr::vfs::exists(*it)) { arrived.push_back(*it); it = args.missingDataDirs.erase(it); }
                 else ++it;
             }
-            if (!arrived.empty() && !useDataDirsNow(arrived)) packsNeedRestart = true;
+            if (!arrived.empty() && !useDataDirsNow(arrived)) packsNeedRestart = fetchNeedsRestart = true;
+            if (levelsHub) levelsHub->packsChanged();  // review: its installed-styles cache is read again
             applyPackNotice();  // Mario Core just arrived: its Nintendo notice joins the title footer and the credits
         }
         if (d.finished) {
             std::string msg = d.message;
-            if (d.ok && (packsNeedRestart || d.waiting > 0)) msg += " Restart the game to use it.";
+            // Review: this download's own result, not the run-wide flag (one restart-needing pack made every later one say it).
+            const bool restart = fetchNeedsRestart || d.waiting > 0;
+            fetchNeedsRestart = false;
+            if (d.ok && restart) msg += " Restart the game to use it.";
             else if (d.ok && d.mounted + static_cast<int>(packFetch.mountedIds().size()) > 0 && msg != "Already installed and up to date.")
                 msg += " It is ready to use.";
             if (d.ok) msg += mountPacksAwaitingNeeds();  // a style installed from a file that waited for Mario Core
@@ -131,7 +135,7 @@ void AppContext::tick() {
             // The editor's style picker: rows stop saying "Downloading..." and its "Not installed" group is read again
             // (ok: installed / restart to use; failed: offered again, the toast above says why).
             if (editor) editor->packDownloadsDone();
-            if (levelsHub) levelsHub->packDone(d.ok, packsNeedRestart || d.waiting > 0);  // a "Download ... and play" plays now
+            if (levelsHub) levelsHub->packDone(d.ok, restart, screen == ScreenId::Levels);  // a "Download ... and play" plays now
         }
     }
     tickPackFileJobs();  // .mvrpack installs on the worker, and files handed over by a second start

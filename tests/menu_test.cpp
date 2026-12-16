@@ -798,6 +798,13 @@ int main(int, char**) {
                   "Restart now: a failed save starts nothing (the game keeps running)");
             CHECK(!rl::restart([] { return true; }, p, [](const rl::Plan&) { return false; }),
                   "Restart now: a failed start reports false (the caller shows a toast and keeps running)");
+            // When leaving Theme Packs asks "Restart now?" (review of beb6b703).
+            CHECK(rl::offerRestart(true, false, true, false, false), "Restart offer: a pack needs it, first time, game can restart");
+            CHECK(!rl::offerRestart(true, false, true, true, false), "Restart offer: never from the editor (unsaved work)");
+            CHECK(!rl::offerRestart(true, false, true, false, true), "Restart offer: never while another pack downloads");
+            CHECK(!rl::offerRestart(true, true, true, false, false), "Restart offer: asked once a run");
+            CHECK(!rl::offerRestart(true, false, false, false, false), "Restart offer: not where the game cannot restart itself");
+            CHECK(!rl::offerRestart(false, false, true, false, false), "Restart offer: not when nothing needs it");
             const rl::Plan& me = rl::launchPlan();
             auto u8 = [](const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); };
             CHECK(!me.exe.empty() && fs::exists(u8(me.exe)) && fs::equivalent(u8(me.workDir), fs::current_path(), ec),

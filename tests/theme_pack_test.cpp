@@ -94,6 +94,11 @@ static void manifestTests() {
               noticeFor(m, "ja") == "EN line",
           "notice by language, English when the language has none");
     CHECK(parseManifest(R"({"id":"SMB3"})", m, err) && noticeFor(m, "en").empty(), "no notice: nothing shown");
+    // Review: a Mario Core built before the notice field (version 1.0, never updated) still shows the Nintendo line.
+    CHECK(parseManifest(R"({"id":"MarioCore","kind":"core","version":"1.0"})", m, err) &&
+              noticeFor(m, "en") == std::string(kNintendoNotice),
+          "old Mario Core without \"notice\": the Nintendo line anyway");
+    CHECK(parseManifest(R"({"id":"OtherCore","kind":"core"})", m, err) && !noticeFor(m, "en").empty(), "any core pack: the line too");
     CHECK(!parseManifest("{not json", m, err) && err == "not valid JSON", "bad JSON refused");
     CHECK(!parseManifest(R"({"name":"x"})", m, err) && err == "no id", "missing id refused");
     CHECK(!parseManifest(R"({"id":"../evil"})", m, err), "path id refused");

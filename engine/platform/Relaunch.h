@@ -21,6 +21,11 @@ struct Plan {
 void captureLaunch();
 const Plan& launchPlan();
 bool supported();  // desktop builds, and Android 7-9 (N-14: the activity restarts itself; Android 10+ blocks it)
+// N-14: leaving Theme Packs offers "Restart now?" only when a pack needs it, it was not asked yet this run, the game can
+// restart itself, and (review) never from the editor (unsaved work) and never while another pack is still downloading.
+inline bool offerRestart(bool needsRestart, bool askedBefore, bool canRestart, bool fromEditor, bool downloading) {
+    return needsRestart && !askedBefore && canRestart && !fromEditor && !downloading;
+}
 // Android: true after a restart was scheduled; the process must exit once the game has quit cleanly (app/main.cpp).
 bool exitAfterQuit();
 

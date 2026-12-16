@@ -160,7 +160,7 @@ bool exitAfterQuit() { return g_exitAfterQuit; }
 bool spawnProcess([[maybe_unused]] const Plan& p) {
 #if defined(__ANDROID__)
     // The activity starts the app again shortly (AlarmManager); this process must then end after the clean quit, or the
-    // next activity would reuse its old native state (app/main.cpp calls exit when exitAfterQuit()).
+    // next activity would reuse its old native state (app/main.cpp calls std::_Exit(0) when exitAfterQuit()).
     g_exitAfterQuit = callActivity(true);
     SDL_Log(g_exitAfterQuit ? "Restart: scheduled by the activity" : "Restart: the activity could not schedule it");
     return g_exitAfterQuit;

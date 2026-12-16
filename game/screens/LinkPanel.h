@@ -24,6 +24,10 @@ public:
     void pointer(int x, int y, bool click);  // window-UI coordinates
     void update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    // A key press for an overlay (this panel, BugReportDialog) as menu input. Takes a TV remote's keys too (review: they
+    // arrive before the Android remap): Back (AC_BACK) = cancel, OK / Menu / Play (SELECT, KP_ENTER, MENU, AUDIOPLAY) = confirm.
+    // `action` = GameConfig::actionForKey(sym) (the player's own arrow keys); kUp..kRight are passed in to keep this free of it.
+    static void keyToUi(SDL_Keycode sym, int action, int kUp, int kDown, int kLeft, int kRight, UiInput& ui);
 
 private:
     bool active_ = false;
