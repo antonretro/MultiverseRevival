@@ -520,7 +520,7 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 }
 // --- ConfirmDialog ---
 
-void ConfirmDialog::open(std::string question, std::string no, std::string yes, kit::Icon icon) {
+void ConfirmDialog::open(std::string question, std::string no, std::string yes, kit::Icon icon, bool yesFirst) {
     question_ = std::move(question);
     icon_ = icon == kit::Icon::None ? kit::Icon::Warning : icon;
     no_ = no;
@@ -529,7 +529,7 @@ void ConfirmDialog::open(std::string question, std::string no, std::string yes, 
     menu_.columns = 2;
     menu_.add(std::move(no));
     if (!yes_.empty()) menu_.add(std::move(yes));  // empty yes: a notice with one button ("OK"), answered as No
-    menu_.setFocus(0);
+    menu_.setFocus(yesFirst && !yes_.empty() ? 1 : 0);
     rim_.hide();
     chrome_.open();
     hit_[0] = hit_[1] = {};
