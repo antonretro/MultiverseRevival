@@ -1115,15 +1115,15 @@ void AppContext::openAttract() {
 
 void AppContext::tickAttract() {
     attractFx.tick();
-    if (attractFx.kind() == Fx::FadeOut) {
-        if (attractFx.finished()) {
-            attractX = 0;
-            if (viewer.demo()) openAttract();  // the demo starts over
-            else { if (args.attractStyle.empty()) ++attractIdx; openAttract(); }  // next stage (a forced --attract-style stays)
-            attractFx.start(Fx::FadeIn, 40);
-        }
+    if (attractFx.kind() == Fx::FadeOut && attractFx.finished()) {
+        attractX = 0;
+        if (viewer.demo()) openAttract();  // the demo starts over
+        else { if (args.attractStyle.empty()) ++attractIdx; openAttract(); }  // next stage (a forced --attract-style stays)
+        attractFx.start(Fx::FadeIn, 40);
         return;
     }
+    // While the fade-out runs the world keeps ticking (the same demo input / muted tick / pan as before it), so the stage
+    // never freezes into the black (A-87b); both FadeOut starts below are guarded by !attractFx.active(), so it runs once.
     // The attract stage is always the demo while it is behind a menu: a screen that is not "over the title" may have
     // turned the demo off, and a non-demo stage here would play its own music and sounds over the title's.
     if (viewer.playing() && !viewer.demo()) viewer.setDemo(true);
