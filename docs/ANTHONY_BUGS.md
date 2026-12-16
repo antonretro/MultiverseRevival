@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 93** (target 0) · open 16 · needs-repro 20 · fixed-unshipped 20 · proof-owed 37 · proven 37 (not counted) · updated 2026-12-16
+**Open: 89** (target 0) · open 16 · needs-repro 20 · fixed-unshipped 20 · proof-owed 33 · proven 41 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -104,7 +104,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-22 | Blurry cards, green lines on cards | Anthony | proof-owed | ui | — |
 | G-23 | Bob-omb / POW fall through the floor (crates part done + shot) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-23_bobomb_pow_on_floor.png (Bob-omb + POW; crates shot earlier) (installed Beta 6, build 2318) |
 | G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proof-owed | ui | S69/row24_gameover_menu.png (free play) |
-| G-26 | Adventure Shop button (32918142) | Anthony | proof-owed | ui | — |
 | G-31 | Jump sound missing (AccAppsBlued): wall-jump sound d2fe19c4; audio, needs an SE log | Anthony (AccAppsBlued) | proof-owed | play | — |
 | G-33 | Galoombas act like normal Goombas (dc5a7ad2, 7e0d18e4) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
 | G-36 | SMW goal gate in other styles: freeze + music restarts (b6-items15, 07ce6639) | Anthony (AccAppsBlued) | proof-owed | play | — |
@@ -132,7 +131,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-71 | Mushroom out of a ? block vanishes (668d2f8e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-71_block_mushroom_stays.png (installed Beta 6, build 2318) |
 | A-72 | Bump collects the coin on top + knocks enemies (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-72_bump_collects_coin.png (installed Beta 6, build 2318) |
 | A-73 | Rex on a bumped brick vanishes (409d8c2e: flies off upside down) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-73_rex_bumped_brick.png (installed Beta 6, build 2318) |
-| A-74 | Ability-card title pills not centred / uneven (1248789c) | Anthony | proof-owed | ui | — |
 | A-76 | Winged enemies: wrong wing frames (ffa243b1) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-76_winged_SMB_SMB3_SMW.png (installed Beta 6, build 2318) |
 | A-77 | Camera weird after exiting a pipe (82fd9830 cut) | Anthony | proof-owed | play | — |
 | A-78 | Fireballs pass through Goombuds | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-78_fireball_hits_goombud.png (installed Beta 6, build 2318) |
@@ -144,7 +142,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-87b | Title crossfade: both stages keep updating (021ddef8) | Anthony | proof-owed | ui | — |
 | A-92 | Stick Man Cave: X box, floating flagpole, half HUD (15126b3c) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-92_stickman_cave_end_hud.png (flagpole on its base block, no X box on the castle, full HUD; castle star after a clear not shot) (installed Beta 6, build 2318) |
 | A-95 | Swimming up into a crate teleports Mario sideways (b9106a07) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-95_swim_into_crate.png (stays in its column) (installed Beta 6, build 2318) |
-| A-98 | Red X placeholder tiles / one-way gates (183bcac6) | Anthony | proof-owed | draw | — |
 | A-99 | Conveyor belts glitchy, enemies pass through (5ecd0ec1) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-99_goomba_on_conveyor.png (installed Beta 6, build 2318) |
 | A-104 | On-screen keyboard has no Go key (7960d7a8) | Anthony | proof-owed | ui | — |
 | A-105 | Big Stickman floats 1 px | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-105_stickman_big_feet_on_ground.png (installed Beta 6, build 2318) |
@@ -156,11 +153,14 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-119 | Stage music keeps playing in the menus (3dd56be3) | Anthony | proof-owed | ui | — |
 | A-128 | Smooth mode: lifts still step in whole pixels (99644492) | Anthony | proof-owed | draw | — |
 | A-132 | Crate debris never disappears (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-132_crate_debris_gone.png (real pound break, debris gone by tick 300) (installed Beta 6, build 2318) |
-| A-133 | Magnets "just kind of there" (a3b86849) | Anthony | proof-owed | play | — |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| G-26 | Adventure Shop button (32918142) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-26_adventure_map_shop.png: Adventure world map shows the Shop pill (top right) and Shop in the map menu (installed Beta 6, build 2318) |
+| A-74 | Ability-card title pills not centred / uneven (1248789c) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-74_card_pills_3_and_6.png: intro card with 3 and 6 ability cards; each name pill centred under its card, equal heights, never wider than the card (installed Beta 6, build 2318) |
+| A-98 | Red X placeholder tiles / one-way gates (183bcac6) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-98_oneway_wall_4_styles.png: One-Way Wall 6025 drawn with the Mario Maker art in SMB, SMB3, SMW, NSMBU, no red X (installed Beta 6, build 2318) |
+| A-133 | Magnets "just kind of there" (a3b86849) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-133_magnet_holds_goomba_and_crate.png + A-133_magnet_trace.txt: Goomba and crate under 6059 magnets hang in mid-air from tick 5 to 180 (x/y fixed), magnets invisible in play (installed Beta 6, build 2318) |
 | G-20 | Signs auto-talk (needs Press to talk) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-20_real_speech_point_press_to_talk.png: real Demo 2.1 speech point (Sunrise Skies DEMO): inside it only the Talk prompt shows, no auto-talk for 180 ticks, Up opens the text. (Type 6022 "Sign" in 2.1 is an arrow sign with no text.) (installed Beta 6, build 2318) |
 | G-43 | Big Mario held shell wrong position (b6-items15) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-43_big_mario_holds_shell_SMW_SMB3.png + G-43_carry_trace.txt: big Mario grabs a resting shell (run held, after the 32-tick carry delay); shell held 12 px in front at y 218, swaps sides when he turns (SMW + SMB3) (installed Beta 6, build 2318) |
 | A-59 | Kicked shell vs Goombas; full shell review 59b; Koopa/shell boxes 59c (e1d84101, 5d3e85dd) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-59_kicked_shell_knocks_out_goombas.png + A-59_shell_trace.txt: kicked shell knocks out all 3 Goombas (state 4, fall off screen), then rebounds off the wall (installed Beta 6, build 2318) |
