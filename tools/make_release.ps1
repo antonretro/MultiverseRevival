@@ -15,6 +15,9 @@
 # Needs a desktop build first (build.bat); the Wii U part needs tools/build_wiiu.py's output. Intermediate files are
 # deleted as it goes (disk space). README.txt is generated in the release folder (tools/make_readme.py) and copied into each zip.
 #   powershell -ExecutionPolicy Bypass -File tools\make_release.ps1 [-Windows] [-Android] [-WiiU] [-N3DS] [-Wii] [-StageDir E:\mvr_build]
+# -Base (Beta 7): the base game with NO Nintendo data (tools/make_base_data.py), for GitHub Releases: the same file names
+# (MultiverseRevival-<ver>-<platform>.zip, Android .apk), SHA256SUMS.txt, and tools/check_base_release.py fails the run if any
+# package holds original data (path + content check) or a file is 2 GB or more. Nothing is published.
 # -StageDir: build the big intermediates (packed exe, Android pack / CMake / gradle output / temp, zips) on another
 # drive; finished files are then moved to -OutDir, or to -SpareOutDir when that would leave under 2.5 GB free there.
 param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS, [switch]$Wii,
@@ -64,6 +67,7 @@ if (Test-Path $FontDir) {
 # The Revival ability cards AbilityCard{Double,Long,Triple}Jump.png (Demo 2.1 art, Nintendo-derived, never in git): made into
 # data\ours from the play folder's Demo 2.1 data before any pak takes data\ours, so no package ships without them.
 $oursDir = "$repo\data\ours"
+$originalPlay = $PlayFolder  # the original data (the base check compares against it)
 if ($Base) {
     # No ability cards (Demo 2.1 art): the base game's data is assembled from known parts into a new folder.
     $baseRoot = if ($StageDir) { $StageDir } else { 'E:\mvr_tmp' }
@@ -93,6 +97,7 @@ foreach ($d in @($OutDir, $SpareOutDir)) {
     }
 }
 $names = @('README.txt')
+if ($Base) { $names += 'SHA256SUMS.txt' }
 if ($Windows) { $names += "MultiverseRevival-$tag-Windows.zip" }
 if ($Android) { $names += "MultiverseRevival-$tag-Android.apk" }
 if ($WiiU) { $names += "MultiverseRevival-$tag-WiiU.zip" }
@@ -296,4 +301,19 @@ if ($Wii) {
     } finally { $zip.Dispose() }
     $zipPath = Publish $zipPath
     "Wii: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
+}
+
+# Beta 7 base release (GitHub Releases: one release per version, every platform attached): no Nintendo-derived file in any
+# base package (path + content check, tools/check_base_release.py), every file under 2 GB, and SHA256SUMS.txt beside them.
+# A failure stops here: nothing is published by this script (the coordinator creates the release by hand).
+if ($Base) {
+    $outs = @(foreach ($d in @($OutDir, $SpareOutDir)) {
+        if (Test-Path $d) { Get-ChildItem $d -File | Where-Object { $_.Name -like "MultiverseRevival-$tag-*" } | ForEach-Object { $_.FullName } }
+    })
+    if (-not $outs) { throw 'No base release files to check' }
+    $sums = "$OutDir\SHA256SUMS.txt"
+    if (Test-Path $sums) { throw "$sums already exists (nothing is ever overwritten)" }
+    python -I "$repo\tools\check_base_release.py" --play $originalPlay --cache "$env:TEMP\mvr_base_check_cache.json" --sums $sums @outs | Out-Host
+    if ($LASTEXITCODE) { throw 'Base release check FAILED: original (Nintendo-derived) data in a base package; see the list above' }
+    "Base release ready for GitHub: $($outs.Count) file(s) + $sums"
 }
