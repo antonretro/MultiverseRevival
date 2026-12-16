@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 63** (target 0) · open 19 · needs-repro 22 · fixed-unshipped 20 · proof-owed 2 · proven 69 (not counted) · updated 2026-12-16
+**Open: 61** (target 0) · open 19 · needs-repro 22 · fixed-unshipped 20 · proof-owed 0 · proven 71 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -102,9 +102,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-174 | Big shells break the whole column they hit | Anthony | fixed-unshipped | play | P65/play/big_shell.png |
 | A-175 | Mega Mario smashes bricks / blocks / terrain (b5022a09) | Anthony | fixed-unshipped | play | P65/play/mega_smash.png |
 | A-176 | 3DS menus cramped / clipped text (544f3b62, 877d43df, b5dee363) | Anthony | fixed-unshipped | ui | P65/ui/176_*.png (real 3DS check owed) |
-| G-22 | Blurry cards, green lines on cards | Anthony | proof-owed | ui | — |
 | G-23 | Bob-omb / POW fall through the floor (crates part done + shot) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-23_bobomb_pow_on_floor.png (Bob-omb + POW; crates shot earlier) (installed Beta 6, build 2318) |
-| G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proof-owed | ui | S69/row24_gameover_menu.png (free play) |
 | GH-2 | Player hitbox from each style's own sprite (G-10; per-sprite boxes 1f937095): shot for every style owed | GitHub, Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/GH-2_hitbox_20_styles.png: Show hitboxes on, small Mario standing in 20 styles (SMB..NSMBU, SML1/2, WL/WL2, Yoshi Island, Stickman, CandyArcade): each box fits that style's own sprite (narrow SMA4/SML1, taller NSMB) (installed Beta 6, build 2318) |
 | G-37 | Layering by 2.1 priority bands (b6-layers16, edc45a6a) | Anthony (AccAppsBlued) | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-37_layers.txt + G-37_layers_SMB_SMW.png + G-37_yoshi_over_goomba_boo_over_pipe.png: Yoshi (61) in front of a Goomba (59), Boo (75) in front of a pipe (71), SMB and SMW, as in 2.1's priority table (installed Beta 6, build 2318) |
 | G-33 | Galoombas act like normal Goombas (dc5a7ad2, 7e0d18e4) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
@@ -173,6 +171,8 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-130 | NPC talk range too far (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-130_talk_range_16px_vs_48px.png: 16 px away shows the Talk prompt and Up opens the box; 48 px away no prompt, Up does nothing (installed Beta 6, build 2318) |
 | A-75 | Two Galoombas where one should be, Pebble Path (50e76891) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-75_pebble_path_no_duplicates.png + A-75_runtime_enemy_count.txt (level copy from E:/mvr_tmp/parity/levels/discord: 24 Galoombas in the file = 24 at run time; the only pair is the author's own stack at x 7984) (installed Beta 6, build 2318) |
 | A-81 | "1-1 but you are actually a turtle!" plays wrong (48d4fc24 JumpStyle 7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-81_turtle_level_plays.png (Discord archive copy: the Koopa follows the hidden Mario, hops when he jumps, drops its wings; 2.1 side-by-side not done) (installed Beta 6, build 2318) |
+| G-22 | Blurry cards, green lines on cards | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-22_cards_numbers.txt + G-22_cards_zoom_SMW.png / G-22_cards_SMW.png / G-22_cards_SMB3.png: real 4x window, stage intro with 14 ability cards: hard pixel edges (57-63 colours in the card row), 0 columns/rows of green line (installed Beta 6, build 2318) |
+| G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-24_challenge_game_over.txt + G-24_challenge_game_over.png: a real Challenge run from the title to its game over: GAME OVER with Continue / Back to Challenge / Main menu (installed Beta 6, build 2318) |
 
 ## Not counted: features, 1.x, decisions, not bugs
 
