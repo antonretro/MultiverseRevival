@@ -114,7 +114,8 @@ public:
 
     // The drop target under the pointer while dragging panel p: the compass of the group under it, the 4 window
     // edges, else Float. The canvas counts as a group with no centre target.
-    DropTarget dropAt(int x, int y, Panel p) const;
+    // `ignore`: a floating group that is being moved with the pointer (it is under it, but is not a target).
+    DropTarget dropAt(int x, int y, Panel p, uint32_t ignore = 0) const;
     bool apply(const DropTarget& t, Panel p, Rect floatRect);
     // Compass target rects (for drawing) of the group / canvas with id `group` (0 = canvas).
     std::vector<std::pair<Side, Rect>> compass(uint32_t group) const;

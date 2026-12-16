@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 #include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
 #include "engine/platform/GamePad.h"
@@ -120,51 +121,58 @@ const char* tipFor(const std::string& key) {
 
 // ================================================================ ribbon model
 
+std::string Editor::ribbonTabName(int t) const {
+    if (t == 0) return lang::tr("Home");
+    if (t == 1) return lang::tr("General");
+    if (t == 2) return lang::tr("View");
+    const auto& tabs = paletteTabs();
+    return tabs.empty() ? std::string() : tabs[static_cast<size_t>(std::clamp(t - kFirstPaletteTab, 0, static_cast<int>(tabs.size()) - 1))].name;
+}
+
 std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
     std::vector<RibbonGroup> out;
     // Labels in the UI language (engine/ui/Lang.h; English when untranslated). Ids stay English.
     auto big = [](std::string id, const std::string& label) { return RibbonItem{std::move(id), lang::tr(label), 0}; };
     auto small = [](std::string id, const std::string& label) { return RibbonItem{std::move(id), lang::tr(label), 1}; };
-    if (tab == 0) {  // Home (original groups and buttons; View is ours)
+    // Editor UX piece 1 (Anthony, Dec 16: "home and general seem like the exact same thing ... shouldn't theme stuff be
+    // in general?"; he chose to keep the three tabs, each with one job). Every button is in ONE ribbon tab:
+    //   Home    = everyday work: the file, undo, play testing
+    //   General = the level itself: style and theme, stage settings, sub-stages, size, its own blocks / art / templates
+    //   View    = how the editor shows it: zoom, grid, overlays, hide / lock layers, editor size, help
+    // The tools (Select, Eraser, Draw...) lead every palette tab, where you place parts. docs/EDITOR_UX_PLAN.md.
+    if (tab == 0) {  // Home
         out.push_back({"File", {big("new", "New"), big("open", "Open"), big("save", "Save"), small("saveas", "Save as..."),
-                                // #122: Home is exactly full at 1280x720, so the third small button is the classic export
-                                // (File > Export level... still writes an .mmr copy; File > Export for classic (2.1)... too)
                                 small("import", "Import..."), small("exportclassic", "Export 2.1")}});
-        out.push_back({"Edit", {big("undo", "Undo"), big("redo", "Redo"), small("manage", "Pixel art"),
-                                small("manage#2", "Enemy templates"), small("customblocks", "Custom blocks")}});
-        out.push_back({"Play test", {big("test", "Start test"), small("fromcursor", "From cursor"),
-                                     small("teststart", "From StartPoint"), small("ingame", "In game")}});
-        out.push_back({"Options", {small("inputs", "Show inputs"), small("trail", "Show trail"), small("boundary", "Show boundary"),
-                                   small("theme", "Themes"), small("settings", "Stage properties"),
-                                   // Where the Level bot button was (#85 / #85b, Anthony: "replace it with that feature for
-                                   // now"): Replay plays the last test run; the bot stays on the View tab and in the menus
-                                   small("replay", replayPos_ >= 0 ? "Stop replay" : "Replay")}});
-    } else if (tab == 1) {  // General (Stage size moved here and View / UI size / About to the View tab so Home fits:
-                            // Anthony, "I can't see past stage size")
-        out.push_back({"Tools", {big("select", "Select"), big("erase", "Eraser"), small("draw", "Draw"),
-                                 small("fill", "Fill"), small("pick", "Eyedropper"), small("pan", "Hand"),
-                                 small("playbot", "Test start")}});
-        out.push_back({"Lock from selection", {small("locktiles", "Lock Tiles"), small("lockitems", "Lock Items"), small("lockobj", "Lock Objects")}});
-        out.push_back({"Hide from screen", {small("hidetiles", "Hide Tiles"), small("hideitems", "Hide Items"), small("hideobj", "Hide Objects")}});
+        out.push_back({"Edit", {big("undo", "Undo"), big("redo", "Redo"), small("objects", "Find object")}});
+        out.push_back({"Play test", {big("test", "Play test"), small("fromcursor", "From cursor"), small("teststart", "From start point"),
+                                     small("ingame", "In game"), small("replay", replayPos_ >= 0 ? "Stop replay" : "Replay"),
+                                     small("playbot", "Set start point")}});
+    } else if (tab == 1) {  // General: the level
+        out.push_back({"Style", {big("theme", "Style and theme"), big("settings", "Stage settings")}});
         out.push_back({"Stage", {big("stage0", "Main"), small("stage1", "Sub1"), small("stage2", "Sub2"), small("stage3", "Sub3"),
                                  small("stage4", "Sub4")}});
         out.push_back({"Stage size", {small("pagew+", "Wider"), small("pagew-", "Narrower"), small("pageh+", "Taller"),
                                       small("pageh-", "Shorter")}});
-    } else if (tab == 2) {  // View (ours, modern layout; the classic layout's tab 2 is its Themes strip)
-        // Game themes lives here (it was Home > Edit): Custom blocks took its place so Home fits at 1280x720 (ship 61).
-        out.push_back({"View", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%"),
-                                small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts"),
-                                small("theme", "Game themes")}});
+        out.push_back({"Level's own", {small("customblocks", "Custom blocks"), small("manage", "Pixel art"),
+                                       small("manage#2", "Enemy templates")}});
+        out.push_back({"Level bot", {big("botcheck", "Can this be beaten?"), small("botwatch", "Watch bot play"),
+                                     small("botsettings", "Bot settings")}});
+    } else if (tab == 2) {  // View: how the editor shows the level
+        out.push_back({"Zoom", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%")}});
+        out.push_back({"Show", {small("grid", "Grid"), small("boundary", "Boundary"), small("trail", "Test trail"),
+                                small("inputs", "Test inputs")}});
+        out.push_back({"Hide", {small("hidetiles", "Hide Tiles"), small("hideitems", "Hide Items"), small("hideobj", "Hide Objects")}});
+        out.push_back({"Lock", {small("locktiles", "Lock Tiles"), small("lockitems", "Lock Items"), small("lockobj", "Lock Objects")}});
         // Beta 6.5 #1: the editor's size as a percentage (5% a click; Preferences has the Small / Medium / Large presets)
         out.push_back({"Editor size " + std::to_string(editorPercent()) + "%",
                        {small("uiminus", "Smaller"), small("uiplus", "Bigger"), small("uidefault", "Default")}});
-        // The level bot (Beta 5.5) lives here: Home is exactly full at 1280x720 (see the clipped-ribbon check). Also in the Play menu.
-        out.push_back({"Level bot", {big("botcheck", "Can this be beaten?"), small("botwatch", "Watch bot play"),
-                                     small("botsettings", "Bot settings")}});
-        out.push_back({"Etc", {big("about", "About")}});
-    } else if (tab >= 3) {  // a palette tab: its panels, the style's sprites
+        out.push_back({"Help", {big("keys", "Shortcuts"), big("about", "About")}});
+    } else {  // a palette tab: the tools, then its panels, the style's sprites
+        out.push_back({"Tools", {big("select", "Select"), big("erase", "Eraser"), small("draw", "Draw"),
+                                 small("fill", "Fill"), small("pick", "Eyedropper"), small("pan", "Hand")}});
         const auto& tabs = paletteTabs();
-        const PaletteTab& t = tabs[static_cast<size_t>(std::min<int>(tab - 3, static_cast<int>(tabs.size()) - 1))];
+        if (tabs.empty()) return out;  // no palette data: the Tools group alone (review: never index [-1])
+        const PaletteTab& t = tabs[static_cast<size_t>(std::clamp<int>(tab - kFirstPaletteTab, 0, static_cast<int>(tabs.size()) - 1))];
         if (!search_.empty()) {  // search results lead
             RibbonGroup g{"Results for \"" + search_ + "\"", {}};
             const std::string q = lower(search_);
@@ -221,8 +229,8 @@ std::vector<Editor::DockHit> Editor::ribbonHits() const {
     add({uiW() - 6 - sw, kTitleH + 1, sw, kTabsH - 2}, "search");
     std::vector<std::pair<int, std::string>> names;
     int textTotal = 0;
-    for (int t = 0; t < static_cast<int>(tabs.size()) + 3; ++t) {
-        names.push_back({t, t == 0 ? "Home" : t == 1 ? "General" : t == 2 ? "View" : tabs[static_cast<size_t>(t - 3)].name});
+    for (int t = 0; t < static_cast<int>(tabs.size()) + kFirstPaletteTab; ++t) {
+        names.push_back({t, ribbonTabName(t)});
         textTotal += static_cast<int>(std::ceil(kit::textW(names.back().second, kTxt)));
     }
     const int room = uiW() - sw - 16;
@@ -237,7 +245,7 @@ std::vector<Editor::DockHit> Editor::ribbonHits() const {
     const int top = kTitleH + kTabsH, y0 = top + 2;
     x = 4 - stripScroll_;
     int cell = 0;
-    for (const RibbonGroup& g : ribbonGroups(std::max(0, tab_))) {
+    for (const RibbonGroup& g : ribbonGroups(tab_)) {
         const int gx = x;
         int col = 0, row = 0, colW = 0;
         auto flushCol = [&] { if (row > 0) { x += colW + 3; row = 0; colW = 0; } };
@@ -318,16 +326,41 @@ kit::Icon ribbonIcon(const std::string& id) {
 
 std::vector<std::string> Editor::ribbonButtonsWithoutIcon() const {
     std::vector<std::string> out;
-    for (int tab = 0; tab < 3; ++tab)
-        for (const RibbonGroup& g : ribbonGroups(tab))
-            for (const RibbonItem& it : g.items) {
-                if (it.size > 1 || it.id.rfind("label:", 0) == 0) continue;
-                const std::string id = baseId(it.id);
-                if (id.rfind("stage", 0) == 0) continue;  // the sub-stage pages: our page drawing with its letter
-                const kit::Icon ic = ribbonIcon(id);
-                if (ic == kit::Icon::None || kit::iconCodepoint(ic) == 0) out.push_back(it.id);
-            }
+    for (int tab = 0; tab <= kFirstPaletteTab; ++tab)  // Home, General, View and the Tools group of the palette tabs
+      for (const RibbonGroup& g : ribbonGroups(tab))
+        for (const RibbonItem& it : g.items) {
+            if (it.size > 1 || it.id.rfind("label:", 0) == 0) continue;
+            if (baseId(it.id).rfind("stage", 0) == 0) continue;  // the sub-stage pages: our page drawing with its letter
+            const kit::Icon ic = ribbonIcon(baseId(it.id));
+            if (ic == kit::Icon::None || kit::iconCodepoint(ic) == 0) out.push_back(it.id);
+        }
     return out;
+}
+
+std::vector<std::string> Editor::ribbonButtonsInTwoTabs() const {
+    std::map<std::string, std::set<int>> where;
+    for (int tab = 0; tab < kFirstPaletteTab; ++tab)
+        for (const RibbonGroup& g : ribbonGroups(tab))
+            for (const RibbonItem& it : g.items)
+                if (it.id.rfind("label:", 0) != 0) where[baseId(it.id)].insert(tab);
+    std::vector<std::string> out;
+    for (const auto& [id, tabs] : where)
+        if (tabs.size() > 1) out.push_back(id);
+    return out;
+}
+
+int Editor::ribbonButtonsInHomeTabs() const {
+    int n = 0;
+    for (int tab = 0; tab < kFirstPaletteTab; ++tab)
+        for (const RibbonGroup& g : ribbonGroups(tab)) n += static_cast<int>(g.items.size());
+    return n;
+}
+
+int Editor::ribbonVisiblePaletteCells() const {
+    int n = 0;
+    for (const DockHit& h : ribbonHits())
+        if (h.tab >= 0 && h.rc.x >= 0 && h.rc.x + h.rc.w <= uiW()) ++n;
+    return n;
 }
 
 void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float s, bool on) {
@@ -419,6 +452,7 @@ void Editor::drawRibbonBar() {
     kit::fill(r_, {0, static_cast<float>(top), static_cast<float>(uiW()), static_cast<float>(kBodyH)}, K().panelAlt);
     kit::fill(r_, {0, static_cast<float>(top + kBodyH) - 0.5f, static_cast<float>(uiW()), 0.5f}, K().border);
     const auto hits = ribbonHits();
+    const std::vector<RibbonGroup> groups = ribbonGroups(tab_);  // once a frame: the button labels below (review: 3DS)
     const int curTab = tab_;
     // the accent underline glides under the open tab
     for (const DockHit& h : hits)
@@ -435,7 +469,7 @@ void Editor::drawRibbonBar() {
         const std::string& c = h.cmd;
         if (c.rfind("rtab:", 0) == 0) {
             const int t = std::stoi(c.substr(5));
-            const std::string name = t == 0 ? "Home" : t == 1 ? "General" : t == 2 ? "View" : paletteTabs()[static_cast<size_t>(t - 3)].name;
+            const std::string name = ribbonTabName(t);
             const bool on = t == curTab;
             if (hover && !on) kit::roundFill(r_, F(h.rc).inset(1, 1), kit::rSmall, K().hover);
             kit::textMid(r_, name, h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h - 1.0f, kTxt, on ? K().textBright : K().textDim, kit::Align::Center,
@@ -464,10 +498,9 @@ void Editor::drawRibbonBar() {
             if (on) kit::roundFrame(r_, r, kit::rSmall, 0.5f, kit::withAlpha(K().accent, 0.8f));
             if (pressed) r = r.moved(0, 0.5f);
             std::string label;
-            for (int t = 0; t < 3 && label.empty(); ++t)  // Home, General, View
-                for (const RibbonGroup& g : ribbonGroups(t))
-                    for (const RibbonItem& it : g.items)
-                        if (it.id == id) label = it.label;
+            for (const RibbonGroup& g : groups)
+                for (const RibbonItem& it : g.items)
+                    if (label.empty() && it.id == id) label = it.label;
             const bool bigBtn = h.rc.h > kSmallH;
             if (bigBtn) {
                 drawRibbonIcon(id, r.cx(), r.y + 11, 13, false);
@@ -578,20 +611,18 @@ bool Editor::handleRibbonClick(int x, int y, int button) {
         if (!h.rc.contains(x, y)) continue;
         const std::string& c = h.cmd;
         if (c.rfind("rtab:", 0) == 0) {
-            tab_ = std::stoi(c.substr(5));
+            tab_ = std::max(0, std::stoi(c.substr(5)));
             saveUiPrefs();
             stripScroll_ = 0;
             sfx(UiSfx::Tab);
         } else if (c == "search") {
             searching_ = true;
             SDL_StartTextInput();
-            if (tab_ < 3) tab_ = 3;
+            if (tab_ < kFirstPaletteTab) tab_ = kFirstPaletteTab;
         } else if (c.rfind("rscroll:", 0) == 0) {
             stripScroll_ = std::clamp(stripScroll_ + (c[8] == '-' ? -80 : 80), 0, std::max(0, ribbonContentW_ - uiW() + 12));
         } else if (c.rfind("cmd:", 0) == 0) {
-            const std::string id = baseId(c.substr(4));
-            if (id == "about") toast("Multiverse Revival editor - based on neoarc's SFMB MapEditor v8.3 (Demo 2.1)");
-            else shellCommand(id);
+            shellCommand(baseId(c.substr(4)));
             sfx(UiSfx::Move);
         } else if (c == "pal") {
             if (button == SDL_BUTTON_MIDDLE) toggleFavourite(h.entry.type);

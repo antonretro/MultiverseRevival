@@ -169,7 +169,7 @@ std::string lower(std::string s) {
 // `classic`: the Classic layout's own label (its old pixel menu), nullptr = not in that menu (Preferences is modern only).
 struct EscRow { const char* id; const char* label; const char* key; kit::Icon icon; const char* classic; };
 constexpr EscRow kEscRows[] = {
-    {"", "Resume", "Esc", kit::Icon::Back, "Resume"},           {"test", "Play-test", "F5", kit::Icon::Play, "Start test"},
+    {"", "Resume", "Esc", kit::Icon::Back, "Resume"},           {"test", "Play test", "F5", kit::Icon::Play, "Play test"},
     {"settings", "Stage properties", "", kit::Icon::Bounds, "Stage settings"}, {"replay", "Replay last test", "", kit::Icon::Reset, "Replay"},  // #85b: in the Level bot's place
     {"prefs", "Preferences", "", kit::Icon::Gear, nullptr},     {"save", "Save", "Ctrl+S", kit::Icon::Save, "Save"},
     {"saveas", "Save as...", "Ctrl+Shift+S", kit::Icon::SaveAs, "Save as"}, {"open", "Open...", "Ctrl+O", kit::Icon::Folder, "Open"},
@@ -3058,7 +3058,7 @@ void Editor::handleEvent(const SDL_Event& event) {
 
 void Editor::cycleTab(int dir) {
     const int n = static_cast<int>(paletteTabs().size()) + 3;  // Home, General, Themes, then the palette tabs
-    if (modern()) {  // the ribbon's tabs: Home, General, View, then the palette tabs (Themes lives in the picker)
+    if (modern()) {  // the ribbon's tabs: Home, General, View, then the palette tabs
         tab_ = ((tab_ + dir) % n + n) % n;
         stripScroll_ = 0;
         ribbonDrop_ = -1;
@@ -3682,7 +3682,7 @@ void Editor::toggleReplay() {
     if (replayPos_ >= 0) { replayPos_ = -1; return; }
     if (mode_ != Mode::Edit) return;
     if (std::none_of(replay_.begin(), replay_.end(), [](const LevelViewer::PlayerPicture& p) { return p.valid; })) {
-        toast("Play-test first: Replay shows your last test run");
+        toast("Play test first: Replay shows your last test run");
         return;
     }
     if (viewer_.stage() != trailStage_) {
