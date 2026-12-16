@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 116** (target 0) · open 15 · needs-repro 18 · fixed-unshipped 20 · proof-owed 63 · proven 14 (not counted) · updated 2026-12-16
+**Open: 109** (target 0) · open 15 · needs-repro 18 · fixed-unshipped 20 · proof-owed 56 · proven 21 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -86,9 +86,9 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-16 | Camera froze in Thwomp Caves | Anthony | proof-owed | play | — |
 | G-17 | Decorations follow the ground, deleted with it | Anthony | proof-owed | ui | — |
 | G-18 | Save As doesn't show in My Levels / keeps the old title | Anthony | proof-owed | ui | E:/mvr_tmp/proof_b6/shots/kit_saveas_hover.png (dialog only) |
-| G-20 | Signs auto-talk (needs Press to talk) | Anthony | proof-owed | ui | — |
+| G-20 | Signs auto-talk (needs Press to talk) | Anthony | proof-owed | ui | no auto-talk: E:/mvr_tmp/b65/proof_b6/proof/G-20_sign_no_autotalk.png; Up did not open the text in the script, press-to-talk shot owed |
 | G-22 | Blurry cards, green lines on cards | Anthony | proof-owed | ui | — |
-| G-23 | Bob-omb / POW fall through the floor (crates part done + shot) | Anthony | proof-owed | play | — |
+| G-23 | Bob-omb / POW fall through the floor (crates part done + shot) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-23_bobomb_pow_on_floor.png (Bob-omb + POW; crates shot earlier) (installed Beta 6, build 2318) |
 | G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proof-owed | ui | S69/row24_gameover_menu.png (free play) |
 | G-26 | Adventure Shop button (32918142) | Anthony | proof-owed | ui | — |
 | G-31 | Jump sound missing (AccAppsBlued): wall-jump sound d2fe19c4; audio, needs an SE log | Anthony (AccAppsBlued) | proof-owed | play | — |
@@ -114,12 +114,12 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-61 | Music block sound bad in SMB1 (d8031587) | Anthony | proof-owed | play | — |
 | A-63 | Wiggler head faces the wrong way (d0a795d1) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-63_wiggler_head.png (installed Beta 6, build 2318) |
 | A-64 | Crate not solid for Mario / Wiggler / enemies (c1be27e9) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-64_crate_solid.png (installed Beta 6, build 2318) |
-| A-66 | Climbing animation wrong in some styles (264b561e) | Anthony | proof-owed | draw | SMB3 OK on the installed build: E:/mvr_tmp/b65/proof_b6/proof/A-66_vine_climb_SMB3.png; other styles owed |
+| A-66 | Climbing animation wrong in some styles (264b561e) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-66_climb_SMB_SMW_NSMBU.png + A-66_vine_climb_SMB3.png (SMB, SMB3, SMW, NSMBU) (installed Beta 6, build 2318) |
 | A-67 | Vertical camera dead zone (b2267e6f) | Anthony | proof-owed | play | — |
-| A-69 | Ground pound through a whole brick/crate stack (24a07c75) | Anthony | proof-owed | play | — |
+| A-69 | Ground pound through a whole brick/crate stack (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-69_pound_through_stack_SMW.png (installed Beta 6, build 2318) |
 | A-70 | Ground pound a Chain Chomp's peg (24a07c75) | Anthony | proof-owed | play | — |
-| A-71 | Mushroom out of a ? block vanishes (668d2f8e) | Anthony | proof-owed | play | — |
-| A-72 | Bump collects the coin on top + knocks enemies (24a07c75) | Anthony | proof-owed | play | — |
+| A-71 | Mushroom out of a ? block vanishes (668d2f8e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-71_block_mushroom_stays.png (installed Beta 6, build 2318) |
+| A-72 | Bump collects the coin on top + knocks enemies (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-72_bump_collects_coin.png (installed Beta 6, build 2318) |
 | A-73 | Rex on a bumped brick vanishes (409d8c2e: flies off upside down) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-73_rex_bumped_brick.png (installed Beta 6, build 2318) |
 | A-74 | Ability-card title pills not centred / uneven (1248789c) | Anthony | proof-owed | ui | — |
 | A-75 | Two Galoombas where one should be, Pebble Path (50e76891) | Anthony | proof-owed | play | — |
@@ -134,16 +134,16 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-86 | Crash: json type_error.306 loading themes (63dae741) | Anthony | proof-owed | ui | — |
 | A-87b | Title crossfade: both stages keep updating (021ddef8) | Anthony | proof-owed | ui | — |
 | A-92 | Stick Man Cave: X box, floating flagpole, half HUD (15126b3c) | Anthony | proof-owed | draw | — |
-| A-95 | Swimming up into a crate teleports Mario sideways (b9106a07) | Anthony | proof-owed | play | — |
+| A-95 | Swimming up into a crate teleports Mario sideways (b9106a07) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-95_swim_into_crate.png (stays in its column) (installed Beta 6, build 2318) |
 | A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | proof-owed | ui | — |
 | A-98 | Red X placeholder tiles / one-way gates (183bcac6) | Anthony | proof-owed | draw | — |
 | A-99 | Conveyor belts glitchy, enemies pass through (5ecd0ec1) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-99_goomba_on_conveyor.png (installed Beta 6, build 2318) |
 | A-104 | On-screen keyboard has no Go key (7960d7a8) | Anthony | proof-owed | ui | — |
-| A-105 | Big Stickman floats 1 px | Anthony | proof-owed | draw | e6c10184 shots (worker build) |
+| A-105 | Big Stickman floats 1 px | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-105_stickman_big_feet_on_ground.png (installed Beta 6, build 2318) |
 | A-106 | Falling (blue) lift as its own palette tile (524f9edc) | Anthony | proof-owed | ui | — |
 | A-107 | Theme menu slow + crashes (dc04882d, 63dae741; speed also GH-18) | Anthony | proof-owed | ui | — |
 | A-114 | SMB3 status bar full width, view above it (d30147b9) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
-| A-117b | Cannon position / direction vs 2.1 (cb8f9fa7) | Anthony | proof-owed | play | — |
+| A-117b | Cannon position / direction vs 2.1 (cb8f9fa7) | Anthony | proof-owed | play | direction honoured: E:/mvr_tmp/b65/proof_b6/proof/A-117b_cannon_fires_right.png; position vs 2.1 still owed |
 | A-118 | SMB3 WORLD label cut off by the P-meter (586904f3) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
 | A-119 | Stage music keeps playing in the menus (3dd56be3) | Anthony | proof-owed | ui | — |
 | A-128 | Smooth mode: lifts still step in whole pixels (99644492) | Anthony | proof-owed | draw | — |
