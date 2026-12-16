@@ -820,25 +820,12 @@ void forRuns(std::string_view s, F&& f) {
 float glyphW(float g) { return g * 0.95f; }  // a button shape's advance, in u at glyph size g
 }  // namespace
 
-// Classic menu look on a big canvas: the pixel font sized like the smooth text it replaces (a cell about 0.8 of the line
-// box), at a whole number of device pixels per font pixel so it stays crisp. Returns device pixels per font pixel, 0 = the
-// plain 1 font pixel per unit (the 416x240 pixel canvas, and the Pixel menu font the player picked, as before).
-static int classicTextPx(float size) {
-    const State& g = st();
-    if (!g.classic || g.canvas.pixel || g.forcePixel || g.menuFont == 2) return 0;
-    return std::max(1, static_cast<int>(std::lround(size * 0.135f * g.canvas.scale)));
-}
-static float pixelUnit(float size) {
-    const int k = classicTextPx(size);
-    return k ? k / std::max(0.01f, st().canvas.scale) : 1.0f;
-}
-
 float textW(std::string_view s, float size, Weight w) {
     s = lang::trv(s);  // UI language (engine/ui/Lang.h)
     if (pixelText(w)) {
         // The pixel font is ASCII only: UTF-8 text (a translation) is folded for it (lang::pixelSafe).
         const std::string p = lang::pixelSafe(s);
-        return (st().skin ? static_cast<float>(st().skin->font().textWidth(p)) : p.size() * 6.0f) * pixelUnit(size);
+        return st().skin ? static_cast<float>(st().skin->font().textWidth(p)) : p.size() * 6.0f;
     }
     const TrueTypeFont* f = face(w);
     const float g = glyphSize(size), px = ttfSize(f, g);
@@ -848,7 +835,7 @@ float textW(std::string_view s, float size, Weight w) {
 }
 
 float lineH(float size) {
-    if (pixelText()) return classicTextPx(size) ? std::max(BitmapFont::kCell * pixelUnit(size), size * 1.35f) : static_cast<float>(BitmapFont::kCell);
+    if (pixelText()) return static_cast<float>(BitmapFont::kCell);
     // Small canvas: the compact layouts' 8 u cell, so the raised minimum (glyphSize) sits centred in the rows made for it.
     if (st().canvas.pixel) return std::max(static_cast<float>(BitmapFont::kCell), size * 1.35f);
     return size * 1.35f;
@@ -862,17 +849,6 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
     const float left = a == Align::Left ? x : a == Align::Center ? x - tw / 2 : x - tw;
     if (pixelText(w)) {
         if (!st().skin) return;
-        if (const int k = classicTextPx(size)) {  // Classic on a big canvas: k device pixels per font pixel
-            const float s0 = st().canvas.scale, fu = k / std::max(0.01f, s0);
-            const float top = y + (lineH(size) - BitmapFont::kCell * fu) / 2;
-            float sx = 1, sy = 1;
-            SDL_RenderGetScale(r, &sx, &sy);
-            SDL_RenderSetScale(r, sx * fu, sy * fu);
-            st().skin->text(r, lang::pixelSafe(s), static_cast<int>(std::lround(left / fu)), static_cast<int>(std::lround(top / fu)), c,
-                            Align::Left, BitmapFont::Style::Plain);
-            SDL_RenderSetScale(r, sx, sy);
-            return;
-        }
         const float top = y + (lineH(size) - BitmapFont::kCell) / 2;
         st().skin->text(r, lang::pixelSafe(s), static_cast<int>(std::lround(left)), static_cast<int>(std::lround(top)), c, Align::Left,
                         BitmapFont::Style::Plain);
