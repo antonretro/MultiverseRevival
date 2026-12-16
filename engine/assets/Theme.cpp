@@ -1,6 +1,7 @@
 #include "engine/assets/Theme.h"
 #include "engine/platform/Vfs.h"
 #include "engine/assets/Codec.h"
+#include "engine/assets/JsonSafe.h"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -57,15 +58,23 @@ void ThemeSettings::load(const std::string& gameDir) {
         fs::path p = fs::path(gameDir) / name;
         if (!vfs::exists(p)) continue;
         auto bytes = codec::readFile(p.string());
-        if (codec::isNeoarcBJson(bytes)) json_ = json::from_msgpack(codec::bJsonPayload(bytes));
-        else if (codec::isNeoarcEncrypted(bytes)) json_ = json::parse(codec::decryptNeoarcJson(bytes));
-        else json_ = json::parse(bytes.begin(), bytes.end());
+        // A damaged or odd file (cut-off download, a hand-edited one that is an array, "null", empty) is the same as no
+        // file: never an exception out of here (A-86: json type_error.306 loading themes). The next name is tried.
+        try {
+            if (codec::isNeoarcBJson(bytes)) json_ = json::from_msgpack(codec::bJsonPayload(bytes));
+            else if (codec::isNeoarcEncrypted(bytes)) json_ = json::parse(codec::decryptNeoarcJson(bytes));
+            else json_ = json::parse(bytes.begin(), bytes.end());
+        } catch (const std::exception&) {
+            json_ = json();
+        }
+        if (!json_.is_object()) { json_ = json(); continue; }
         if (json_.contains("DefaultTheme") && json_["DefaultTheme"].is_string() && !json_["DefaultTheme"].get<std::string>().empty())
             defaultTheme_ = json_["DefaultTheme"].get<std::string>();
         if (auto d = json_.find("GameThemeDefinitions"); d != json_.end() && d->is_object()) defs_ = *d;
         // FUN_005bb920: ThemeVersion below 2 goes to the legacy builder even if definitions are present. Confirmed.
         auto td = defs_.find("ThemeDefinition");
-        hasOwnDefinitions_ = json_.value("ThemeVersion", 0) >= 2 && td != defs_.end() && td->is_array() && !td->empty();
+        const auto tv = json_.find("ThemeVersion");  // a number; anything else (a string, null) counts as 0
+        hasOwnDefinitions_ = tv != json_.end() && tv->is_number() && tv->get<double>() >= 2 && td != defs_.end() && td->is_array() && !td->empty();
         // Ours: theme add-ons. Each <style>/ThemeAddOns/*.json holds {"GameThemeDefinitions": {...}} whose entries join the
         // style's own lists (ThemeDefinition, BgLayerDefinition, ...) when no entry of that Name exists yet, so a new theme
         // (Anthony's "Flower Fields" Wonder tiles) installs as new files without editing ThemeSettings.
@@ -232,7 +241,8 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
     for (const json& t : themes)
         if (t.is_object() && lower(str(t, "Name")) == lower(r.name)) { def = &t; break; }
 
-    const bool legacyTheme = legacy() || (def && def->value("MvrLegacy", false));
+    const auto ml = def ? def->find("MvrLegacy") : json::const_iterator();
+    const bool legacyTheme = legacy() || (def && ml != def->end() && ml->is_boolean() && ml->get<bool>());  // a non-bool MvrLegacy: off (A-86)
     if (!legacyTheme) {
         if (def) {
             r.known = true;
@@ -240,11 +250,11 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
             r.bgColorName = str(*def, "BgColor");
             r.background = str(*def, "Background");
             r.layers = str(*def, "Layers");
-            r.environment = def->value("Environment", 0);
+            r.environment = jsonGet(*def, "Environment", 0);  // jsonGet: wrong types give the default (A-86)
             // A theme whose name says underwater (NSMBU "UnderwaterNight") is a water stage even when its definition gives
             // Environment 0 or none, like the built-in Underwater theme (Environment 1) [I].
             if (r.environment == 0 && lower(r.name).find("underwater") != std::string::npos) r.environment = 1;
-            r.smbLayers = def->value("MvrSmbLayers", false);
+            r.smbLayers = jsonGet(*def, "MvrSmbLayers", false);
             if (std::string bgm = str(*def, "BGM"); !bgm.empty()) r.bgm = bgm;
         }
         if (!r.bgColorName.empty())

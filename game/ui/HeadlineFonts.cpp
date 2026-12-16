@@ -69,7 +69,7 @@ void HeadlineFonts::select(SDL_Renderer* r, const StyleCatalog& catalog, const s
     add(style);
     const auto& raw = catalog.settings(style).raw();
     if (raw.is_object()) {
-        const std::string base = raw.value("BaseTheme", std::string());
+        const std::string base = catalog.settings(style).rawValue("BaseTheme", std::string());  // a non-string: none (A-86)
         if (base != style) add(base);
     }
     kit::setHeadlineFonts(std::move(chain));

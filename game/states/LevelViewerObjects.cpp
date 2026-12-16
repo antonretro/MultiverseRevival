@@ -15,6 +15,7 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "engine/assets/JsonSafe.h"
 #include "engine/assets/PackArtFixes.h"
 
 namespace mvr {
@@ -190,9 +191,9 @@ void LevelViewer::refreshStageMusic() {
         if (auto td = themeSettings_.definitions().find("ThemeDefinition"); td != themeSettings_.definitions().end() && td->is_array())
             for (const auto& t : *td) {
                 if (!t.is_object() || !t.contains("MvrMusic")) continue;
-                std::string a = t.value("Name", std::string()), b = theme_.name;
+                std::string a = jsonGet(t, "Name", std::string()), b = theme_.name;  // wrong types: none (A-86)
                 for (auto* s : {&a, &b}) std::transform(s->begin(), s->end(), s->begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                if (a == b) { stageMusic_ = librarySongFile(t.value("MvrMusic", std::string())); break; }
+                if (a == b) { stageMusic_ = librarySongFile(jsonGet(t, "MvrMusic", std::string())); break; }
             }
         return;
     }
