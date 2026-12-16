@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 89** (target 0) · open 16 · needs-repro 20 · fixed-unshipped 20 · proof-owed 33 · proven 41 (not counted) · updated 2026-12-16
+**Open: 87** (target 0) · open 16 · needs-repro 20 · fixed-unshipped 20 · proof-owed 31 · proven 43 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -136,7 +136,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-78 | Fireballs pass through Goombuds | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-78_fireball_hits_goombud.png (installed Beta 6, build 2318) |
 | A-79 | Big -> Small: runs too fast / sped-up animation (5d3e85dd) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-79_big_to_small_trace.txt (after big -> small, walk speed + animation equal a plain small Mario tick for tick) (installed Beta 6, build 2318) |
 | A-82 | Pause panel bottom corners square (0e4f7fb7) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-82_pause_corners.png (installed Beta 6, build 2318) |
-| A-83 | Editor opens Large after leaving a level (e3fe440a) | Anthony | proof-owed | ui | — |
 | A-84 | Keyboard shortcuts menu outdated (39e0e1e1) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-84_f1_shortcuts.png (installed Beta 6, build 2318) |
 | A-86 | Crash: json type_error.306 loading themes (63dae741) | Anthony | proof-owed | ui | — |
 | A-87b | Title crossfade: both stages keep updating (021ddef8) | Anthony | proof-owed | ui | — |
@@ -145,7 +144,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-99 | Conveyor belts glitchy, enemies pass through (5ecd0ec1) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-99_goomba_on_conveyor.png (installed Beta 6, build 2318) |
 | A-104 | On-screen keyboard has no Go key (7960d7a8) | Anthony | proof-owed | ui | — |
 | A-105 | Big Stickman floats 1 px | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-105_stickman_big_feet_on_ground.png (installed Beta 6, build 2318) |
-| A-106 | Falling (blue) lift as its own palette tile (524f9edc) | Anthony | proof-owed | ui | — |
 | A-107 | Theme menu slow + crashes (dc04882d, 63dae741; speed also GH-18) | Anthony | proof-owed | ui | — |
 | A-114 | SMB3 status bar full width, view above it (d30147b9) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
 | A-117b | Cannon position / direction vs 2.1 (cb8f9fa7) | Anthony | proof-owed | play | direction honoured: E:/mvr_tmp/b65/proof_b6/proof/A-117b_cannon_fires_right.png; position vs 2.1 still owed |
@@ -157,6 +155,8 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| A-83 | Editor opens Large after leaving a level (e3fe440a) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-83_editor_size_after_playtest.png: editor -> F5 play test -> F5 back: same layout, panel widths and 25% zoom as before (installed Beta 6, build 2318) |
+| A-106 | Falling (blue) lift as its own palette tile (524f9edc) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-106_falling_lift_palette_and_level.png: Platforms group has its own blue Falling Lift tile next to Lift; a BridgeType 10 lift is drawn blue in the level, a normal lift orange (hover tooltip not captured) (installed Beta 6, build 2318) |
 | G-26 | Adventure Shop button (32918142) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-26_adventure_map_shop.png: Adventure world map shows the Shop pill (top right) and Shop in the map menu (installed Beta 6, build 2318) |
 | A-74 | Ability-card title pills not centred / uneven (1248789c) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-74_card_pills_3_and_6.png: intro card with 3 and 6 ability cards; each name pill centred under its card, equal heights, never wider than the card (installed Beta 6, build 2318) |
 | A-98 | Red X placeholder tiles / one-way gates (183bcac6) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-98_oneway_wall_4_styles.png: One-Way Wall 6025 drawn with the Mario Maker art in SMB, SMB3, SMW, NSMBU, no red X (installed Beta 6, build 2318) |
