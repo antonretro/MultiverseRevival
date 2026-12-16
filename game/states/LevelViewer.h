@@ -330,6 +330,10 @@ public:
     // 1 "Style default" reads the style's ThemeSettings "ForceRoughMovement" (theme +0x138, reader _global.c:336920 [C];
     // the 2.1 SMB file says false).
     void setRoughMovement(int mode) { roughMode_ = mode; }
+    // Options > Controls > Always run (ours, N-25): the movement physics sees Run held. Only the physics: the Run button's own
+    // jobs (fireballs on its press, carrying) still need the button.
+    void setAlwaysRun(bool on) { alwaysRun_ = on; }
+    bool alwaysRun() const { return alwaysRun_; }
     bool roughMovement() const { return roughMode_ == 2 || (roughMode_ == 1 && themeSettings_.rawValue("ForceRoughMovement", false)); }
     // GameConfig "LimitSpriteCount" (Demo 2.1 +0xcc): 2 = at most 196 sprites (0xc4), over it hazards / gizmos / items /
     // enemies / projectiles / pipes flicker by chance while playing (engine/render/TextureCache.h beginSpriteFrame).
@@ -1156,6 +1160,7 @@ private:
     int spinJumpKeyType_ = 0, airSpinKeyType_ = 0;  // Options > Spin-jump key / Mid-air spin key (Demo 2.1)
     bool simpleTitle_ = true;                        // Options > Simple title text (Demo 2.1)
     int roughMode_ = 1;   // Options > Rough movement: 0 off, 1 style default, 2 on (Demo 2.1 RoughMovement)
+    bool alwaysRun_ = false;  // Options > Always run (N-25)
     int limitMode_ = 1;   // Options > Limit sprite count, the same three (Demo 2.1 LimitSpriteCount)
     int shadowMode_ = 1;  // Options > Object shadow, the same three (Demo 2.1 ObjectShadow)
     std::string fullTitle_;

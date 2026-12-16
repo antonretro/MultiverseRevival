@@ -597,7 +597,10 @@ bool AppContext::pollEvents() {
         if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEMOTION) &&
             e.button.which == SDL_TOUCH_MOUSEID && touch.controlFingers() > 0)
             continue;
-        if (pads.handleEvent(e, padEvents)) {
+        const bool padDevice = e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED;
+        const bool padTook = pads.handleEvent(e, padEvents);
+        if (padDevice) refreshAlwaysRun();  // Always run's automatic default (N-25) follows a pad plugged in or pulled out
+        if (padTook) {
             for (const mvr::PadEvent& p : padEvents) {
                 padRepeat.onEvent(p, SDL_GetTicks());
                 onPad(p);

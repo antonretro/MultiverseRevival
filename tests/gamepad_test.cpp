@@ -229,6 +229,20 @@ int main(int, char**) {
         d.bindPad(GameConfig::kJump, Start);  // Pause had only Start: it gets Jump's old button (A)
         CHECK(d.pad[GameConfig::kJump][0] == Start && d.actionForPad(A) == GameConfig::kPause,
               "Taking an action's last button swaps");
+        {   // N-25 Always run: automatic until set by hand; a hand choice is saved and the device never overrides it
+            GameConfig r;
+            CHECK(r.alwaysRun == -1 && !r.runsAlways(), "Always run: automatic and off on a PC by default");
+            r.autoAlwaysRun = true;  // a TV box with no pad
+            CHECK(r.runsAlways(), "Always run: automatic is on for a TV box with no pad");
+            r.alwaysRun = 0;  // turned off by hand
+            CHECK(!r.runsAlways(), "Always run: a hand Off wins over the TV box default");
+            GameConfig back;
+            CHECK(back.fromJson(r.toJson()) && back.alwaysRun == 0, "Always run: the hand choice is saved");
+            back.autoAlwaysRun = true;
+            CHECK(!back.runsAlways(), "Always run: the saved hand choice is never overridden");
+            GameConfig legacy;
+            CHECK(legacy.fromJson("{}") && legacy.alwaysRun == -1, "Always run: an old config stays automatic");
+        }
         GameConfig e;
         e.bindPad(GameConfig::kRun, B);
         CHECK(e.pad[GameConfig::kRun][0] == B && e.pad[GameConfig::kRun][1] == X, "Binding the slot-1 button moves it first");
