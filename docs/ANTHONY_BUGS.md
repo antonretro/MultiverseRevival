@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 72** (target 0) · open 18 · needs-repro 22 · fixed-unshipped 20 · proof-owed 12 · proven 59 (not counted) · updated 2026-12-16
+**Open: 71** (target 0) · open 18 · needs-repro 22 · fixed-unshipped 20 · proof-owed 11 · proven 60 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -108,7 +108,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-23 | Bob-omb / POW fall through the floor (crates part done + shot) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-23_bobomb_pow_on_floor.png (Bob-omb + POW; crates shot earlier) (installed Beta 6, build 2318) |
 | G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proof-owed | ui | S69/row24_gameover_menu.png (free play) |
 | G-33 | Galoombas act like normal Goombas (dc5a7ad2, 7e0d18e4) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
-| G-36 | SMW goal gate in other styles: freeze + music restarts (b6-items15, 07ce6639) | Anthony (AccAppsBlued) | proof-owed | play | — |
 | G-37 | Layering by 2.1 priority bands (b6-layers16, edc45a6a) | Anthony (AccAppsBlued) | proof-owed | draw | — |
 | G-44 | Yoshi tongue wrong position (b6-layers16) | Anthony (AccAppsBlued) | proof-owed | draw | — |
 | G-45 | REPEAT: piranha hiding in a block / ground shows below it (b6-sml2level, f02fe3d0) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-45_piranha_hidden_ground_pipe.png (installed Beta 6, build 2318) |
@@ -141,6 +140,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-132 | Crate debris never disappears (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-132_crate_debris_gone.png (real pound break, debris gone by tick 300) (installed Beta 6, build 2318) |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
+| G-36 | SMW goal gate in other styles: freeze + music restarts (b6-items15, 07ce6639) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-36_goalpost_SMB_NSMBWii_frames.png + G-36_goalpost_music.txt: SMW goal gate in SMB and NSMBWii: tape taken, enemy pops, Mario walks on, camera follows (no freeze); disk audio: stage track opening found once at level start, never again after the tape (no restart) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-151_ghost_colour.txt + A-151_options_close_ghost_frames.png: Options (blue) > B > main menu (red): the first frame after B shows the fading Options menu; its colour shift is toward blue (R -19, B +4), not red (installed Beta 6, build 2318) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-128 | Smooth mode: lifts still step in whole pixels (99644492) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-128_lift_subpixel.txt: real play loop at 4x, side-to-side lift: Smooth deck x mod 4 = {0,1,2,3} (sub-pixel), Retro = {0} (whole px) (installed Beta 6, build 2318) |
