@@ -50,6 +50,7 @@ bool HammerBro::tick(const CollisionFn& c, float stageGravity, float marioX) {
     if (gone_) return false;
     ++timer_;
     if (knocked_) {
+        ++knockAge_;
         vy_ = std::min(vy_ + stageGravity, 4.0f);  // knocked away: full gravity, like the walkers (inferred)
         x_ += vx_;
         y_ += vy_;

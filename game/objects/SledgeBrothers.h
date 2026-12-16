@@ -45,6 +45,7 @@ public:
     float handX() const { return x_ + (facing_ < 0 ? -7.0f : 7.0f); }
     float handY() const { return y_ - 32.0f; }
     bool knockedAway() const { return knocked_; }
+    int knockAge() const { return knockAge_; }  // ticks since it was knocked away: the HD "Die" animation's timer (GH-15)
     bool gone() const { return gone_; }
     bool onGround() const { return onGround_; }
     void setLevelBottom(float y) { levelBottom_ = y; }
@@ -68,6 +69,7 @@ private:
     bool onGround_ = false;
     bool dropping_ = false;
     bool knocked_ = false;
+    int knockAge_ = 0;
     bool gone_ = false;
     std::mt19937 rng_;
 };

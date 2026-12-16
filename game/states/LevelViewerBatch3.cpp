@@ -2401,6 +2401,12 @@ void LevelViewer::drawBatch3Back(int cx, int cy) {
     if (!playing_) return;  // the editor draws the placed object in drawBatch3
     for (const RockyWrench& rw : b3_.rockyWrenches) { const auto lerpHere = lerpScope(b3_.rockyWrenches, rw);
         if (rw.gone()) continue;
+        // GH-15: the style's E_RockyWrench first ("AimWeapon" with the wrench in hand, else "Idle"; 7.8 RockyWrench.c:617-631 [C]).
+        if (const ESheet* es = enemySheet(3036))
+            if (const SpriteAnimation* a = es->sheet.animation(rw.holdingWrench() ? "AimWeapon" : "Idle"); a && !a->frames.empty()) {
+                drawEnemyTypeFrame(3036, rw.holdingWrench() ? "AimWeapon" : "Idle", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x(), cx, cy, 0.0, 1.0f);
+                continue;
+            }
         const SpriteSheet* sheet = nullptr;
         SDL_Texture* tex = nullptr;
         const int legacy = rw.frame();
@@ -2464,12 +2470,17 @@ void LevelViewer::drawEnemyTypeFrame(int type, const char* anim, int legacy, flo
         } else if (playing_) noteFallback("MISSING_ART", "Enemy 3031 Chargin' Chuck: no E_CharginChuck 'LookoutRun' animation in the style or the data");
         return;
     }
-    if (const ESheet* es = enemySheet(type))
-        if (const SpriteAnimation* a = es->sheet.animation(anim); a && !a->frames.empty()) {
+    if (const ESheet* es = enemySheet(type)) {
+        const SpriteAnimation* a = es->sheet.animation(anim);
+        // GH-15 review: a sheet without the asked-for animation draws its "Idle" before the 8-bit Enemy.sprite frame, so the
+        // enemy never flickers between its HD art and the 8-bit sheet ("" still means: Enemy.sprite only).
+        if ((!a || a->frames.empty()) && anim && *anim) a = es->sheet.animation("Idle");
+        if (a && !a->frames.empty()) {
             const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
             drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)], x, y, cx, cy, flip, angle, scale);
             return;
         }
+    }
     const SpriteSheet* sheet = nullptr;
     SDL_Texture* tex = nullptr;
     if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, x, y, cx, cy, flip, angle, scale);
@@ -2647,10 +2658,12 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const auto& segs = w.segments();
         for (size_t i = segs.size(); i-- > 0;) {
             const int segFi = (w.isAngry() ? 0x92 : 0x8d) + static_cast<int>(((tick_ / 8) + i) & 1);
-            enemyFrame(3039, w.isAngry() ? "AngryWalk" : "Walk", segFi, segs[i].x, segs[i].y, flip);
+            // E_Wiggler names (every NSMB / NSMBWii / NSMBU sheet; 7.8 NaString.c:2994-3006 [C]): "Body" / "AngerBody"; GH-15:
+            // the "Walk" / "AngryWalk" asked for before are in no sheet, so HD styles drew the 8-bit segments.
+            enemyFrame(3039, w.isAngry() ? "AngerBody" : "Body", segFi, segs[i].x, segs[i].y, flip);
         }
         const int headFi = (w.isAngry() ? 0x91 : 0x8c);
-        enemyFrame(3039, w.isAngry() ? "AngryWalk" : "Walk", headFi, w.x(), w.y(), flip);
+        enemyFrame(3039, w.isAngry() ? "AngerHead" : "Head", headFi, w.x(), w.y(), flip);  // Wiggler.c:1247-1251 [C]
     }
 
     // Bob-ombs (3022).
@@ -2765,12 +2778,14 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                 drawFrame(&ws->sheet, ws->tex, fi, mm.x() + (mm.facingRight() ? -5.0f : 5.0f), mm.y() - 10.0f, cx, cy, !mm.facingRight());
             }
         }
-        enemyFrame(3035, "", mm.frame(), mm.x(), mm.y(), !mm.facingRight());  // the art looks right: mirror when going left (installed-build check: it moonwalked)
+        // GH-15: E_MontyMole "Die" when stomped, else "Idle" (7.8 MontyMole.c:446-449 [C]); Enemy.sprite frame without a sheet.
+        enemyFrame(3035, mm.squashed() ? "Die" : "Idle", mm.frame(), mm.x(), mm.y(), !mm.facingRight());  // the art looks right: mirror when going left (installed-build check: it moonwalked)
     }
     for (const RockyWrench& rw : band(b3_.rockyWrenches, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.rockyWrenches, rw);
         if (rw.gone()) continue;
         // In play the mole itself is drawn BEHIND the ground by drawBatch3Back (priority 14 [C]); here only the editor shows it.
-        if (!playing_) enemyFrame(3036, "", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x());
+        // GH-15: E_RockyWrench "AimWeapon" with the wrench in hand, else "Idle" (7.8 RockyWrench.c:617-631 [C]).
+        if (!playing_) enemyFrame(3036, rw.holdingWrench() ? "AimWeapon" : "Idle", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x());
         // The Wrench is its own bullet object: BULLET frames 0x11..0x14, spinning (Wrench::vfunction223 @ 0x005bbee0 [C]). Enemy
         // frame 17 (drawn before) is a Koopa shell; frame 135 (before that) was a second Rocky Wrench body.
         const SpriteSheet* wsh = nullptr;
@@ -2787,7 +2802,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
     for (const Magikoopa& mk : band(b3_.magikoopas, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.magikoopas, mk);
         if (mk.gone() || (playing_ && !mk.visible())) continue;
-        enemyFrame(3041, "", mk.frame(), mk.x(), mk.y(), player_.x() > mk.x());
+        // GH-15: E_MagiKoopa named animation by its cast count (7.8 MagiKoopa.c:486-532 [C]): "Teleport" while teleporting;
+        // count 61+ "Aim", 37-60 "ThrowMagicBlast"; else "Idle" (below 37 [I]: that branch's name is not traced).
+        const int mc = mk.castCounter();
+        const char* manim = mk.teleporting() ? "Teleport" : mc >= 0x3d ? "Aim" : mc >= 0x25 ? "ThrowMagicBlast" : "Idle";
+        enemyFrame(3041, manim, mk.frame(), mk.x(), mk.y(), player_.x() > mk.x());
         for (const EnemyShot& b : mk.blasts()) enemyFrame(3041, "", 152, b.x, b.y, b.vx > 0);
     }
     for (const FishBone& fb : band(b3_.fishBones, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.fishBones, fb);

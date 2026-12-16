@@ -30,6 +30,7 @@ public:
     float halfWidth() const { return 8.0f; }
     float height() const { return 24.0f; }
     bool knockedAway() const { return knocked_; }
+    int knockAge() const { return knockAge_; }  // ticks since it was knocked away: the HD "Die" animation's timer (GH-15)
     bool gone() const { return gone_; }
     void setLevelBottom(float y) { levelBottom_ = y; }
     int frame(uint64_t tick) const;
@@ -43,6 +44,7 @@ private:
     int timer_ = 0;
     bool pulsing_ = false;
     bool knocked_ = false;
+    int knockAge_ = 0;
     bool gone_ = false;
 };
 

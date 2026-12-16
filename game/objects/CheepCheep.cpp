@@ -27,6 +27,7 @@ int CheepCheep::frame(uint64_t tick) const {
 void CheepCheep::tick(const CollisionFn& c, float stageGravity, const WaterFn& water) {
     if (gone_) return;
     if (knocked_) {
+        ++knockAge_;
         vy_ = std::min(vy_ + stageGravity, 4.0f);
         x_ += vx_;
         y_ += vy_;
