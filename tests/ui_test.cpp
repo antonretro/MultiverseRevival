@@ -381,8 +381,8 @@ int main(int argc, char** argv) {
             run(c, px, py, vx, -2, 40, 352, nullptr, &jy);  // land 3 tiles higher
             std::vector<double> settle;
             run(c, px, py, vx, -2, 120, -1, nullptr, &settle);
-            CHECK(std::fabs(c.y - (352 - 240 * StageCamera::kFeetAt)) < 1.0 && smooth(settle),
-                  "Landing higher: the camera eases up to the new ground, smoothly");
+            // N-18 (Anthony #67 band): a landing 3 tiles higher stays inside the band, so the view holds (it used to re-centre).
+            CHECK(std::fabs(c.y - y0) < 0.5 && smooth(settle), "N-18: landing 3 tiles higher keeps the view (feet still inside the band)");
         }
         {
             StageCamera c;  // CanGoBack off
