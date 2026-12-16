@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 96** (target 0) · open 16 · needs-repro 23 · fixed-unshipped 20 · proof-owed 37 · proven 34 (not counted) · updated 2026-12-16
+**Open: 93** (target 0) · open 16 · needs-repro 20 · fixed-unshipped 20 · proof-owed 37 · proven 37 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -75,9 +75,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-149 | SMB1 Reimagined: Luigi drawn inside the lower ledge mid-jump | Anthony | needs-repro | play | E:/mvr_tmp/treevalley/anthony.png (his shot) |
 | G-16 | Camera froze in Thwomp Caves | Anthony | needs-repro | play | 12-16 proof pass: camera followed Mario through the first area and into the pipe cave on the installed build (E:/mvr_tmp/b65/proof_b6/proof/G-16_thwomp_caves_camera_follows.png); no freeze seen; where did it freeze? |
 | A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | needs-repro | ui | 12-16 proof pass: no Talking Flower picture ships (searched built-in levels + resources); a picture NPC whose picture is missing shows neoarc's sprite; needs the online level |
-| G-20 | Signs auto-talk (needs Press to talk) | Anthony | needs-repro | ui | E:/mvr_tmp/b65/proof_b6/proof/G-20_sign_up_does_not_open.png: no auto-talk (proven), but in 2 approaches (proof mode + pad script) Up never opened the sign and no Talk prompt showed; need a real sign level (or the right Sign message field) to check press-to-talk, may be a bug |
-| G-43 | Big Mario held shell wrong position (b6-items15) | Anthony (AccAppsBlued) | needs-repro | play | 2 proof-mode approaches (run held + walk into the shell, SMW/SMB3) never got big Mario holding the shell (he stomped it, then lost it off-screen); needs a pad-script run with a real grab |
-| A-59 | Kicked shell vs Goombas; full shell review 59b; Koopa/shell boxes 59c (e1d84101, 5d3e85dd) | Anthony | needs-repro | play | 2 proof-mode approaches never got the shell kicked into the Goomba row (no stomp/kick happened with scripted input); needs a pad-script run |
 | GH-32 | Level lists: hovering during the start transition launches the wrong level: input dropped while fx blocks input (d07dca03) | GitHub, Anthony | fixed-unshipped | ui | no shot possible (transition) |
 | GH-39 | Skewer: draw order + stops at tiles: crate box 1c65673c, stops at solid / breaks bricks 07a35c75 + 0a72386f (hidden blocks pass, 2.1) | GitHub | fixed-unshipped | draw, play | P65/play/skewer_crate.png, P65/draw/proof (39) |
 | D-1 | Android: in-game bug report button does nothing (AabanM): zip copied to Download/MultiverseRevival (1cc00512, ReportBridge) | Discord | fixed-unshipped | ui | needs an APK build + shot |
@@ -164,6 +161,9 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| G-20 | Signs auto-talk (needs Press to talk) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-20_real_speech_point_press_to_talk.png: real Demo 2.1 speech point (Sunrise Skies DEMO): inside it only the Talk prompt shows, no auto-talk for 180 ticks, Up opens the text. (Type 6022 "Sign" in 2.1 is an arrow sign with no text.) (installed Beta 6, build 2318) |
+| G-43 | Big Mario held shell wrong position (b6-items15) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-43_big_mario_holds_shell_SMW_SMB3.png + G-43_carry_trace.txt: big Mario grabs a resting shell (run held, after the 32-tick carry delay); shell held 12 px in front at y 218, swaps sides when he turns (SMW + SMB3) (installed Beta 6, build 2318) |
+| A-59 | Kicked shell vs Goombas; full shell review 59b; Koopa/shell boxes 59c (e1d84101, 5d3e85dd) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-59_kicked_shell_knocks_out_goombas.png + A-59_shell_trace.txt: kicked shell knocks out all 3 Goombas (state 4, fall off screen), then rebounds off the wall (installed Beta 6, build 2318) |
 | G-48 | Thrown Galoomba layered in front of another, no hit (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-48_thrown_galoomba_knocks_out_other.png: thrown Galoomba hits the second one, which is knocked out and falls through the ground (installed Beta 6, build 2318) |
 | A-129 | Talking during i-frames leaves the player invisible (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-129_talk_during_iframes_visible_after.png: Goomba hit -> flashing, Up opens the box, box closed, Mario visible again after the flash ends (installed Beta 6, build 2318) |
 | A-130 | NPC talk range too far (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-130_talk_range_16px_vs_48px.png: 16 px away shows the Talk prompt and Up opens the box; 48 px away no prompt, Up does nothing (installed Beta 6, build 2318) |
