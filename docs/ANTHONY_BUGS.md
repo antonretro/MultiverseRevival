@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 81** (target 0) · open 17 · needs-repro 21 · fixed-unshipped 20 · proof-owed 23 · proven 50 (not counted) · updated 2026-12-16
+**Open: 80** (target 0) · open 17 · needs-repro 21 · fixed-unshipped 20 · proof-owed 22 · proven 51 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -115,7 +115,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-49 | Ground pound somersaults, too floaty (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-49_pound_trace.txt (accel to 5 px/tick, no drift, 14-tick stall) (installed Beta 6, build 2318) |
 | G-51 | Blue line under the Autumn NSMBDS background (5632ecb4) | Anthony | proof-owed | draw | E:/mvr_tmp/proof_bgfix/autumn_hillside_before_after.png (worker) |
 | G-52 | Loading screen frozen, then crash (b6-loadfix, 4b157879) | Anthony | proof-owed | ui | E:/mvr_tmp/loadfix/ (worker) |
-| G-54 | Door warp pans instead of cutting + "Pan camera after warps" option (82fd9830) | Anthony | proof-owed | play | E:/mvr_tmp/input_lock/warpcam_*.png (worker) |
 | A-55 | HUD text black outlines: off by default + toggle (c06938fb) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-55_hud_no_outline.png (installed Beta 6, build 2318) |
 | A-56 | Stomped Galoomba vanishes instantly (409d8c2e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
 | A-57 | Thwomps too eager + flying "football" (Chuck art, 331ec977) | Anthony | proof-owed | play | e6c10184 shots (worker build) |
@@ -151,6 +150,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| G-54 | Door warp pans instead of cutting + "Pan camera after warps" option (82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-54_door_warp_camera_frames.txt: door pair 2300 px apart; proof mode per tick: one frame change at the warp tick, then 0.0 change every tick (no pan); real game loop: the first frame after Up is already the final view (diff 0.0). Default cut proven; the "Pan camera after warps" option effect not measured (installed Beta 6, build 2318) |
 | A-58 | Music volume ignored on a stage (d8031587) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-58_music_volume_notes.txt: disk-audio capture, music blocks: music volume 100 -> notes audible (66/103 windows), music 0 with sound 100 -> silent (0/93) (installed Beta 6, build 2318) |
 | G-31 | Jump sound missing (AccAppsBlued): wall-jump sound d2fe19c4; audio, needs an SE log | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-31_wallkick_onsets.txt + G-31_wallkick_slide_kick.png: disk-audio capture; wall run has 2 JumpSmall onsets (jump + the kick off the wall), the mid-air no-wall control only 1 (installed Beta 6, build 2318) |
 | G-38 | Air Spin needs its own sound (a1beb708) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-38_airspin_onsets.txt + G-38_airspin_vs_control.png: AirSpin card + Spin (RB) in mid-air plays SMW JumpSpinOnce (xcorr 0.96 at the press); control without the card 0.18; Mario floats in the spin (installed Beta 6, build 2318) |
