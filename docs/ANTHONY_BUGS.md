@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 61** (target 0) · open 19 · needs-repro 22 · fixed-unshipped 20 · proof-owed 0 · proven 71 (not counted) · updated 2026-12-16
+**Open: 60** (target 0) · open 18 · needs-repro 22 · fixed-unshipped 20 · proof-owed 0 · proven 72 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -54,7 +54,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-91 | SMB1 hill backdrops smear vertical lines up from the hilltops on some stages | Anthony | open | draw | — |
 | A-97 | Stage thumbnails out of date after engine changes: re-render auto thumbnails (ship tool step) | Anthony | open | coord | — |
 | A-134 | Mushroom from a ? block under a low ceiling glitches | Anthony | open | play | — |
-| A-135 | Hitbox overlay not smooth at 120/144 Hz (use the sprite's interpolated position) | Anthony | open | draw | — |
 | A-139 | SML1 stages: SMB HUD's white text hard to read on light backgrounds (outline/shadow; pending his pick) | Anthony | open | draw | — |
 | A-131 | NPC floats after its crate breaks (4678743e, 3acd8cf1) | Anthony | open | play | REOPENED 12-16: the NPC stays in the air after its crate breaks (installed Beta 6, the build's own crate-break hook): E:/mvr_tmp/b65/proof_b6/proof/A-131_REOPENED_npc_floats_after_crate_break.png |
 | N-1 | Profile > Name > Rename with a Name change coupon does nothing: stays on Profile, no keyboard, coupon not used (a paid action that does nothing). Suspected: the A press / click that picks Rename carries into the Name screen and confirms the unchanged name at once (Profile.cpp EditName -> Name::update Done) | proof pass | open | ui | E:/mvr_tmp/b65/proof_b6/proof/FINDING_rename_with_coupon_stays_on_profile.png (installed Beta 6, build 2318; proof config Coupons=1, footer "You have 1"; A press and click both stay on Profile; without a coupon A opens the Shop as designed) |
@@ -173,6 +172,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-81 | "1-1 but you are actually a turtle!" plays wrong (48d4fc24 JumpStyle 7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-81_turtle_level_plays.png (Discord archive copy: the Koopa follows the hidden Mario, hops when he jumps, drops its wings; 2.1 side-by-side not done) (installed Beta 6, build 2318) |
 | G-22 | Blurry cards, green lines on cards | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-22_cards_numbers.txt + G-22_cards_zoom_SMW.png / G-22_cards_SMW.png / G-22_cards_SMB3.png: real 4x window, stage intro with 14 ability cards: hard pixel edges (57-63 colours in the card row), 0 columns/rows of green line (installed Beta 6, build 2318) |
 | G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-24_challenge_game_over.txt + G-24_challenge_game_over.png: a real Challenge run from the title to its game over: GAME OVER with Continue / Back to Challenge / Main menu (installed Beta 6, build 2318) |
+| A-135 | Hitbox overlay not smooth at 120/144 Hz (use the sprite's interpolated position) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-135_box_vs_sprite.txt + A-135_box_on_sprite_frames.png: fix 2d9590a8 is in Beta 6; uncapped frame rate, every presented frame dumped while walking: hurt box sits 4 screen px from the sprite-placed box in all 63 frames, frame-to-frame steps 1/5/11/13 px (in-between-tick positions) (installed Beta 6, build 2318) |
 
 ## Not counted: features, 1.x, decisions, not bugs
 
