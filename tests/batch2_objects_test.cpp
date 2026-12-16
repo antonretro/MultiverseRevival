@@ -455,9 +455,9 @@ static void inGame(const std::vector<std::string>& dirs) {
         key(v, SDLK_RIGHT, false);
         CHECK(std::fabs(v.playerY() - 128) < 0.01f && v.playerX() > 208, "Bridge: feet 0.5 px below its top still get onto it (box top y - 15)");
         v.newLevel("b2tiletop");
-        v.setTileForTests(13, 8, 0x0E);
-        v.setTileForTests(14, 8, 0x0E);
         v.startPlaytest(203, 128.5f);
+        v.setTileForTests(13, 8, 0x0E);  // after the start (it rebuilds the tiles)
+        v.setTileForTests(14, 8, 0x0E);
         key(v, SDLK_RIGHT, true);
         play(v, 12);
         key(v, SDLK_RIGHT, false);
