@@ -444,6 +444,25 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 1000 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears 600 ticks later");
 
+        // N-16: Demo 2.1's bridge box top is y - 15 (FUN_004da490 [C]), a pixel lower than its tile row: feet half a pixel
+        // into the bridge's row still get onto it (CandyNights 1-1's stairs: a 79.5 px jump onto a bridge 80 px up). A plain
+        // tile at the same height stays a wall.
+        v.newLevel("b2bridgetop");
+        put(v, "EventObject", {{"Type", 6005}, {"X", 216.0}, {"Y", 144.0}, {"Length", 2}, {"Chain", false}});  // x 208 .. 240, top 128
+        v.startPlaytest(203, 128.5f);
+        key(v, SDLK_RIGHT, true);
+        play(v, 12);
+        key(v, SDLK_RIGHT, false);
+        CHECK(std::fabs(v.playerY() - 128) < 0.01f && v.playerX() > 208, "Bridge: feet 0.5 px below its top still get onto it (box top y - 15)");
+        v.newLevel("b2tiletop");
+        v.setTileForTests(13, 8, 0x0E);
+        v.setTileForTests(14, 8, 0x0E);
+        v.startPlaytest(203, 128.5f);
+        key(v, SDLK_RIGHT, true);
+        play(v, 12);
+        key(v, SDLK_RIGHT, false);
+        CHECK(v.playerY() > 129, "...a solid tile at the same height is still a wall");
+
         // Goal Post: the bar scores by height, then the remaining time turns into points (50 a unit, a unit a tick, decomp
         // GameStateHitGoalPost::vfunction4), then the stage ends.
         v.newLevel("b2post");
