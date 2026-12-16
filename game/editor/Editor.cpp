@@ -213,6 +213,7 @@ Editor::~Editor() {
     drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
     syncPreviewWait(false);  // never leave the "Loading previews" spinner open after the editor goes
     for (auto& [n, t] : charHeads_) if (t) SDL_DestroyTexture(t);
+    for (auto& [n, t] : missingIcons_) if (t) SDL_DestroyTexture(t);
     pollPreviewSaves(true);  // theme PNGs still being written (their surfaces)
     endWarmUp();
     previewViewer_.reset();
