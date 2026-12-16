@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 59** (target 0) · open 17 · needs-repro 21 · fixed-unshipped 21 · proof-owed 0 · proven 74 (not counted) · updated 2026-12-16
+**Open: 58** (target 0) · open 16 · needs-repro 21 · fixed-unshipped 21 · proof-owed 0 · proven 74 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -66,7 +66,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | GH-37 | Enemies stacked inside each other: 2.1 turn rule already ported [C] | GitHub | needs-repro | play | — |
 | GH-53 | Android (aminmaryo1387-boop): shell carry, stomps, Goombas, flagpole/castle + timer work on PC (24290579); power-up visuals, Yoshi art, solid walls not reproduced; reporter asked for level + device. Stays open | GitHub | needs-repro | play | P65/play/a53_*.png, carry_shell.png, goal_*.png |
 | D-2 | Greenish missing texture + wrong layering in an NSMBDS theme (AabanM): 38 themes checked, no misses; needs his shot. Code read 12-16: no fallback in our draw code is green (a missing sprite draws nothing, or the style's/shared copy), so a green tile has to come from the theme's own files or a style it borrows from; the theme name + shot decide it. Plan once known: load his theme with the tile-coverage script (each Tile*/FarBackground* the stage asks for, and which folder it resolved from) | Discord | needs-repro | draw | — |
-| G-6 | Toad low-res in NSMBWii / HD styles: confirmed, the cause is the art files, not the engine. v7.8's and Classic 2019's NSMBWii + NSMBU ToadSmall.png is pixel-identical to NSMB DS's sheet, and their ToadSmall@2x / YellowToadSmall@2x are that sprite doubled (89-91% of opaque 2x2 blocks flat; Mario's @2x: 1-6%). The engine loads the @2x correctly. The only real HD Toad art in any data folder is Wonder's. 7f34fd66 was a proof-test change, not new sheets. Fix = real NSMBW/NSMBU Toad sprites (his NSMBW disc), an art job like GH-56: suggest moving it to 1.x ideas | Anthony | open | draw | P65/play/toad_nsmbu_nsmbwii.png; check script: share of flat 2x2 blocks per @2x sheet (draw notes 12-16) |
 | G-13 | Invisible platforms | Anthony | needs-repro | Anthony (his level) | — |
 | G-14 | Mario pushed out from under a block | Anthony | needs-repro | Anthony (level + inputs) | — |
 | G-39 | Holding Spin doesn't change spin height: 2.1 adds nothing (a1beb708); Anthony to confirm | Anthony (AccAppsBlued) | needs-repro | Anthony | E:/mvr_tmp/proof_b6c/shots/airspin/airspin_rows.png |
@@ -189,6 +188,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
   - A-120 moves.
   - A-49 DMCA-free theme.
   - GH-56 (moved out of the bug table 2026-12-16): each style uses its own console's real sprites (NES Yoshi in SMB3, SNES in SMAS, GBA in SMA4; NES SMB2's 2-frame walk), E:/mvr_tmp/b65/proof_b6/proof/GH-56_yoshi_by_style.png. Matching / extra-frame art and SNES / GBA SMB2 styles are 1.x ideas.
+  - G-6 (moved out of the bug table 2026-12-16): the original data ships the DS Toad doubled (v7.8 / Classic 2019 NSMBWii + NSMBU ToadSmall@2x = the NSMB DS sheet x2; the engine loads @2x fine); real HD Toad = sprites from Anthony's own NSMBW disc, an art job, 1.x.
 - **Approved features, after bugs reach 0** (coordinator brief):
   - GH-54b extras: multi-twirl, spin wind, look-up per style, smooth-scroll setting, more power-ups.
   - Enhancement issues GH-41 to GH-52.
