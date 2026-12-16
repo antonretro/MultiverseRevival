@@ -6,6 +6,18 @@
   const count = document.getElementById('count');
   const q = document.getElementById('q');
   let packs = [];
+  let kinds = [];      // packs.json "kinds": [{kind, label}], in tab order
+  let tab = (location.hash || '').slice(1);  // '' = all; #costume etc. is shareable
+  let sort = 'featured';
+  let updated = '';
+  const SEEN_KEY = 'mvr-themes-seen';
+  let seen = null;      // ids seen on the last visit (null = first visit: nothing is "new")
+  try { const v = localStorage.getItem(SEEN_KEY); seen = v ? new Set(JSON.parse(v)) : null; } catch (e) { seen = null; }
+  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tabs = document.createElement('nav');
+  tabs.className = 'tabs'; tabs.setAttribute('aria-label', 'Pack kinds');
+  grid.before(tabs);
+  const kindOf = p => (p.kind === 'core' ? 'style' : (p.kind || 'style'));
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -21,8 +33,10 @@
   // Relative urls resolve against packs.json's own address (same rule as the game).
   function abs(u) { try { return new URL(u, location.origin + '/packs.json').href; } catch (e) { return ''; } }
 
-  function card(p) {
+  function card(p, i) {
     const c = el('article', 'card pack');
+    c.style.setProperty('--i', Math.min(i || 0, 20));
+    c.tabIndex = 0;
     const wrap = el('div', 'pic-wrap');
     if (p.icon) {
       const img = el('img', 'icon');
@@ -32,6 +46,7 @@
       wrap.appendChild(el('span', 'icon none', '?'));
     }
     if (p.kind && p.kind !== 'style') wrap.appendChild(el('span', 'badge', p.kind));
+    if (seen && !seen.has(p.id)) wrap.appendChild(el('span', 'badge new', 'NEW'));
     c.appendChild(wrap);
 
     const b = el('div', 'body-c');
@@ -57,11 +72,75 @@
 
   function render() {
     const term = q.value.trim().toLowerCase();
-    const shown = packs.filter(p => !term ||
-      [p.name, p.id, p.description, (p.credits || []).map(credit).join(' ')].join(' ').toLowerCase().includes(term));
+    const shown = packs.filter(p => (!tab || kindOf(p) === tab) && (!term ||
+      [p.name, p.id, p.description, (p.credits || []).map(credit).join(' ')].join(' ').toLowerCase().includes(term)));
+    const order = {
+      featured: (a, b) => (a.kind === 'core' ? -1 : 0) - (b.kind === 'core' ? -1 : 0) || String(a.name || a.id).localeCompare(String(b.name || b.id)),
+      name: (a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id)),
+      small: (a, b) => (a.size || 0) - (b.size || 0),
+      big: (a, b) => (b.size || 0) - (a.size || 0),
+    }[sort];
+    shown.sort(order);
     grid.replaceChildren(...shown.map(card));
+    renderTabs();
     count.textContent = packs.length ? packs.length + (packs.length === 1 ? ' pack' : ' packs') : '';
+    renderHero();
     status.textContent = packs.length && !shown.length ? 'No packs match that search.' : '';
+  }
+
+  function ago(iso) {
+    const t = Date.parse(iso); if (!t) return '';
+    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const h = Math.round(m / 60); if (h < 48) return h + (h === 1 ? ' hour ago' : ' hours ago');
+    return Math.round(h / 24) + ' days ago';
+  }
+  // Top strip: a slow marquee of every pack picture + live numbers.
+  const hero = el('section', 'hero');
+  const track = el('div', 'track');
+  const stats = el('div', 'stats');
+  hero.append(track, stats);
+  document.querySelector('.controls').before(hero);
+  let heroKey = '';
+  function renderHero() {
+    const total = packs.reduce((n, p) => n + (p.size || 0), 0);
+    const authors = new Set(packs.flatMap(p => (p.credits || []).map(credit)).filter(Boolean));
+    const fresh = seen ? packs.filter(p => !seen.has(p.id)).length : 0;
+    stats.replaceChildren(
+      ...[[packs.length, 'packs'], [mb(total), 'in total'], [authors.size, authors.size === 1 ? 'author' : 'authors'],
+          fresh ? [fresh, 'new since your last visit'] : null, updated ? [ago(updated), 'last update'] : null]
+        .filter(Boolean).map(([v, l]) => { const d = el('div', 'stat'); d.append(el('b', null, String(v)), el('span', null, l)); return d; }));
+    const key = packs.map(p => p.id).join();
+    if (key === heroKey) return;
+    heroKey = key;
+    const pics = packs.filter(p => p.icon);
+    const row = pics.concat(pics.length < 8 ? pics : []).concat(pics.length < 4 ? pics : []);
+    track.replaceChildren(...row.concat(row).map(p => {
+      const a = el('button', 'tile'); a.type = 'button'; a.title = p.name || p.id;
+      const img = el('img'); img.src = abs(p.icon); img.alt = ''; img.loading = 'lazy';
+      a.appendChild(img);
+      a.addEventListener('click', () => { q.value = p.name || p.id; tab = ''; render(); grid.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }); });
+      return a;
+    }));
+    track.style.setProperty('--n', row.length);
+    hero.hidden = !pics.length;
+  }
+
+  function renderTabs() {
+    const list = [{ kind: '', label: 'All' }].concat(kinds);
+    tabs.replaceChildren(...list.map(k => {
+      const n = k.kind ? packs.filter(p => kindOf(p) === k.kind).length : packs.length;
+      const b = el('button', 'tab' + (k.kind === tab ? ' on' : ''), k.label + ' (' + n + ')');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', k.kind === tab ? 'true' : 'false');
+      b.addEventListener('click', () => {
+        tab = k.kind;
+        history.replaceState(null, '', tab ? '#' + tab : location.pathname + location.search);
+        render();
+      });
+      return b;
+    }));
   }
 
   function comingSoon() {
@@ -77,16 +156,30 @@
     document.querySelector('.controls').style.display = 'none'; // .bar's display:flex beats [hidden]
   }
 
+  const sel = el('select', 'sort'); sel.setAttribute('aria-label', 'Sort packs');
+  [['featured', 'Featured'], ['name', 'A to Z'], ['small', 'Smallest first'], ['big', 'Biggest first']]
+    .forEach(([v, l]) => { const o = el('option', null, l); o.value = v; sel.appendChild(o); });
+  sel.addEventListener('change', () => { sort = sel.value; render(); });
+  document.getElementById('search').appendChild(sel);
+  window.addEventListener('hashchange', () => { tab = (location.hash || '').slice(1); render(); });
   q.addEventListener('input', render);
   document.getElementById('search').addEventListener('submit', e => { e.preventDefault(); render(); });
 
-  fetch('/packs.json', { cache: 'no-cache' })
+  function load(first) {
+  return fetch('/packs.json', { cache: 'no-cache' })
     .then(r => (r.ok ? r.json() : null))
     .then(j => {
+      if (!first && j && j.updated === updated) { renderHero(); return; }
+      updated = j && j.updated || '';
       packs = j && Array.isArray(j.packs) ? j.packs : [];
-      if (!packs.length) return comingSoon();
-      packs.sort((a, b) => (a.kind === 'core' ? -1 : 0) - (b.kind === 'core' ? -1 : 0) || String(a.name || a.id).localeCompare(String(b.name || b.id)));
+      kinds = j && Array.isArray(j.kinds) ? j.kinds.filter(k => k && k.kind && k.label) : [];
+      if (!packs.length) { if (first) comingSoon(); return; }
+      if (kinds.length && tab && !kinds.some(k => k.kind === tab)) tab = '';
       render();
+      try { localStorage.setItem(SEEN_KEY, JSON.stringify(packs.map(p => p.id))); } catch (e) { /* private mode */ }
     })
-    .catch(comingSoon);
+    .catch(() => { if (first) comingSoon(); });
+  }
+  load(true);
+  setInterval(() => { if (!document.hidden) load(false); }, 60000);  // new packs show up without a reload
 })();
