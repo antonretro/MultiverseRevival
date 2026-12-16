@@ -15,4 +15,8 @@ bool registerPackFileType(std::string& error);
 // Another app's choice, or another copy of the game, is left alone (false + error).
 bool unregisterPackFileType(std::string& error);
 
+// True when Explorer has a per-user "always open .mvrpack with" choice (FileExts\.mvrpack\UserChoice) for another program:
+// that choice wins over ours, so the Options button says how to change it (Open with > Always).
+bool packFileTypeOverridden();
+
 }  // namespace mvr::packs

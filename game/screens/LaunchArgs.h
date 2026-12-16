@@ -1,5 +1,6 @@
 #pragma once
 // Command line of MultiverseRevival (D1b: was the top of main()). See the top of app/main.cpp for the usage.
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -13,8 +14,10 @@ struct LaunchArgs {
     // One line per .mvrpack given on the command line (double-click / "Open with"): "Installed SMB3!" or why not. Toasts.
     std::vector<std::string> packFileNotes;
     // .mvrpack files whose pack id is already installed from the server / officially: never replaced without asking.
-    struct PackFileAsk { std::string file, name; };
+    struct PackFileAsk { std::filesystem::path file; std::string id, name; };
     std::vector<PackFileAsk> packFilesToConfirm;
+    // The game was already open: the .mvrpack files went to it (game/packs/PackHandoff.h); main() exits at once.
+    bool handedOff = false;
     bool oursOnly = false;       // the only data folder is our own (Ours): no Nintendo graphics, the built-in Stickman style plays
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)
