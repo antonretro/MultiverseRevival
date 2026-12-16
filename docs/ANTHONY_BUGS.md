@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 68** (target 0) · open 19 · needs-repro 22 · fixed-unshipped 20 · proof-owed 7 · proven 64 (not counted) · updated 2026-12-16
+**Open: 66** (target 0) · open 19 · needs-repro 22 · fixed-unshipped 20 · proof-owed 5 · proven 66 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -109,6 +109,8 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-33 | Galoombas act like normal Goombas (dc5a7ad2, 7e0d18e4) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
 | G-37 | Layering by 2.1 priority bands (b6-layers16, edc45a6a) | Anthony (AccAppsBlued) | proof-owed | draw | — |
 | G-44 | Yoshi tongue wrong position (b6-layers16) | Anthony (AccAppsBlued) | proof-owed | draw | — |
+| A-117b | Cannon position / direction vs 2.1 (cb8f9fa7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-117b_cannon_vs_21.txt + A-117b_cannon_21_top_b6_bottom.png: same SMB AirShip stage, Directions 0/2/4/6: body kind, body x -5, head turn and head middle (+0,-9 / +0,-7 hanging) identical to the running Demo 2.1 capture (pixel-exact sprite match) (installed Beta 6, build 2318) |
+| A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-137_water_over_solid_orig_vs_b6.png + A-137_water_numbers.txt: the Brothers Super water test stage: Solid 1027 blocks under the water line drawn green as in Demo 2.1, 0.0% wave-texture pixels (no zig-zag) (installed Beta 6, build 2318) |
 | G-45 | REPEAT: piranha hiding in a block / ground shows below it (b6-sml2level, f02fe3d0) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-45_piranha_hidden_ground_pipe.png (installed Beta 6, build 2318) |
 | G-49 | Ground pound somersaults, too floaty (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-49_pound_trace.txt (accel to 5 px/tick, no drift, 14-tick stall) (installed Beta 6, build 2318) |
 | A-55 | HUD text black outlines: off by default + toggle (c06938fb) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-55_hud_no_outline.png (installed Beta 6, build 2318) |
@@ -132,11 +134,9 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-99 | Conveyor belts glitchy, enemies pass through (5ecd0ec1) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-99_goomba_on_conveyor.png (installed Beta 6, build 2318) |
 | A-105 | Big Stickman floats 1 px | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-105_stickman_big_feet_on_ground.png (installed Beta 6, build 2318) |
 | A-114 | SMB3 status bar full width, view above it (d30147b9) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
-| A-117b | Cannon position / direction vs 2.1 (cb8f9fa7) | Anthony | proof-owed | play | direction honoured: E:/mvr_tmp/b65/proof_b6/proof/A-117b_cannon_fires_right.png; position vs 2.1 still owed |
 | A-118 | SMB3 WORLD label cut off by the P-meter (586904f3) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
 | A-132 | Crate debris never disappears (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-132_crate_debris_gone.png (real pound break, debris gone by tick 300) (installed Beta 6, build 2318) |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
-| A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-57 | Thwomps too eager + flying "football" (Chuck art, 331ec977) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-57_thwomp_trigger.txt + A-57_chuck_own_art.png: Thwomp found per tick by diff vs a run without it: Mario within 16 px at t=185, slam at t=235 (2.1: gap < 16 px, 48-tick warning), so a walking Mario is past when it lands; Chargin' Chuck draws its own SMW art (the "football") (installed Beta 6, build 2318) |
 | GH-7 | Crates: standing on / pushing makes the player jerk (A-40, fixed 5.1, crateRide_): motion bug, needs a clip | GitHub, Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/GH-7_crate_trace.txt: MVR_TRACE: pushing a crate moves 1.0 px every tick (0 reversals, feet y fixed); standing/walking on a crate keeps y fixed with Walk/Idle only (installed Beta 6, build 2318). Seam flicker split to N-2 |
 | G-4 | NSMBWii sign low-res (kept its real sign, b5a51f9b) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-4_nsmbwii_sign_zoom.png + G-4_nsmbwii_sign_2x.txt: real play at 4x: the NSMBWii Sign draws its own @2x frame (edge steps of 2 screen px = half a game px); that frame is pixel art in the original data, so none sharper exists. Palette icon (b5a51f9b) not shot (installed Beta 6, build 2318) |
