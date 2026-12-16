@@ -342,9 +342,9 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             press("pal:1");
         }
     }
-    // Tools: the ribbon's General tab (the original's Tools group).
+    // Tools: the Tools group that leads every palette tab (the original's Tools group).
     click(ed, cx, cy);
-    CHECK(press("rtab:1") && press("cmd:erase"), "General > Eraser");
+    CHECK(press("cmd:erase"), "Tools > Eraser");
     click(ed, cx, cy);
     CHECK(viewer.level().tileAt(wx / 16, wy / 16) != 1, "Eraser from the tool strip erases");
     // The dock covers the right of the canvas until it is collapsed (Tab).
@@ -1642,7 +1642,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.objectsChanged();
         key(ed, SDLK_d);
     }
-    {  // Home and General fit: no ribbon scroll arrow at 1280x720 or 1920x1080, Small / Medium / Large
+    {  // Editor UX piece 1: the Tools group leads every palette tab and shows whole at 1280x720 / 1920x1080, every UI size
         const ScreenLayout savedLayout = screenLayout();
         bool fits = true;
         std::string where;
@@ -1651,35 +1651,16 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                 ed.setUiScale(k);
                 screenLayout().update(w, h);
                 ed.tick();
-                for (int t : {0, 1, 2}) {
-                    int x = 0, y = 0;
-                    if (ed.findButton("rtab:" + std::to_string(t), x, y)) click(ed, x, y);
-                    ed.tick();
-                    ed.renderUi();  // the ribbon measures its text with the last frame's font scale
-                    if (ed.findButton("rscroll:1", x, y)) {
-                        fits = false;
-                        where += " " + std::to_string(w) + "x" + std::to_string(h) + "/size" + std::to_string(k) + "/tab" + std::to_string(t);
-                    }
-                }
-            }
-        if (!fits) std::printf("  clipped ribbon:%s\n", where.c_str());
-        {  // measure: each group's left / right edge on Home / General at 1920x1080 Medium (units)
-            ed.setUiScale(2);
-            screenLayout().update(1920, 1080);
-            ed.tick();
-            for (int t : {0, 1, 2}) {
+                ed.renderUi();  // the ribbon measures its text with the last frame's font scale
                 int x = 0, y = 0;
-                if (ed.findButton("rtab:" + std::to_string(t), x, y)) click(ed, x, y);
-                ed.tick();
-                ed.renderUi();
-                std::printf("  ribbon tab %d (uiW %d):", t, screenLayout().uiW);
-                for (const char* g : {"File", "Edit", "Play test", "Options", "Stage size", "Tools", "Lock from selection",
-                                      "Hide from screen", "Stage", "View", "UI size", "Etc"})
-                    if (ed.findButton(std::string("rgroup:") + g, x, y)) std::printf(" %s@%d", g, x);
-                std::printf("\n");
+                for (const char* id : {"cmd:select", "cmd:erase", "cmd:draw", "cmd:fill", "cmd:pick", "cmd:pan"})
+                    if (!ed.findButton(id, x, y) || x < 0 || x >= screenLayout().uiW) {
+                        fits = false;
+                        where += " " + std::to_string(w) + "x" + std::to_string(h) + "/size" + std::to_string(k) + "/" + id;
+                    }
             }
-        }
-        CHECK(fits, "Home, General and View show every group (no scroll arrow) at 1280x720 and 1920x1080, every UI size");
+        if (!fits) std::printf("  Tools group cut:%s\n", where.c_str());
+        CHECK(fits, "The Tools group shows whole on the palette tab at 1280x720 and 1920x1080, every UI size");
         ed.setUiScale(2);
         screenLayout() = savedLayout;
         ed.tick();
@@ -1905,15 +1886,19 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             }
         }
         kit::setUiPercent(100);
-        ed.setUiScale(1);  // his size, at 1080p: the Home ribbon shows Replay under Stage properties
+        ed.setUiScale(1);
         ed.tick();
         int bx = 0, by = 0;
-        // #85b (668b467e / 5ba9e48f): Replay took the Level bot button's place under Stage properties; the bot's own
-        // buttons stay on the View tab (and in the Play menu)
-        CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:replay", bx, by)),
-              "Home > Options: Replay under Stage properties, where Level bot was (1080p, Small)");
-        CHECK(ed.findButton("rtab:2", bx, by) && (click(ed, bx, by), ed.tick(), ed.findButton("cmd:botsettings", bx, by)),
-              "View > Level bot: Bot settings is still a button (1080p, Small)");
+        // Editor UX piece 1 (Anthony, Dec 16: "home and general seem like the exact same thing"): no Home / General /
+        // View tabs; every palette tab leads with the Tools group; Replay and Stage settings are in the menus.
+        CHECK(!ed.findButton("rtab:0", bx, by) && !ed.findButton("rtab:1", bx, by) && !ed.findButton("rtab:2", bx, by) &&
+                  ed.findButton("rtab:3", bx, by),
+              "The ribbon's tabs are the palette tabs only (no Home / General / View)");
+        CHECK(ed.findButton("cmd:select", bx, by) && ed.findButton("cmd:erase", bx, by) && ed.findButton("cmd:pan", bx, by),
+              "The palette tab leads with the Tools group");
+        CHECK(ed.findButton("menu:4", bx, by) && (click(ed, bx, by), ed.findButton("item:replay", bx, by)), "Play > Replay last test");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
         // Beta 6 (Anthony: "I press Stage properties. That button doesn't work anymore."): it only focused the Properties
         // panel, already open on the stage, so nothing changed. Every entry point opens the Stage settings window now.
         for (int sz = 1; sz <= 3; ++sz) {
@@ -1921,11 +1906,11 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             ed.setUiScale(sz);
             ed.tick();
             ed.selectNone();
-            CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:settings", bx, by)),
-                  ("Home > Options: Stage properties has a button" + tag).c_str());
+            CHECK(ed.findButton("menu:3", bx, by) && (click(ed, bx, by), ed.findButton("item:settings", bx, by)),
+                  ("Stage > Stage settings... has a menu row" + tag).c_str());
             click(ed, bx, by);
             ed.tick();
-            CHECK(ed.stageSettingsOpen(), ("Home > Stage properties opens the Stage settings window" + tag).c_str());
+            CHECK(ed.stageSettingsOpen(), ("Stage > Stage settings... opens the Stage settings window" + tag).c_str());
             ed.renderUi();
             ed.handleEvent(keyDown(SDLK_ESCAPE));
             ed.tick();
@@ -2008,8 +1993,7 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
     screenLayout().update(W, H);
     ed.setClassicLayout(false);
     for (const char* style : {"NSMBU", "SMB"})
-        for (int tab : {0, 1, 2, 5, 6}) {  // Home, General, View (the command icons), two palette tabs
-            if (tab < 2 && std::string(style) != "SMB") continue;
+        for (int tab : {3, 5, 6}) {  // three palette tabs (each leads with the Tools group's icons)
             ed.switchStyle(style);
             ed.tick();
             int x = 0, y = 0;
@@ -2117,7 +2101,7 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
         };
         ed.switchStyle("SMB");
         int x = 0, y = 0;
-        if (ed.findButton("rtab:0", x, y)) click(ed, x, y);
+        (void)x, (void)y;
         for (int k = 1; k <= 3; ++k) {
             ed.setUiScale(k);
             screenLayout().update(W, H);
@@ -2670,17 +2654,6 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
     botFlat(viewer, ed);
     CHECK(viewer.level().widthTiles == 256, "Bot: a fresh level to test on");
     // Settings: a real button opens the window, every row is a button.
-    auto viewTab = [&] {  // the View ribbon tab, drawn once (the ribbon measures its text with the last frame's font scale)
-        const bool ok = press("rtab:2");
-        ed.handleEvent(mouse(SDL_MOUSEMOTION, 480, 540));
-        for (int i = 0; i < 3; ++i) ed.tick();
-        SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
-        ed.renderWorld(1.0);
-        SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
-        ed.renderUi();
-        SDL_RenderSetScale(r, 1, 1);
-        return ok;
-    };
     CHECK(playItem("botsettings") && ed.botSettingsOpen(), "Bot: Play > Bot settings opens the settings window");
     CHECK(!ed.hasUnsaved(), "Bot settings: just opening the window does not change the level");
     CHECK(ed.botSettings().effort == 1 && ed.botSettings().tries == 3 && ed.botSettings().timeLimit == 1 && ed.botSettings().speed == 1.0f &&
@@ -3001,15 +2974,15 @@ static void botShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std
     ed.botSettings() = BotSettings{};
     ed.botSettings().tries = 4;
     ed.tick();
-    press("rtab:2");
+    auto playItem = [&](const std::string& id) { return press("menu:4") && press("item:" + id); };  // the bot lives in the Play menu
     ed.tick();
     ed.renderUi();
-    press("cmd:botsettings");
+    playItem("botsettings");
     ed.handleEvent(mouse(SDL_MOUSEMOTION, W / 2, H / 2));
     ed.tick();
     snap("bot_1_settings");
     press("bot:close");
-    press("cmd:botcheck");
+    playItem("botcheck");
     for (int i = 0; i < 6000 && ed.botBusy(); ++i) ed.tick();
     ed.setZoom(150);
     for (int i = 0; i < 20; ++i) ed.tick();
@@ -3019,11 +2992,11 @@ static void botShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std
         for (int ty = 3; ty <= 12; ++ty) wall.push_back({38, ty, 121});
         viewer.editTiles(wall);
     }
-    press("cmd:botcheck");
+    playItem("botcheck");
     for (int i = 0; i < 6000 && ed.botBusy(); ++i) ed.tick();
     for (int i = 0; i < 20; ++i) ed.tick();
     snap("bot_3_stuck");
-    press("cmd:botwatch");
+    playItem("botwatch");
     for (int i = 0; i < 150; ++i) ed.tick();
     snap("bot_4_watch");
     press("botstop");

@@ -1209,7 +1209,7 @@ void Editor::drawTitleBar() {
                 kit::textMid(r_, "Play test", r.x + 14, r.y + press, r.h, kTxt, K().accentText, kit::Align::Left, kit::Weight::Bold);
                 kit::textMid(r_, Prompt::pick("F5", "{Y}"), r.x + r.w - 4, r.y + press, r.h, kTiny, kit::withAlpha(K().accentText, 0.75f), kit::Align::Right);
             }
-            if (hover) hoverName_ = Prompt::pick("Play-test  [F5]   from the START: F6   from the cursor: Ctrl+Enter", "Play-test from the START ({Y})");
+            if (hover) hoverName_ = Prompt::pick("Play test  [F5]   from the start point: F6   from the cursor: Ctrl+Enter", "Play test from the start point ({Y})");
         } else if (c.rfind("lay:", 0) == 0) {
             const int i = c[4] - '0';
             const int sel = classic_ ? 2 : shellPreset_;

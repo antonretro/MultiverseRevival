@@ -695,6 +695,9 @@ private:
     // ribbon + property grid (EditorRibbon.cpp): the Demo 2.1 MapEditor layout in the kit look
     struct RibbonItem { std::string id, label; int size = 0; int tab = -1, panel = -1, button = -1; };  // 0 big, 1 small, 2 palette, 3 result
     struct RibbonGroup { std::string name; std::vector<RibbonItem> items; };
+    // Ribbon tab numbers: 0-2 were Home / General / View (gone, editor UX piece 1); palette tab i is i + 3, so saved
+    // RibbonTab values and the classic strip's numbering stay valid.
+    static constexpr int kFirstPaletteTab = 3;
     std::vector<RibbonGroup> ribbonGroups(int tab) const;
     std::vector<DockHit> ribbonHits() const;
     UiRect ribbonDropRect(UiRect from, int n) const;
