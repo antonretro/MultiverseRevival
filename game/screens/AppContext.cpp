@@ -911,6 +911,15 @@ void AppContext::applyPackNotice() {
         const std::string n = mvr::packs::noticeFor(m, langCode);
         if (!n.empty() && std::find(notices.begin(), notices.end(), n) == notices.end()) notices.push_back(n);
     }
+    // Review: every Nintendo style pack requires Mario Core (make_theme_packs.py), so its notice covers them. Nintendo data
+    // added as loose folders instead (data_folders.txt: Demo 2.1 / 2019 Resources) has no pack.json: the same line then.
+    if (notices.empty())
+        for (const std::string& d : args.dataDirs)
+            if (mvr::vfs::exists(fs::path(d) / "Resources" / "GameThemes" / "SMB") || mvr::vfs::exists(fs::path(d) / "Resources" / "Sprite")) {
+                notices.push_back(mvr::lang::tr("Mario and related characters are trademarks of Nintendo. This is a free fan project, "
+                                                "not affiliated with or endorsed by Nintendo."));
+                break;
+            }
     std::string all;
     for (const std::string& n : notices) all += (all.empty() ? "" : " ") + n;
     if (title) title->setPackNotice(all);
