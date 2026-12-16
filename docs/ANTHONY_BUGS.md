@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 105** (target 0) · open 16 · needs-repro 18 · fixed-unshipped 20 · proof-owed 51 · proven 25 (not counted) · updated 2026-12-16
+**Open: 101** (target 0) · open 16 · needs-repro 22 · fixed-unshipped 20 · proof-owed 43 · proven 29 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -10,6 +10,15 @@ Rule (Anthony): a bug is closed only with an in-game shot from the installed bui
 - **fixed-unshipped**: fixed in claude/int51 (or in the claude/b65-draw2 merge) but not yet in a released build; the proof shot comes from a worker build.
 - **proof-owed**: the fix shipped in Beta 6 (Dec 9-10 merges), but there's no shot from the installed build yet.
 - **proven**: shot from a copy of the installed Beta 6 exe (build 2318, c808763b) shows it fixed; scripted test levels in E:/mvr_tmp/b65/proof_b6 (gen.py, run.ps1). Not counted.
+
+**How to shoot a row** (proof rig in E:/mvr_tmp/b65/proof_b6; a copy of the shipped exe, never his folders)
+- Pad scripts: `--play-level <map> --pad-script <txt>` or `--editor-level <map>` (run.ps1; extra flags in `<name>.args`, e.g. `--hud-style pergame`). Other screens: `--intro <map>`, `--game-over <map>`, `--stage-clear <map>`.
+- Proof-shot mode built into the exe (game/screens/Boot.cpp, `--snapshot <dir>`, runner shot.ps1 with a `<name>.env`):
+  - `MVR_SHOT_LEVEL` / `MVR_SHOT_INDEX`; `MVR_SHOT_TICKS`; `MVR_SHOT_AT=t1,t2,..` (shot_<t>.bmp); `MVR_SHOT_INPUT="a-b:RJ;c-d:D"` (L R U D J B=run); `MVR_SHOT_RIGHT`.
+  - `MVR_SHOT_BIG`, `MVR_SHOT_HIT=<t>` (hurt = i-frames), `MVR_SHOT_STAR`, `MVR_SHOT_KILL=<t>`, `MVR_SHOT_BREAK_CRATES=<t>`, `MVR_SHOT_HUD`, `MVR_SHOT_DIALOGUE`, `MVR_SHOT_CHAR`.
+  - `MVR_TRACE=1`: per-tick Mario x / vx / anim (add `MVR_TRACE_ENEMIES=1` for y and enemies) for number proofs.
+- Level keys: `"AbilityFlag"` turns on cards (0x200 ground pound, 0x1 carry, 0x1000 hearts).
+- Editor arrow-key pan needs the key held; pad `key` taps don't pan (harness limit). Use `key ctrl+-` to zoom out.
 
 **IDs**
 - **A-n**: Anthony's rows in the Dec 14 list (wording kept in docs/ANTHONY_BUGS_HISTORY.md).
@@ -60,6 +69,10 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-68 | Can't enter the pipe on "Sand Lake-Place" (askbombe_04558): check vs 2.1 | Anthony | needs-repro | play | — |
 | A-100 | Kamek spawns where another enemy should be (title-screen attract; note the stage name next time) | Anthony | needs-repro | Anthony | — |
 | A-149 | SMB1 Reimagined: Luigi drawn inside the lower ledge mid-jump | Anthony | needs-repro | play | E:/mvr_tmp/treevalley/anthony.png (his shot) |
+| G-16 | Camera froze in Thwomp Caves | Anthony | needs-repro | play | 12-16 proof pass: camera followed Mario through the first area and into the pipe cave on the installed build (E:/mvr_tmp/b65/proof_b6/proof/G-16_thwomp_caves_camera_follows.png); no freeze seen; where did it freeze? |
+| A-75 | Two Galoombas where one should be, Pebble Path (50e76891) | Anthony | needs-repro | play | 12-16 proof pass: online level "Pebble Path" is not on disk (searched E: + install); earlier file check found no duplicate Galoombas; needs his file or steps |
+| A-81 | "1-1 but you are actually a turtle!" plays wrong (48d4fc24 JumpStyle 7) | Anthony | needs-repro | play | 12-16 proof pass: his online "1-1 but you are actually a turtle!" is not on disk; the built-in "turtle (auto don't move)" demo is a different level; needs his file |
+| A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | needs-repro | ui | 12-16 proof pass: no Talking Flower picture ships (searched built-in levels + resources); a picture NPC whose picture is missing shows neoarc's sprite; needs the online level |
 | GH-32 | Level lists: hovering during the start transition launches the wrong level: input dropped while fx blocks input (d07dca03) | GitHub, Anthony | fixed-unshipped | ui | no shot possible (transition) |
 | GH-39 | Skewer: draw order + stops at tiles: crate box 1c65673c, stops at solid / breaks bricks 07a35c75 + 0a72386f (hidden blocks pass, 2.1) | GitHub | fixed-unshipped | draw, play | P65/play/skewer_crate.png, P65/draw/proof (39) |
 | D-1 | Android: in-game bug report button does nothing (AabanM): zip copied to Download/MultiverseRevival (1cc00512, ReportBridge) | Discord | fixed-unshipped | ui | needs an APK build + shot |
@@ -84,7 +97,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | GH-7 | Crates: standing on / pushing makes the player jerk (A-40, fixed 5.1, crateRide_): motion bug, needs a clip | GitHub, Anthony | proof-owed | play | — |
 | GH-16 | NSMBWii airship plays overworld music (G-11, 3afabcc0; 646b9131 BGM log): needs a sound log | GitHub, Anthony | proof-owed | draw | — |
 | G-4 | NSMBWii sign low-res (kept its real sign, b5a51f9b) | Anthony | proof-owed | draw | — |
-| G-16 | Camera froze in Thwomp Caves | Anthony | proof-owed | play | — |
 | G-17 | Decorations follow the ground, deleted with it | Anthony | proof-owed | ui | — |
 | G-18 | Save As doesn't show in My Levels / keeps the old title | Anthony | proof-owed | ui | E:/mvr_tmp/proof_b6/shots/kit_saveas_hover.png (dialog only) |
 | G-20 | Signs auto-talk (needs Press to talk) | Anthony | proof-owed | ui | no auto-talk: E:/mvr_tmp/b65/proof_b6/proof/G-20_sign_no_autotalk.png; Up did not open the text in the script, press-to-talk shot owed |
@@ -111,7 +123,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-57 | Thwomps too eager + flying "football" (Chuck art, 331ec977) | Anthony | proof-owed | play | e6c10184 shots (worker build) |
 | A-58 | Music volume ignored on a stage (d8031587) | Anthony | proof-owed | play | — |
 | A-59 | Kicked shell vs Goombas; full shell review 59b; Koopa/shell boxes 59c (e1d84101, 5d3e85dd) | Anthony | proof-owed | play | — |
-| A-60 | Double white heart left of the hearts on the lives card (9e1ee388) | Anthony | proof-owed | draw | — |
+| A-60 | Double white heart left of the hearts on the lives card (9e1ee388) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-60_lives_card_no_white_heart.png (hearts mode: card shows lives only, HUD 3 red hearts) (installed Beta 6, build 2318) |
 | A-61 | Music block sound bad in SMB1 (d8031587) | Anthony | proof-owed | play | — |
 | A-63 | Wiggler head faces the wrong way (d0a795d1) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-63_wiggler_head.png (installed Beta 6, build 2318) |
 | A-64 | Crate not solid for Mario / Wiggler / enemies (c1be27e9) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-64_crate_solid.png (installed Beta 6, build 2318) |
@@ -123,12 +135,10 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-72 | Bump collects the coin on top + knocks enemies (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-72_bump_collects_coin.png (installed Beta 6, build 2318) |
 | A-73 | Rex on a bumped brick vanishes (409d8c2e: flies off upside down) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-73_rex_bumped_brick.png (installed Beta 6, build 2318) |
 | A-74 | Ability-card title pills not centred / uneven (1248789c) | Anthony | proof-owed | ui | — |
-| A-75 | Two Galoombas where one should be, Pebble Path (50e76891) | Anthony | proof-owed | play | — |
 | A-76 | Winged enemies: wrong wing frames (ffa243b1) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-76_winged_SMB_SMB3_SMW.png (installed Beta 6, build 2318) |
 | A-77 | Camera weird after exiting a pipe (82fd9830 cut) | Anthony | proof-owed | play | — |
-| A-78 | Fireballs pass through Goombuds | Anthony | proof-owed | play | e6c10184 shots (worker build) |
-| A-79 | Big -> Small: runs too fast / sped-up animation (5d3e85dd) | Anthony | proof-owed | play | — |
-| A-81 | "1-1 but you are actually a turtle!" plays wrong (48d4fc24 JumpStyle 7) | Anthony | proof-owed | play | — |
+| A-78 | Fireballs pass through Goombuds | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-78_fireball_hits_goombud.png (installed Beta 6, build 2318) |
+| A-79 | Big -> Small: runs too fast / sped-up animation (5d3e85dd) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-79_big_to_small_trace.txt (after big -> small, walk speed + animation equal a plain small Mario tick for tick) (installed Beta 6, build 2318) |
 | A-82 | Pause panel bottom corners square (0e4f7fb7) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-82_pause_corners.png (installed Beta 6, build 2318) |
 | A-83 | Editor opens Large after leaving a level (e3fe440a) | Anthony | proof-owed | ui | — |
 | A-84 | Keyboard shortcuts menu outdated (39e0e1e1) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-84_f1_shortcuts.png (installed Beta 6, build 2318) |
@@ -136,7 +146,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-87b | Title crossfade: both stages keep updating (021ddef8) | Anthony | proof-owed | ui | — |
 | A-92 | Stick Man Cave: X box, floating flagpole, half HUD (15126b3c) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-92_stickman_cave_end_hud.png (flagpole on its base block, no X box on the castle, full HUD; castle star after a clear not shot) (installed Beta 6, build 2318) |
 | A-95 | Swimming up into a crate teleports Mario sideways (b9106a07) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-95_swim_into_crate.png (stays in its column) (installed Beta 6, build 2318) |
-| A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | proof-owed | ui | — |
 | A-98 | Red X placeholder tiles / one-way gates (183bcac6) | Anthony | proof-owed | draw | — |
 | A-99 | Conveyor belts glitchy, enemies pass through (5ecd0ec1) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-99_goomba_on_conveyor.png (installed Beta 6, build 2318) |
 | A-104 | On-screen keyboard has no Go key (7960d7a8) | Anthony | proof-owed | ui | — |
@@ -154,7 +163,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-133 | Magnets "just kind of there" (a3b86849) | Anthony | proof-owed | play | — |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
-| A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proof-owed | play | E:/mvr_tmp/input_lock/frames_*.png (worker) |
+| A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
 
 ## Not counted: features, 1.x, decisions, not bugs
