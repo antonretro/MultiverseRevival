@@ -158,8 +158,7 @@ void Editor::loadUiPrefs() {
         try { if (j.contains("Dock")) dock_->load(j["Dock"]); } catch (const std::exception&) {}
         hotbarOn_ = get("HotbarOn", false);
         try { if (j.contains("Hotbar")) hotbar_.load(j["Hotbar"]); } catch (const std::exception&) {}
-        // A saved Home / General / View tab (0-2, gone) opens the first palette tab
-        if (!classic_) tab_ = std::clamp(get("RibbonTab", 3), kFirstPaletteTab, static_cast<int>(paletteTabs().size()) + 2);
+        if (!classic_) tab_ = std::clamp(get("RibbonTab", 3), 0, static_cast<int>(paletteTabs().size()) + 2);
     }
     if (classic_) tab_ = 2;
 }

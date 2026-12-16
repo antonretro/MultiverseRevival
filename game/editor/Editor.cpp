@@ -3058,9 +3058,8 @@ void Editor::handleEvent(const SDL_Event& event) {
 
 void Editor::cycleTab(int dir) {
     const int n = static_cast<int>(paletteTabs().size()) + 3;  // Home, General, Themes, then the palette tabs
-    if (modern()) {  // the ribbon's tabs: the palette tabs only (editor UX piece 1)
-        const int pn = n - kFirstPaletteTab, i = tab_ - kFirstPaletteTab;
-        tab_ = kFirstPaletteTab + ((i + dir) % pn + pn) % pn;
+    if (modern()) {  // the ribbon's tabs: Home, General, View, then the palette tabs
+        tab_ = ((tab_ + dir) % n + n) % n;
         stripScroll_ = 0;
         ribbonDrop_ = -1;
         return;

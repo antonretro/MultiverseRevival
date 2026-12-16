@@ -120,19 +120,55 @@ const char* tipFor(const std::string& key) {
 
 // ================================================================ ribbon model
 
+std::string Editor::ribbonTabName(int t) const {
+    if (t == 0) return lang::tr("Home");
+    if (t == 1) return lang::tr("General");
+    if (t == 2) return lang::tr("View");
+    const auto& tabs = paletteTabs();
+    return tabs.empty() ? std::string() : tabs[static_cast<size_t>(std::clamp(t - kFirstPaletteTab, 0, static_cast<int>(tabs.size()) - 1))].name;
+}
+
 std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
     std::vector<RibbonGroup> out;
     // Labels in the UI language (engine/ui/Lang.h; English when untranslated). Ids stay English.
     auto big = [](std::string id, const std::string& label) { return RibbonItem{std::move(id), lang::tr(label), 0}; };
     auto small = [](std::string id, const std::string& label) { return RibbonItem{std::move(id), lang::tr(label), 1}; };
-    // Editor UX piece 1 (Anthony, Dec 16: "home and general seem like the exact same thing"): no Home / General / View
-    // tabs any more. Every command lives in one menu (File / Edit / View / Stage / Play / Window) and at most one other
-    // place (title bar: Play, Undo, Redo; status bar: stages, zoom, style). The ribbon is the parts: each palette tab
-    // leads with the same Tools group, like the original's Tools strip. docs/EDITOR_UX_PLAN.md.
-    tab = std::max(tab, kFirstPaletteTab);
-    out.push_back({"Tools", {big("select", "Select"), big("erase", "Eraser"), small("draw", "Draw"),
-                             small("fill", "Fill"), small("pick", "Eyedropper"), small("pan", "Hand")}});
-    {  // the palette tab: its panels, the style's sprites
+    // Editor UX piece 1 (Anthony, Dec 16: "home and general seem like the exact same thing ... shouldn't theme stuff be
+    // in general?"; he chose to keep the three tabs, each with one job). Every button is in ONE ribbon tab:
+    //   Home    = everyday work: the file, undo, play testing
+    //   General = the level itself: style and theme, stage settings, sub-stages, size, its own blocks / art / templates
+    //   View    = how the editor shows it: zoom, grid, overlays, hide / lock layers, editor size, help
+    // The tools (Select, Eraser, Draw...) lead every palette tab, where you place parts. docs/EDITOR_UX_PLAN.md.
+    if (tab == 0) {  // Home
+        out.push_back({"File", {big("new", "New"), big("open", "Open"), big("save", "Save"), small("saveas", "Save as..."),
+                                small("import", "Import..."), small("exportclassic", "Export 2.1")}});
+        out.push_back({"Edit", {big("undo", "Undo"), big("redo", "Redo"), small("objects", "Find object")}});
+        out.push_back({"Play test", {big("test", "Play test"), small("fromcursor", "From cursor"), small("teststart", "From start point"),
+                                     small("ingame", "In game"), small("replay", replayPos_ >= 0 ? "Stop replay" : "Replay"),
+                                     small("playbot", "Set start point")}});
+    } else if (tab == 1) {  // General: the level
+        out.push_back({"Style", {big("theme", "Style and theme"), big("settings", "Stage settings")}});
+        out.push_back({"Stage", {big("stage0", "Main"), small("stage1", "Sub1"), small("stage2", "Sub2"), small("stage3", "Sub3"),
+                                 small("stage4", "Sub4")}});
+        out.push_back({"Stage size", {small("pagew+", "Wider"), small("pagew-", "Narrower"), small("pageh+", "Taller"),
+                                      small("pageh-", "Shorter")}});
+        out.push_back({"Level's own", {small("customblocks", "Custom blocks"), small("manage", "Pixel art"),
+                                       small("manage#2", "Enemy templates")}});
+        out.push_back({"Level bot", {big("botcheck", "Can this be beaten?"), small("botwatch", "Watch bot play"),
+                                     small("botsettings", "Bot settings")}});
+    } else if (tab == 2) {  // View: how the editor shows the level
+        out.push_back({"Zoom", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%")}});
+        out.push_back({"Show", {small("grid", "Grid"), small("boundary", "Boundary"), small("trail", "Test trail"),
+                                small("inputs", "Test inputs")}});
+        out.push_back({"Hide", {small("hidetiles", "Hide Tiles"), small("hideitems", "Hide Items"), small("hideobj", "Hide Objects")}});
+        out.push_back({"Lock", {small("locktiles", "Lock Tiles"), small("lockitems", "Lock Items"), small("lockobj", "Lock Objects")}});
+        // Beta 6.5 #1: the editor's size as a percentage (5% a click; Preferences has the Small / Medium / Large presets)
+        out.push_back({"Editor size " + std::to_string(editorPercent()) + "%",
+                       {small("uiminus", "Smaller"), small("uiplus", "Bigger"), small("uidefault", "Default")}});
+        out.push_back({"Help", {big("keys", "Shortcuts"), big("about", "About")}});
+    } else {  // a palette tab: the tools, then its panels, the style's sprites
+        out.push_back({"Tools", {big("select", "Select"), big("erase", "Eraser"), small("draw", "Draw"),
+                                 small("fill", "Fill"), small("pick", "Eyedropper"), small("pan", "Hand")}});
         const auto& tabs = paletteTabs();
         const PaletteTab& t = tabs[static_cast<size_t>(std::min<int>(tab - 3, static_cast<int>(tabs.size()) - 1))];
         if (!search_.empty()) {  // search results lead
@@ -191,8 +227,8 @@ std::vector<Editor::DockHit> Editor::ribbonHits() const {
     add({uiW() - 6 - sw, kTitleH + 1, sw, kTabsH - 2}, "search");
     std::vector<std::pair<int, std::string>> names;
     int textTotal = 0;
-    for (int t = kFirstPaletteTab; t < static_cast<int>(tabs.size()) + kFirstPaletteTab; ++t) {
-        names.push_back({t, tabs[static_cast<size_t>(t - kFirstPaletteTab)].name});
+    for (int t = 0; t < static_cast<int>(tabs.size()) + kFirstPaletteTab; ++t) {
+        names.push_back({t, ribbonTabName(t)});
         textTotal += static_cast<int>(std::ceil(kit::textW(names.back().second, kTxt)));
     }
     const int room = uiW() - sw - 16;
@@ -288,7 +324,8 @@ kit::Icon ribbonIcon(const std::string& id) {
 
 std::vector<std::string> Editor::ribbonButtonsWithoutIcon() const {
     std::vector<std::string> out;
-    for (const RibbonGroup& g : ribbonGroups(kFirstPaletteTab))  // the Tools group (every palette tab leads with it)
+    for (int tab = 0; tab <= kFirstPaletteTab; ++tab)  // Home, General, View and the Tools group of the palette tabs
+      for (const RibbonGroup& g : ribbonGroups(tab))
         for (const RibbonItem& it : g.items) {
             if (it.size > 1 || it.id.rfind("label:", 0) == 0) continue;
             const kit::Icon ic = ribbonIcon(baseId(it.id));
@@ -402,7 +439,7 @@ void Editor::drawRibbonBar() {
         const std::string& c = h.cmd;
         if (c.rfind("rtab:", 0) == 0) {
             const int t = std::stoi(c.substr(5));
-            const std::string name = paletteTabs()[static_cast<size_t>(std::max(0, t - kFirstPaletteTab))].name;
+            const std::string name = ribbonTabName(t);
             const bool on = t == curTab;
             if (hover && !on) kit::roundFill(r_, F(h.rc).inset(1, 1), kit::rSmall, K().hover);
             kit::textMid(r_, name, h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h - 1.0f, kTxt, on ? K().textBright : K().textDim, kit::Align::Center,
@@ -544,7 +581,7 @@ bool Editor::handleRibbonClick(int x, int y, int button) {
         if (!h.rc.contains(x, y)) continue;
         const std::string& c = h.cmd;
         if (c.rfind("rtab:", 0) == 0) {
-            tab_ = std::max(kFirstPaletteTab, std::stoi(c.substr(5)));
+            tab_ = std::max(0, std::stoi(c.substr(5)));
             saveUiPrefs();
             stripScroll_ = 0;
             sfx(UiSfx::Tab);

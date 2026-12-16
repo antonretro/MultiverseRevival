@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
 #include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Level.h"
@@ -344,7 +345,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     }
     // Tools: the Tools group that leads every palette tab (the original's Tools group).
     click(ed, cx, cy);
-    CHECK(press("cmd:erase"), "Tools > Eraser");
+    CHECK(press("rtab:3") && press("cmd:erase"), "A palette tab's Tools > Eraser");
     click(ed, cx, cy);
     CHECK(viewer.level().tileAt(wx / 16, wy / 16) != 1, "Eraser from the tool strip erases");
     // The dock covers the right of the canvas until it is collapsed (Tab).
@@ -1651,16 +1652,27 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                 ed.setUiScale(k);
                 screenLayout().update(w, h);
                 ed.tick();
-                ed.renderUi();  // the ribbon measures its text with the last frame's font scale
                 int x = 0, y = 0;
+                for (int t : {0, 1, 2}) {  // Home, General and View show every group: no scroll arrow
+                    if (ed.findButton("rtab:" + std::to_string(t), x, y)) click(ed, x, y);
+                    ed.tick();
+                    ed.renderUi();  // the ribbon measures its text with the last frame's font scale
+                    if (ed.findButton("rscroll:1", x, y)) {
+                        fits = false;
+                        where += " " + std::to_string(w) + "x" + std::to_string(h) + "/size" + std::to_string(k) + "/tab" + std::to_string(t);
+                    }
+                }
+                if (ed.findButton("rtab:3", x, y)) click(ed, x, y);
+                ed.tick();
+                ed.renderUi();
                 for (const char* id : {"cmd:select", "cmd:erase", "cmd:draw", "cmd:fill", "cmd:pick", "cmd:pan"})
                     if (!ed.findButton(id, x, y) || x < 0 || x >= screenLayout().uiW) {
                         fits = false;
                         where += " " + std::to_string(w) + "x" + std::to_string(h) + "/size" + std::to_string(k) + "/" + id;
                     }
             }
-        if (!fits) std::printf("  Tools group cut:%s\n", where.c_str());
-        CHECK(fits, "The Tools group shows whole on the palette tab at 1280x720 and 1920x1080, every UI size");
+        if (!fits) std::printf("  clipped ribbon:%s\n", where.c_str());
+        CHECK(fits, "Home, General, View and a palette tab's Tools group show whole at 1280x720 and 1920x1080, every UI size");
         ed.setUiScale(2);
         screenLayout() = savedLayout;
         ed.tick();
@@ -1889,13 +1901,30 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         ed.setUiScale(1);
         ed.tick();
         int bx = 0, by = 0;
-        // Editor UX piece 1 (Anthony, Dec 16: "home and general seem like the exact same thing"): no Home / General /
-        // View tabs; every palette tab leads with the Tools group; Replay and Stage settings are in the menus.
-        CHECK(!ed.findButton("rtab:0", bx, by) && !ed.findButton("rtab:1", bx, by) && !ed.findButton("rtab:2", bx, by) &&
-                  ed.findButton("rtab:3", bx, by),
-              "The ribbon's tabs are the palette tabs only (no Home / General / View)");
-        CHECK(ed.findButton("cmd:select", bx, by) && ed.findButton("cmd:erase", bx, by) && ed.findButton("cmd:pan", bx, by),
-              "The palette tab leads with the Tools group");
+        // Editor UX piece 1 (Anthony, Dec 16: "home and general seem like the exact same thing ... shouldn't theme stuff
+        // be in general?"): each tab has one job and no button is in two tabs. Home = file / undo / play test; General =
+        // the level (style and theme, stage settings, sub-stages, size); View = zoom, overlays, hide / lock, size, help.
+        auto onTab = [&](int t, const char* cmd) {
+            return ed.findButton("rtab:" + std::to_string(t), bx, by) && (click(ed, bx, by), ed.tick(), ed.renderUi(),
+                                                                          ed.findButton(std::string("cmd:") + cmd, bx, by));
+        };
+        CHECK(onTab(0, "save") && onTab(0, "replay") && !onTab(0, "theme") && !onTab(0, "grid"), "Home: Save and Replay, no theme / view buttons");
+        CHECK(onTab(1, "theme") && onTab(1, "settings") && onTab(1, "stage1") && !onTab(1, "save") && !onTab(1, "grid"),
+              "General: Style and theme, Stage settings, sub-stages");
+        CHECK(onTab(2, "grid") && onTab(2, "hidetiles") && onTab(2, "locktiles") && !onTab(2, "theme") && !onTab(2, "save"),
+              "View: grid, hide and lock layers");
+        {
+            std::set<std::string> seen;
+            bool once = true;
+            for (int t = 0; t < 3; ++t)
+                for (const char* id : {"new", "open", "save", "undo", "redo", "test", "replay", "theme", "settings", "stage0", "pagew+",
+                                       "customblocks", "zoomin", "grid", "hidetiles", "locktiles", "uiplus", "keys", "about", "objects"})
+                    if (onTab(t, id) && !seen.insert(id).second) once = false;
+            CHECK(once && seen.size() == 20, "Every Home / General / View button is in exactly one of the three tabs");
+        }
+        CHECK(ed.findButton("rtab:3", bx, by) && (click(ed, bx, by), ed.tick(), ed.renderUi(), ed.findButton("cmd:select", bx, by)) &&
+                  ed.findButton("cmd:erase", bx, by) && ed.findButton("cmd:pan", bx, by),
+              "A palette tab leads with the Tools group");
         CHECK(ed.findButton("menu:4", bx, by) && (click(ed, bx, by), ed.findButton("item:replay", bx, by)), "Play > Replay last test");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
         ed.tick();
