@@ -1,42 +1,42 @@
 {
- "draw_pass": 290,
+ "draw_pass": 294,
  "comparable": 1249,
  "levels": 1252,
  "not_comparable": 3,
  "categories_by_levels": [
   {
    "cat": "art",
-   "levels": 626,
-   "draws": 15751
+   "levels": 623,
+   "draws": 15678
   },
   {
    "cat": "missing",
-   "levels": 574,
-   "draws": 9197
+   "levels": 573,
+   "draws": 9193
   },
   {
    "cat": "extra",
    "levels": 481,
-   "draws": 4514
+   "draws": 4511
   },
   {
    "cat": "position",
-   "levels": 256,
-   "draws": 3538
+   "levels": 240,
+   "draws": 3799
   },
   {
    "cat": "order",
-   "levels": 154,
-   "draws": 1115
+   "levels": 153,
+   "draws": 1112
   },
   {
    "cat": "camera",
-   "levels": 136,
-   "draws": 136
+   "levels": 135,
+   "draws": 135
   },
   {
    "cat": "anim",
-   "levels": 72,
+   "levels": 74,
    "draws": 408
   },
   {
@@ -55,24 +55,20 @@
    "levels": 86
   },
   {
-   "cause": "extra: EnemyOverworld.png",
-   "levels": 71
+   "cause": "missing: EnemyOverworld.png",
+   "levels": 69
   },
   {
-   "cause": "missing: EnemyOverworld.png",
-   "levels": 70
+   "cause": "extra: EnemyOverworld.png",
+   "levels": 69
   },
   {
    "cause": "extra: MarioSmall.png",
-   "levels": 59
+   "levels": 58
   },
   {
    "cause": "extra: TileOverworld.png",
    "levels": 54
-  },
-  {
-   "cause": "position: EnemyOverworld.png",
-   "levels": 48
   },
   {
    "cause": "art: TileOverworld.png",
@@ -84,27 +80,27 @@
   },
   {
    "cause": "art: EnemyOverworld.png",
-   "levels": 40
+   "levels": 41
+  },
+  {
+   "cause": "position: EnemyOverworld.png",
+   "levels": 39
   },
   {
    "cause": "art: MarioSmall.png",
-   "levels": 39
+   "levels": 36
   },
   {
    "cause": "missing: Liquid.png",
    "levels": 31
   },
   {
-   "cause": "art: ItemOverworld.png",
-   "levels": 30
-  },
-  {
    "cause": "extra: ItemOverworld.png",
-   "levels": 28
+   "levels": 29
   },
   {
    "cause": "extra: Font.png",
-   "levels": 26
+   "levels": 27
   },
   {
    "cause": "art: MapObject.png",
@@ -112,7 +108,7 @@
   },
   {
    "cause": "position: MapObject.png",
-   "levels": 23
+   "levels": 22
   },
   {
    "cause": "missing: EffectCastle.png",
@@ -159,6 +155,10 @@
    "levels": 18
   },
   {
+   "cause": "art: ItemOverworld.png",
+   "levels": 17
+  },
+  {
    "cause": "extra: MapObject.png",
    "levels": 16
   },
@@ -169,14 +169,6 @@
   {
    "cause": "position: TileOverworld.png",
    "levels": 16
-  },
-  {
-   "cause": "position: Bullet.png",
-   "levels": 15
-  },
-  {
-   "cause": "anim: Liquid.png",
-   "levels": 15
   },
   {
    "cause": "missing: TileSewer.png",
@@ -199,6 +191,10 @@
    "levels": 14
   },
   {
+   "cause": "anim: Liquid.png",
+   "levels": 14
+  },
+  {
    "cause": "position: TileSpace.png",
    "levels": 14
   },
@@ -207,7 +203,7 @@
    "levels": 14
   },
   {
-   "cause": "position: EnemyCastle.png",
+   "cause": "position: Bullet.png",
    "levels": 13
   },
   {
@@ -247,6 +243,10 @@
    "levels": 12
   },
   {
+   "cause": "position: EnemyCastle.png",
+   "levels": 11
+  },
+  {
    "cause": "extra: TileSewer.png",
    "levels": 11
   },
@@ -275,15 +275,15 @@
    "levels": 10
   },
   {
+   "cause": "missing: Bullet.png",
+   "levels": 10
+  },
+  {
    "cause": "position: TileCastle.png",
    "levels": 10
   },
   {
    "cause": "extra: TileAutumn.png",
-   "levels": 10
-  },
-  {
-   "cause": "order: Tile#91 (pri 19) under MapObject#46 (pri 32)",
    "levels": 10
   }
  ]
