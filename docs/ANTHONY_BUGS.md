@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 85** (target 0) · open 16 · needs-repro 20 · fixed-unshipped 20 · proof-owed 29 · proven 45 (not counted) · updated 2026-12-16
+**Open: 86** (target 0) · open 17 · needs-repro 20 · fixed-unshipped 20 · proof-owed 29 · proven 45 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -25,6 +25,7 @@ Rule (Anthony): a bug is closed only with an in-game shot from the installed bui
 - **G-n**: rows that are only in the Beta 6 gate list (git show e51615f0:docs/ANTHONY_BUGS.md).
 - **GH-n**: GitHub issue n.
 - **D-n**: Discord reports.
+- **N-n**: new bugs found by the proof pass.
 
 Duplicates are folded into one row (e.g. G-10 = GH-2).
 
@@ -55,6 +56,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-135 | Hitbox overlay not smooth at 120/144 Hz (use the sprite's interpolated position) | Anthony | open | draw | — |
 | A-139 | SML1 stages: SMB HUD's white text hard to read on light backgrounds (outline/shadow; pending his pick) | Anthony | open | draw | — |
 | A-131 | NPC floats after its crate breaks (4678743e, 3acd8cf1) | Anthony | open | play | REOPENED 12-16: the NPC stays in the air after its crate breaks (installed Beta 6, the build's own crate-break hook): E:/mvr_tmp/b65/proof_b6/proof/A-131_REOPENED_npc_floats_after_crate_break.png |
+| N-1 | Profile > Name > Rename with a Name change coupon does nothing: stays on Profile, no keyboard, coupon not used (a paid action that does nothing). Suspected: the A press / click that picks Rename carries into the Name screen and confirms the unchanged name at once (Profile.cpp EditName -> Name::update Done) | proof pass | open | ui | E:/mvr_tmp/b65/proof_b6/proof/FINDING_rename_with_coupon_stays_on_profile.png (installed Beta 6, build 2318; proof config Coupons=1, footer "You have 1"; A press and click both stay on Profile; without a coupon A opens the Shop as designed) |
 | GH-3 | SMW Bob-omb + Galoomba walk backwards (A-35): every SMW sheet faces right and both paths mirror; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-4 | SMW Super Star upside down while bouncing (A-37): frames upright in every sheet; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-9 | Ice-frozen enemies float in water; timer freeze differs from ice (A-42): already in code (Enemy::floatFrozen), not shown | GitHub, Anthony | needs-repro | play | — |
