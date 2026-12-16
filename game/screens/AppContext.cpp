@@ -2,6 +2,9 @@
 #include "game/editor/BotSwitch.h"
 #include <SDL.h>
 #include <SDL_image.h>
+#ifdef __ANDROID__
+#include <jni.h>  // PackFileBridge (tickIncomingPackFiles)
+#endif
 #include "engine/ui/Loading.h"
 #include "engine/assets/StyleCatalog.h"
 #include "engine/assets/LevelFormat.h"
@@ -657,12 +660,13 @@ void AppContext::tickPackFileAsk() {
              official ? "Keep the official one" : "Keep the installed one", "Replace with the file",
              [this, ask](bool yes) {
                  if (yes) startPackFileInstall(ask.file, /*replaceOk*/ true);
+                 else mvr::packs::removeIncomingCopy(mvr::packs::pathText(ask.file));  // Android: its cache copy
                  screen = ScreenId::Title;
              }, mvr::kit::Icon::Import);
 }
 
-// While the game runs (the Ask above, a file handed over by a second start): the copy and checks run on a worker
-// (up to 1 GiB), one at a time; tickPackFileJobs mounts the result on this thread and says what happened.
+// While the game runs (the Ask above, a file handed over by a second start, Android's "Open with"): the copy and checks
+// run on a worker (up to 1 GiB), one at a time; tickPackFileJobs mounts the result on this thread and says what happened.
 void AppContext::startPackFileInstall(const std::filesystem::path& file, bool replaceOk) {
     std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
     if (dirs.empty()) dirs.push_back(std::filesystem::path(mvr::vfs::userDir()) / "ThemePacks");
@@ -710,6 +714,7 @@ void AppContext::tickPackFileJobs() {
     }
     for (auto& [file, r] : done) {
         if (r.needsConfirm) { args.packFilesToConfirm.push_back({file, r.id, r.name}); continue; }  // asked at the title
+        mvr::packs::removeIncomingCopy(mvr::packs::pathText(file));  // Android: PackFileBridge's cache copy, now handled
         if (!r.ok) { gameToasts.push("Could not install " + mvr::packs::pathText(file.filename()) + ": " + r.error, true); continue; }
         if (r.alreadyThere) { gameToasts.push(r.name + " is already installed.", false); continue; }
         // A pack whose needs are missing (a style without MarioCore) is not mounted now: it would draw without them. The
@@ -732,6 +737,47 @@ void AppContext::tickPackFileJobs() {
         }
         gameToasts.push("Installed " + r.name + " from file. Restart the game to use it.", false);
     }
+}
+
+// Android, a running game: one queued "Open with" file a second (PackFileBridge.takeIncomingPack over JNI).
+void AppContext::tickIncomingPackFiles() {
+#ifdef __ANDROID__
+    static int wait = 0;
+    if (++wait < 60) return;
+    wait = 0;
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
+    if (!activity) return;
+    std::string path;
+    jclass actCls = env->GetObjectClass(activity);
+    jmethodID getLoader = env->GetMethodID(actCls, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject loader = getLoader ? env->CallObjectMethod(activity, getLoader) : nullptr;
+    jclass loaderCls = env->FindClass("java/lang/ClassLoader");
+    jmethodID loadClass = env->GetMethodID(loaderCls, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+    jstring cname = env->NewStringUTF("com.antonretro.multiverse.PackFileBridge");
+    jclass bridge = loader && loadClass ? static_cast<jclass>(env->CallObjectMethod(loader, loadClass, cname)) : nullptr;
+    if (env->ExceptionCheck()) { env->ExceptionClear(); bridge = nullptr; }
+    if (bridge) {
+        jmethodID m = env->GetStaticMethodID(bridge, "takeIncomingPack", "()Ljava/lang/String;");
+        if (m) {
+            jstring res = static_cast<jstring>(env->CallStaticObjectMethod(bridge, m));
+            if (env->ExceptionCheck()) { env->ExceptionClear(); res = nullptr; }
+            if (res) {
+                if (const char* c = env->GetStringUTFChars(res, nullptr)) { path = c; env->ReleaseStringUTFChars(res, c); }
+                env->DeleteLocalRef(res);
+            }
+        } else {
+            env->ExceptionClear();
+        }
+        env->DeleteLocalRef(bridge);
+    }
+    env->DeleteLocalRef(cname);
+    env->DeleteLocalRef(loaderCls);
+    if (loader) env->DeleteLocalRef(loader);
+    env->DeleteLocalRef(actCls);
+    env->DeleteLocalRef(activity);
+    if (!path.empty()) startPackFileInstall(std::filesystem::u8path(path), false);
+#endif
 }
 
 void AppContext::tickWelcomeBack() {

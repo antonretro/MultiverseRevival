@@ -120,6 +120,7 @@ void AppContext::tick() {
             gameToasts.push(msg, !d.ok);
         }
     }
+    tickIncomingPackFiles();  // Android: a .mvrpack opened with the running game
     tickPackFileJobs();  // .mvrpack installs on the worker, and files handed over by a second start
     {
         // Tests only: MVR_TEST_RESTART_TICKS=N presses "Restart now" after N ticks. An environment variable, never a flag:

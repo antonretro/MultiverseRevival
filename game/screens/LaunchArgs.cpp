@@ -96,6 +96,7 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
                 SDL_Log("packs: install %s: %s", packs::pathText(file).c_str(),
                         r.ok ? packs::pathText(r.dest).c_str() : r.needsConfirm ? "needs the player's OK" : r.error.c_str());
                 if (r.needsConfirm) { la.packFilesToConfirm.push_back({file, r.id, r.name}); continue; }
+                packs::removeIncomingCopy(packs::pathText(file));  // Android: PackFileBridge's cache copy, now handled
                 la.packFileNotes.push_back(r.ok ? (r.alreadyThere ? r.name + " is already installed."
                                                                    : "Installed " + r.name + " from file!")
                                                 : "Could not install " + packs::pathText(file.filename()) + ": " + r.error);

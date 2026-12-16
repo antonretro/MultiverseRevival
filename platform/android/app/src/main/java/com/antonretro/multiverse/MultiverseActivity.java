@@ -1,5 +1,6 @@
 package com.antonretro.multiverse;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -15,6 +16,25 @@ public class MultiverseActivity extends SDLActivity {
     @Override
     protected String[] getLibraries() {
         return new String[] { "main" };
+    }
+
+    // A .mvrpack opened with the game (PackFileBridge): cold start passes the cached copy as main()'s argument, so it is
+    // installed before the packs mount. Runs on SDL's thread (SDLMain), so the copy never blocks the UI thread.
+    @Override
+    protected String[] getArguments() {
+        Intent i = getIntent();
+        android.net.Uri uri = PackFileBridge.uriOf(i);
+        if (uri == null) return super.getArguments();
+        if (i != null) i.setAction(Intent.ACTION_MAIN);  // a recreated activity does not install it twice
+        String path = PackFileBridge.copyToCache(this, uri);
+        return path != null ? new String[] { path } : super.getArguments();
+    }
+
+    // Already running (singleInstance): queue it; the game polls PackFileBridge.takeIncomingPack().
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        PackFileBridge.enqueue(PackFileBridge.uriOf(intent));
     }
 
     @Override

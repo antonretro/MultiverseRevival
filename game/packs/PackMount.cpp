@@ -144,4 +144,18 @@ std::vector<std::string> withFolderPacks(const std::vector<std::string>& dataDir
     return out;
 }
 
+void removeIncomingCopy(const std::string& path) {
+#ifdef __ANDROID__
+    const char* files = SDL_AndroidGetInternalStoragePath();  // /data/user/0/<app>/files; getCacheDir() is its sibling
+    if (!files || path.empty()) return;
+    const fs::path incoming = (fs::path(files).parent_path() / "cache" / "incoming").lexically_normal();
+    const fs::path p = fs::u8path(path).lexically_normal();
+    if (p.parent_path() != incoming) return;
+    std::error_code ec;
+    fs::remove(p, ec);
+#else
+    (void)path;
+#endif
+}
+
 }  // namespace mvr::packs

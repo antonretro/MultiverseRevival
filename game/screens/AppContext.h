@@ -143,6 +143,7 @@ struct AppContext {
     std::vector<std::string> welcomeStyles;          // one per saved level: its game style
     void startWelcomeBack();
     void tickWelcomeBack();
+    void tickIncomingPackFiles();  // Android: polls PackFileBridge for "Open with" on a running game
     void tickPackFileAsk();  // at the title: one Ask per args.packFilesToConfirm entry ("Replace" / "Keep the ... one")
     // A .mvrpack while the game runs: installed on a worker ("Installing ..." toast), then mounted / reported by
     // tickPackFileJobs, which also picks up files a second start handed over (game/packs/PackHandoff.h).
