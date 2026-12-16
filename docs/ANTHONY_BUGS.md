@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 65** (target 0) · open 23 · needs-repro 18 · fixed-unshipped 24 · proof-owed 0 · proven 76 (not counted) · updated 2026-12-16
+**Open: 70** (target 0) · open 24 · needs-repro 18 · fixed-unshipped 28 · proof-owed 0 · proven 76 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -63,6 +63,11 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | N-5c | Music Block Tuner: when 2.1 applies the "Octave" map (FUN_004ffd60 is gated by FUN_005ccaa0 != 2); ours reads it at level start | review of N-5 | open | draw | |
 | N-5d | Music Blocks: the NoteSynth fallback (no SoundFont loaded) ignores the drum channel (programs 9/25/41...) | review of N-5 | open | draw | |
 | N-8 | On TV (remote / controller only) the on-screen keyboard and mouse hints show PC keys: mouse wheel, F12, F3, Q/E, Esc, Ctrl+F. All should show controller badges | TV box test (real MXQ) | open | beta7 | Widened 12-16 from mouse wheel / F12 to every keyboard hint (coordinator) |
+| N-6 | Menu tour: Skip can't be reached with the D-pad | TV box test (real MXQ) | fixed-unshipped | beta7 | claude/beta7-tv-fixes beb6b703 (UNBUILT) |
+| N-7 | Main menu focus starts on Multiplayer (coming soon) instead of a playable entry | TV box test (real MXQ) | fixed-unshipped | beta7 | claude/beta7-tv-fixes beb6b703 (UNBUILT) |
+| N-9 | "PRESS ANY KEY" banner covers the logo | TV box test (real MXQ) | fixed-unshipped | beta7 | claude/beta7-tv-fixes beb6b703 (UNBUILT) |
+| N-10 | 5 theme packs show no thumbnail | TV box test (real MXQ) | open | beta7 | Needs a pack --icons-only re-sign + upload (coordinator); code side on claude/beta7-tv-fixes beb6b703 (UNBUILT) |
+| N-11 | "?" card art shown when no packs are installed | TV box test (real MXQ) | fixed-unshipped | beta7 | claude/beta7-tv-fixes beb6b703 (UNBUILT) |
 | N-12 | Theme Packs: Install / Install all / Select all can't be reached with a remote (PlayModeScreens.cpp:926) | TV box test (real MXQ) | open | beta7 | |
 | N-13 | Levels tabs (My / Game / Online) can't be reached with a remote | TV box test (real MXQ) | open | beta7 | |
 | N-14 | Downloaded theme packs need a game restart before they work | TV box test (real MXQ) | open | beta7 | |
