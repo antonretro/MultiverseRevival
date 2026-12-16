@@ -585,6 +585,7 @@ public:
             {"PipeBody / PipeHorz, Bill Blaster tops", 33},
             {"band Low: hazards (Thwomp, Podoboo, RotoDisc...) 36, NPCs 39, gizmos / events 46", 36},
             {"lifts and platforms", 46},
+            {"level text 6009 without IsFront (event default)", 46},
             {"items, coins, Goal Post bar", 47},
             {"band Enemy: enemy classes outside enemies_ (Wiggler 58)", 58},
             {"enemies, the enemy on Yoshi's tongue", 59},
@@ -836,6 +837,7 @@ private:
     std::string chosenCharacter_ = "Mario";  // GameConfig choice
     std::string character_ = "Mario";        // in play: the choice, or Mario when the style does not allow it
     int enemySpriteVersion_ = 2;            // ThemeSettings "EnemySpriteVersion" (frame layout of Enemy.sprite)
+    int itemSpriteVersion_ = 2;             // ThemeSettings "ItemSpriteVersion": 2 = I_<Name> item sheets (itemSheet)
     void loadPlayerSprites();
     void warmFormSheet();
     SpriteSheet loadCharacterSheet(const char* marioSheet, const std::string& who = std::string());  // the character's sheet of that Mario sheet name (who: default the current character)
@@ -1229,6 +1231,7 @@ private:
     TextureCache::Found tileLookup_;     // how the tile sheet was found
     bool hdTextures_ = false;
     const ESheet* enemySheet(int type);              // E_<Name>.sprite for a type id, or nullptr
+    const ESheet* itemSheet(int type);               // I_<Name>.sprite for an item type id (ItemSpriteVersion 2), or nullptr
     std::unordered_map<int, ESheet> enemySheets_;
     // Pictures of E_ sheets borrowed from a sibling HD style (enemySheet): one cache per borrowed folder, cleared with
     // enemySheets_.
@@ -1252,6 +1255,7 @@ private:
     std::string semiIconKey_;
     int semiIconSubType_ = 0;
     std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders
+    std::vector<std::string> itemSpriteDirs_;        // the same, only the version each takes its settings from (I_ sheets)
     uint64_t tick_ = 0;
 
     // Enemies with behaviour (Goomba, Koopas). Other enemy types are still drawn statically.

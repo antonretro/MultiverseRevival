@@ -477,6 +477,9 @@ void LevelViewer::setupLevel() {
     theme_.legacyBackground = theme_.legacyBackground || settings.legacy();  // merged legacy themes set it per theme
     themeSettings_ = settings;
     enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
+    // ThemeSetting +400, right before EnemySpriteVersion (+0x194) in Demo 2.1's settings table (_global.c:336958 [C]); the
+    // editor gives both the same range and default (_global.c:27138-27156 [C]).
+    itemSpriteVersion_ = tj.value("ItemSpriteVersion", 2);
     marioSameSpeedAnim_ = tj.value("MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
     marioMinRun_ = tj.value("MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
     styleRules_ = StyleRules::from(tj);
@@ -612,6 +615,12 @@ void LevelViewer::setupLevel() {
         if (!st.empty())
             for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
                 if (vfs::exists(f / "Sprite")) styleSpriteDirs_.push_back((f / "Sprite").string());
+    // I_ item sheets (itemSheet): only the version each of style / BaseTheme takes its settings (ItemSpriteVersion) from,
+    // so the v7.25 copies (SMB clones) never lend SMB3 / NSMB an I_Coin their Demo-era pack does not have (#17 review).
+    itemSpriteDirs_.clear();
+    for (const std::string& st : {style, base})
+        if (!st.empty())
+            for (std::string& d : catalog_.settingsSpriteDirs(st)) itemSpriteDirs_.push_back(std::move(d));
     styleBlocksVanish_ = tj.value("MvrBlocksVanish", false);
     styleWalkStride_ = tj.value("MvrWalkStridePx", 0.0f);
     // Tier of each style folder (0 the style, 1 its BaseTheme, 2 SMB): decided here, because a pack's folder is not
@@ -1767,6 +1776,25 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
                       : pSwitchTicks_ > 0 && it.kind() == Item::Kind::BigCoin
                           ? 0x37 + 4 * (it.type() == 2038 ? 1 : it.type() == 2039 ? 2 : 0)
                           : fi0;
+        // A coin (StaticCoin 2001: placed, or freed by a P-switch / an enemy) in a style with I_Coin and ItemSpriteVersion 2:
+        // the sheet's "Idle" animation, first + (stage tick % (count * delay)) / delay, held on its first frame while the P
+        // timer runs (Demo 2.1 FUN_004ba690 -> FUN_005a5c30 / FUN_005a5eb0 [C]). 2.1 animates every StaticCoin whose own
+        // sheet was found (+0xe4 == 2, FUN_0055ff30), not only placed ones (#17 review). NSMBW's I_Coin: 30 frames, 2 ticks
+        // each. Delay: the animation's own, else 8, the value FUN_004ba690 pushes (004ba6cc push 8; FUN_005a5c30 takes it
+        // when the animation's +0x28 is -1) [C].
+        if (it.kind() == Item::Kind::Coin && it.type() == 2001 && it.state() != Item::State::Emerging) {
+            if (const ESheet* is = itemSheet(2001)) {
+                if (const SpriteAnimation* a = is->sheet.animation("Idle"); a && !a->frames.empty()) {
+                    const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 8;
+                    const uint64_t n = a->frames.size();
+                    const int cf = a->frames[pSwitchTicks_ > 0 ? 0 : static_cast<size_t>((tick_ % (n * delay)) / delay)];
+                    if (cf >= 0 && cf < static_cast<int>(is->sheet.frames.size())) {
+                        drawFrame(&is->sheet, is->tex, cf, it.x(), it.y(), cx, cy);
+                        continue;
+                    }
+                }
+            }
+        }
         if (fi >= static_cast<int>(sheet->frames.size())) {
             if (sheetWithFrame("Item", fi, wsh, wtex)) drawFrame(wsh, wtex, fi, it.x(), it.y(), cx, cy);
             continue;
@@ -4748,6 +4776,45 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
     return it->second.tex && !it->second.sheet.frames.empty() ? &it->second : nullptr;
 }
 
+// I_<Name> item sheets: Demo 2.1's type -> sheet table (_global.c:28434-28529 [C], the same table as the E_ names) and
+// FUN_0055ff30 [C]: an item type (2000-2999) uses its own sheet only with ItemSpriteVersion 2 and when the style has one,
+// else Item.sprite. Looked for in the style's and its BaseTheme's folders: 2.1 loads the I_ table in the same function as the
+// E_ sheets (FUN_00611980, the 0x7d0-0xbb7 loop under ThemeSetting +400 == 2) through the same FUN_00613950 lookup, so the
+// BaseTheme inheritance is the E_ sheets' [I]. Only the version each takes its settings from (itemSpriteDirs_, #17 review):
+// ItemSpriteVersion comes from there, and the v7.25 SMB-clone copies are not that style's 2.1 data.
+const LevelViewer::ESheet* LevelViewer::itemSheet(int type) {
+    if (itemSpriteVersion_ != 2) return nullptr;
+    struct Name { int type; const char* key; };
+    static const Name kNames[] = {
+        {2001, "I_Coin"}, {2002, "I_Mushroom"}, {2003, "I_1UP"}, {2004, "I_FireFlower"}, {2005, "I_SuperStar"},
+        {2018, "I_MegaMushroom"}, {2021, "I_BlueShell"}, {2022, "I_SuperLeaf"}, {2024, "I_KeyCoin"}, {2025, "I_Key"},
+        {2026, "I_WeirdMushroom"}, {2027, "I_PropellerMushroom"}, {2028, "I_Clock"}, {2029, "I_FrogSuit"},
+        {2030, "I_HammerSuit"}, {2031, "I_TanookiSuit"}, {2032, "I_PenguinSuit"}, {2033, "I_IceFlower"},
+        {2034, "I_CloudFlower"}, {2037, "I_10Coin"}, {2038, "I_30Coin"}, {2039, "I_50Coin"}, {2040, "I_Heart"},
+        {2041, "I_HeartContainer"}, {2042, "I_BoomerangFlower"}, {2047, "I_PoisonMushroom"}, {2048, "I_RottenMushroom"},
+        {2049, "I_RottenMushroom"}, {2050, "I_MagicOrb"}, {2051, "I_3UP"}, {2052, "I_BubbleFlower"},
+        {2800, "I_MysteryMushroom"},
+    };
+    const char* key = nullptr;
+    for (const Name& n : kNames) if (n.type == type) { key = n.key; break; }
+    if (!key) return nullptr;
+    const std::string slot = std::string("#item:") + key;  // its own slot in sharedSheets_ (cleared on a style change)
+    auto it = sharedSheets_.find(slot);
+    if (it == sharedSheets_.end()) {
+        ESheet es;
+        for (const std::string& dir : itemSpriteDirs_) {
+            if (!vfs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;
+            try {
+                es.sheet = loadSprite(dir, key);
+                es.tex = textures_->get(es.sheet.image);
+            } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", key, ex.what()); }
+            break;
+        }
+        it = sharedSheets_.emplace(slot, std::move(es)).first;
+    }
+    return it->second.tex && !it->second.sheet.frames.empty() ? &it->second : nullptr;
+}
+
 void LevelViewer::panCamera(double dx) {
     const double maxX = std::max(0, level_.widthTiles * T - screenLayout().worldW);
     camX_ = prevCamX_ = std::clamp(camX_ + dx, 0.0, maxX);
@@ -5553,7 +5620,7 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     // Pixel mode: Mario's screen X is rounded once (followPixel), so he never flickers between two pixels while the
     // camera eases after him. Free (smooth) rendering keeps its float positions.
     // A costume whose art sits off its anchor gets a draw offset (costume::drawOffset; the sweep found them); never the box.
-    const costume::DrawOffset fix = (worn && !roadmapCharacter_ && costume_ >= 0) ? costume::drawOffset(costume_) : costume::DrawOffset{};
+    const costume::DrawOffset fix = (worn && !roadmapCharacter_ && costume_ >= 0) ? costume::drawOffsetFor(costumeSheets_[0]) : costume::DrawOffset{};  // [0]: the mirrored copy has the same rows
     const float gs = player_.giant() ? 2.0f : 1.0f;  // giant: the offset scales with the sprite
     // Side-view climb art: he hangs on one side of the stem with his front hand on it (SMB1), not centred over it.
     // Drawing only (the box stays). The back view stays centred.
@@ -5814,6 +5881,9 @@ void LevelViewer::render(double alpha) {
         drawRoadmap(cx, cy);
         tintOn();
     }
+    // Level text without IsFront: 46 in Demo 2.1 (event default), above the main tiles and platform tops (33), so it comes
+    // after drawPlatforms; it used to be drawn inside drawObjects and jump-through platforms covered it (#31).
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawWarpZoneText(cx, cy, false);
     // Demo 2.1 order [C] (docs/layer_order.md): items 47, enemies 59, Yoshi 61, Mario 67 (his worn helmet 69 with him), vehicles /
     // helmets 69, projectiles and Yoshi's tongue 70, MapObjectPipe and the Goal Post's right post 71, main-layer / stage liquid
     // 73-74, Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under

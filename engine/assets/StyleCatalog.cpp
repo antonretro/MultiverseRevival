@@ -556,6 +556,16 @@ std::vector<std::string> StyleCatalog::spriteDirs(const std::string& style) cons
     return out;
 }
 
+std::vector<std::string> StyleCatalog::settingsSpriteDirs(const std::string& style) const {
+    const auto all = versions(style);
+    if (all.empty()) return {};
+    size_t primary = 0;  // the same pick as rawSettings()
+    if (all.size() > 1)
+        for (size_t i = 0; i < all.size(); ++i)
+            if (!smbClone(all[i].first, style)) { primary = i; break; }
+    return all[primary].second;
+}
+
 std::vector<std::string> StyleCatalog::own(const std::string& style) const {
     auto it = own_.find(style);
     if (it != own_.end()) return it->second;

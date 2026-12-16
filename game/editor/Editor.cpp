@@ -4240,7 +4240,15 @@ void Editor::drawUi() {
             const bool pad = PadPrompts::active;
             const std::string keys = pad ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) : std::string("F5 / Esc");
             const float ks = 5.0f, kw = kit::textW(keys, ks, kit::Weight::Bold) + 6, tw = kit::textW("back to editor", ks);
-            const float w = kw + tw + 12, h = 13, x = cv.w - w - 8, y = cv.h - h - 8;  // inside the safe margin
+            const float w = kw + tw + 12, h = 13, x = cv.w - w - 8;
+            float y = cv.h - h - 8;  // inside the safe margin
+            // Beta 6.5 #27: a HUD with a bottom bar (SMB3's panel + 3 item cards) owns the bottom edge: the pill sits just
+            // above the bar instead of over the cards (the bar's top as the HUD draws it, ScreenLayout::bottomBarTopPx).
+            if (const int barUnits = viewer_.hudBottomBarUnits(); barUnits > 0) {
+                ScreenLayout withBar = sl;
+                withBar.bottomBarUnits = barUnits;
+                y = std::min(y, static_cast<float>(withBar.bottomBarTopPx()) / cv.scale - h - 4);
+            }
             kit::roundFill(r_, {x, y, w, h}, h / 2, kit::withAlpha(K.window, 0.78f));
             kit::roundFill(r_, {x + 3, y + 2.5f, kw, h - 5}, 2, K.button);
             kit::textMid(r_, keys, x + 3 + kw / 2, y, h, ks, K.text, kit::Align::Center, kit::Weight::Bold);
