@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 80** (target 0) · open 17 · needs-repro 21 · fixed-unshipped 20 · proof-owed 22 · proven 51 (not counted) · updated 2026-12-16
+**Open: 78** (target 0) · open 17 · needs-repro 21 · fixed-unshipped 20 · proof-owed 20 · proven 53 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -122,14 +122,12 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-63 | Wiggler head faces the wrong way (d0a795d1) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-63_wiggler_head.png (installed Beta 6, build 2318) |
 | A-64 | Crate not solid for Mario / Wiggler / enemies (c1be27e9) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-64_crate_solid.png (installed Beta 6, build 2318) |
 | A-66 | Climbing animation wrong in some styles (264b561e) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-66_climb_SMB_SMW_NSMBU.png + A-66_vine_climb_SMB3.png (SMB, SMB3, SMW, NSMBU) (installed Beta 6, build 2318) |
-| A-67 | Vertical camera dead zone (b2267e6f) | Anthony | proof-owed | play | — |
 | A-69 | Ground pound through a whole brick/crate stack (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-69_pound_through_stack_SMW.png (installed Beta 6, build 2318) |
 | A-70 | Ground pound a Chain Chomp's peg (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-70_pound_frees_chomp.png (stake gone, chomp follows Mario) (installed Beta 6, build 2318) |
 | A-71 | Mushroom out of a ? block vanishes (668d2f8e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-71_block_mushroom_stays.png (installed Beta 6, build 2318) |
 | A-72 | Bump collects the coin on top + knocks enemies (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-72_bump_collects_coin.png (installed Beta 6, build 2318) |
 | A-73 | Rex on a bumped brick vanishes (409d8c2e: flies off upside down) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-73_rex_bumped_brick.png (installed Beta 6, build 2318) |
 | A-76 | Winged enemies: wrong wing frames (ffa243b1) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-76_winged_SMB_SMB3_SMW.png (installed Beta 6, build 2318) |
-| A-77 | Camera weird after exiting a pipe (82fd9830 cut) | Anthony | proof-owed | play | — |
 | A-78 | Fireballs pass through Goombuds | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-78_fireball_hits_goombud.png (installed Beta 6, build 2318) |
 | A-79 | Big -> Small: runs too fast / sped-up animation (5d3e85dd) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-79_big_to_small_trace.txt (after big -> small, walk speed + animation equal a plain small Mario tick for tick) (installed Beta 6, build 2318) |
 | A-82 | Pause panel bottom corners square (0e4f7fb7) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-82_pause_corners.png (installed Beta 6, build 2318) |
@@ -150,6 +148,8 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| A-67 | Vertical camera dead zone (b2267e6f) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-67_camera_dead_zone.txt + A-67_bounce_ticks_120_133_139_146.png: note-block bounce in a 2-page level, camera read off the tile row per tick: view stops with Mario's feet at 0.247-0.249 of the view (cam 229 then <=225; the old 0.20 band stops at 237) (installed Beta 6, build 2318) |
+| A-77 | Camera weird after exiting a pipe (82fd9830 cut) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-77_pipe_exit_camera_frames.txt + A-77_pipe_exit_ticks_116_160.png: same-stage pipe 2300 px away, one shot per tick: one scene change at the exit tick, then only Mario moves (camera still, no pan) (installed Beta 6, build 2318) |
 | G-54 | Door warp pans instead of cutting + "Pan camera after warps" option (82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-54_door_warp_camera_frames.txt: door pair 2300 px apart; proof mode per tick: one frame change at the warp tick, then 0.0 change every tick (no pan); real game loop: the first frame after Up is already the final view (diff 0.0). Default cut proven; the "Pan camera after warps" option effect not measured (installed Beta 6, build 2318) |
 | A-58 | Music volume ignored on a stage (d8031587) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-58_music_volume_notes.txt: disk-audio capture, music blocks: music volume 100 -> notes audible (66/103 windows), music 0 with sound 100 -> silent (0/93) (installed Beta 6, build 2318) |
 | G-31 | Jump sound missing (AccAppsBlued): wall-jump sound d2fe19c4; audio, needs an SE log | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-31_wallkick_onsets.txt + G-31_wallkick_slide_kick.png: disk-audio capture; wall run has 2 JumpSmall onsets (jump + the kick off the wall), the mid-air no-wall control only 1 (installed Beta 6, build 2318) |
