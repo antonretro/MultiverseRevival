@@ -142,6 +142,16 @@ public:
     void showMessage(std::string text) { toast(std::move(text)); }
     // Beta 7: the style picker's "Get more styles..." button (shown only when set): main opens the Theme Packs screen.
     void setMorePacksHook(std::function<void()> hook) { morePacks_ = std::move(hook); }
+    // Beta 7 (review item a): styles the signed list offers that are not installed, listed under "Not installed" in the
+    // style picker (kit look, Styles tab). `list` is asked each time the picker opens; `get` starts the download of packId.
+    struct MissingStyle {
+        std::string style, packId;  // the style's name, the pack that carries it (MarioCore for SMB)
+        std::string size;           // the whole download, its requires included ("90.4 MB"; "" = not known)
+    };
+    void setNotInstalledHooks(std::function<std::vector<MissingStyle>()> list, std::function<void(const std::string&)> get) {
+        missingList_ = std::move(list);
+        getPack_ = std::move(get);
+    }
     bool switchEffectRunning() const { return fxTicks_ > 0; }
 
     // --- the D7 shell (EditorShell.cpp): dockable panels, Mario Maker hotbar, Minecraft inventory, popover ---
@@ -1071,6 +1081,12 @@ private:
     std::string toast_;
     std::function<void(const std::string&, const std::string&)> uploadHook_;
     std::function<void()> morePacks_;  // setMorePacksHook
+    std::function<std::vector<MissingStyle>()> missingList_;   // setNotInstalledHooks
+    std::function<void(const std::string&)> getPack_;
+    std::vector<MissingStyle> themeMissing_;  // the "Not installed" group (Styles tab, kit look), from missingList_ at open
+    int missingSel_ = -1;                     // the focused not-installed row (-1 = an installed style has the focus)
+    std::set<std::string> missingAsked_;      // packs whose download was started from the picker (the panel says so)
+    int missingRows() const { return !themeExp_ && !themeMissing_.empty() ? 1 + static_cast<int>(themeMissing_.size()) : 0; }
     int toastTicks_ = 0;
     std::string hoverName_;
     uint64_t ticks_ = 0;

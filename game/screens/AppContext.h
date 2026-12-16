@@ -156,6 +156,8 @@ struct AppContext {
     std::shared_ptr<PackFileJobs> packFileJobs = std::make_shared<PackFileJobs>();
     void startPackFileInstall(const std::filesystem::path& file, bool replaceOk);
     std::vector<std::string> missingPacks(const std::vector<std::string>& needs) const;  // not in use now
+    // What downloading `ids` costs: each pack not installed and what it requires, counted once (0 = nothing / unknown).
+    uint64_t packDownloadBytes(const mvr::packs::PackList& list, const std::vector<std::string>& ids) const;
     bool askPackNeeds(const LaunchArgs::PackNeeds& n);  // "X also needs Mario Core. Download it now (N MB)?" or a toast
     std::vector<LaunchArgs::PackNeeds> packsAwaitingNeeds;  // installed from a file, mounted once a download brings its needs
     std::string mountPacksAwaitingNeeds();  // after a download: mounts them; what to add to the download's toast

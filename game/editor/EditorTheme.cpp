@@ -67,6 +67,8 @@ constexpr int kFxTicks = 30;  // the sweep: 0.5 s at 60 Hz (ours, under the 0.6 
 struct ThemeLayout {
     UiRect win, styles, grid, pane;
     UiRect more;  // "Get more styles..." under the style list (kit look, when the editor has a Theme Packs hook)
+    // The Download button of a focused "Not installed" row: in the middle of the card area (draw and clicks share it).
+    UiRect getButton() const { return {grid.x + grid.w / 2 - 70, grid.y + grid.h / 2 + 8, 140, 20}; }
     int cols = 1, rows = 1;
     int cardW = kMinCardW, cardH = 60, gridX = 0;  // grid x after centring
     float picW = 0, picH = 0;                       // UI units of a whole-pixel picture
@@ -333,6 +335,9 @@ void Editor::openThemeMenu() {
     for (const std::string& st : viewer_.styleNames()) (styleExperimental(viewer_.catalog(), st) ? themeExpList_ : themeMain_).push_back(st);
     // Groups (row 109): the official styles first, then the fan-made packs (each row's second line says "Fan made - <author>").
     std::stable_partition(themeMain_.begin(), themeMain_.end(), [](const std::string& st) { return !StyleCatalog::fanMade(st); });
+    // Beta 7 (review item a): what the server offers and this copy lacks, under the installed styles (kit look only).
+    themeMissing_ = modern() && missingList_ ? missingList_() : std::vector<MissingStyle>{};
+    missingSel_ = -1;
     const uint32_t tLists = SDL_GetTicks() - gThemeOpenT0;  // (b6-pickerperf: the open call's steps in theme_timing.log)
     const std::string levelStyle = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
     const auto shown = pickerPair(levelStyle, viewer_.themeName());  // the entry the picker lists (the file keeps its own name)
@@ -367,6 +372,7 @@ void Editor::openThemeMenu() {
 void Editor::setThemeTab(bool experimental) {
     if (experimental == themeExp_ || (experimental && themeExpList_.empty()) || (!experimental && themeMain_.empty())) return;
     themeExp_ = experimental;
+    missingSel_ = -1;
     themeStyles_ = experimental ? themeExpList_ : themeMain_;
     const std::string cur = pickerPair(viewer_.styleName().empty() ? "SMB" : viewer_.styleName(), viewer_.themeName()).first;
     auto it = std::find(themeStyles_.begin(), themeStyles_.end(), cur);
@@ -974,7 +980,10 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
         }
     }
     auto pickStyle = [&](int i) {
-        if (i == themeStyle_ || nStyles == 0) return;
+        if (nStyles == 0) return;
+        const bool fromMissing = missingSel_ >= 0;  // back from the "Not installed" group to an installed style
+        missingSel_ = -1;
+        if (i == themeStyle_ && !fromMissing) return;
         themeStyle_ = std::clamp(i, 0, nStyles - 1);
         themeCard_ = themeScroll_ = 0;
         if (themeStyle_ < styleScroll_) styleScroll_ = themeStyle_;
@@ -988,7 +997,25 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
         if (row >= themeScroll_ + l.rows) themeScroll_ = row - l.rows + 1;
     };
     const int maxTheme = std::max(0, (nThemes + l.cols - 1) / l.cols - l.rows);
-    const int maxStyle = std::max(0, nStyles - l.styles.h / kStyleRow);
+    // The list's rows: the installed styles, then (Styles tab) a "Not installed" header and the server's missing styles.
+    const int nMissing = missingRows() ? static_cast<int>(themeMissing_.size()) : 0;
+    const int maxStyle = std::max(0, nStyles + missingRows() - l.styles.h / kStyleRow);
+    auto selectMissing = [&](int k) {
+        if (nMissing == 0) return;
+        missingSel_ = std::clamp(k, 0, nMissing - 1);
+        themeGrid_ = false;
+        const int row = nStyles + 1 + missingSel_, visible = l.styles.h / kStyleRow;
+        if (row < styleScroll_) styleScroll_ = row;
+        if (row >= styleScroll_ + visible) styleScroll_ = row - visible + 1;
+        playSE(MenuSound::Move);
+    };
+    auto getMissing = [&] {  // the Download button / A on a not-installed row: the pack (and what it requires) downloads
+        if (missingSel_ < 0 || missingSel_ >= nMissing) return;
+        const MissingStyle& m = themeMissing_[static_cast<size_t>(missingSel_)];
+        if (!getPack_ || !missingAsked_.insert(m.packId).second) return;
+        getPack_(m.packId);
+        playSE(MenuSound::Confirm);
+    };
     if (e.type == SDL_MOUSEWHEEL) {  // the list under the mouse scrolls (else the one with the focus)
         const bool overStyles = l.styles.contains(mouseX_, mouseY_), overGrid = l.grid.contains(mouseX_, mouseY_);
         if (overGrid || (!overStyles && themeGrid_)) themeScroll_ = std::clamp(themeScroll_ - e.wheel.y, 0, maxTheme);
@@ -1018,8 +1045,15 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
         const int x = e.button.x, y = e.button.y;
         if (!l.win.contains(x, y)) { closeThemeMenu(); return; }
         if (l.styles.contains(x, y)) {
+            const int row = styleScroll_ + (y - l.styles.y) / kStyleRow;
+            if (row > nStyles && row - nStyles - 1 < nMissing) { selectMissing(row - nStyles - 1); return; }
+            if (row >= nStyles) return;  // the "Not installed" header, or below the list
             themeGrid_ = false;
-            pickStyle(styleScroll_ + (y - l.styles.y) / kStyleRow);
+            pickStyle(row);
+            return;
+        }
+        if (missingSel_ >= 0) {  // a not-installed style: the card area is its Download panel
+            if (l.getButton().contains(x, y)) getMissing();
             return;
         }
         if (const int k = l.hit(x, y); k >= 0) {
@@ -1037,6 +1071,7 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
         mouseX_ = x;
         mouseY_ = y;
         if (themeBarDrag_) { barScroll(themeBarDrag_, y); return; }
+        if (missingSel_ >= 0) return;  // no cards shown (the Download panel)
         if (const int k = l.hit(x, y); k >= 0) {
             const int i = themeScroll_ * l.cols + k;
             if (i < nThemes) { themeGrid_ = true; themeCard_ = i; }
@@ -1044,6 +1079,19 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
         return;
     }
     if (e.type != SDL_KEYDOWN) return;
+    if (missingSel_ >= 0) {  // a not-installed row has the focus: up / down walk the group, A downloads
+        switch (e.key.keysym.sym) {
+            case SDLK_UP:
+                if (missingSel_ == 0) pickStyle(nStyles - 1);
+                else selectMissing(missingSel_ - 1);
+                return;
+            case SDLK_DOWN: selectMissing(missingSel_ + 1); return;
+            case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_z: case SDLK_SPACE: getMissing(); return;
+            case SDLK_ESCAPE: case SDLK_x: case SDLK_PAGEUP: case SDLK_q: case SDLK_PAGEDOWN: case SDLK_e: break;  // as always
+            default: return;
+        }
+    }
+    if (e.key.keysym.sym == SDLK_DOWN && !themeGrid_ && themeStyle_ == nStyles - 1 && nMissing > 0) { selectMissing(0); return; }
     switch (e.key.keysym.sym) {
         case SDLK_ESCAPE: case SDLK_x: closeThemeMenu(); return;
         case SDLK_TAB: themeGrid_ = !themeGrid_; return;
@@ -1346,11 +1394,34 @@ void Editor::drawThemeKit() {
 
     // --- styles: picture, short code, full name ---
     const int visible = l.styles.h / kStyleRow;
-    for (int i = 0; i < visible && styleScroll_ + i < static_cast<int>(themeStyles_.size()); ++i) {
+    const int nInstalled = static_cast<int>(themeStyles_.size()), nRows = nInstalled + missingRows();
+    for (int i = 0; i < visible && styleScroll_ + i < nRows; ++i) {
         const int si = styleScroll_ + i;
-        const std::string& st = themeStyles_[static_cast<size_t>(si)];
         const float y = static_cast<float>(l.styles.y + i * kStyleRow);
-        const bool f = si == themeStyle_;
+        if (si == nInstalled) {  // Beta 7: the "Not installed" header (the server's styles this copy lacks follow)
+            kit::divider(r_, static_cast<float>(l.styles.x), y + 6.0f, l.styles.w - 8.0f, false);
+            kit::text(r_, "Not installed", l.styles.x + 4.0f, y + 10.0f, kTiny, K.textDim, kit::Align::Left, kit::Weight::Bold);
+            continue;
+        }
+        if (si > nInstalled) {  // a not-installed style: cloud, its name, "Theme Pack - 90.4 MB"
+            const int k = si - nInstalled - 1;
+            const MissingStyle& m = themeMissing_[static_cast<size_t>(k)];
+            const kit::FRect row{static_cast<float>(l.styles.x), y, l.styles.w - 8.0f, kStyleRow - 2.0f};
+            const bool f = k == missingSel_, hot = row.contains(mx, my);
+            if (f) kit::roundFill(r_, row, kit::rCard, K.accent);
+            else if (hot) kit::roundFill(r_, row, kit::rCard, kit::withAlpha(K.hover, 0.6f));
+            const kit::Argb on = f ? K.accentText : K.textDim, dim = f ? kit::withAlpha(K.accentText, 0.8f) : K.textDim;
+            kit::icon(r_, kit::Icon::Cloud, row.x + 21.0f, y + row.h / 2.0f, 8, f ? K.accentText : K.textDim, true);
+            const float tx = row.x + 43.0f, textW = row.x + row.w - tx - 3;
+            kit::text(r_, kit::fit(StyleCatalog::displayName(m.style), kTxt, textW, kit::Weight::Bold), tx, y + 2.5f, kTxt, on, kit::Align::Left,
+                      kit::Weight::Bold);
+            const std::string sub = missingAsked_.count(m.packId) ? std::string("Downloading...")
+                                    : !m.size.empty() ? "Theme Pack - " + m.size : std::string("Theme Pack");
+            kit::text(r_, kit::fit(sub, kTiny, textW), tx, y + 11.5f, kTiny, dim);
+            continue;
+        }
+        const std::string& st = themeStyles_[static_cast<size_t>(si)];
+        const bool f = si == themeStyle_ && missingSel_ < 0;
         const kit::FRect row{static_cast<float>(l.styles.x), y, l.styles.w - 8.0f, kStyleRow - 2.0f};
         const bool hot = row.contains(mx, my);
         if (f && !themeGrid_) kit::roundFill(r_, row, kit::rCard, K.accent);
@@ -1385,7 +1456,7 @@ void Editor::drawThemeKit() {
         }
     }
     slimBar(l.styles.x + l.styles.w - 5.0f, static_cast<float>(l.styles.y), static_cast<float>(visible * kStyleRow), styleScroll_, visible,
-            static_cast<int>(themeStyles_.size()));
+            nRows);
     if (l.more.w > 0) {  // Beta 7: styles are Theme Packs; this opens that screen (plan section 6, "Get more styles...")
         const kit::FRect b = FR(l.more);
         const bool hot = b.contains(mx, my);
@@ -1396,7 +1467,25 @@ void Editor::drawThemeKit() {
     }
     kit::divider(r_, l.grid.x - 7.0f, static_cast<float>(l.grid.y), 0, true, static_cast<float>(l.grid.h));
 
-    if (!themeStyles_.empty()) {
+    if (missingSel_ >= 0 && missingSel_ < static_cast<int>(themeMissing_.size())) {
+        // A not-installed style: what it is and one Download button (the pack and what it requires; a message says when
+        // it is ready, and a new style needs a restart like any installed pack).
+        const MissingStyle& m = themeMissing_[static_cast<size_t>(missingSel_)];
+        const float cx = l.grid.x + l.grid.w / 2.0f, cy = l.grid.y + l.grid.h / 2.0f;
+        const bool asked = missingAsked_.count(m.packId) > 0;
+        kit::icon(r_, kit::Icon::Cloud, cx, cy - 34.0f, 14, K.accent, true);
+        kit::textMid(r_, StyleCatalog::displayName(m.style), cx, cy - 24.0f, 14, kTxt, K.text, kit::Align::Center, kit::Weight::Bold);
+        kit::textMid(r_, asked ? "Downloading... a message says when it is ready." : "Not installed. It is a free Theme Pack.", cx, cy - 10.0f, 12,
+                     kTiny, K.textDim, kit::Align::Center);
+        if (!asked) {
+            const kit::FRect b = FR(l.getButton());
+            kit::Interact st;
+            st.hover = b.contains(mx, my);
+            st.focused = true;
+            kit::button(r_, 0x7E5E00A0u, b, m.size.empty() ? std::string("Download") : "Download (" + m.size + ")", true, st, kit::Icon::Cloud,
+                        kTiny);
+        }
+    } else if (!themeStyles_.empty()) {
         const std::string& style = themeStyles_[static_cast<size_t>(themeStyle_)];
         const std::string curStyle = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
         const std::vector<std::string> themes = themeCards();
