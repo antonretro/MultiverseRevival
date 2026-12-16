@@ -572,10 +572,9 @@ void AppContext::startPackFileInstall(const std::filesystem::path& file, bool re
         ++jobs->running;
     }
     std::thread([jobs, file, dirs, inUse, opt, replaceOk] {
-        static std::mutex oneAtATime;  // two installs of one id must not race over the same files
         mvr::packs::FileInstall r;
         try {
-            std::lock_guard<std::mutex> one(oneAtATime);
+            std::lock_guard<std::mutex> one(jobs->oneAtATime);  // shared with the jobs: never destroyed under this thread
             if (!jobs->cancel) r = mvr::packs::installPackFile(file, dirs, inUse, opt, replaceOk, mvr::packs::kMaxPackFileBytes,
                                                                &jobs->cancel);
         } catch (const std::exception& e) {
@@ -590,9 +589,14 @@ void AppContext::startPackFileInstall(const std::filesystem::path& file, bool re
 void AppContext::tickPackFileJobs() {
     // A .mvrpack double-clicked while the game is open (Windows: the second start handed it over), once a second.
     static int wait = 0;
-    if (++wait >= 60 && !mvr::packs::anotherGameRunning()) {  // only the first game (the mutex holder) takes them
+    if (++wait >= 60) {
         wait = 0;
-        for (const std::filesystem::path& f : mvr::packs::takeHandedOffFiles()) startPackFileInstall(f, false);
+        // Only the mutex owner takes them (a restarted game takes over once the old one is gone); each path is checked
+        // like a command-line file first.
+        for (const std::filesystem::path& f : mvr::packs::takeHandedOffFiles()) {
+            if (mvr::packs::isPackFileArg(f)) startPackFileInstall(f, false);
+            else SDL_Log("packs: hand-off %s is not a theme pack file, ignored", mvr::packs::pathText(f.filename()).c_str());
+        }
     }
     std::vector<std::pair<std::filesystem::path, mvr::packs::FileInstall>> done;
     {
@@ -1702,11 +1706,13 @@ void AppContext::saveConfig() {
 // Options > Wonder 3D backgrounds > "Restart now" (Anthony: "Shouldn't it restart it for me?"): save the config, start a
 // new copy (same exe, arguments and working folder), then quit the normal way. If it fails the game keeps running.
 bool AppContext::restartGame() {
+    mvr::relaunch::Plan plan = mvr::relaunch::launchPlan();
+    plan.args = mvr::packs::withoutPackFiles(plan.args, launchValueFlags());  // a game opened by double-clicking a .mvrpack: restart without it (review)
     const bool started = mvr::relaunch::restart([this] {
         const bool ok = config.save(configPath);
         if (!ok) SDL_Log("Could not save %s", configPath.c_str());
         return ok;
-    }, mvr::relaunch::launchPlan());
+    }, plan);
     if (started) quit = true;
     else gameToasts.push("Could not restart the game. Close it and start it again to apply.", true);
     return started;

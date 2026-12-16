@@ -130,6 +130,15 @@ FileInstall installPackFile(const std::filesystem::path& file, const std::vector
                             const std::vector<std::string>& inUse, const ScanOptions& opt = {}, bool replaceOk = false,
                             uint64_t maxBytes = kMaxPackFileBytes, const std::atomic<bool>* cancel = nullptr);
 
+// A file the game installs as a theme pack when given on its command line (or handed over by a second start): any
+// ".mvrpack" (a bad one gets a "Could not install" toast), and a ".pak" only when it is a theme pack inside (never the
+// game's own MultiverseRevival.pak / Wonder.pak data files).
+bool isPackFileArg(const std::filesystem::path& p);
+// Command-line arguments without pack files; a flag in `valueFlags` keeps the value after it. "Restart now" uses it: a
+// game opened by double-clicking a .mvrpack must not reopen that file (it would be handed to the closing game, and the
+// restart would never come back).
+std::vector<std::string> withoutPackFiles(const std::vector<std::string>& args, const std::vector<std::string>& valueFlags);
+
 // Copies an install cut off by a hard kill (".from-file-*.file.part", never seen by the scan): removed at the next start
 // by the first game (never while another game may be installing).
 void removeStaleFileParts(const std::vector<std::filesystem::path>& dirs);

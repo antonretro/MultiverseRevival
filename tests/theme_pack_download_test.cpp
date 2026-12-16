@@ -134,6 +134,13 @@ int main() {
         std::string s;
         f >> s;
         CHECK(s == "new" && !fs::exists(dir / "A.mvrpack.new"), "pending update replaced the old pack");
+        f.close();
+        // A from-file update waiting as .new carries its "installed from file" mark along when it goes live.
+        std::ofstream(dir / "A.mvrpack.new") << "newer";
+        std::ofstream(dir / "A.mvrpack.new.local") << "A copy.mvrpack\n";
+        CHECK(promotePending(dir) == 1 && fs::exists(dir / "A.mvrpack.local") && !fs::exists(dir / "A.mvrpack.new.local"),
+              "the waiting mark moves with the pack");
+        fs::remove_all(dir, ec);
     }
     {  // Welcome back (game/packs/WelcomeBack.h): upgrading from Beta 6 offers the styles of the player's own levels.
         CHECK(offerWelcomeBack("1.0 Beta 6", true, "1.0 Beta 7"), "Beta 6 -> 7 offers");

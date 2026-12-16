@@ -393,6 +393,11 @@ int promotePending(const fs::path& dir) {
             continue;
         }
         if (hadOld) fs::remove(old, e2);
+        // A from-file update carries its "installed from file" mark along (ThemePack.cpp installPackFile).
+        fs::path waitMark = p, liveMark = target;
+        waitMark += ".local";
+        liveMark += ".local";
+        if (fs::exists(waitMark, e2)) fs::rename(waitMark, liveMark, e2);
         ++n;
     }
     return n;

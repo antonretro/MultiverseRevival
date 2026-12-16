@@ -149,6 +149,7 @@ struct AppContext {
     struct PackFileJobs {
         std::mutex mu;
         int running = 0;
+        std::mutex oneAtATime;  // the workers run one install at a time (two of one id must not race over the same files)
         std::atomic<bool> cancel{false};  // shutdown(): the copy stops at its next 1 MiB chunk, nothing is moved in place
         std::vector<std::pair<std::filesystem::path, mvr::packs::FileInstall>> done;
     };

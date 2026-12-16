@@ -5,6 +5,7 @@
 #include <miniz.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -388,10 +389,43 @@ int main() {
             CHECK(r.ok && fs::is_regular_file(tpC / "SMWX.mvrpack"), "install: an unset cancel flag installs");
             // A copy cut off by a hard kill is swept at the next start; a paused download's .part is not ours.
             writeFile(tpC / ".from-file-123-0.file.part", "half");
+            writeFile(tpC / ".from-file-456-0.file.part", "still copying");  // written just now: another install's
             writeFile(tpC / "SMB3.mvrpack.part", "download");
+            const auto old = fs::file_time_type::clock::now() - std::chrono::minutes(5);
+            fs::last_write_time(tpC / ".from-file-123-0.file.part", old, ec);
+            fs::last_write_time(tpC / "SMB3.mvrpack.part", old, ec);
             removeStaleFileParts({tpC});
-            CHECK(!fs::exists(tpC / ".from-file-123-0.file.part") && fs::exists(tpC / "SMB3.mvrpack.part") &&
-                      fs::exists(tpC / "SMWX.mvrpack"), "removeStaleFileParts: only our own leftovers");
+            CHECK(!fs::exists(tpC / ".from-file-123-0.file.part") && fs::exists(tpC / ".from-file-456-0.file.part") &&
+                      fs::exists(tpC / "SMB3.mvrpack.part") && fs::exists(tpC / "SMWX.mvrpack"),
+                  "removeStaleFileParts: only our own leftovers, older than a minute");
+        }
+
+        // "Restart now" never reopens the pack file the game was started with.
+        {
+            const std::vector<std::string> flags{"--play-level", "--snapshot"};
+            const std::vector<std::string> in{"C:/Downloads/SMB3.mvrpack", "--play-level", "x.mvrpack", "Data/v7.8", "--editor",
+                                              "D:/a.MVRPACK", "--snapshot", "out"};
+            const std::vector<std::string> want{"--play-level", "x.mvrpack", "Data/v7.8", "--editor", "--snapshot", "out"};
+            CHECK(withoutPackFiles(in, flags) == want, "withoutPackFiles: pack files dropped, flag values kept");
+            CHECK(isPackFileArg("a.mvrpack") && isPackFileArg("B.MvrPack") && !isPackFileArg("x.pak") && !isPackFileArg("x.txt"),
+                  "isPackFileArg: .mvrpack any case; a .pak only when it is a theme pack");
+        }
+
+        // A downloaded pack with that id: asked BEFORE copying (nothing written at all), and a waiting update's mark
+        // belongs to its .new until it goes live.
+        {
+            const fs::path tpQ = dir / "inst_ask";
+            fs::create_directories(tpQ, ec);
+            writePak(tpQ / "SMWX.mvrpack", {{"ThemePacks/SMWX/pack.json", R"({"format":1,"id":"SMWX","version":"0.5"})"}});
+            r = installPackFile(good, {tpQ}, {}, o);
+            size_t files = 0;
+            for (fs::directory_iterator it(tpQ, ec), end; !ec && it != end; it.increment(ec)) ++files;
+            CHECK(r.needsConfirm && r.id == "SMWX" && r.name == "SMW X" && files == 1, "install: needsConfirm before any copy");
+            r = installPackFile(good, {tpQ}, {"SMWX"}, o, /*replaceOk*/ true);  // the player said yes; that pack is open
+            CHECK(r.ok && r.waiting && fs::exists(tpQ / "SMWX.mvrpack.new.local") && !installedFromFile(tpQ / "SMWX.mvrpack"),
+                  "install: a waiting update is not marked as the live pack");
+            clearInstalledFromFile(tpQ / "SMWX.mvrpack");  // a download replaces it: the waiting mark goes too
+            CHECK(!fs::exists(tpQ / "SMWX.mvrpack.new.local"), "clearInstalledFromFile: also the waiting mark");
         }
 
         // A stale mark (its pack deleted by hand) reads false and is removed.
