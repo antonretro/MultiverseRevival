@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 87** (target 0) · open 16 · needs-repro 20 · fixed-unshipped 20 · proof-owed 31 · proven 43 (not counted) · updated 2026-12-16
+**Open: 85** (target 0) · open 16 · needs-repro 20 · fixed-unshipped 20 · proof-owed 29 · proven 45 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -111,7 +111,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-38 | Air Spin needs its own sound (a1beb708) | Anthony (AccAppsBlued) | proof-owed | play | NOTES/b6_batch3_shots/7_air_spin.png (frames) |
 | G-44 | Yoshi tongue wrong position (b6-layers16) | Anthony (AccAppsBlued) | proof-owed | draw | — |
 | G-45 | REPEAT: piranha hiding in a block / ground shows below it (b6-sml2level, f02fe3d0) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-45_piranha_hidden_ground_pipe.png (installed Beta 6, build 2318) |
-| G-47 | Title background moves in 1 px steps; enemies frozen (b6-polish2, 021ddef8) | Anthony | proof-owed | ui | — |
 | G-49 | Ground pound somersaults, too floaty (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-49_pound_trace.txt (accel to 5 px/tick, no drift, 14-tick stall) (installed Beta 6, build 2318) |
 | G-51 | Blue line under the Autumn NSMBDS background (5632ecb4) | Anthony | proof-owed | draw | E:/mvr_tmp/proof_bgfix/autumn_hillside_before_after.png (worker) |
 | G-52 | Loading screen frozen, then crash (b6-loadfix, 4b157879) | Anthony | proof-owed | ui | E:/mvr_tmp/loadfix/ (worker) |
@@ -142,7 +141,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-92 | Stick Man Cave: X box, floating flagpole, half HUD (15126b3c) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-92_stickman_cave_end_hud.png (flagpole on its base block, no X box on the castle, full HUD; castle star after a clear not shot) (installed Beta 6, build 2318) |
 | A-95 | Swimming up into a crate teleports Mario sideways (b9106a07) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-95_swim_into_crate.png (stays in its column) (installed Beta 6, build 2318) |
 | A-99 | Conveyor belts glitchy, enemies pass through (5ecd0ec1) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-99_goomba_on_conveyor.png (installed Beta 6, build 2318) |
-| A-104 | On-screen keyboard has no Go key (7960d7a8) | Anthony | proof-owed | ui | — |
 | A-105 | Big Stickman floats 1 px | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-105_stickman_big_feet_on_ground.png (installed Beta 6, build 2318) |
 | A-107 | Theme menu slow + crashes (dc04882d, 63dae741; speed also GH-18) | Anthony | proof-owed | ui | — |
 | A-114 | SMB3 status bar full width, view above it (d30147b9) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
@@ -155,6 +153,8 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| G-47 | Title background moves in 1 px steps; enemies frozen (b6-polish2, 021ddef8) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-47_title_pan_deltas.txt: 47 title shots ~3 ticks apart, ground scroll 6-10 screen px every step, 0 stalls, 39/47 steps not a multiple of 4 (= sub-world-pixel pan; a 1 px step pan gives only multiples of 4). Enemies move between shots (E:/mvr_tmp/b65/proof_b6/b9_t.png) (installed Beta 6, build 2318) |
+| A-104 | On-screen keyboard has no Go key (7960d7a8) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-104_osk_from_options.png + A-104_osk_go_key_crop.png: Options > Y opens the shared on-screen keyboard; Go key (Start badge) the same size as Back (installed Beta 6, build 2318) |
 | A-83 | Editor opens Large after leaving a level (e3fe440a) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-83_editor_size_after_playtest.png: editor -> F5 play test -> F5 back: same layout, panel widths and 25% zoom as before (installed Beta 6, build 2318) |
 | A-106 | Falling (blue) lift as its own palette tile (524f9edc) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-106_falling_lift_palette_and_level.png: Platforms group has its own blue Falling Lift tile next to Lift; a BridgeType 10 lift is drawn blue in the level, a normal lift orange (hover tooltip not captured) (installed Beta 6, build 2318) |
 | G-26 | Adventure Shop button (32918142) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-26_adventure_map_shop.png: Adventure world map shows the Shop pill (top right) and Shop in the map menu (installed Beta 6, build 2318) |
