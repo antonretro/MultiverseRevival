@@ -3,6 +3,14 @@
 // Hooks (AppScreen.h): earlyEvent / event / key / pad / touch (input), update / music / menu (tick), drawWorld / drawUi.
 #include "game/screens/AppScreen.h"
 
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "game/levels/OnlineStageService.h"
+#include "game/states/PlayModeScreens.h"
+
 namespace mvr::screens {
 
 // The jukebox (title > Music icon).
@@ -26,7 +34,7 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
-// The Shop (title Shop icon): coins buy a name change coupon and costumes; Inventory lists what you own.
+// The Shop (title Shop icon): coins buy extras (the name change coupon; Beta 7: costumes are free Packs downloads).
 class Shop : public AppScreen {
 public:
     using AppScreen::AppScreen;
@@ -236,10 +244,59 @@ class StagePack : public AppScreen {
 public:
     using AppScreen::AppScreen;
     bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;
     void update(const UiInput& in) override;
     void music() override;
     const MenuScreenBase* menu() override;
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
+
+private:
+    // Beta 7: "Find a stage pack". The levels server is asked on a worker thread (never the frame loop); the worker writes
+    // here under the lock and update() picks it up. Shared, so a worker that outlives the screen writes into its own copy.
+    struct Online {
+        std::mutex mu;
+        bool listReady = false, installDone = false, installOk = false;
+        std::vector<OnlineStageService::OnlinePack> list;
+        std::string error, installDir;
+        int done = 0, total = 0;
+        int installing = 0;  // the pack id being installed, 0 = none
+        bool uploading = false, uploadDone = false, uploadOk = false;  // Edit pack > Upload
+        std::string uploadMsg;
+        int uploadId = 0;
+    };
+    std::shared_ptr<Online> online_ = std::make_shared<Online>();
+    void startList();
+    void startInstall(int id);
+    void showList();
+    // Edit pack (Beta 7, game/levels/PackMaker.h): the player's own pack being edited.
+    std::string editDir_;
+    void openEdit(const std::string& dir, int focus);
+    void makerCommand();
+    void startUpload();
+};
+
+// Theme Packs (Beta 7): install styles, costumes, music and stages from themes.antonretro.com (title top bar > Packs).
+class ThemePacks : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+    void startList();  // fetches the signed list on a worker thread (the screen shows "Loading..." meanwhile)
+
+private:
+    struct List {
+        std::mutex mu;
+        bool ready = false;
+        std::vector<ThemePackRow> rows;
+        std::vector<ThemePacksScreen::Tab> tabs;
+        std::string error;
+        std::vector<std::pair<std::string, std::string>> icons;  // pack id, picture file: fetched after the list shows
+    };
+    std::shared_ptr<List> list_ = std::make_shared<List>();
 };
 
 // Challenge mode: difficulty and lives, then random planets (title > Challenge).

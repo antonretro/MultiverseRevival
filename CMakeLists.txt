@@ -143,6 +143,10 @@ add_library(mvr_game STATIC
     game/levels/ServerList.cpp
     game/states/ServerScreen.cpp
     game/update/UpdateCheck.cpp
+    game/packs/ThemePack.cpp
+    game/packs/PackMount.cpp
+    game/packs/PackCrypto.cpp
+    game/packs/PackDownload.cpp
     game/states/UpdateScreen.cpp
     game/editor/EditorCostumes.cpp
     game/editor/PixelArtEditor.cpp
@@ -173,6 +177,10 @@ add_library(mvr_game STATIC
     game/levels/ClearCondition.cpp
     game/levels/ImportOld.cpp
     game/levels/PlayModes.cpp
+    game/levels/PackMaker.cpp
+    game/packs/PackFetch.cpp
+    game/packs/WelcomeBack.cpp
+    game/packs/Beta6Data.cpp
     game/levels/Adventure.cpp
     game/levels/Tutorial.cpp
     game/levels/WorldMap.cpp
@@ -327,6 +335,7 @@ set(MVR_APP_SOURCES
     game/screens/Planet.cpp
     game/screens/Challenge.cpp
     game/screens/StagePack.cpp
+    game/screens/ThemePacks.cpp
     game/screens/Ask.cpp
     game/screens/Changelog.cpp
     game/screens/Name.cpp
@@ -671,6 +680,36 @@ add_executable(mvr_clear_condition_tests tests/clear_condition_test.cpp)
 target_link_libraries(mvr_clear_condition_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_clear_condition_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Theme packs, Beta 7 step 1 (pack.json + ThemePacks folder scan): build/mvr_theme_pack_tests
+add_executable(mvr_theme_pack_tests tests/theme_pack_test.cpp)
+target_link_libraries(mvr_theme_pack_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_theme_pack_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Beta 7: the built-in stages as level codes for the levels server (tools/make_level_upload.py --tool): build/mvr_level_codes
+add_executable(mvr_level_codes tools/cpp/level_codes.cpp)
+target_link_libraries(mvr_level_codes PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_level_codes PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Beta 7: make your own stage pack (game/levels/PackMaker.h) + the pack file's "Stages" play order: build/mvr_pack_maker_tests
+add_executable(mvr_pack_maker_tests tests/pack_maker_test.cpp)
+target_link_libraries(mvr_pack_maker_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_pack_maker_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Theme packs, Beta 7: SHA-256/512, ed25519 (RFC 8032 + the real key), signed list, packs.json per platform, urls: build/mvr_theme_pack_download_tests
+add_executable(mvr_theme_pack_download_tests tests/theme_pack_download_test.cpp)
+target_link_libraries(mvr_theme_pack_download_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_theme_pack_download_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Theme packs, Beta 7 step 3 (mount installed packs in dependency order, folder packs, legacy): build/mvr_theme_pack_mount_tests
+add_executable(mvr_theme_pack_mount_tests tests/theme_pack_mount_test.cpp)
+target_link_libraries(mvr_theme_pack_mount_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_theme_pack_mount_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Atomic saves (tmp + flush + rename): config + level files never left empty: build/mvr_atomic_save_tests
 add_executable(mvr_atomic_save_tests tests/atomic_save_test.cpp)

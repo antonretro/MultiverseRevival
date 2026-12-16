@@ -20,7 +20,7 @@ namespace mvr {
 // scroll. The first line is always fully reachable (clamped scrolling, like the jukebox).
 class HelpScreen {
 public:
-    enum class Action { None, Back, Options };
+    enum class Action { None, Back, Options, Tour };  // Tour (Beta 7): the title's menu tour again
 
     void open(const GameConfig& cfg);  // reads the bindings now; the screen opens on the Controls page
     bool active() const { return active_; }
@@ -43,7 +43,8 @@ public:
     void scrollBy(float dy);
 
 private:
-    bool active_ = false, pendingBack_ = false, pendingOptions_ = false, down_ = false, dragging_ = false;
+    bool active_ = false, pendingBack_ = false, pendingOptions_ = false, pendingTour_ = false, down_ = false, dragging_ = false;
+    kit::FRect tour_{};  // the footer's "Menu tour" button
     std::vector<help::Page> pages_;
     int page_ = 0, focus_ = 0;
     float scroll_ = 0, contentH_ = 0, viewH_ = 100;

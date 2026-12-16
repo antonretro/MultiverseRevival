@@ -8,6 +8,7 @@
 #include "engine/platform/Relaunch.h"
 #include "game/abilities/AbilityCards.h"
 #include <algorithm>
+#include <thread>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -86,6 +87,9 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "game/packs/PackDownload.h"
+#include "game/packs/PackMount.h"
+#include "game/packs/WelcomeBack.h"
 #include "game/player/Character.h"
 #include "game/screens/Boot.h"
 
@@ -285,6 +289,12 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     for (const std::string& d : args.dataDirs) avatarDirs.push_back((fs::path(d) / "Resources" / "Sprite").string());
     for (auto& p : mvr::profile::avatarPresets(avatarDirs)) avatarIcons.emplace_back(p.name, p.bitmap);
     profileScreen.setAvatarPresets(avatarIcons);
+    {
+        // Message stamps 9-36 are our profile icons (Beta 7): their pictures, by name.
+        std::vector<std::pair<std::string, mvr::pixelart::Bitmap>> pics;
+        for (auto& p : mvr::profile::profileIcons(avatarDirs)) pics.emplace_back(p.name, p.bitmap);
+        socialScreen.setStampPictures(std::move(pics));
+    }
     if (onlineCfg.checkUpdates) updateChecker.start(onlineCfg.onlineServer, MVR_VERSION);
     intro.load(spriteDir); { SpriteSheet cards; if (mvr::abilities::loadImprovedSheet(args.dataDirs, cards)) intro.setCards(std::move(cards)); }  // improved Demo ability cartridges in every mode
     changes = mvr::changelog::load(mvr::changelog::searchDirs());
@@ -458,7 +468,22 @@ void AppContext::start() {
     syncCreator();
     // What's new (1.0 Beta 4, ours): a welcome screen on the first launch, "What's new in <version>" once after an update
     // (config "LastVersionSeen"; a config from before Beta 4 counts as Beta 3). Options > What's new shows it all.
+    {
+        // Classic Adventure (Beta 7 review): on whenever the Classic pack's data is here (full Data, the Beta 6 data beside
+        // the game); the base-only game shows the "Multiplayer: coming soon" card. Two file checks per data folder, no scan.
+        bool classic = false;
+        for (const std::string& d : args.dataDirs) {
+            const std::filesystem::path p = std::filesystem::path(d) / "Resources" / "Map" / "Classic";
+            classic = classic || mvr::vfs::isFile(p / "StagePack.json") || mvr::vfs::isFile(p / "StagePack.sfmb_stagepack");
+        }
+        mvr::TitleScreen::setAdventureAvailable(classic);
+    }
     if (screen == ScreenId::Title) {
+        // Welcome back (game/packs/WelcomeBack.h): the first start after Beta 6 or older offers the styles of their own levels.
+        // "WelcomeBackPending" (review): LastVersionSeen moves on below, so an offline first start keeps the offer for the
+        // next one; it is cleared once the list has arrived (asked, or nothing to offer).
+        if (mvr::packs::offerWelcomeBack(config.lastVersionSeen, hadConfig, MVR_VERSION)) config.welcomeBackPending = true;
+        if (config.welcomeBackPending || std::getenv("MVR_WELCOME_BACK")) startWelcomeBack();
         using mvr::changelog::Show;
         const Show show = mvr::changelog::decide(config.lastVersionSeen, hadConfig, MVR_VERSION);
         if (show != Show::None) {
@@ -475,6 +500,79 @@ void AppContext::start() {
             saveConfig();
         }
     }
+}
+
+void AppContext::startWelcomeBack() {
+    welcomeStyles.clear();
+    // scanMyLevels lists files only; the style comes from the file (loadMeta). Once, on the upgrade's first start.
+    for (mvr::LevelInfo& lv : mvr::scanMyLevels(saveDir)) {
+        if (!lv.metaLoaded) mvr::loadMeta(lv);
+        if (!lv.broken) welcomeStyles.push_back(lv.style);
+    }
+    const std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
+    if (welcomeStyles.empty() || dirs.empty()) {  // no saved levels: nothing of theirs to bring back, now or later
+        if (config.welcomeBackPending) { config.welcomeBackPending = false; saveConfig(); }
+        return;
+    }
+    auto st = std::make_shared<WelcomeBackFetch>();
+    welcomeFetch = st;
+    const std::filesystem::path cache = dirs.front() / ".list";
+    // Detached: a slow network never holds up the game or its shutdown; the shared state outlives either side.
+    std::thread([st, cache] {
+        mvr::packs::PackList list;
+        std::string error;
+        const bool ok = mvr::packs::fetchPackList(mvr::packs::defaultListUrl(), cache, list, error);
+        if (!ok) SDL_Log("Welcome back: no pack list (%s)", error.c_str());
+        std::lock_guard<std::mutex> lock(st->mu);
+        st->list = std::move(list);
+        st->ok = ok;
+        st->done = true;
+    }).detach();
+}
+
+void AppContext::tickWelcomeBack() {
+    if (!welcomeFetch || screen != ScreenId::Title) return;  // asked at the title only (after What's new, name, icon)
+    mvr::packs::PackList list;
+    bool gotList = false;
+    {
+        std::lock_guard<std::mutex> lock(welcomeFetch->mu);
+        if (!welcomeFetch->done) return;
+        gotList = welcomeFetch->ok;
+        if (gotList) list = welcomeFetch->list;
+    }
+    welcomeFetch.reset();  // once per start
+    if (!gotList) return;  // offline: "WelcomeBackPending" stays, the next start asks
+    if (config.welcomeBackPending) { config.welcomeBackPending = false; saveConfig(); }  // asked now (or nothing to offer)
+    const std::vector<std::string> have = mvr::packs::upToDate(list, packFetch.installedVersions());
+    const mvr::packs::WelcomeBackOffer offer = mvr::packs::welcomeBackOffer(
+        list, welcomeStyles, have, [this](const std::string& s) { return !mvr::StyleCatalog::styleFolders(args.dataDirs, s).empty(); });
+    if (offer.empty()) return;
+    askYesNo(mvr::packs::welcomeBackQuestion(offer), "Not now", "Download all (" + mvr::packs::sizeText(offer.bytes) + ")",
+             [this, ids = offer.ids](bool yes) {
+                 if (yes) {
+                     if (packFetch.start(ids)) gameToasts.push("Downloading your styles... you can keep playing.", false);
+                     else gameToasts.push("A download is already running.", false);
+                 }
+                 screen = ScreenId::Title;
+             }, mvr::kit::Icon::Cloud);
+}
+
+// While packs download (Welcome back, the missing-pack prompt, the Theme Packs screen): a pill at the top with the pack's
+// name and a bar, over every screen, so the player can keep playing and still see it.
+void AppContext::drawDownloadProgress(SDL_Renderer* r) {
+    const std::string text = packFetch.progressText();
+    if (text.empty()) return;
+    namespace kit = mvr::kit;
+    kit::loadFonts(r);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& lk = kit::look();
+    const float w = std::min(cv.w - 16.0f, 300.0f), h = 26.0f, x = (cv.w - w) / 2, y = 6.0f;
+    kit::roundFill(r, {x, y, w, h}, h / 2, 0xE0181A20u);
+    kit::text(r, text, x + 12, y + 4, 9, lk.text);
+    const float bx = x + 12, bw = w - 24, by = y + h - 8;
+    kit::roundFill(r, {bx, by, bw, 3}, 1.5f, 0x40FFFFFFu);
+    kit::roundFill(r, {bx, by, std::max(3.0f, bw * packFetch.progress()), 3}, 1.5f, lk.accent);
+    kit::end(r);
 }
 
 void AppContext::runLoop() {
@@ -755,6 +853,18 @@ void AppContext::openAttract() {
             std::shuffle(attractPool.begin(), attractPool.end(), rng);
             if (attractPool.size() > 1 && attractPool.back() == lastAttractLevel)
                 std::swap(attractPool.back(), attractPool.front());
+            // Beta 7 (Anthony): Candy Nights 1-1 (Abacta's CandyArcade stage pack, built into the base game) is shown first
+            // at start-up; the rotation is random after it (it stays peaceful: openAttract pans, nobody plays).
+            static bool firstPool = true;
+            if (firstPool) {
+                firstPool = false;
+                for (size_t& i : attractPool)
+                    if (i < n && fs::path(viewer.levelPath(i)).filename() == "1-1.map" &&
+                        fs::path(viewer.levelPath(i)).parent_path().filename() == "CandyNights") {
+                        std::swap(i, attractPool.back());
+                        break;
+                    }
+            }
         }
         if (!attractPool.empty()) {
             pick = attractPool.back();
@@ -916,6 +1026,45 @@ void AppContext::startLevel(size_t index) {
     if (!clearCheck && run == Run::None) viewer.setStopAtGoal(false);  // a stop-at-goal left by the editor playtest must not leak into free play
     viewer.setPlaceholderDrawer(nullptr);
     if (!openLevelOrToast(index)) { backFromFailedLoad(); return; }  // missing / damaged file: a toast, back to the list
+    // Beta 7 missing-pack prompt (Anthony): each pack the level uses that is not installed, marked Needed (its style: the
+    // level can't play without it) or Optional (a costume: looks only, the level plays without it, no costume shown).
+    // Asked once per level file; Download fetches them from the server (PackFetch, mounted as each arrives).
+    const std::string style = viewer.level().gameTheme;
+    // Truly absent only (Beta 7 review): no folder for it AND the server's signed list (the last one cached) offers it as a
+    // pack. A built-in style, or a name that played before through a fallback, never asks.
+    bool styleMissing = false;
+    std::string stylePack;  // the pack that carries it: the style's own, or MarioCore for SMB
+    if (!style.empty() && mvr::StyleCatalog::styleFolders(args.dataDirs, style).empty()) {
+        const std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
+        mvr::packs::PackList list;
+        if (!dirs.empty() && mvr::packs::cachedPackList(dirs.front() / ".list", list))
+            if (const mvr::packs::ListEntry* e = list.findStyle(style)) { styleMissing = true; stylePack = e->id; }
+    }
+    const std::vector<int> missing = mvr::costume::missingFor(args.dataDirs, viewer.level().raw);
+    if ((styleMissing || !missing.empty()) && !clearCheck && (styleMissing || costumeAsked.insert(viewer.currentFile()).second)) {
+        std::string q = "This level uses packs you don't have:\n";
+        if (styleMissing) q += "Needed: " + mvr::StyleCatalog::displayName(style) + " style\n";
+        for (size_t i = 0; i < missing.size() && i < 3; ++i)
+            q += "Optional: " + std::string(mvr::costume::name(missing[i])) + " costume (you can play without it)\n";
+        if (missing.size() > 3) q += "Optional: " + std::to_string(missing.size() - 3) + " more costumes\n";
+        q += "Download from the server?";
+        std::vector<std::string> ids;
+        if (styleMissing) ids.push_back(stylePack);  // its requires (MarioCore) come first (PackFetch downloadOrder)
+        for (int id : missing) ids.push_back(mvr::costume::packId(id));
+        // Never a dead end (Beta 7 review): "Play anyway" plays it as it loaded (the fallback look); Download fetches the
+        // packs, and with a style missing goes back to the list until it arrives.
+        askYesNo(q, "Play anyway", "Download", [this, ids, styleMissing](bool yes) {
+            if (yes && packFetch.start(ids))
+                gameToasts.push(styleMissing ? "Downloading... a message says when it is ready." : "Downloading...", false);
+            if (yes && styleMissing) { backFromFailedLoad(); return; }  // its style comes first: back to the list meanwhile
+            beginLevelPlay();
+        }, mvr::kit::Icon::Cloud);
+        return;
+    }
+    beginLevelPlay();
+}
+
+void AppContext::beginLevelPlay() {
     viewer.setPlaying(true);
     viewer.releaseInput();
     attractFx.clear();
@@ -1224,7 +1373,10 @@ void AppContext::openChallenge() {
 void AppContext::ensureAdvPath() {
     if (advPathBuilt) return;
     ensurePacks();
-    if (!packs.empty()) advPath = mvr::adventure::buildPath(packs[mvr::defaultStagePack(packs)]);
+    // Only the real Classic pack (Beta 7 review): the base game's default pack is Candy Nights, whose stages are also named
+    // 1-1.., and Adventure is Classic's campaign.
+    for (const mvr::StagePackInfo& p : packs)
+        if (p.hasPackFile && std::filesystem::path(p.dir).filename() == "Classic") { advPath = mvr::adventure::buildPath(p); break; }
     advPathBuilt = true;
 }
 

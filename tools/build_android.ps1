@@ -28,7 +28,9 @@ param(
     # where the HD styles matter (Beta 5 decision).
     [switch]$NoHd,
     # Already-built native code (tools/package_from_ci.ps1: the CI's jniLibs\<abi>\libmain.so): skips step 1.
-    [string]$PrebuiltLibs = ''
+    [string]$PrebuiltLibs = '',
+    # The Ours folder to pack (make_release.ps1 -Base: the base game's own copy). Default: the repo's data\ours.
+    [string]$OursDir = ''
 )
 $ErrorActionPreference = 'Stop'
 # Safety (2026-12-01): stop before building if the APK would land in the published release folder or replace a file.
@@ -38,6 +40,7 @@ if ((Split-Path $Out -Parent).TrimEnd('\', '/') -match '[\\/]Multiverse Revival 
 if (Test-Path $Out) { throw "$Out already exists: pick another -Out (nothing is ever overwritten)." }
 New-Item -ItemType Directory -Force (Split-Path $Out -Parent) | Out-Null
 $repo = Split-Path $PSScriptRoot -Parent
+if (-not $OursDir) { $OursDir = "$repo\data\ours" }
 $sdk = "$env:LOCALAPPDATA\Android\Sdk"
 $ndk = Get-ChildItem "$sdk\ndk" -Directory | Sort-Object Name -Descending | Select-Object -First 1
 if (-not $ndk) { throw "No NDK in $sdk\ndk" }
@@ -84,7 +87,7 @@ if (-not $SkipPack -or -not (Test-Path "$stage\assets\mvr.pack")) {
     $excludeArgs = @($addons | ForEach-Object { '--exclude-folder'; $_ })
     # Smaller APK (Beta 5): lossless PNG recompression (pixels checked identical; cached in %LOCALAPPDATA%\mvr_png_cache so
     # only the first pack is slow). -NoHd also leaves out the @2x HD pictures (the game falls back to the normal ones).
-    $packArgs = @('--exe', $empty, '--src', $PlayFolder, '--list', $list, '--ours', "$repo\data\ours", '--out', "$stage\assets\mvr.pack",
+    $packArgs = @('--exe', $empty, '--src', $PlayFolder, '--list', $list, '--ours', $OursDir, '--out', "$stage\assets\mvr.pack",
                   '--optimize-png', "$env:LOCALAPPDATA\mvr_png_cache")
     if ($NoHd) { $packArgs += '--no-hd' }
     python -I "$repo\tools\make_pack.py" @packArgs @excludeArgs

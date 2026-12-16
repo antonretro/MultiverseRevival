@@ -151,6 +151,8 @@ std::string GameConfig::toJson() const {
     j["LastVersionSeen"] = lastVersionSeen;
     j["TutorialOffered"] = tutorialOffered;
     j["EditorTipsShown"] = editorTipsShown;
+    j["MenuTourDone"] = menuTourDone;
+    j["WelcomeBackPending"] = welcomeBackPending;
     j["TextOutline"] = textOutline == 1 ? "On" : "Off";
     j["UiAccent"] = uiAccent;
     j["UiTheme"] = uiTheme;
@@ -280,6 +282,8 @@ bool GameConfig::fromJson(std::string_view text) {
         lastVersionSeen = it->get<std::string>();
     flag("TutorialOffered", tutorialOffered);
     flag("EditorTipsShown", editorTipsShown);
+    flag("MenuTourDone", menuTourDone);
+    flag("WelcomeBackPending", welcomeBackPending);
     if (auto it = j.find("TextOutline"); it != j.end()) {
         if (it->is_boolean()) textOutline = 0;  // Beta 4 saved a bool (on = Auto): outlines are off by default now
         else if (it->is_string()) textOutline = it->get<std::string>() == "On" ? 1 : 0;  // "Auto" (old default) and "Off" both mean off

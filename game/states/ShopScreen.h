@@ -15,7 +15,7 @@ struct SDL_Texture;
 namespace mvr {
 
 // The Shop (title Shop icon, ours): two tabs, spend the coins you collected in play (game/profile/Shop.h).
-//   Shop        the Name change coupon and every costume the data has; the detail pane shows the price and a Buy button
+//   Shop        the coin extras (the Name change coupon; Beta 7: costumes are free Packs downloads); price and a Buy button
 //   Inventory   what you own: the coupons you hold and the costumes you bought
 // Keys / pad: Left / Right (Q / E, L / R) switch tab, Up / Down choose, Enter / A buys (Shop tab), Esc back.
 // Mouse / touch: click a tab, a row, Buy or Back; the wheel scrolls the list. Buying records the item; it is saved with the settings.

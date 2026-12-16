@@ -131,6 +131,22 @@ class CodeTests(unittest.TestCase):
             with self.assertRaises(levelcode.LevelCodeError, msg=str(bad)[:40]):
                 levelcode.parse(bad)
 
+    def test_old_forms_the_game_reads(self):
+        # v7.8 / 2019 levels as the game's loader reads them (engine/assets/Level.cpp), one per kind the import refused:
+        one_page = 16 * 16
+        rle = "%dx0,%dx121" % (one_page - 16, 16)                       # 2019 run-length tiles
+        v1 = base64.b64encode(zlib.compress(bytes([6] * one_page))).decode()  # Map v1.x: one byte per tile
+        for over in (dict(SubStage=[level(TileData=rle)]),               # "tile data in sub-stage N not valid"
+                     dict(SubStage=[level(MaxVerticalPage=None, MaxPage=1)]),  # page count missing: the game's default
+                     dict(SubStage=[level(MaxPage=None, MaxVerticalPage=1, TileData=bytes(2 * 16 * one_page))]),
+                     dict(SubStage=[level(TileData=v1)]),                 # "tile grid does not match the level size"
+                     dict(Theme=3)):                                      # "Level field Theme is not text"
+            levelcode.parse(make_code(**over))
+        self.assertEqual(levelcode.parse(make_code(Theme=3)).theme, "Underwater")
+        self.assertEqual(levelcode.parse(make_code(Theme=0, ThemeSet=5)).theme, "GhostHouse")
+        with self.assertRaises(levelcode.LevelCodeError):  # still checked: the count must fill the level
+            levelcode.parse(make_code(SubStage=[level(TileData="5x0,3x121")]))
+
     def test_substage_ok(self):
         self.assertEqual(levelcode.parse(make_code(SubStage=[level(Title="inner")])).title, "Test Level")
 
@@ -393,6 +409,58 @@ class UploadTests(ApiCase):
             self.assertEqual(self.req("POST", "/api/levels", b"x" * ((3 << 20) + 10))[0], 413)
         except (ConnectionError, urllib.error.URLError):
             pass
+
+
+class StagePackTests(ApiCase):
+    """Beta 7 (Anthony, Dec 14): stage packs on the levels server, "Find a stage pack" in the game, players upload their own."""
+
+    def test_upload_list_install(self):
+        made = []
+        for t in ("Pack One", "Pack Two"):
+            s, j, _ = self.upload(t)
+            self.assertEqual(s, 201, j)
+            made.append({"code": j["code"], "edit_key": j["edit_key"], "id": j["id"]})
+        body = {"name": "My Pack", "player_name": "Tester", "levels": [{"code": m["code"], "edit_key": m["edit_key"]} for m in made]}
+        s, j, _ = self.req("POST", "/api/stagepacks", body)
+        self.assertEqual((s, j["levels"]), (201, 2), j)
+        self.assertEqual(j["status"], "approved")  # same rule as levels: the default server shows uploads at once
+        packs = self.req("GET", "/api/stagepacks")[1]["stagepacks"]
+        self.assertEqual([(p["name"], p["levels"], p["official"]) for p in packs], [("My Pack", 2, False)])
+        s, one, _ = self.req("GET", f"/api/stagepacks/{j['id']}?install=1")
+        self.assertEqual([x["title"] for x in one["stages"]], ["Pack One", "Pack Two"])  # play order
+        self.assertEqual(self.req("GET", f"/api/stagepacks/{j['id']}")[1]["downloads"], 1)
+        self.req("GET", f"/api/stagepacks/{j['id']}?install=1")  # the same IP again the same day: not counted twice
+        self.assertEqual(self.req("GET", f"/api/stagepacks/{j['id']}")[1]["downloads"], 1)
+        self.assertEqual(len(self.req("GET", "/api/stagepacks?limit=1&offset=1")[1]["stagepacks"]), 0)  # paged in SQL
+        # a hidden level drops out of the pack; a pack with no public level is gone
+        for m in made:
+            self.store.set_status(m["id"], dbm.HIDDEN)
+        self.assertEqual(self.req("GET", "/api/stagepacks")[1]["stagepacks"], [])
+        self.assertEqual(self.req("GET", f"/api/stagepacks/{j['id']}")[0], 404)
+
+    def test_only_your_own_levels_and_filtered_names(self):
+        s, j, _ = self.upload("Mine")
+        good = {"code": j["code"], "edit_key": j["edit_key"]}
+        s, j2, _ = self.req("POST", "/api/stagepacks", {"name": "Stolen", "levels": [{"code": j["code"], "edit_key": "x" * 20}]})
+        self.assertEqual(s, 403, j2)
+        s, j2, _ = self.req("POST", "/api/stagepacks", {"name": "Twice", "levels": [good, good]})
+        self.assertEqual(s, 400, j2)
+        s, j2, _ = self.req("POST", "/api/stagepacks", {"name": "", "levels": [good]})
+        self.assertEqual(s, 400, j2)
+        s, j2, _ = self.req("POST", "/api/stagepacks", {"name": "ok", "levels": []})
+        self.assertEqual(s, 400, j2)
+
+    def test_moderated_server_holds_packs(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.start(auto_approve=False)
+        s, j, _ = self.upload("Held")
+        self.store.set_status(j["id"], dbm.APPROVED)
+        s, p, _ = self.req("POST", "/api/stagepacks", {"name": "Held Pack", "levels": [{"code": j["code"], "edit_key": j["edit_key"]}]})
+        self.assertEqual((s, p["status"]), (201, "pending"))
+        self.assertEqual(self.req("GET", "/api/stagepacks")[1]["stagepacks"], [])
+        self.store.set_stagepack_status(p["id"], dbm.APPROVED)
+        self.assertEqual(len(self.req("GET", "/api/stagepacks")[1]["stagepacks"]), 1)
 
 
 class AutoApproveTests(ApiCase):

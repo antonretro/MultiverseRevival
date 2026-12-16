@@ -1,6 +1,7 @@
 // Command line of MultiverseRevival (D1b: was the top of main() in app/main.cpp).
 #include "game/screens/LaunchArgs.h"
 #include <SDL.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -8,16 +9,51 @@
 #include <vector>
 #include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Vfs.h"
+#include "game/packs/Beta6Data.h"
 #include "engine/platform/Window.h"
 #include "engine/ui/Anim.h"
+#include "app/Version.h"
+#include "game/packs/PackMount.h"
 #ifdef __3DS__
 #include "platform/3ds/N3dsSystem.h"
 #endif
 
 namespace mvr {
 
+std::vector<std::string> listedDataFolders() {
+    std::vector<std::string> out;
+    const std::string base = vfs::baseDir();
+    std::string text;
+    if (base.empty() || !vfs::readText(base + "data_folders.txt", text)) return out;
+    for (size_t start = 0, end; start < text.size(); start = end + 1) {
+        end = text.find('\n', start);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(start, end - start);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty() || line.front() == '#') continue;
+        std::filesystem::path dir(line);
+        if (dir.is_relative()) dir = std::filesystem::path(base) / dir;
+        out.push_back(dir.string());
+    }
+    return out;
+}
+
 LaunchArgs parseLaunchArgs(int argc, char** argv) {
     LaunchArgs la;
+    {
+        // Beta 7 theme packs (game/packs/PackMount.h): ThemePacks/*.mvrpack join over the base data first, so a data folder
+        // that only a pack has (Data/v7.8 from SMB3.mvrpack) is found below. main() calls this right after vfs::mountSelf(),
+        // on the same thread (vfs::mount's rule).
+        packs::ScanOptions packOpt;
+        packOpt.gameVersion = MVR_VERSION;
+#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__)
+        packOpt.measureFolders = false;  // one stat per file on SD cards
+#endif
+        // Upgrading from Beta 6 (game/packs/Beta6Data.h): an old exe / pak beside the game keeps its styles (Data/ only),
+        // mounted first so a downloaded theme pack lays itself over it.
+        packs::mountBeta6Data(vfs::baseDir());
+        packs::mountInstalled(packs::themePacksDirs(), vfs::baseDir(), packOpt);
+    }
     std::vector<std::string>& dataDirs = la.dataDirs;
     std::string& snapshotDir = la.snapshotDir;
     bool& startInEditor = la.startInEditor;
@@ -95,23 +131,18 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
     // Double-click play: without arguments, read data_folders.txt next to the exe (one game folder per line,
     // '#' starts a comment). The first folder is the primary one, like on the command line.
     if (dataDirs.empty())
-        if (const std::string base = mvr::vfs::baseDir(); !base.empty()) {
-            if (std::string text; mvr::vfs::readText(base + "data_folders.txt", text)) {
-                for (size_t start = 0, end; start < text.size(); start = end + 1) {
-                    end = text.find('\n', start);
-                    if (end == std::string::npos) end = text.size();
-                    std::string line = text.substr(start, end - start);
-                    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-                    if (line.empty() || line.front() == '#') continue;
-                    std::filesystem::path dir(line);
-                    if (dir.is_relative()) dir = std::filesystem::path(base) / dir;
-                    // A listed folder that is neither on disk nor in a mounted pack is skipped quietly (Beta 5: e.g. the
-                    // Wonder add-on pak left out of a build); dropping the add-on in later brings it back.
-                    if (!mvr::vfs::exists(dir)) { SDL_Log("data folder not found, skipped: %s", dir.string().c_str()); continue; }
-                    dataDirs.push_back(dir.string());
-                }
+        for (const std::string& dir : listedDataFolders()) {
+            // A listed folder that is neither on disk nor in a mounted pack is skipped quietly (Beta 5: e.g. the
+            // Wonder add-on pak left out of a build); dropping the add-on in later brings it back.
+            if (!mvr::vfs::exists(dir)) {
+                SDL_Log("data folder not found, skipped: %s", dir.c_str());
+                la.missingDataDirs.push_back(dir);
+                continue;
             }
+            dataDirs.push_back(dir);
         }
+    // Unpacked theme packs (ThemePacks/<id>/Data/<folder>): each copy goes in front of the same data folder.
+    dataDirs = packs::withFolderPacks(dataDirs, mvr::vfs::baseDir(), packs::lastMount().folderPacks);
     // A "Styles" line (a folder of community style packs) is not a game folder: hand it to the style catalog.
     for (auto it = dataDirs.begin(); it != dataDirs.end();)
         if (mvr::StyleCatalog::looksLikePackDir(*it)) { mvr::StyleCatalog::addPackDir(*it); it = dataDirs.erase(it); }
@@ -133,6 +164,17 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
             if (!listed) { la.oursOnly = dataDirs.empty(); dataDirs.push_back(p.string()); }
             else la.oursOnly = dataDirs.size() == 1;
             break;
+        }
+    }
+    // Beta 7 base game: the primary folder (menus, HUD, fonts: Resources/Sprite) must hold the shared sprites. With no
+    // Mario data, the first folder is CandyArcade's, which has only its GameThemes; Ours has its own FontPP / Hud /
+    // UIElement, so it becomes the primary one. With Mario Core installed, Demo 2.1 is first and nothing moves.
+    {
+        namespace fs = std::filesystem;
+        auto hasUi = [](const std::string& d) { return mvr::vfs::exists(fs::path(d) / "Resources" / "Sprite" / "FontPP.sprite"); };
+        if (!dataDirs.empty() && !hasUi(dataDirs.front())) {
+            const auto it = std::find_if(dataDirs.begin(), dataDirs.end(), hasUi);
+            if (it != dataDirs.end()) std::rotate(dataDirs.begin(), it, it + 1);
         }
     }
     if (snapshotDir.empty())

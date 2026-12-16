@@ -7,6 +7,9 @@ namespace mvr {
 
 struct LaunchArgs {
     std::vector<std::string> dataDirs;
+    // data_folders.txt lines skipped at start because nothing had them yet (Beta 7: a pack installed while the game runs
+    // that brings one of these is used from the next start; tick says "restart").
+    std::vector<std::string> missingDataDirs;
     bool oursOnly = false;       // the only data folder is our own (Ours): no Nintendo graphics, the built-in Stickman style plays
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)
@@ -39,5 +42,8 @@ struct LaunchArgs {
 // Reads the command line (and args.txt on the 3DS SD card), then MVR_DATA, then data_folders.txt next to the exe; style
 // pack folders go to the style catalog; MVR_SNAPSHOT.
 LaunchArgs parseLaunchArgs(int argc, char** argv);
+// The folders data_folders.txt lists, in order, made absolute (none dropped). Beta 7: a pack installed while the game
+// runs can bring in a listed folder that was missing at start; it is used from the next start (tick says so).
+std::vector<std::string> listedDataFolders();
 
 }  // namespace mvr

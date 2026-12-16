@@ -15,11 +15,11 @@ bool& dirty() {
 }
 }  // namespace
 
-bool costumeFree(int costume) { return costume < kOursFirstCostume; }
+bool costumeFree(int costume) { return costume >= 0; }  // Beta 7: all free (Packs downloads)
 bool costumeUnlocked(int costume) { return costume >= 0 && (costumeFree(costume) || storage().costumes.count(costume) > 0); }
 int costumePrice(int costume) { return costumeFree(costume) ? 0 : kOursCostumePrice; }
 
-std::vector<Item> catalogue(const std::vector<int>& costumeNumbers) {
+std::vector<Item> catalogue([[maybe_unused]] const std::vector<int>& costumeNumbers) {
     std::vector<Item> out;
     Item c;
     c.id = "coupon";
@@ -28,21 +28,7 @@ std::vector<Item> catalogue(const std::vector<int>& costumeNumbers) {
     c.text = "One change of your player name.";
     c.price = kCouponPrice;
     out.push_back(c);
-    std::set<int> seen;
-    std::vector<int> nums = costumeNumbers;
-    std::sort(nums.begin(), nums.end());
-    for (int n : nums) {
-        if (n < kOursFirstCostume || !seen.insert(n).second) continue;
-        Item it;
-        it.id = "costume:" + std::to_string(n);
-        it.kind = Kind::Costume;
-        it.costume = n;
-        it.name = costume::name(n);
-        it.text = costume::description(n) + " Once bought, it is yours to pick in the editor.";  // each costume its own line (Anthony)
-        it.price = kOursCostumePrice;
-        out.push_back(std::move(it));
-    }
-    return out;
+    return out;  // Beta 7: costumes are free Packs downloads, not sold
 }
 
 const State& state() { return storage(); }

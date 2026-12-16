@@ -24,6 +24,11 @@ const std::vector<Phrase> kPhrases = {
 };
 const std::vector<Stamp> kStamps = {
     {1, "Star"}, {2, "Coin"}, {3, "Mushroom"}, {4, "Heart"}, {5, "Question block"}, {6, "1-Up"}, {7, "Fire flower"}, {8, "Cap"},
+    // Beta 7 (version 2): the 28 built-in profile icons (data/ours/Resources/Sprite/ProfileIcons, in file order) as stamps.
+    {9, "Happy"}, {10, "Derp"}, {11, "Crosseyed"}, {12, "Tongue"}, {13, "Wink"}, {14, "Cool"}, {15, "Sleepy"},
+    {16, "Shocked"}, {17, "Angry"}, {18, "Nerd"}, {19, "Drool"}, {20, "Love"}, {21, "Sick"}, {22, "Upside down"},
+    {23, "Silly teeth"}, {24, "Melting"}, {25, "Heart"}, {26, "Star"}, {27, "Ghost"}, {28, "Cat"}, {29, "Slime"},
+    {30, "Pizza"}, {31, "Skull"}, {32, "Rocket"}, {33, "Gamepad"}, {34, "Crown"}, {35, "Cupcake"}, {36, "Robot"},
 };
 }  // namespace
 

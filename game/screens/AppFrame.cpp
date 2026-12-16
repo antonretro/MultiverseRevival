@@ -95,12 +95,31 @@ static mvr::kit::Area areaFor(mvr::ScreenId id) {
         case ScreenId::Editor: return A::Editor;
         case ScreenId::Options: case ScreenId::Controls: case ScreenId::Credits: case ScreenId::Server: case ScreenId::Music:
         case ScreenId::Mail: case ScreenId::Social: case ScreenId::Help: case ScreenId::Gallery: case ScreenId::Shop:
-        case ScreenId::Profile: case ScreenId::Name: case ScreenId::PickIcon: case ScreenId::Changelog: case ScreenId::Update: return A::Options;
+        case ScreenId::Profile: case ScreenId::Name: case ScreenId::PickIcon: case ScreenId::Changelog: case ScreenId::Update:
+        case ScreenId::ThemePacks: return A::Options;
         default: return A::None;
     }
 }
 
 void AppContext::tick() {
+    // Beta 7: a missing costume downloading in the background is mounted as soon as it arrives (wearable at the next shroom).
+    if (const mvr::packs::PackFetch::Done d = packFetch.poll(); d.mounted > 0 || d.finished) {
+        // Beta 7 review: a mounted pack's files are live at once, but a data folder that was missing at start (the first
+        // style pack of a base-only game brings Data/v7.8) is only read from the next start. Say which, honestly.
+        // Only the listed folders that were missing at start count (review: with command-line data folders nothing is
+        // "missing", so a download is never wrongly told to restart).
+        if (d.mounted > 0)
+            for (const std::string& dir : args.missingDataDirs)
+                if (mvr::vfs::exists(dir)) packsNeedRestart = true;
+        if (d.finished) {
+            std::string msg = d.message;
+            if (d.ok && (packsNeedRestart || d.waiting > 0)) msg += " Restart the game to use it.";
+            else if (d.ok && d.mounted + static_cast<int>(packFetch.mountedIds().size()) > 0 && msg != "Already installed and up to date.")
+                msg += " It is ready to use.";
+            gameToasts.push(msg, !d.ok);
+        }
+    }
+    tickWelcomeBack();  // Beta 7 "Welcome back": asks once at the title when the pack list has arrived
     if (args.botWatch && screen == ScreenId::Editor && editor) {  // --bot-watch: "Watch bot play" at once, quit once it is over
         static int phase = 0, wait = 0, tries = 0;
         if (phase == 0 && ++wait > 30) {
@@ -537,6 +556,7 @@ void AppContext::render(double alpha) {
     if (!display.loadingOnBottom())  // 3DS: the spinner goes to the touch screen when the menu is there (Display::drawSecondary)
 #endif
     mvr::loading::drawOverlay(r);  // b55: the "Loading ..." spinner while anything makes the player wait (engine/ui/Loading.h)
+    drawDownloadProgress(r);  // Beta 7: packs downloading in the background (Welcome back, missing-pack prompt, Theme Packs)
     if (gameToasts.size() > 0) {  // the game's toasts, over everything (the screenshot above never shows them)
         mvr::kit::loadFonts(r);
         const mvr::kit::Canvas cv = mvr::kit::begin(r);

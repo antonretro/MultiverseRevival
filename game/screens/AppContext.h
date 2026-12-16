@@ -9,6 +9,8 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -34,6 +36,7 @@
 #include "game/levels/PlayModes.h"
 #include "game/levels/Tutorial.h"
 #include "game/levels/WorldMap.h"
+#include "game/packs/PackFetch.h"
 #include "game/screens/AppScreen.h"
 #include "game/screens/BugReportDialog.h"
 #include "game/screens/Display.h"
@@ -122,6 +125,24 @@ struct AppContext {
     // afterDeath: the intro after a death / time-up (2.1 keeps the hero then: no character select).
     void showIntro(bool afterDeath = false);
     void startLevel(size_t index);
+    void beginLevelPlay();  // startLevel's second half (after the missing-costume question, if any)
+    // Beta 7 missing-pack prompt: a level naming costumes that are not installed asks once per level file to download them
+    // (game/packs/PackFetch.h); tick() mounts each as it arrives.
+    mvr::packs::PackFetch packFetch;
+    std::set<std::string> costumeAsked;
+    bool packsNeedRestart = false;  // a pack mounted this run brought a data folder only the next start reads (tick)
+    // "Welcome back" (game/packs/WelcomeBack.h): on the first start after a Beta 6 or older, the signed pack list is fetched
+    // on a worker thread; tick() asks once, at the title, to download the styles the player's saved levels use.
+    struct WelcomeBackFetch {
+        std::mutex mu;
+        bool done = false, ok = false;
+        mvr::packs::PackList list;
+    };
+    std::shared_ptr<WelcomeBackFetch> welcomeFetch;  // null: nothing to offer
+    std::vector<std::string> welcomeStyles;          // one per saved level: its game style
+    void startWelcomeBack();
+    void tickWelcomeBack();
+    void drawDownloadProgress(SDL_Renderer* r);  // the pill at the top while packFetch is busy
     void startFromTitle(size_t index);
     LevelViewer::Event clearCheckEvent(LevelViewer::Event ev);
     void ensurePacks();
@@ -317,6 +338,7 @@ struct AppContext {
     std::string runStage;  // the run's stage being played
     int packStageNo = 0;   // a stage pack run: how many stages it has opened (the HUD's "1-<n>", #118)
     StagePackScreen packScreen;
+    ThemePacksScreen themePacksScreen;  // Beta 7: title top bar > Packs
     ChallengeScreen challengeScreen;
     ChallengePlanetScreen planetScreen;
     RunSummaryScreen summary;

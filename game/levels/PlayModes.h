@@ -28,6 +28,10 @@ struct StagePackInfo {
     std::vector<std::string> stages;  // every level file in the folder, by name
     bool hasPackFile = false;
     LevelSource source = LevelSource::Game;
+    // ours (Beta 7): "Stages" in the pack file, the play order by file stem. A pack installed from the levels server has it
+    // (its files are named by the server, so the levels' own NextStageName no longer finds them); the original ignores it.
+    std::vector<std::string> order;
+    int serverId = 0;  // ours: "ServerPackId", the levels server's pack it was installed from (0 = none)
 };
 
 // Reads one folder (pack file if any + its level files). Empty `stages` when the folder has none.

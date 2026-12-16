@@ -1,6 +1,7 @@
 #include "game/profile/AvatarPresets.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include "engine/assets/Sprite.h"
 #include "engine/platform/Vfs.h"
@@ -64,13 +65,70 @@ bool blankAvatar(const pixelart::Bitmap& b) {
 
 pixelart::Bitmap characterFace(const std::vector<std::string>& dirs, const std::string& character) {
     pixelart::Bitmap b(16, 16);
-    if (!cropFrame(dirs, character::sheetFor(character::normalize(character), "MarioSmall"), 0, true, b))
-        cropFrame(dirs, "MarioSmall", 0, true, b);
+    if (!cropFrame(dirs, character::sheetFor(character::normalize(character), "MarioSmall"), 0, true, b) &&
+        !cropFrame(dirs, "MarioSmall", 0, true, b)) {
+        // The base game (no Mario sheets): our first built-in icon, never an empty circle.
+        std::vector<AvatarPreset> icons = profileIcons(dirs);
+        if (!icons.empty()) b = icons.front().bitmap;
+    }
     return b;
 }
 
-std::vector<AvatarPreset> avatarPresets(const std::vector<std::string>& spriteDirs) {
+std::vector<AvatarPreset> profileIcons(const std::vector<std::string>& spriteDirs) {
     std::vector<AvatarPreset> out;
+    std::vector<std::string> seen;  // "<set>/<file>": the first folder's copy wins
+    for (const std::string& d : spriteDirs) {
+        const fs::path root = fs::path(d) / "ProfileIcons";
+        if (!vfs::isDir(root)) continue;
+        std::vector<fs::path> files;
+        for (const vfs::Entry& e : vfs::listRecursive(root)) {
+            std::string ext = e.full.extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (e.is_regular_file() && ext == ".png") files.push_back(e.full);
+        }
+        // Built-in set (top level) first, then each pack's set folder, each in file order (NN_name.png).
+        std::sort(files.begin(), files.end(), [&](const fs::path& a, const fs::path& b) {
+            const bool ta = a.parent_path() == root, tb = b.parent_path() == root;
+            if (ta != tb) return ta;
+            return a.generic_string() < b.generic_string();
+        });
+        for (const fs::path& f : files) {
+            const std::string key = f.lexically_relative(root).generic_string();
+            if (std::find(seen.begin(), seen.end(), key) != seen.end()) continue;
+            SDL_Surface* raw = vfs::loadSurface(f);
+            if (!raw) continue;
+            SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+            SDL_FreeSurface(raw);
+            if (!s) continue;
+            if (s->w == 16 && s->h == 16) {
+                // "07_shocked.png" -> "Shocked"
+                std::string name = f.stem().string();
+                if (const size_t u = name.find('_'); u != std::string::npos && u <= 3 &&
+                                                      std::all_of(name.begin(), name.begin() + static_cast<long>(u), ::isdigit))
+                    name.erase(0, u + 1);
+                std::replace(name.begin(), name.end(), '_', ' ');
+                if (!name.empty()) name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                AvatarPreset p{name, pixelart::Bitmap(16, 16)};
+                for (int y = 0; y < 16; ++y)
+                    for (int x = 0; x < 16; ++x) {
+                        const uint8_t* q = static_cast<const uint8_t*>(s->pixels) + y * s->pitch + x * 4;
+                        p.bitmap.set(x, y, pixelart::rgba(q[0], q[1], q[2], q[3]));
+                    }
+                if (!blankAvatar(p.bitmap)) {
+                    out.push_back(std::move(p));
+                    seen.push_back(key);
+                }
+            }
+            SDL_FreeSurface(s);
+        }
+    }
+    return out;
+}
+
+std::vector<AvatarPreset> avatarPresets(const std::vector<std::string>& spriteDirs) {
+    // Our own icons first (base game: no Mario data), then heads and items cropped from the game sprites, which only
+    // appear when their data (Mario Core / a style pack) is there: a missing sheet adds nothing, never an empty tile.
+    std::vector<AvatarPreset> out = profileIcons(spriteDirs);
     auto add = [&](const std::string& name, const std::vector<std::string>& dirs, const std::string& sheet, int frame, bool head) {
         AvatarPreset p{name, {}};
         if (cropFrame(dirs, sheet, frame, head, p.bitmap)) out.push_back(std::move(p));

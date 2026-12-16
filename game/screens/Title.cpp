@@ -36,11 +36,27 @@ bool Title::pad(const PadEvent& p) {
 }
 
 void Title::update(const UiInput& in) {
+    // Beta 7 (Anthony): the menu tour, the first time the menu shows (Help > Menu tour plays it again).
+    if (!a.config.menuTourDone && !a.title->pressStart() && !a.title->touring() && a.args.padScript.empty()) a.title->startTour();
     switch (const auto act = a.title->update(in); act) {
-        case mvr::TitleScreen::Action::NewGame:  // Classic Adventure (1.0 Beta 4): save slots over the Classic pack
-            a.endRun();
-            a.fromHub = false;
-            a.irisThrough([&] { a.offerTutorial([&] { a.openSlots(); }); });
+        case mvr::TitleScreen::Action::TourDone:
+            if (!a.config.menuTourDone) {
+                a.config.menuTourDone = true;
+                if (!a.config.save(a.configPath)) SDL_Log("Could not save %s", a.configPath.c_str());
+            }
+            break;
+        case mvr::TitleScreen::Action::NewGame:
+            // Classic Adventure (1.0 Beta 4): save slots over the Classic pack, whenever its data is here (full Data or the
+            // Beta 6 data beside the game: review, never take a working feature away). The base-only game has no Classic
+            // pack: there the card is co-op multiplayer, coming in a later update, and only tells you so (Anthony).
+            if (mvr::TitleScreen::adventureAvailable()) {
+                a.endRun();
+                a.fromHub = false;
+                a.irisThrough([&] { a.offerTutorial([&] { a.openSlots(); }); });
+            } else {
+                a.askYesNo("Co-op multiplayer is coming in a future update!", "OK", "", [&](bool) { a.screen = ScreenId::Title; },
+                           mvr::kit::Icon::Friends);
+            }
             break;
         case mvr::TitleScreen::Action::StagePack: a.endRun(); a.irisThrough([&] { a.openPackPicker(); }); break;
         case mvr::TitleScreen::Action::Challenge: a.endRun(); a.irisThrough([&] { a.openChallenge(); }); break;
@@ -58,10 +74,14 @@ void Title::update(const UiInput& in) {
             a.musicScreen.open();
             a.screen = ScreenId::Music;
             break;
-        case mvr::TitleScreen::Action::Shop:  // coins buy a name change coupon and costumes
+        case mvr::TitleScreen::Action::Shop:  // coins buy extras (name change coupon)
             a.shopReturn = ScreenId::Title;
             a.shopScreen.open(a.args.dataDirs);
             a.screen = ScreenId::Shop;
+            break;
+        case mvr::TitleScreen::Action::Packs:  // Beta 7: Theme Packs (install styles, costumes, music, stages)
+            static_cast<ThemePacks*>(a.screens.get(ScreenId::ThemePacks))->startList();
+            a.screen = ScreenId::ThemePacks;
             break;
         case mvr::TitleScreen::Action::Gallery:  // Screenshots: the pictures F12 took
             a.galleryScreen.open(mvr::gallery::shotsDir());

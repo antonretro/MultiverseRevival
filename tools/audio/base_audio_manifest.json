@@ -1,0 +1,1825 @@
+[
+ {
+  "kind": "Sound",
+  "file": "1UP.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.78,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `1UP` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "BigCoin.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.9,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `BigCoin` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "BoomerangSpin.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.19,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `BoomerangSpin` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "BowserFall.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.941,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `BowserFall` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "BreakBlock.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.511,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `BreakBlock` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "BreakBridge.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.367,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `BreakBridge` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "BubbleBlow.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.112,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `BubbleBlow` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "BubblePop.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.456,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `BubblePop` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "BurnerFlame.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 2.294,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `BurnerFlame` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Cannon.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.383,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `Cannon` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "CannonBig.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.614,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `CannonBig` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "CannonFast.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.438,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `CannonFast` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "CannonHoming.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.385,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `CannonHoming` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ChargingChuckClap.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.232,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `ChargingChuckClap` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ChargingChuckHit.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.85,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `ChargingChuckHit` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ChargingChuckRun.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.1,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `ChargingChuckRun` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "CheckPoint.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.809,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `CheckPoint` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "CircleOut.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.536,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `CircleOut` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ClapLong.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 2.428,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `ClapLong` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Clock.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.089,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `Clock` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Combo1.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.267,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `Combo1` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Combo2.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.283,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `Combo2` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Combo3.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.283,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `Combo3` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Combo4.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.283,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `Combo4` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Combo5.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.283,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `Combo5` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Combo6.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.283,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `Combo6` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Combo7.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.283,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `Combo7` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "CrateBreakCrystal.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.631,
+  "orig_channels": 2,
+  "orig_rate": 22050,
+  "orig_loop": null,
+  "used_for": "SE `CrateBreakCrystal` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "CrateBreakIce.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.051,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `CrateBreakIce` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "CrateBreakMetal.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.165,
+  "orig_channels": 2,
+  "orig_rate": 22050,
+  "orig_loop": null,
+  "used_for": "SE `CrateBreakMetal` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "CrateBreakPumpkin.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.098,
+  "orig_channels": 2,
+  "orig_rate": 22050,
+  "orig_loop": null,
+  "used_for": "SE `CrateBreakPumpkin` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "CrateBreakWooden.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.533,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `CrateBreakWooden` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "CutScene.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.31,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `CutScene` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "DesignToggleProperty.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.177,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `DesignToggleProperty` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "DieShort.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.202,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `DieShort` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "DoorClose.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.152,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `DoorClose` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "DoorKey.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.781,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `DoorKey` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "DoorKeyAppear.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.804,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `DoorKeyAppear` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "DoorKeyCoin.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.107,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `DoorKeyCoin` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "DoorLocked.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.239,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `DoorLocked` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "DoorOpen.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.305,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `DoorOpen` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "DoorUnlock.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.533,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `DoorUnlock` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "FadeOut.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.927,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `FadeOut` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "FlagDown.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.078,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `FlagDown` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Freeze.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.98,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `Freeze` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "FrozenBlockBreak.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.051,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `FrozenBlockBreak` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "HelmetGuard1.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.481,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `HelmetGuard1` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "HelmetGuard2.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.683,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `HelmetGuard2` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "HelmetGuard3.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.614,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `HelmetGuard3` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "HelmetWear.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.079,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `HelmetWear` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "HelmetWearSpike.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 2.541,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `HelmetWearSpike` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "HitBlock.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.182,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `HitBlock` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "HitGround.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.383,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `HitGround` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "HPGet.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.081,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `HPGet` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "HPLose.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.729,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `HPLose` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "HPMaxGet.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.176,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `HPMaxGet` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "IceBallBreak.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.621,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `IceBallBreak` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "IceBallHittingFire.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.896,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `IceBallHittingFire` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Item.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.972,
+  "orig_channels": 1,
+  "orig_rate": 22050,
+  "orig_loop": null,
+  "used_for": "SE `Item` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ItemPop.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.544,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `ItemPop` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ItemStackRelease.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.413,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `ItemStackRelease` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ItemStackStore.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.651,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `ItemStackStore` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "JumpBumper.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.301,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `JumpBumper` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "JumpBumperLong.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.516,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `JumpBumperLong` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "JumpSpin.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.066,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `JumpSpin` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "JumpSpinOnce.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.444,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `JumpSpinOnce` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "JumpWeird.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.642,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `JumpWeird` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "JumpWeirdTop.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.954,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `JumpWeirdTop` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Kicked.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.165,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `Kicked` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "LineUpStop.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.271,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `LineUpStop` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MagicBlast.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.423,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `MagicBlast` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MarimbaA.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.153,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `MarimbaA` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MarimbaB.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.153,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `MarimbaB` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MarimbaC.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.153,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `MarimbaC` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MarimbaD.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.153,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `MarimbaD` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MarimbaE.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.153,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `MarimbaE` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MarimbaF.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.153,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `MarimbaF` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MarimbaG.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.153,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `MarimbaG` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MarioLetsGo.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.775,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `MarioLetsGo` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MenuTak.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.022,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `MenuTak` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MenuTok.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.033,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `MenuTok` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "MessageBlock.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.822,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `MessageBlock` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "NotCorrect.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.26,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `NotCorrect` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "OnOffSwitch.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.6,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `OnOffSwitch` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "PassGate.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.785,
+  "orig_channels": 2,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `PassGate` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Pause.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.062,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `Pause` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "PipeEnter.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.729,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `PipeEnter` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "PowerDown.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.729,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `PowerDown` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "PowerDownHelmet.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.284,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `PowerDownHelmet` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "PowerDownMega.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.264,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `PowerDownMega` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "PowerUp.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.701,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `PowerUp` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "PowerUpMega.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.518,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `PowerUpMega` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "PowerUpSmoke.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.755,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `PowerUpSmoke` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "PowerUpWeird.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.084,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `PowerUpWeird` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "PropellerFly.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.156,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `PropellerFly` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "PropellerSpin.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.156,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `PropellerSpin` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Rain.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 6.401,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `Rain` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ReadyToFly.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.133,
+  "orig_channels": 1,
+  "orig_rate": 22050,
+  "orig_loop": null,
+  "used_for": "SE `ReadyToFly` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Rocket.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 2.294,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `Rocket` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "RunBreak.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.094,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `RunBreak` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "SceneCut.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.31,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `SceneCut` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Score.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.053,
+  "orig_channels": 2,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `Score` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Scores.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 2.137,
+  "orig_channels": 2,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `Scores` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ShoeDead.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.284,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `ShoeDead` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ShoeStep.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.125,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `ShoeStep` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ShoeStiletto1.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.104,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `ShoeStiletto1` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ShoeStiletto2.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.135,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `ShoeStiletto2` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ShoeStiletto3.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.144,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `ShoeStiletto3` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "StageIntroCurtainOpen.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.521,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `StageIntroCurtainOpen` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "StageIntroTitle.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.271,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `StageIntroTitle` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "SwimJump.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.256,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `SwimJump` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "TailAttack.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.436,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "SE `TailAttack` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Text.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.08,
+  "orig_channels": 1,
+  "orig_rate": 22050,
+  "orig_loop": null,
+  "used_for": "SE `Text` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ThrowIceBall.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.37,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `ThrowIceBall` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ThunderStorm1.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 2.624,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `ThunderStorm1` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ThunderStorm2.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 4.275,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `ThunderStorm2` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "ThunderStorm3.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 4.42,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `ThunderStorm3` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Trampolin.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.182,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `Trampolin` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Vine.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.05,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `Vine` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "Wind.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 3.21,
+  "orig_channels": 2,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `Wind` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "YoshiDamaged.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.241,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `YoshiDamaged` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "YoshiEggBreak.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.399,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `YoshiEggBreak` (name built at run time / data-driven)"
+ },
+ {
+  "kind": "Sound",
+  "file": "YoshiFire.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.783,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `YoshiFire` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "YoshiRide.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.567,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "SE `YoshiRide` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "YoshiSpit.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.38,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `YoshiSpit` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "YoshiStomp.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.463,
+  "orig_channels": 2,
+  "orig_rate": 22050,
+  "orig_loop": null,
+  "used_for": "SE `YoshiStomp` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "YoshiStompImmune.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 0.256,
+  "orig_channels": 1,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "SE `YoshiStompImmune` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "YoshiSwallow.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 1.864,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `YoshiSwallow` (literal in code)"
+ },
+ {
+  "kind": "Sound",
+  "file": "YoshiTongue.wav",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 2.13,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "SE `YoshiTongue` (literal in code)"
+ },
+ {
+  "kind": "BGM",
+  "file": "100MarioMap.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 14.133,
+  "orig_channels": 2,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "v7.8 100-Mario challenge map"
+ },
+ {
+  "kind": "BGM",
+  "file": "10MarioMap.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 13.524,
+  "orig_channels": 2,
+  "orig_rate": 32000,
+  "orig_loop": null,
+  "used_for": "v7.8 10-Mario challenge map"
+ },
+ {
+  "kind": "BGM",
+  "file": "Airship.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 36.002,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 4000,
+   "LoopEnd": 36001
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "AirshipNight.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 36.0,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 4000,
+   "LoopEnd": 35999
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "AppUpdate.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 118.608,
+  "orig_channels": 2,
+  "orig_rate": 44100,
+  "orig_loop": {
+   "LoopBegin": 201,
+   "LoopEnd": 158608
+  },
+  "used_for": "v7.8 update screen"
+ },
+ {
+  "kind": "BGM",
+  "file": "Athletic.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 64.478,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 2385,
+   "LoopEnd": 64477
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Autumn.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 68.279,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "AvatarPaint.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 64.005,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": {
+   "LoopBegin": 12451,
+   "LoopEnd": 64005
+  },
+  "used_for": "v7.8 avatar paint screen"
+ },
+ {
+  "kind": "BGM",
+  "file": "AvatarPaint2.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 34.14,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "v7.8 avatar paint screen"
+ },
+ {
+  "kind": "BGM",
+  "file": "Beach.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 33.997,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 12999,
+   "LoopEnd": 33997
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Bonus.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 7.201,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Boss.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 10.233,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": {
+   "LoopBegin": 3116,
+   "LoopEnd": 10233
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "CastleComplete.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 6.074,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "castle clear jingle (playBGM literal)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Challenge.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 28.813,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 14400,
+   "LoopEnd": 28800
+  },
+  "used_for": "challenge mode (playBGM literal)"
+ },
+ {
+  "kind": "BGM",
+  "file": "ChallengeEasy.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 27.429,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 13714,
+   "LoopEnd": 27429
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "ChallengeHard.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 39.079,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 22326,
+   "LoopEnd": 39070
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "ChallengeHell.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 30.015,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 3000,
+   "LoopEnd": 27000
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "ChallengeNormal.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 24.007,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 9429,
+   "LoopEnd": 19714
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "ChallengeSummary.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 23.223,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "ChallengeSummary2.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 44.008,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 8002,
+   "LoopEnd": 44007
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Death.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 3.452,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "death jingle (LevelViewer)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Desert.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 43.037,
+  "orig_channels": 2,
+  "orig_rate": 44100,
+  "orig_loop": {
+   "LoopBegin": 3300,
+   "LoopEnd": 43032
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "DesertCave.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 25.605,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Ending.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 6.398,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "ending"
+ },
+ {
+  "kind": "BGM",
+  "file": "FinalBoss.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 14.232,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": {
+   "LoopBegin": 3564,
+   "LoopEnd": 14232
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Forest.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 38.395,
+  "orig_channels": 2,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "GhostHouse.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 42.667,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Giant.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 9.599,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 0,
+   "LoopEnd": 9599
+  },
+  "used_for": "giant (mega) form music"
+ },
+ {
+  "kind": "BGM",
+  "file": "HitGoalBox.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 3.547,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "goal-box jingle"
+ },
+ {
+  "kind": "BGM",
+  "file": "HitGoalOrb.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 3.65,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "goal-orb jingle"
+ },
+ {
+  "kind": "BGM",
+  "file": "HitGoalPost.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 8.268,
+  "orig_channels": 1,
+  "orig_rate": 96000,
+  "orig_loop": null,
+  "used_for": "goal-post jingle (playBGM literal)"
+ },
+ {
+  "kind": "BGM",
+  "file": "HurryUp.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 2.822,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "hurry-up jingle"
+ },
+ {
+  "kind": "BGM",
+  "file": "IceCave.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 36.807,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 4801,
+   "LoopEnd": 36806
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "LevelComplete.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 5.42,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "level clear jingle (playBGM literal)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Mountain.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 57.797,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Mute.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 6.056,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "silent track"
+ },
+ {
+  "kind": "BGM",
+  "file": "ProfileMenu.ogg",
+  "orig_from": "v7.8",
+  "orig_seconds": 29.874,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "v7.8 profile menu"
+ },
+ {
+  "kind": "BGM",
+  "file": "PSwitch.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 12.799,
+  "orig_channels": 1,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "P-Switch music"
+ },
+ {
+  "kind": "BGM",
+  "file": "Sewer.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 42.674,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "SkyLand.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 60.011,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "SnowNight.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 58.001,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 11455,
+   "LoopEnd": 58000
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Space.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 44.008,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 8002,
+   "LoopEnd": 44007
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Starman.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 3.201,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "Starman jingle (BgmChoice::loopTrack)"
+ },
+ {
+  "kind": "BGM",
+  "file": "SunkenShip.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 42.674,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 10669,
+   "LoopEnd": 42674
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Tower.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 30.569,
+  "orig_channels": 1,
+  "orig_rate": 44100,
+  "orig_loop": null,
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "Volcano.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 68.28,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": null,
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ },
+ {
+  "kind": "BGM",
+  "file": "VolcanoCave.ogg",
+  "orig_from": "Demo 2.1",
+  "orig_seconds": 42.674,
+  "orig_channels": 2,
+  "orig_rate": 48000,
+  "orig_loop": {
+   "LoopBegin": 8535,
+   "LoopEnd": 42674
+  },
+  "used_for": "theme track fallback (only if a level picks this BGM name)"
+ }
+]

@@ -229,8 +229,25 @@ void drawCartridge(SDL_Renderer* r, const Card& c, int x, int y, float s) {
     const SDL_Rect art = box(x, y, 2, 12, 36, 36, s);
     if (g_art) g_art(r, c.id, art);
     else {
-        const SDL_Rect g = box(x, y, 12, 22, 16, 16, s);  // placeholder glyph: a plain diamond-ish block in the band's colour
-        if (move) fill(r, g, 52, 110, 214); else fill(r, g, 232, 140, 28);
+        // No card art (Beta 7 base game: the art comes with MarioCore): our own glyph per move, in the band's colour, so
+        // a card still says what it is. Up chevrons = jumps (one per jump), an arrow = long jump, steps = slope slide.
+        const Uint8 R = move ? 52 : 232, G = move ? 110 : 140, B = move ? 214 : 28;
+        auto chevron = [&](int cy) {  // 12 u wide "^" at row cy
+            for (int k = 0; k < 6; ++k) {
+                fill(r, box(x, y, 14 + k, cy - k, 2, 2, s), R, G, B);
+                fill(r, box(x, y, 24 - k, cy - k, 2, 2, s), R, G, B);
+            }
+        };
+        if (c.id == ability::DoubleJump) { chevron(32); chevron(40); }
+        else if (c.id == ability::TripleJump) { chevron(28); chevron(35); chevron(42); }
+        else if (c.id == ability::LongJump) {
+            fill(r, box(x, y, 8, 29, 20, 3, s), R, G, B);  // shaft
+            for (int k = 0; k < 6; ++k) fill(r, box(x, y, 26 + k, 25 + k, 2, 11 - 2 * k, s), R, G, B);  // head
+        } else if (c.id == ability::SlopeSlide) {
+            for (int k = 0; k < 5; ++k) fill(r, box(x, y, 8 + 5 * k, 22 + 4 * k, 5, 24 - 4 * k, s), R, G, B);  // steps down
+        } else {
+            fill(r, box(x, y, 12, 22, 16, 16, s), R, G, B);  // any other card: a plain block
+        }
     }
 }
 

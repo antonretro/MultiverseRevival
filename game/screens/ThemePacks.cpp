@@ -1,0 +1,132 @@
+// Theme Packs (Beta 7, Anthony Dec 14): every pack on themes.antonretro.com, one row each (the 164 costumes are 164
+// packs, never bundled), with check marks, Select all, Install all and "12 / 168 installed". The list is fetched on a
+// worker thread; installs go through the app's PackFetch (signed list, sha256, mounted as each arrives).
+#include "game/screens/AppContext.h"
+#include "game/screens/Screens.h"
+
+#include <filesystem>
+#include <thread>
+
+#include "engine/platform/GamePad.h"
+#include "engine/platform/Vfs.h"
+#include "game/packs/PackDownload.h"
+#include "game/packs/PackMount.h"
+
+namespace mvr::screens {
+
+namespace fs = std::filesystem;
+
+void ThemePacks::startList() {
+    a.themePacksScreen.open();
+    auto st = list_;
+    {
+        std::lock_guard<std::mutex> lock(st->mu);
+        st->ready = false;
+    }
+    // Installed now: every pack the start-up scan found, plus what was downloaded since (on disk in a ThemePacks folder).
+    // Beta 7 review: installed = in use AND current against the signed list (an older version shows "Update"); a file
+    // merely on disk (broken, too new for this game) is not "installed".
+    const packs::InstalledVersions installed = a.packFetch.installedVersions();
+    const std::vector<fs::path> dirs = packs::themePacksDirs();
+    std::thread([st, installed, dirs] {
+        packs::PackList list;
+        std::string error;
+        const fs::path cache = (dirs.empty() ? fs::path(vfs::userDir()) / "ThemePacks" : dirs.front()) / ".list";
+        bool ok = false;
+        try {  // never let an exception out of a detached thread (Beta 7 review)
+            ok = packs::fetchPackList(packs::defaultListUrl(), cache, list, error);
+        } catch (const std::exception& e) {
+            error = std::string("The pack list could not be read (") + e.what() + ").";
+        }
+        std::vector<ThemePackRow> rows;
+        const std::vector<std::string> have = ok ? packs::upToDate(list, installed) : std::vector<std::string>{};
+        if (ok)
+            for (const packs::ListEntry& e : list.packs) {
+                ThemePackRow r;
+                r.id = e.id;
+                r.kind = e.kind;
+                r.name = e.name.empty() ? e.id : e.name;
+                r.description = e.description;
+                r.size = e.size;
+                r.installed = std::find(have.begin(), have.end(), e.id) != have.end();
+                r.outdated = packs::outdated(list, installed, e.id);
+                for (const fs::path& d : dirs)  // an update already downloaded, used at the next start
+                    if (std::error_code ec; fs::exists(d / (e.id + ".mvrpack.new"), ec)) { r.installed = true; r.outdated = false; }
+                rows.push_back(std::move(r));
+            }
+        {
+            std::lock_guard<std::mutex> lock(st->mu);
+            st->rows = std::move(rows);
+            st->error = ok ? std::string() : (error.empty() ? std::string("No connection to themes.antonretro.com.") : error);
+            st->ready = true;
+        }
+        // Then each pack's picture (Anthony: the rows must not look empty), kept in .list/icons so the next visit and
+        // offline show them at once. Named by version: a new pack version brings its new picture.
+        for (const packs::ListEntry& e : list.packs) {
+            const fs::path file = cache / "icons" / (e.id + "-" + e.version + ".png");
+            bool got = false;
+            try {
+                got = packs::downloadIcon(e, packs::defaultListUrl(), file);
+            } catch (const std::exception&) {}
+            if (!got) continue;
+            std::lock_guard<std::mutex> lock(st->mu);
+            st->icons.emplace_back(e.id, file.string());
+        }
+    }).detach();
+}
+
+bool ThemePacks::event(SDL_Event& e) {
+    if (e.type == SDL_MOUSEWHEEL) {
+        a.themePacksScreen.wheel(e.wheel.y);
+        return true;
+    }
+    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
+        const MenuPointer p = menuPointer(e);
+        a.themePacksScreen.pointer(p.mx, p.my, p.click);
+        return true;
+    }
+    if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_i && !e.key.repeat) {
+        a.themePacksScreen.pressInstall();  // the I key: the Install button (shown as its badge)
+        return true;
+    }
+    return false;
+}
+
+bool ThemePacks::pad(const PadEvent& p) {
+    if (!p.down || p.repeat || p.button != PadButton::Y) return false;
+    a.themePacksScreen.pressInstall();
+    return true;
+}
+
+void ThemePacks::update(const UiInput& in) {
+    {
+        std::lock_guard<std::mutex> lock(list_->mu);
+        if (list_->ready) {
+            list_->ready = false;
+            a.themePacksScreen.setList(list_->rows, list_->tabs, list_->error);
+        }
+        for (const auto& [id, file] : list_->icons) a.themePacksScreen.setIcon(id, file);
+        list_->icons.clear();
+    }
+    a.themePacksScreen.markInstalled(a.packFetch.mountedIds());
+    a.themePacksScreen.setBusy(a.packFetch.progressText());
+    switch (a.themePacksScreen.update(in)) {
+        case ThemePacksScreen::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
+        case ThemePacksScreen::Action::Retry: startList(); break;
+        case ThemePacksScreen::Action::Install:
+            if (!a.packFetch.start(a.themePacksScreen.toInstall())) a.gameToasts.push("A download is already running.", false);
+            break;
+        default: break;
+    }
+}
+
+void ThemePacks::music() { a.audio.playBGM(mvr::TitleScreen::kBgm); }
+
+const MenuScreenBase* ThemePacks::menu() { return &a.themePacksScreen; }
+
+void ThemePacks::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
+    mvr::kit::setStyle(a.viewer.styleName(), 0, a.config.uiAccent);
+    a.themePacksScreen.draw(r, a.skin);
+}
+
+}  // namespace mvr::screens

@@ -28,6 +28,13 @@ int main() {
     presets::Message st;
     st.stamp = 3;
     CHECK(presets::render(st) == "[Mushroom]" && presets::fromJson(presets::toJson(st)) && *presets::fromJson(presets::toJson(st)) == st, "a stamp round-trips");
+    // Beta 7: our 28 icons are stamps 9-36; 1-8 keep their ids and names (old messages read the same).
+    CHECK(presets::stamps().size() == 36 && presets::findStamp(1) && std::string(presets::findStamp(1)->name) == "Star" &&
+              presets::findStamp(8) && std::string(presets::findStamp(8)->name) == "Cap", "stamps 1-8 unchanged");
+    presets::Message robot;
+    robot.stamp = 36;
+    CHECK(presets::render(robot) == "[Robot]" && presets::fromJson(R"({"s":36})") && !presets::fromJson(R"({"s":37})"),
+          "stamp 36 (Robot) reads, 37 is unknown");
     presets::Message thanks;
     thanks.phrase = 1;
     CHECK(presets::render(thanks) == "Thanks!", "a phrase without slots");

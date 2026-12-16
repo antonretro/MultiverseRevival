@@ -19,9 +19,16 @@
   ban-ip IP / unban-ip IP / ban-creator NAME / unban-creator NAME
   export FILE.json[.gz] [--with-keys] [--all]    dump every approved level (+ preview, icon, proof) for another server
   import FILE.json[.gz] [--pending] [--with-keys] [--keep-stats]    load such a dump here (validated again, safe to repeat)
+  import-official LEVELS.jsonl [--dry-run] [--skip NAME,NAME]   the game's own stages (tools/make_level_upload.py): approved,
+                          credited to each file's creator, tagged with collection + source version, and one stage pack per
+                          collection (name/creator from collections.json beside it); a level already here is not added twice
+  set-thumbs DIR [--levels LEVELS.jsonl] [--replace] [--dry-run]   attach previews: DIR/<sha1>.png (sha1 + code from the
+                          levels file, default DIR/levels.jsonl) or DIR/<share code>.png; existing previews are kept unless --replace
+  stagepacks [pending]    stage packs (Beta 7);  stagepack-approve ID / stagepack-hide ID
   version show | clear | import FILE.json | set --version "1.0 Beta 4" [--build N] [--date D] [--title T] [--page URL]
           [--download windows=URL ...] [--change "line" ...]   the update notice at /version.json (no game files live on the server)
 """
+import datetime
 import os
 import sys
 import time
@@ -162,6 +169,146 @@ elif cmd in ("ban-ip", "unban-ip", "ban-creator", "unban-creator"):
         print("this command needs a value"); sys.exit(2)
     s.ban("ip" if cmd.endswith("ip") else "creator", rest[0], on=cmd.startswith("ban"))
     print("done")
+elif cmd == "import-official":
+    import json
+    from mvr_server import levelcode
+    skip_cols = set()
+    if "--skip" in rest:
+        i = rest.index("--skip")
+        skip_cols = set((rest[i + 1] if i + 1 < len(rest) else "").split(","))
+        rest = rest[:i] + rest[i + 2:]
+    files = [a for a in rest if not a.startswith("--")]
+    if len(files) != 1:
+        print("usage: admin.py import-official LEVELS.jsonl [--dry-run] [--skip NAME,NAME]"); sys.exit(2)
+    cols = {}
+    try:
+        cols = {c["id"]: c for c in json.load(open(os.path.join(os.path.dirname(os.path.abspath(files[0])), "collections.json"), encoding="utf-8"))}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    packs = {}
+    added = skipped = bad = 0
+    dated = set()  # level ids whose dates this run set
+    seen = set()  # the same level twice in the file (2.1 and 7.8 copies) counts once, also in a dry run
+    for line in open(files[0], encoding="utf-8"):
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        if r.get("collection") in skip_cols:
+            continue
+        if not r.get("code"):
+            bad += 1
+            continue
+        try:
+            info = levelcode.parse(r["code"])
+        except levelcode.LevelCodeError as e:
+            print(f"  bad {r.get('collection')}/{r.get('file')}: {e}")
+            bad += 1
+            continue
+        dup = s.find_duplicate(info.content_hash)
+        created = None  # the level's creation date (make_level_upload.py "created", Dec 16): new rows and existing ones
+        if isinstance(r.get("created"), str):
+            try:
+                created = datetime.datetime.strptime(r["created"], "%Y-%m-%d").replace(
+                    hour=12, tzinfo=datetime.timezone.utc).timestamp()
+            except ValueError:
+                created = None
+        if dup and created is not None and dup["id"] not in dated:
+            dated.add(dup["id"])
+            if "--dry-run" not in rest:
+                s.set_dates(dup["id"], created, bool(r.get("created_approx")))
+        if info.content_hash in seen or dup:
+            skipped += 1
+            if dup and "--dry-run" not in rest and r.get("collection"):  # already here: still part of its stage pack
+                packs.setdefault(r["collection"], []).append(dup["id"])
+            continue
+        seen.add(info.content_hash)
+        info.title = (info.title or os.path.splitext(r.get("file", ""))[0])[:80]
+        info.creator = (info.creator or "neoarc")[:40]
+        if "--dry-run" in rest:
+            added += 1
+            continue
+        lid, code, _ = s.import_level(info, "", {"clear_ms": 0, "official": True}, dbm.APPROVED, created=created,
+                                      updated=created)
+        if created is not None:
+            s.set_dates(lid, created, bool(r.get("created_approx")))
+            dated.add(lid)
+        s.set_collection(lid, r.get("collection"), ",".join(r.get("sources") or []), int(r.get("order") or 0))
+        if r.get("collection"):
+            packs.setdefault(r["collection"], []).append(lid)
+        added += 1
+    made = 0
+    for col, ids in packs.items():  # one stage pack per collection, in the file's order; repeating adds what is new
+        c = cols.get(col, {})
+        pid = s.stagepack_by_collection(col)
+        if pid is None:
+            pid, _ = s.add_stagepack((c.get("name") or col)[:40], (c.get("creator") or "neoarc")[:40], "", [], dbm.APPROVED,
+                                     "import", None, col)
+            made += 1
+        for lid in ids:
+            s.add_to_stagepack(pid, lid)
+    print(f"{'would date' if '--dry-run' in rest else 'dated'} {len(dated)} level(s)")
+    print(f"{'would add' if '--dry-run' in rest else 'added'} {added}, already here {skipped}, unreadable {bad}"
+          + ("" if "--dry-run" in rest else f"; stage packs: {made} new, {len(packs)} filled"))
+elif cmd == "set-thumbs":
+    # Dec 16 (Anthony: "Many of them also don't have previews so fix"): attach preview PNGs to levels already here.
+    # DIR/<sha1>.png (tools/make_level_upload.py sha1, matched through the level code in --levels LEVELS.jsonl, default
+    # DIR/levels.jsonl) or DIR/<share code>.png. A level that already has a preview keeps it unless --replace.
+    import json
+    from mvr_server import levelcode, thumb
+    levels_file = None
+    if "--levels" in rest:
+        i = rest.index("--levels")
+        levels_file = rest[i + 1] if i + 1 < len(rest) else None
+        rest = rest[:i] + rest[i + 2:]
+    dirs = [a for a in rest if not a.startswith("--")]
+    if len(dirs) != 1 or not os.path.isdir(dirs[0]):
+        print("usage: admin.py set-thumbs DIR [--levels LEVELS.jsonl] [--replace] [--dry-run]"); sys.exit(2)
+    levels_file = levels_file or os.path.join(dirs[0], "levels.jsonl")
+    by_sha1 = {}
+    if os.path.exists(levels_file):
+        for line in open(levels_file, encoding="utf-8"):
+            if line.strip():
+                r = json.loads(line)
+                if r.get("sha1") and r.get("code"):
+                    by_sha1[r["sha1"].lower()] = r["code"]
+    dry = "--dry-run" in rest
+    done = kept = missing = bad = 0
+    for name in sorted(os.listdir(dirs[0])):
+        stem, ext = os.path.splitext(name)
+        if ext.lower() != ".png":
+            continue
+        lid = None
+        if stem.lower() in by_sha1:
+            try:
+                dup = s.find_duplicate(levelcode.parse(by_sha1[stem.lower()]).content_hash)
+                lid = dup and dup["id"]
+            except levelcode.LevelCodeError:
+                lid = None
+        elif dbm.normalise_code(stem):
+            lid = s.level_id_by_code(dbm.normalise_code(stem))
+        if not lid:
+            missing += 1
+            continue
+        try:
+            png = thumb.check(open(os.path.join(dirs[0], name), "rb").read())
+        except thumb.ThumbError as e:
+            print(f"  bad {name}: {e}")
+            bad += 1
+            continue
+        if s.thumb(lid) and "--replace" not in rest:
+            kept += 1
+            continue
+        if not dry:
+            s.set_thumb(lid, png)
+        done += 1
+    print(f"{'would set' if dry else 'set'} {done} preview(s); kept {kept} existing; no such level {missing}; refused {bad}")
+elif cmd == "stagepacks":
+    for p in s.stagepack_admin(dbm.PENDING if rest[:1] == ["pending"] else None):
+        print(f"{p['id']:5d}  {p['status']:9s} {p['name']!r} by {p['creator']!r}" + (f"  [official: {p['collection']}]" if p["collection"] else ""))
+elif cmd in ("stagepack-approve", "stagepack-hide"):
+    if not rest or not rest[0].isdigit():
+        print(f"usage: admin.py {cmd} ID"); sys.exit(2)
+    print("done" if s.set_stagepack_status(int(rest[0]), dbm.APPROVED if cmd.endswith("approve") else dbm.HIDDEN) else "no such stage pack")
 elif cmd in ("export", "import"):
     from mvr_server import transfer
     flags = {a for a in rest if a.startswith("--")}

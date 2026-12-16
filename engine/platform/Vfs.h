@@ -26,8 +26,17 @@ bool mountSelf();
 // first is the main data, later ones are add-ons laid over it (an add-on's path replaces the same path, new paths are
 // added; folder listings merge). Every pack must use the same base. mountSelf() mounts the main pak and then every
 // "MultiverseRevival.<Name>.pak" next to it (Android: the assets named in mvr_addons.txt); a missing add-on is silent.
-bool mount(const std::filesystem::path& file, const std::filesystem::path& base);
+// onlyPrefix (Beta 7): only the entries whose path starts with it (case folded), e.g. "Data/" of a Beta 6 exe kept next
+// to the game (game/packs/Beta6Data.h): its old style data joins, its Ours/ never lays itself over the new game's files.
+// Such a mount is FILL-ONLY: a path an earlier pack already has, or any file under a Data/<X> folder that is loose on
+// disk in `base`, keeps the newer copy (review: the old exe never overrides the game's own data).
+bool mount(const std::filesystem::path& file, const std::filesystem::path& base, const std::string& onlyPrefix = std::string());
+// The files mounted so far (the main pack first), as given to mount() / found by mountSelf().
+std::vector<std::string> mountedFiles();
 int addonCount();  // packs mounted after the first
+// Link entries (index method 2, Beta 7 theme packs): the entry's bytes are the path of a file an earlier mounted pack has
+// (MarioCore); it mounts as that file under its own path. How many links found no target (their path is left out).
+int missingLinks();
 // Mounts "MultiverseRevival.<Name>.pak" from `dir` for each known add-on name (addonNames(), in that order) over what
 // is mounted, paths relative to `base`. Other .pak files (a stray MultiverseRevival.old.pak) are never mounted. Returns
 // how many mounted. mountSelf() calls it on each platform; a new platform branch only needs this call.

@@ -1,5 +1,7 @@
 #pragma once
+#include <functional>
 #include <mutex>
+#include <vector>
 #include <string>
 #include <nlohmann/json.hpp>
 #include "game/levels/StageService.h"
@@ -22,6 +24,26 @@ public:
     bool report(const StageMeta& stage, const std::string& kind, const std::string& reason, std::string& error) override;
     bool upload(const UploadRequest& req, UploadResult& out) override;
     bool findByCode(const std::string& code, StageMeta& out, std::string& error) override;
+
+    // Beta 7 (Anthony, Dec 14): stage packs on the levels server ("Find a stage pack" on the Stage Packs screen).
+    struct OnlinePack {
+        int id = 0;
+        std::string name, creator, description;
+        int levels = 0, downloads = 0;
+        int thumbLevel = 0;               // a level whose preview is the pack's picture (/api/levels/<id>/thumb.png), 0 = none
+        std::vector<std::string> styles;  // the game styles its levels use (the missing-pack prompt checks them)
+        bool official = false;            // one of the game's former built-in packs
+    };
+    bool fetchStagePacks(std::vector<OnlinePack>& out, std::string& error);
+    // Downloads every level of pack `id` into <myDir>/<pack name>/ with a StagePack.json (Name, Creator, InitialStage, and
+    // our "Stages" play order), so it shows in the normal stage pack list. `progress(done, total)`; outDir = the folder.
+    bool installStagePack(int id, const std::string& myDir, const std::function<void(int, int)>& progress, std::string& outDir,
+                          std::string& error);
+    static bool parseStagePacks(const std::string& json, std::vector<OnlinePack>& out);
+    // Uploads the player's own stage pack: POST /api/stagepacks with its levels' share codes + edit keys, in play order
+    // (each level must be uploaded first). id = the server's pack id; message = what to tell the player.
+    struct PackLevelKey { std::string code, editKey; };
+    bool uploadStagePack(const std::string& name, const std::vector<PackLevelKey>& levels, int& id, std::string& message);
 
     // The profile icon and name every upload carries (empty = none); call again when the profile changes. Thread-safe.
     // The name goes as "player_name": the server uses it when the file's Creator fails its name rules.

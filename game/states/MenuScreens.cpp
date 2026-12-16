@@ -528,7 +528,7 @@ void ConfirmDialog::open(std::string question, std::string no, std::string yes, 
     menu_ = UiMenu{};
     menu_.columns = 2;
     menu_.add(std::move(no));
-    menu_.add(std::move(yes));
+    if (!yes_.empty()) menu_.add(std::move(yes));  // empty yes: a notice with one button ("OK"), answered as No
     menu_.setFocus(0);
     rim_.hide();
     chrome_.open();
@@ -574,12 +574,23 @@ void ConfirmDialog::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const bool badge = cv.w >= 150;
     const float badgeD = pixel ? 20.0f : 24.0f, tsz = pixel ? pane::kBody : 6.0f;
     const float maxTextW = std::min(pixel ? 250.0f : 190.0f, cv.w - 2 * pad - 24 - (badge ? badgeD + 8 : 0));
-    const auto lines = pane::wrap(question_, tsz, maxTextW, 4, kit::Weight::Heavy);
+    // A '\n' starts a new line (Beta 7's missing-pack prompt lists one pack per line); a plain question wraps to 4 lines.
+    std::vector<std::string> lines;
+    for (size_t at = 0; at <= question_.size();) {
+        const size_t nl = std::min(question_.find('\n', at), question_.size());
+        for (std::string& l : pane::wrap(std::string_view(question_).substr(at, nl - at), tsz, maxTextW, 4, kit::Weight::Heavy))
+            lines.push_back(std::move(l));
+        at = nl + 1;
+    }
+    if (lines.size() > 9) lines.resize(9);
     float tw = 0;
     for (const std::string& l : lines) tw = std::max(tw, kit::textW(l, tsz, kit::Weight::Heavy));
     const float lh = kit::lineH(tsz) + 1.5f, textH = lh * static_cast<float>(lines.size());
-    const std::vector<pane::Btn> btns{{no_, kit::Icon::Close, false}, {yes_, kit::Icon::Check, false}};
-    const float rowW = gap + pane::buttonW(btns[0], bh) + pane::buttonW(btns[1], bh);
+    std::vector<pane::Btn> btns{{no_, yes_.empty() ? kit::Icon::Check : kit::Icon::Close, false}};
+    if (!yes_.empty()) btns.push_back({yes_, kit::Icon::Check, false});
+    const int nb = static_cast<int>(btns.size());
+    float rowW = gap * static_cast<float>(nb - 1);
+    for (const pane::Btn& b : btns) rowW += pane::buttonW(b, bh);
     const float contentW = (badge ? badgeD + 8 : 0) + tw;
     const float W = std::min(cv.w - 16, std::max({contentW, rowW, 120.0f}) + 2 * pad);
     const float btnH = pane::buttonsHeight(btns, W - 2 * pad, bh, gap);
@@ -610,7 +621,8 @@ void ConfirmDialog::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     const kit::FRect area{f.win.x + pad, f.win.b() - pad - btnH, W - 2 * pad, btnH};
     const auto rects = pane::layoutButtons(btns, area, bh, gap, true);
-    for (int i = 0; i < 2; ++i) {
+    hit_[1] = {};
+    for (int i = 0; i < nb; ++i) {
         hit_[i] = rects[static_cast<size_t>(i)];
         const bool hov = hit_[i].contains(px_, py_);
         kit::button(r, anim::id("cfm.b", static_cast<uint32_t>(i) + 1), hit_[i], btns[static_cast<size_t>(i)].label, i == menu_.focus(),
@@ -1061,6 +1073,13 @@ CreditsScreen::CreditsScreen() {
     add(K::Label, "Tomataro");
     add(K::Name, "from Paintra by AntonRetro");
     add(K::Note, "All trademarks belong to their respective owners; this is a non-commercial fan project.");
+    add(K::Gap);
+    // The base game's own look and stages (Beta 7: no Nintendo data; Anthony, Dec 14).
+    add(K::Heading, "Built-in style & stages");
+    add(K::Label, "CandyArcade style");
+    add(K::Name, "Gato");
+    add(K::Label, "Candy Nights stage pack");
+    add(K::Name, "Abacta (Jerome Botang)");
     // Music library credits (ours): each Music/<Game>/credits.json (hack authors, song porters).
     const auto music = musiclib::creditsScreenLines();
     if (!music.empty()) add(K::Gap);

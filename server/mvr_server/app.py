@@ -146,6 +146,25 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                 return self._send(200, got[1], got[0], hd)
             if path == "/styles":
                 return self._send(200, {"styles": store.styles()})
+            if path == "/stagepacks" or path.startswith("/stagepacks/"):
+                if not store.hit("packlookup", ip, 60, cfg.lookups_per_minute):
+                    return self._err(429, "Too many requests. Wait a minute.")
+            if path == "/stagepacks":  # Beta 7: "Find a stage pack" (name, creator, levels, styles needed, thumb_level)
+                try:
+                    limit = max(1, min(100, int(q.get("limit", ["50"])[0])))
+                    offset = max(0, int(q.get("offset", ["0"])[0]))
+                except ValueError:
+                    return self._err(400, "bad number")
+                return self._send(200, {"stagepacks": store.stagepacks(q.get("q", [""])[0][:100], limit, offset, q.get("sort", ["new"])[0])})
+            m = re.fullmatch(r"/stagepacks/(\d+)", path)
+            if m:  # one pack + its levels in play order; ?install=1 counts a download (the game then fetches each /levels/<id>/code)
+                pid = int(m.group(1))
+                # One counted install per IP, pack and day (Beta 7 review): repeat installs do not pump the count.
+                count = q.get("install", ["0"])[0] == "1" and store.hit(f"packdl{pid}", ip, 86400, 1)
+                sp = store.stagepack(pid, count)
+                return self._send(200, sp) if sp else self._err(404, "Stage pack not available.")
+            if path == "/collections":  # the game's former built-in stage packs (admin.py import-official)
+                return self._send(200, {"collections": store.collections()}, headers={"Cache-Control": "public, max-age=300"})
             if path == "/levels":
                 try:
                     limit = max(1, min(100, int(q.get("limit", ["50"])[0])))
@@ -154,7 +173,8 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                     return self._err(400, "bad number")
                 quiet = q.get("list", ["browse"])[0] == "new"  # the quiet list: approved + waiting-for-review levels
                 return self._send(200, {"levels": store.list(q.get("q", [""])[0][:100], limit, offset, q.get("sort", ["new"])[0], quiet,
-                                                             q.get("style", [""])[0][:64], q.get("icons", ["0"])[0] == "1")})
+                                                             q.get("style", [""])[0][:64], q.get("icons", ["0"])[0] == "1",
+                                                             q.get("collection", [""])[0][:64])})
             m = re.fullmatch(r"/levels/by-code/([^/]{1,40})", path)
             if m:
                 return self._by_code(ip, unquote(m.group(1)))
@@ -207,6 +227,8 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             ip = self._ip()
             if path == "/levels":
                 return self._upload(ip, None)
+            if path == "/stagepacks":
+                return self._upload_pack(ip)
             m = re.fullmatch(r"/levels/(\d+)/update", path)
             if m:
                 return self._upload(ip, int(m.group(1)))
@@ -236,6 +258,49 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             if r is None:
                 return self._err(404, "Level not available.")
             self._send(200, {"reported": True})  # never tell the reporter whether it tipped the level over
+
+        def _upload_pack(self, ip):
+            """POST /stagepacks {"name", "description"?, "player_name"?, "levels": [{"code", "edit_key"}, ...]}: a stage pack over
+            levels the uploader already put on the server (their edit keys prove it), in play order. Reviewed like a level."""
+            j = self._json()
+            if j is None:
+                return
+            if not store.hit("attempt", ip, 3600, cfg.attempts_per_hour):
+                return self._err(429, "Too many tries. Wait a while.")
+            if store.is_banned(ip, ""):
+                return self._err(403, "Uploads are blocked for you.")
+            lv = j.get("levels")
+            if not isinstance(lv, list) or not 1 <= len(lv) <= 200:
+                return self._err(400, 'Send {"name": "...", "levels": [{"code": "XXX-XXX-XXX", "edit_key": "..."}, ...]} (1 to 200 levels).')
+            try:
+                name = flt.clean(j.get("name", ""), "pack name", content.MAX_TITLE, allow_empty=False)
+                desc = flt.clean(j.get("description", ""), "description", content.MAX_DESCRIPTION)
+                player = j.get("player_name") if isinstance(j.get("player_name"), str) else ""
+                try:
+                    player = flt.clean(player, "player name", content.MAX_CREATOR)
+                except content.TextError:
+                    player = ""
+            except content.TextError as e:
+                return self._err(400, str(e))
+            uploader = names.uploader_id(self.headers.get("X-Device-Key"))
+            creator = names.creator_for_upload("", player, uploader, store.reserved_owners())
+            if store.is_banned(ip, creator):
+                return self._err(403, "Uploads are blocked for this user.")
+            ids = []
+            for e in lv:
+                code9 = dbm.normalise_code(e.get("code", "")) if isinstance(e, dict) and isinstance(e.get("code"), str) else None
+                lid = store.level_id_by_code(code9) if code9 else None
+                if lid is None or not store.check_key(lid, e.get("edit_key")):
+                    store.record("badkey", ip)
+                    return self._err(403, "Every level in a stage pack must be one you uploaded (its code and edit key).")
+                if lid in ids:
+                    return self._err(400, "A level is in the pack twice.")
+                ids.append(lid)
+            if not store.hit("packupload", ip, 86400, 10):
+                return self._err(429, "Too many stage pack uploads today. Try again tomorrow.")
+            st = dbm.APPROVED if cfg.auto_approve else dbm.PENDING
+            pid, key = store.add_stagepack(name, creator, desc, ids, st, ip, uploader)
+            self._send(201, {"id": pid, "edit_key": key, "name": name, "status": st, "levels": len(ids)})
 
         def _upload(self, ip, lid):
             """POST /levels (new) or /levels/<id>/update (replace, needs the edit key)."""
@@ -306,6 +371,9 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                                         "version": 1, "status": st})
             keep = store.status_of(lid)
             st = dbm.APPROVED if cfg.auto_approve else (dbm.PENDING if cfg.update_needs_review else keep)
+            if not cfg.auto_approve and store.in_approved_stagepack(lid):
+                st = dbm.PENDING  # Beta 7 review: an approved pack must not change under its players without a look
+
             version = store.update(lid, info, desc, pr, st)
             store.set_icon(lid, icon, icon_bg)  # a client that sends none keeps the earlier icon
             store.set_thumb(lid, png)  # the level changed: a new picture, or none (the old one would show a stale level)

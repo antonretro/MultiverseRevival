@@ -40,6 +40,8 @@ public:
     presets::Composer& composer() { return composer_; }
     int group() const { return group_; }
     bool sendToast() const { return toast_ > 0; }  // "needs the online service" was just shown
+    // Pictures for stamps 9+ (our profile icons): name -> 16 x 16 bitmap, matched to the stamp's name. Stamps 1-8 are kit icons.
+    void setStampPictures(std::vector<std::pair<std::string, pixelart::Bitmap>> pics) { stampPics_ = std::move(pics); }
 
     // Text for each kind (tests, screenshots).
     static const char* title(Kind k);
@@ -57,6 +59,10 @@ private:
     int pendingPhrase_ = -1, pendingSlot_ = -1, pendingStamp_ = -1;
     bool pendingSend_ = false;
     std::vector<kit::FRect> phraseRects_, slotRects_, stampRects_;
+    std::vector<std::pair<std::string, pixelart::Bitmap>> stampPics_;
+    std::vector<SDL_Texture*> stampTex_;  // per stamp index, made on first draw (nullptr: none)
+    bool stampTexMade_ = false;
+    void drawStamp(SDL_Renderer* r, int index, float cx, float cy, float size, kit::Argb c, bool on);
     void sendPressed();
     void drawFoot(SDL_Renderer* r, const kit::Canvas& cv, float footH);
     void drawComposer(SDL_Renderer* r, const kit::FRect& card, const kit::Canvas& cv);

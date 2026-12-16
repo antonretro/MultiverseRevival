@@ -1,10 +1,13 @@
 #include "game/states/PlayModeScreens.h"
 #include "engine/platform/GamePad.h"
 #include <SDL.h>
+#include <SDL_image.h>
 #include <algorithm>
+#include <functional>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
+#include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Screen.h"
 #include "engine/ui/Anim.h"
 #include "game/ui/Hud.h"
@@ -167,10 +170,15 @@ float chipFlow(SDL_Renderer* r, const std::vector<std::pair<std::string, kit::Ar
 
 struct SPL {
     Frame f;
-    FRect list, detail, back, play;
+    FRect list, detail, back, play, find, edit;
+    FRect maker[4];  // Edit pack's footer: Up, Down, Remove, Upload
     bool wide = false;
     float rowH = 20;
 };
+constexpr const char* kFindLabel = "Find a stage pack";
+constexpr const char* kEditLabel = "Edit pack";
+constexpr const char* kMakerLabels[4] = {"Up", "Down", "Remove", "Upload"};
+constexpr Icon kMakerIcons[4] = {Icon::ArrowsV, Icon::ArrowsV, Icon::Trash, Icon::Export};
 
 SPL spLayout(const kit::Canvas& cv) {
     SPL s;
@@ -182,9 +190,20 @@ SPL spLayout(const kit::Canvas& cv) {
     if (s.wide) s.detail = {b.x + lw + 6, b.y, b.w - lw - 6, b.h};
     s.rowH = kit::lineH(kBody) + kit::lineH(kSmall) + (cv.pixel ? 11 : 8);
     const float bh = btnH(cv);
-    const float pw = btnW("Play", true);
+    const float pw = btnW("Install", true);  // Play, or Install / Again on the levels server's list (Beta 7): one width
     s.back = kit::backRect(s.f.compact);  // the shared Back (top-left corner)
     s.play = {s.f.foot.r() - kEdge - pw, s.f.foot.cy() - bh / 2, pw, bh};
+    const float fw = btnW(kFindLabel, true);  // Beta 7: the levels server's stage packs (a real button, never key-only)
+    s.find = {s.play.x - 6 - fw, s.play.y, fw, bh};
+    const float ew = btnW(kEditLabel, true);  // your own pack: order, Remove, Upload
+    s.edit = {s.find.x - 6 - ew, s.play.y, ew, bh};
+    float x = s.f.foot.r() - kEdge;
+    for (int i = 3; i >= 0; --i) {
+        const float w = btnW(kMakerLabels[i], true);
+        x -= w;
+        s.maker[i] = {x, s.play.y, w, bh};
+        x -= 6;
+    }
     return s;
 }
 }  // namespace
@@ -193,7 +212,16 @@ SPL spLayout(const kit::Canvas& cv) {
 
 void StagePackScreen::open(const std::vector<StagePackInfo>& packs, int focus) {
     packs_.clear();
-    for (const StagePackInfo& p : packs) packs_.push_back({p.name, p.group, p.creator, p.stages});
+    for (const StagePackInfo& p : packs)
+        packs_.push_back({p.name, p.group, p.creator, p.stages,
+                          p.source == LevelSource::Mine && p.serverId == 0 && p.hasPackFile ? p.dir : std::string()});
+    online_ = loading_ = maker_ = false;
+    editClicked_ = false;
+    makerClicked_ = -1;
+    rows_.clear();
+    onlineError_.clear();
+    busy_.clear();
+    findClicked_ = false;
     focus_ = 0;
     scroll_ = 0;
     hoverRow_ = -1;
@@ -207,9 +235,76 @@ void StagePackScreen::open(const std::vector<StagePackInfo>& packs, int focus) {
     sound_.clear();
 }
 
+void StagePackScreen::openOnline() {
+    localFocus_ = focus_;
+    online_ = loading_ = true;
+    rows_.clear();
+    onlineError_.clear();
+    busy_.clear();
+    focus_ = 0;
+    scroll_ = 0;
+    hoverRow_ = hoverBtn_ = -1;
+    anim::snapId(anim::id("pack.scroll"), scroll_);
+    rim_.hide();
+}
+
+void StagePackScreen::setOnline(const std::vector<OnlinePackRow>& rows, const std::string& error) {
+    const int keep = selectedOnline() ? selectedOnline()->id : 0;  // a refresh after an install keeps the focused pack
+    rows_ = rows;
+    onlineError_ = error;
+    loading_ = false;
+    int f = 0;
+    for (size_t i = 0; i < rows_.size(); ++i)
+        if (rows_[i].id == keep) f = static_cast<int>(i);
+    setFocus(f);
+}
+
+const OnlinePackRow* StagePackScreen::selectedOnline() const {
+    if (!online_ || focus_ < 0 || focus_ >= static_cast<int>(rows_.size())) return nullptr;
+    return &rows_[static_cast<size_t>(focus_)];
+}
+
+std::string StagePackScreen::editDir() const {
+    if (online_ || maker_ || focus_ < 0 || focus_ >= static_cast<int>(packs_.size())) return {};
+    return packs_[static_cast<size_t>(focus_)].editDir;
+}
+
+void StagePackScreen::openMaker(const std::string& name, const std::vector<std::string>& stages, int focus) {
+    localFocus_ = focus_;
+    maker_ = true;
+    makerName_ = name;
+    makerBtn_ = 0;
+    makerClicked_ = -1;
+    busy_.clear();
+    scroll_ = 0;
+    hoverRow_ = hoverBtn_ = -1;
+    anim::snapId(anim::id("pack.scroll"), scroll_);
+    rim_.hide();
+    setMaker(stages, focus);
+}
+
+void StagePackScreen::setMaker(const std::vector<std::string>& stages, int focus) {
+    makerStages_ = stages;
+    focus_ = 0;
+    setFocus(focus);
+}
+
 StagePackScreen::Hits StagePackScreen::hits() const {
     const SPL s = spLayout(kit::canvas());
-    return {s.list, s.back, s.play, s.rowH};
+    Hits h;
+    h.list = s.list;
+    h.back = s.back;
+    h.rowH = s.rowH;
+    if (maker_) {
+        for (int i = 0; i < 4; ++i) h.makerBtn[i] = s.maker[i];
+        return h;
+    }
+    h.play = s.play;
+    if (!online_) {
+        h.find = s.find;
+        if (!editDir().empty()) h.edit = s.edit;
+    }
+    return h;
 }
 
 FRect StagePackScreen::rowRect(int i) const {
@@ -218,7 +313,7 @@ FRect StagePackScreen::rowRect(int i) const {
 }
 
 void StagePackScreen::setFocus(int i) {
-    const int n = static_cast<int>(packs_.size());
+    const int n = count();
     if (n == 0) return;
     focus_ = std::clamp(i, 0, n - 1);
     const Hits h = hits();
@@ -235,44 +330,88 @@ void StagePackScreen::pointer(int x, int y, bool click) {
     toKit(x, y, ptrX_, ptrY_);
     const Hits h = hits();
     hoverRow_ = -1;
-    hoverBtn_ = h.back.contains(ptrX_, ptrY_) ? 0 : h.play.contains(ptrX_, ptrY_) && !packs_.empty() ? 1 : -1;
+    hoverBtn_ = h.back.contains(ptrX_, ptrY_)                                    ? 0
+                : h.play.w > 0 && h.play.contains(ptrX_, ptrY_) && count() > 0   ? 1
+                : h.find.w > 0 && h.find.contains(ptrX_, ptrY_)                  ? 2
+                : h.edit.w > 0 && h.edit.contains(ptrX_, ptrY_)                  ? 3
+                                                                                 : -1;
+    for (int i = 0; maker_ && hoverBtn_ < 0 && i < 4; ++i)  // Edit pack's footer: 10 + button
+        if (h.makerBtn[i].contains(ptrX_, ptrY_)) hoverBtn_ = 10 + i;
     if (hoverBtn_ >= 0) {
-        if (click) (hoverBtn_ == 0 ? backClicked_ : clicked_) = true;
+        if (click) {
+            if (hoverBtn_ >= 10) {
+                makerBtn_ = hoverBtn_ - 10;
+                makerClicked_ = makerBtn_;
+            } else {
+                (hoverBtn_ == 0 ? backClicked_ : hoverBtn_ == 2 ? findClicked_ : hoverBtn_ == 3 ? editClicked_ : clicked_) = true;
+            }
+        }
         return;
     }
-    if (!h.list.contains(ptrX_, ptrY_) || packs_.empty()) return;
+    if (!h.list.contains(ptrX_, ptrY_) || count() == 0) return;
     const int row = static_cast<int>(std::floor((ptrY_ - h.list.y) / h.rowH + scroll_));
-    if (row < 0 || row >= static_cast<int>(packs_.size())) return;
+    if (row < 0 || row >= count()) return;
     hoverRow_ = row;
     if ((moved || click) && row != focus_) {
         setFocus(row);
         hoverSound_ = MenuSound::Move;
     }
-    if (click) clicked_ = true;
+    if (click && !maker_) clicked_ = true;  // Edit pack: a click on a row only picks it
 }
 
 void StagePackScreen::wheel(int dy) {
-    if (dy == 0 || packs_.empty()) return;
+    if (dy == 0 || count() == 0) return;
     const int before = focus_;
     setFocus(focus_ - dy);
     if (focus_ != before) hoverSound_ = MenuSound::Move;
 }
 
 StagePackScreen::Action StagePackScreen::update(const UiInput& in) {
-    const bool clicked = clicked_, back = backClicked_;
-    clicked_ = backClicked_ = false;
+    const bool clicked = clicked_, back = backClicked_, find = findClicked_, edit = editClicked_;
+    const int makerClick = makerClicked_;
+    clicked_ = backClicked_ = findClicked_ = editClicked_ = false;
+    makerClicked_ = -1;
     const std::string hover = hoverSound_;  // a hover / wheel cue from this frame's events, played once
     hoverSound_.clear();
     sound_.clear();
     if (in.cancel || back) {
         if (back) sound_ = MenuSound::Confirm;
-        return Action::Back;
+        // Back from the online list / Edit pack: the local list again (the caller rescans). A job in progress finishes first.
+        if ((online_ || maker_) && busy_.empty()) return Action::Reload;
+        return online_ || maker_ ? Action::None : Action::Back;
     }
-    if ((in.confirm || clicked) && !packs_.empty()) {
+    if (maker_) {  // Edit pack: Up / Down rows, Left / Right footer button, confirm presses it, L / R move the stage
+        if (!busy_.empty()) return Action::None;
+        int press = makerClick;
+        if (in.confirm && count() > 0) press = makerBtn_;
+        if (in.prevTab && count() > 0) press = 0;
+        if (in.nextTab && count() > 0) press = 1;
+        if (press >= 0 && (count() > 0 || press == 3)) {
+            sound_ = MenuSound::Confirm;
+            makerCmd_ = static_cast<MakerCmd>(press);
+            return Action::MakerCmd;
+        }
+        if (in.left || in.right) {
+            makerBtn_ = (makerBtn_ + (in.left ? 3 : 1)) % 4;
+            sound_ = MenuSound::Move;
+            return Action::None;
+        }
+    }
+    if (!online_ && !maker_ && edit && !editDir().empty()) {
         sound_ = MenuSound::Confirm;
-        return Action::Play;
+        return Action::Edit;
     }
-    const int n = static_cast<int>(packs_.size());
+    // The footer button (or the pad's Y / the F key: pressFind()) opens Find.
+    if (!online_ && !maker_ && find) {
+        sound_ = MenuSound::Confirm;
+        return Action::Find;
+    }
+    if ((in.confirm || clicked) && count() > 0 && !maker_) {
+        if (online_ && !busy_.empty()) return Action::None;
+        sound_ = MenuSound::Confirm;
+        return online_ ? Action::Install : Action::Play;
+    }
+    const int n = count();
     int step = in.up ? -1 : in.down ? 1 : in.prevTab ? -5 : in.nextTab ? 5 : 0;
     if (step != 0 && n > 0) {
         const int before = focus_;
@@ -294,15 +433,26 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Canvas cv = kit::begin(r);
     const kit::Look& lk = kit::look();
     const SPL s = spLayout(cv);
-    const int n = static_cast<int>(packs_.size());
-    const bool layered = paneBegin(r, layer_, openAt_, s.f, Icon::Flag, "Select Stage Pack",
-                                   n > 0 ? std::to_string(n) + (n == 1 ? " pack" : " packs") : std::string(), 28);
+    const int n = count();
+    const std::string unit = maker_ ? (n == 1 ? " stage" : " stages") : (n == 1 ? " pack" : " packs");
+    const bool layered = paneBegin(r, layer_, openAt_, s.f, online_ ? Icon::Cloud : maker_ ? Icon::Pencil : Icon::Flag,
+                                   online_ ? "Find a Stage Pack" : maker_ ? "Edit pack: " + makerName_ : std::string("Select Stage Pack"),
+                                   n > 0 ? std::to_string(n) + unit : std::string(), 28);
 
-    if (n == 0) {
+    if (n == 0 && maker_) {  // Edit pack with no stages left
         const float cy = s.f.body.cy();
-        kit::icon(r, Icon::Info, s.f.win.cx(), cy - 16, 20, lk.textDim);
-        kit::text(r, "No stage packs found", s.f.win.cx(), cy - 2, kTitle, lk.text, kit::Align::Center, kit::Weight::Heavy);
-        const auto lines = wrapText("Pack folders go in Resources/Map or in your MyLevels folder.", kBody, s.f.body.w - 40, kit::Weight::Regular, 3);
+        kit::icon(r, Icon::Pencil, s.f.win.cx(), cy - 16, 20, lk.textDim);
+        kit::text(r, "This stage pack has no stages", s.f.win.cx(), cy - 2, kTitle, lk.text, kit::Align::Center, kit::Weight::Heavy);
+        kit::text(r, "In the editor: File > Save to stage pack...", s.f.win.cx(), cy + 10, kBody, lk.textDim, kit::Align::Center);
+    } else if (n == 0) {
+        const float cy = s.f.body.cy();
+        // Online: loading, the server's error (offline, ...), or no packs yet. Local: where pack folders go.
+        const char* head = !online_ ? "No stage packs found" : loading_ ? "Loading stage packs..." : !onlineError_.empty() ? "Could not load the stage packs" : "No stage packs on the server yet";
+        const std::string body = !online_ ? "Pack folders go in Resources/Map or in your MyLevels folder, or press Find a stage pack."
+                                 : loading_ ? std::string() : onlineError_;
+        kit::icon(r, online_ ? Icon::Cloud : Icon::Info, s.f.win.cx(), cy - 16, 20, lk.textDim);
+        kit::text(r, head, s.f.win.cx(), cy - 2, kTitle, lk.text, kit::Align::Center, kit::Weight::Heavy);
+        const auto lines = wrapText(body, kBody, s.f.body.w - 40, kit::Weight::Regular, 3);
         float y = cy + 10;
         for (const std::string& l : lines) {
             kit::text(r, l, s.f.win.cx(), y, kBody, lk.textDim, kit::Align::Center);
@@ -320,15 +470,31 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const FRect rc{s.list.x, s.list.y + (static_cast<float>(i) - sc) * s.rowH, s.list.w - barW, s.rowH - 2};
                 if (rc.b() < s.list.y - 2 || rc.y > s.list.b() + 2) continue;
                 const bool foc = i == focus_, hov = i == hoverRow_;
-                const Pack& p = packs_[static_cast<size_t>(i)];
+                // One row's text: a local pack, or a pack on the levels server (Beta 7).
+                Pack p;
+                size_t stageCount = 0;
+                if (maker_) {  // Edit pack: "1. Stage name", the first plays first
+                    p.name = std::to_string(i + 1) + ".  " + makerStages_[static_cast<size_t>(i)];
+                    p.group = i == 0 ? "Plays first" : std::string();
+                } else if (online_) {
+                    const OnlinePackRow& o = rows_[static_cast<size_t>(i)];
+                    p.name = o.name;
+                    p.group = o.installed ? "Installed" : o.official ? "Official" : std::string();
+                    p.creator = o.creator;
+                    stageCount = static_cast<size_t>(std::max(0, o.levels));
+                } else {
+                    p = packs_[static_cast<size_t>(i)];
+                    stageCount = p.stages.size();
+                }
                 kit::roundFill(r, rc, kit::rCard, foc ? lk.hover : hov ? kit::withAlpha(lk.hover, 0.5f) : kit::withAlpha(lk.panel, 0.55f));
                 if (foc) kit::roundFill(r, {rc.x + 1.5f, rc.y + rc.h * 0.2f, 1.5f, rc.h * 0.6f}, 0.75f, lk.accent);
                 const float sz = rc.h - 8;
                 const FRect tile{rc.x + 5, rc.cy() - sz / 2, sz, sz};
                 kit::roundFill(r, tile, kit::rSmall, foc ? kit::withAlpha(lk.accent, 0.22f) : lk.panelAlt);
-                kit::icon(r, Icon::Flag, tile.cx(), tile.cy(), sz * 0.66f, foc ? lk.accent : lk.icon, foc);
+                kit::icon(r, online_ ? (rows_[static_cast<size_t>(i)].installed ? Icon::Check : Icon::Cloud) : Icon::Flag, tile.cx(), tile.cy(),
+                          sz * 0.66f, foc ? lk.accent : lk.icon, foc);
                 const float tx = tile.r() + 5;
-                const std::string cnt = std::to_string(p.stages.size()) + (p.stages.size() == 1 ? " stage" : " stages");
+                const std::string cnt = maker_ ? std::string() : std::to_string(stageCount) + (stageCount == 1 ? " stage" : " stages");
                 const float cw = kit::textW(cnt, kSmall, kit::Weight::Bold);
                 kit::text(r, cnt, rc.r() - 5, rc.y + 4, kSmall, foc ? lk.accent : lk.textDim, kit::Align::Right, kit::Weight::Bold);
                 kit::text(r, kit::fit(p.name, kBody, rc.r() - tx - cw - 12, kit::Weight::Bold), tx, rc.y + 3, kBody, lk.text, kit::Align::Left,
@@ -350,8 +516,70 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 rim_.draw(r, kit::rCard, cv.pixel);
             }
         }
+        // ---- the details of the focused pack on the levels server (Beta 7)
+        if (online_ && s.wide && focus_ >= 0 && focus_ < n) {
+            const OnlinePackRow& o = rows_[static_cast<size_t>(focus_)];
+            kit::panel(r, s.detail);
+            const FRect in = s.detail.inset(8);
+            float y = in.y;
+            kit::icon(r, Icon::Cloud, in.x + 5, y + 5.5f, 11, lk.accent, true);
+            sectionLabel(r, o.official ? "OFFICIAL STAGE PACK" : "STAGE PACK", in.x + 14, y + 2);
+            y += 12;
+            for (const std::string& l : wrapText(o.name, 8.0f, in.w, kit::Weight::Heavy, 2)) {
+                kit::text(r, l, in.x, y, 8.0f, lk.text, kit::Align::Left, kit::Weight::Heavy);
+                y += kit::lineH(8.0f);
+            }
+            y += 3;
+            std::vector<std::pair<std::string, kit::Argb>> chips;
+            chips.push_back({std::to_string(o.levels) + (o.levels == 1 ? " stage" : " stages"), lk.ok});
+            if (o.downloads > 0) chips.push_back({std::to_string(o.downloads) + (o.downloads == 1 ? " download" : " downloads"), 0});
+            if (o.installed) chips.push_back({"Installed", lk.accent});
+            y = chipFlow(r, chips, in.x, y, in.w, true) + 3;
+            if (!o.creator.empty()) {
+                kit::text(r, kit::fit("by " + o.creator, kBody, in.w), in.x, y, kBody, lk.textSoft);
+                y += kit::lineH(kBody) + 2;
+            }
+            if (!o.styles.empty()) {  // the styles it needs; a missing one downloads after the install (missing-pack prompt)
+                y += 2;
+                sectionLabel(r, "STYLES", in.x, y);
+                y += kit::lineH(kSmall) + 1;
+                const float lh = kit::lineH(kSmall) + 0.5f;
+                for (const std::string& st : o.styles) {
+                    if (y + lh > in.b() - kit::lineH(kSmall) - 3) break;
+                    const bool missing = std::find(o.missingStyles.begin(), o.missingStyles.end(), st) != o.missingStyles.end();
+                    kit::circle(r, in.x + 3, y + lh / 2 - 0.3f, 0.9f, missing ? lk.warn : lk.ok);
+                    kit::text(r, kit::fit(StyleCatalog::displayName(st) + (missing ? "  (not installed)" : ""), kSmall, in.w - 8), in.x + 8, y,
+                              kSmall, missing ? lk.warn : lk.textSoft);
+                    y += lh;
+                }
+            }
+            kit::text(r, kit::fit(o.installed ? "Installed: it is in your stage pack list" : "Install puts it in your stage pack list", kSmall, in.w),
+                      in.x, in.b() - kit::lineH(kSmall), kSmall, lk.textDim);
+        }
+        // ---- Edit pack: what the buttons do
+        if (maker_ && s.wide) {
+            kit::panel(r, s.detail);
+            const FRect in = s.detail.inset(8);
+            float y = in.y;
+            kit::icon(r, Icon::Pencil, in.x + 5, y + 5.5f, 11, lk.accent, true);
+            sectionLabel(r, "YOUR STAGE PACK", in.x + 14, y + 2);
+            y += 12;
+            for (const std::string& l : wrapText(makerName_, 8.0f, in.w, kit::Weight::Heavy, 2)) {
+                kit::text(r, l, in.x, y, 8.0f, lk.text, kit::Align::Left, kit::Weight::Heavy);
+                y += kit::lineH(8.0f);
+            }
+            y += 4;
+            const char* lines[] = {"Up / Down: change the play order", "Remove: takes the stage out (your level stays)",
+                                   "Upload: shares the pack on the level server", "Add stages from the editor: File > Save to stage pack..."};
+            for (const char* t : lines)
+                for (const std::string& l : wrapText(t, kSmall, in.w, kit::Weight::Regular, 2)) {
+                    if (y + kit::lineH(kSmall) > in.b()) break;
+                    kit::text(r, l, in.x, y, kSmall, lk.textSoft);
+                    y += kit::lineH(kSmall) + 0.5f;
+                }
+        }
         // ---- the details of the focused pack
-        if (s.wide && focus_ >= 0 && focus_ < n) {
+        if (!online_ && !maker_ && s.wide && focus_ >= 0 && focus_ < n) {
             const Pack& p = packs_[static_cast<size_t>(focus_)];
             kit::panel(r, s.detail);
             const FRect in = s.detail.inset(8);
@@ -398,17 +626,454 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // ---- footer: Back, hint, count, Play
     {
         const bool hasPacks = n > 0;
-        kit::button(r, anim::id("pack.play"), s.play, "Play", true, bi(hoverBtn_ == 1, hasPacks), Icon::Play);
+        const OnlinePackRow* sel = selectedOnline();
         float right = s.play.x - 8;
+        if (maker_) {  // Edit pack: Up, Down, Remove, Upload (the focused one is primary; Left / Right move it)
+            static const uint32_t kIds[4] = {anim::id("pack.up"), anim::id("pack.down"), anim::id("pack.remove"), anim::id("pack.upload")};
+            for (int i = 0; i < 4; ++i)
+                kit::button(r, kIds[i], s.maker[i], kMakerLabels[i], i == makerBtn_,
+                            bi(hoverBtn_ == 10 + i, busy_.empty() && (hasPacks || i == 3)), kMakerIcons[i]);
+            right = s.maker[0].x - 8;
+        } else if (online_) {
+            kit::button(r, anim::id("pack.play"), s.play, sel && sel->installed ? "Again" : "Install", true,
+                        bi(hoverBtn_ == 1, hasPacks && busy_.empty()), Icon::Import);
+        } else {
+            kit::button(r, anim::id("pack.play"), s.play, "Play", true, bi(hoverBtn_ == 1, hasPacks), Icon::Play);
+            // Beta 7: the levels server's packs; your own pack's Edit pack
+            kit::button(r, anim::id("pack.find"), s.find, kFindLabel, false, bi(hoverBtn_ == 2, true), Icon::Cloud);
+            right = s.find.x - 8;
+            if (!editDir().empty()) {
+                kit::button(r, anim::id("pack.edit"), s.edit, kEditLabel, false, bi(hoverBtn_ == 3, true), Icon::Pencil);
+                right = s.edit.x - 8;
+            }
+        }
+        if (!busy_.empty()) {  // an install in progress: its line takes the footer's hint place
+            kit::textMid(r, kit::fit(busy_, kSmall, right - s.f.foot.x - kEdge), s.f.foot.x + kEdge, s.f.foot.y, s.f.foot.h, kSmall, lk.accent,
+                         kit::Align::Left, kit::Weight::Bold);
+            right = s.f.foot.x;  // no hint
+        }
         if (hasPacks) {
             const std::string c = std::to_string(focus_ + 1) + " / " + std::to_string(n);
             kit::textMid(r, c, right, s.f.foot.y, s.f.foot.h, kSmall, lk.textDim, kit::Align::Right, kit::Weight::Bold);
             right -= kit::textW(c, kSmall, kit::Weight::Bold) + 10;
         }
-        const std::string hint = cv.pixel ? "Up/Down browse, " + Prompt::label(Prompt::Confirm) + " play" : "Up / Down to browse, " + Prompt::tabs() + " skip 5, " + Prompt::label(Prompt::Confirm) + " to play";
+        const char* verb = maker_ ? "press" : online_ ? "install" : "play";
+        const std::string hint = cv.pixel ? "Up/Down browse, " + Prompt::label(Prompt::Confirm) + " " + verb
+                                          : "Up / Down to browse, " + Prompt::tabs() + " skip 5, " + Prompt::label(Prompt::Confirm) + " to " + verb;
         const float hw = kit::textW(hint, kSmall, kit::Weight::Bold);
         const float left = s.f.foot.x + kEdge;
         if (right - left >= hw) kit::textMid(r, hint, left, s.f.foot.y, s.f.foot.h, kSmall, lk.textDim, kit::Align::Left, kit::Weight::Bold);
+    }
+    paneEnd(r, layer_, layered, openAt_, s.f);
+    kit::backButton(r, bi(hoverBtn_ == 0, false), s.f.compact);
+    kit::end(r);
+}
+
+// ================================================================ Theme Packs (Beta 7)
+
+namespace {
+// The Mario Core pack (shared sounds, music and SMB) is listed with the styles it serves.
+bool inTab(const std::string& rowKind, const std::string& tabKind) {
+    return rowKind == tabKind || (tabKind == "style" && rowKind == "core");
+}
+
+struct TPL {
+    Frame f;
+    FRect strip, list, detail, back, all, select, install, retry;
+    bool wide = false;
+    float rowH = 16;
+};
+constexpr const char* kFilters[3] = {"All", "Installed", "Not installed"};
+
+TPL tpLayout(const kit::Canvas& cv) {
+    TPL s;
+    s.f = makeFrame(cv, 372, 214, 28, true);
+    s.wide = s.f.win.w >= 320;
+    const FRect b = s.f.body.inset(6);
+    s.strip = {b.x, b.y, b.w, 14};  // the kind tabs (left) and the filter (right)
+    const FRect rest{b.x, b.y + 18, b.w, b.h - 18};
+    const float lw = s.wide ? std::round(rest.w * 0.6f) : rest.w;
+    s.list = {rest.x, rest.y, lw, rest.h};
+    if (s.wide) s.detail = {rest.x + lw + 6, rest.y, rest.w - lw - 6, rest.h};
+    s.rowH = kit::lineH(kBody) + (cv.pixel ? 8 : 6);
+    const float bh = btnH(cv);
+    s.back = kit::backRect(s.f.compact);
+    const float iw = btnW("Install (000)", true), sw = btnW("Select all", true), aw = btnW("Install all", true);
+    s.install = {s.f.foot.r() - kEdge - iw, s.f.foot.cy() - bh / 2, iw, bh};
+    s.select = {s.install.x - 6 - sw, s.install.y, sw, bh};
+    s.all = {s.select.x - 6 - aw, s.install.y, aw, bh};
+    s.retry = s.install;
+    return s;
+}
+
+std::string sizeText(uint64_t b) {
+    char buf[32];
+    if (b >= 1024ull * 1024) std::snprintf(buf, sizeof buf, "%.1f MB", static_cast<double>(b) / (1024.0 * 1024.0));
+    else std::snprintf(buf, sizeof buf, "%llu KB", static_cast<unsigned long long>((b + 1023) / 1024));
+    return buf;
+}
+}  // namespace
+
+void ThemePacksScreen::open() {
+    rows_.clear();
+    checked_.clear();
+    loading_ = true;
+    error_.clear();
+    pending_.clear();
+    focus_ = 0;
+    scroll_ = 0;
+    hoverRow_ = hoverBtn_ = -1;
+    backClicked_ = installClicked_ = allClicked_ = selectClicked_ = retryClicked_ = false;
+    toggleRow_ = tabClicked_ = filterClicked_ = -1;
+    openAt_ = anim::now();
+    rim_.hide();
+    hoverSound_.clear();
+    sound_.clear();
+}
+
+void ThemePacksScreen::setList(const std::vector<ThemePackRow>& rows, const std::vector<Tab>& tabs, const std::string& error) {
+    rows_ = rows;
+    checked_.assign(rows_.size(), false);
+    tabs_ = tabs;
+    if (tabs_.empty()) tabs_ = {{"style", "Styles"}, {"costume", "Costumes"}, {"icons", "Icons"}, {"music", "Music"}, {"levels", "Stages"}};
+    tab_ = std::clamp(tab_, 0, static_cast<int>(tabs_.size()) - 1);
+    loading_ = false;
+    error_ = error;
+    focus_ = 0;
+    scroll_ = 0;
+}
+
+void ThemePacksScreen::markInstalled(const std::vector<std::string>& ids) {
+    for (size_t i = 0; i < rows_.size(); ++i)
+        if (std::find(ids.begin(), ids.end(), rows_[i].id) != ids.end()) {
+            rows_[i].installed = true;
+            rows_[i].outdated = false;
+            checked_[i] = false;
+        }
+}
+
+SDL_Texture* ThemePacksScreen::iconFor(SDL_Renderer* r, const std::string& id) const {
+    if (const auto t = iconTex_.find(id); t != iconTex_.end()) return t->second;
+    const auto f = iconFiles_.find(id);
+    if (f == iconFiles_.end()) return nullptr;  // not downloaded (yet): asked again next frame
+    SDL_Texture* tex = IMG_LoadTexture(r, f->second.c_str());
+    if (tex) SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);  // pixel art
+    iconTex_[id] = tex;  // kept for the session (a few KB each)
+    return tex;
+}
+
+void ThemePacksScreen::drawIcon(SDL_Renderer* r, const std::string& id, const FRect& box) const {
+    SDL_Texture* tex = iconFor(r, id);
+    if (!tex) return;
+    const float a = anim::fade(anim::id("tp.icon", static_cast<uint32_t>(std::hash<std::string>{}(id))), 1.0f, 0.18f);
+    SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(255 * std::clamp(a, 0.0f, 1.0f)));
+    const SDL_FRect d{box.x, box.y, box.w, box.h};
+    SDL_RenderCopyF(r, tex, nullptr, &d);
+    SDL_SetTextureAlphaMod(tex, 255);
+}
+
+std::vector<int> ThemePacksScreen::shown() const {
+    std::vector<int> out;
+    const std::string kind = tabs_.empty() ? std::string() : tabs_[static_cast<size_t>(tab_)].kind;
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        const ThemePackRow& r = rows_[i];
+        if (!inTab(r.kind, kind)) continue;
+        if ((filter_ == 1 && !r.installed) || (filter_ == 2 && r.installed)) continue;
+        out.push_back(static_cast<int>(i));
+    }
+    return out;
+}
+
+int ThemePacksScreen::installedIn(const std::string& kind, int* total) const {
+    int n = 0, t = 0;
+    for (const ThemePackRow& r : rows_)
+        if (inTab(r.kind, kind)) {
+            ++t;
+            if (r.installed) ++n;
+        }
+    if (total) *total = t;
+    return n;
+}
+
+ThemePacksScreen::Hits ThemePacksScreen::hits() const {
+    const TPL s = tpLayout(kit::canvas());
+    Hits h;
+    h.list = s.list;
+    h.back = s.back;
+    h.rowH = s.rowH;
+    if (!error_.empty() && rows_.empty()) {
+        h.retry = s.retry;
+        return h;
+    }
+    if (!loading_) {
+        h.all = s.all;
+        h.select = s.select;
+        h.install = s.install;
+        h.tabs = tabRects_;
+        float x = s.strip.r();
+        for (int i = 2; i >= 0; --i) {  // the filter, right-aligned in the strip (draw() uses the same rects)
+            const float w = kit::textW(kFilters[i], kSmall, kit::Weight::Bold) + 8;
+            x -= w;
+            h.filters.insert(h.filters.begin(), FRect{x, s.strip.y, w, s.strip.h});
+            x -= 2;
+        }
+    }
+    return h;
+}
+
+void ThemePacksScreen::setFocus(int i) {
+    const int n = static_cast<int>(shown().size());
+    if (n == 0) { focus_ = 0; scroll_ = 0; return; }
+    focus_ = std::clamp(i, 0, n - 1);
+    const Hits h = hits();
+    const float rows = std::max(1.0f, std::floor(h.list.h / h.rowH));
+    if (static_cast<float>(focus_) < scroll_) scroll_ = static_cast<float>(focus_);
+    if (static_cast<float>(focus_) > scroll_ + rows - 1) scroll_ = static_cast<float>(focus_) - rows + 1;
+    scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, static_cast<float>(n) - rows));
+}
+
+void ThemePacksScreen::pointer(int x, int y, bool click) {
+    const bool moved = x != lastX_ || y != lastY_;
+    lastX_ = x;
+    lastY_ = y;
+    toKit(x, y, ptrX_, ptrY_);
+    const Hits h = hits();
+    hoverRow_ = -1;
+    auto in = [&](const FRect& r) { return r.w > 0 && r.contains(ptrX_, ptrY_); };
+    hoverBtn_ = in(h.back) ? 0 : in(h.all) ? 1 : in(h.select) ? 2 : in(h.install) ? 3 : in(h.retry) ? 4 : -1;
+    if (hoverBtn_ >= 0) {
+        if (click) (hoverBtn_ == 0 ? backClicked_ : hoverBtn_ == 1 ? allClicked_ : hoverBtn_ == 2 ? selectClicked_ : hoverBtn_ == 3 ? installClicked_ : retryClicked_) = true;
+        return;
+    }
+    for (size_t i = 0; i < h.tabs.size(); ++i)
+        if (in(h.tabs[i])) { if (click) tabClicked_ = static_cast<int>(i); return; }
+    for (size_t i = 0; i < h.filters.size(); ++i)
+        if (in(h.filters[i])) { if (click) filterClicked_ = static_cast<int>(i); return; }
+    const int n = static_cast<int>(shown().size());
+    if (!h.list.contains(ptrX_, ptrY_) || n == 0) return;
+    const int row = static_cast<int>(std::floor((ptrY_ - h.list.y) / h.rowH + scroll_));
+    if (row < 0 || row >= n) return;
+    hoverRow_ = row;
+    if ((moved || click) && row != focus_) {
+        setFocus(row);
+        hoverSound_ = MenuSound::Move;
+    }
+    if (click) toggleRow_ = row;  // a click on a row ticks / unticks it
+}
+
+void ThemePacksScreen::wheel(int dy) {
+    if (dy == 0) return;
+    const int before = focus_;
+    setFocus(focus_ - dy);
+    if (focus_ != before) hoverSound_ = MenuSound::Move;
+}
+
+ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
+    const bool back = backClicked_, inst = installClicked_, all = allClicked_, sel = selectClicked_, retry = retryClicked_;
+    const int toggle = toggleRow_, tab = tabClicked_, filt = filterClicked_;
+    backClicked_ = installClicked_ = allClicked_ = selectClicked_ = retryClicked_ = false;
+    toggleRow_ = tabClicked_ = filterClicked_ = -1;
+    const std::string hover = hoverSound_;
+    hoverSound_.clear();
+    sound_.clear();
+    if (in.cancel || back) {
+        if (back) sound_ = MenuSound::Confirm;
+        return Action::Back;  // a download carries on in the background (the toast says when it is done)
+    }
+    if (retry) { sound_ = MenuSound::Confirm; return Action::Retry; }
+    if (loading_ || rows_.empty()) { sound_ = hover; return Action::None; }
+    const std::vector<int> vis = shown();
+    // Tabs: L / R or a click. Filter: Left / Right or a click.
+    int newTab = tab;
+    if (in.prevTab) newTab = (tab_ + static_cast<int>(tabs_.size()) - 1) % static_cast<int>(tabs_.size());
+    if (in.nextTab) newTab = (tab_ + 1) % static_cast<int>(tabs_.size());
+    if (newTab >= 0 && newTab != tab_) {
+        tab_ = newTab;
+        focus_ = 0;
+        scroll_ = 0;
+        sound_ = MenuSound::Move;
+        return Action::None;
+    }
+    int newFilter = filt;
+    if (in.left) newFilter = (filter_ + 2) % 3;
+    if (in.right) newFilter = (filter_ + 1) % 3;
+    if (newFilter >= 0 && newFilter != filter_) {
+        filter_ = newFilter;
+        focus_ = 0;
+        scroll_ = 0;
+        sound_ = MenuSound::Move;
+        return Action::None;
+    }
+    // Tick: confirm on the focused row, or a click on a row (installed rows have nothing to tick).
+    const int t = toggle >= 0 ? toggle : (in.confirm && !vis.empty() ? focus_ : -1);
+    if (t >= 0 && t < static_cast<int>(vis.size())) {
+        const size_t i = static_cast<size_t>(vis[static_cast<size_t>(t)]);
+        if (!rows_[i].installed) {
+            checked_[i] = !checked_[i];
+            sound_ = MenuSound::Confirm;
+        }
+        return Action::None;
+    }
+    if (sel) {  // Select all / Clear: every not-installed row in the list shown
+        bool any = false;
+        for (int v : vis) any = any || (!rows_[static_cast<size_t>(v)].installed && !checked_[static_cast<size_t>(v)]);
+        for (int v : vis)
+            if (!rows_[static_cast<size_t>(v)].installed) checked_[static_cast<size_t>(v)] = any;
+        sound_ = MenuSound::Confirm;
+        return Action::None;
+    }
+    if ((inst || all) && busy_.empty()) {
+        pending_.clear();
+        const std::string kind = tabs_[static_cast<size_t>(tab_)].kind;
+        for (size_t i = 0; i < rows_.size(); ++i)
+            if (!rows_[i].installed && (all ? inTab(rows_[i].kind, kind) : static_cast<bool>(checked_[i]))) pending_.push_back(rows_[i].id);
+        if (pending_.empty()) return Action::None;
+        sound_ = MenuSound::Confirm;
+        return Action::Install;
+    }
+    const int n = static_cast<int>(vis.size());
+    const int step = in.up ? -1 : in.down ? 1 : 0;
+    if (step != 0 && n > 0) {
+        const int before = focus_;
+        setFocus((focus_ + step + n) % n);
+        if (focus_ != before) { sound_ = MenuSound::Move; return Action::None; }
+    }
+    sound_ = hover;
+    return Action::None;
+}
+
+void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& lk = kit::look();
+    const TPL s = tpLayout(cv);
+    const std::string kind = tabs_.empty() ? std::string() : tabs_[static_cast<size_t>(tab_)].kind;
+    int total = 0;
+    const int have = installedIn(kind, &total);
+    const std::string tag = loading_ || rows_.empty() ? std::string() : std::to_string(have) + " / " + std::to_string(total) + " installed";
+    const bool layered = paneBegin(r, layer_, openAt_, s.f, Icon::Import, "Theme Packs", tag, 28);
+
+    if (loading_ || rows_.empty()) {
+        const float cy = s.f.body.cy();
+        const char* head = loading_ ? "Loading the pack list..." : "Could not load the pack list";
+        kit::icon(r, Icon::Cloud, s.f.win.cx(), cy - 16, 20, lk.textDim);
+        kit::text(r, head, s.f.win.cx(), cy - 2, kTitle, lk.text, kit::Align::Center, kit::Weight::Heavy);
+        if (!loading_)
+            kit::text(r, kit::fit(error_, kBody, s.f.body.w - 40), s.f.win.cx(), cy + 10, kBody, lk.textDim, kit::Align::Center);
+    } else {
+        // ---- kind tabs + filter
+        std::vector<kit::TabItem> items;
+        for (const Tab& t : tabs_) items.push_back({t.label, Icon::None});
+        tabRects_.clear();
+        kit::tabs(r, anim::id("tp.tabs"), s.strip, items, tab_, -1, &tabRects_, kSmall);
+        const Hits h = hits();
+        for (size_t i = 0; i < h.filters.size(); ++i) {
+            const bool on = static_cast<int>(i) == filter_;
+            const FRect& fr = h.filters[i];
+            kit::roundFill(r, fr, fr.h / 2, on ? lk.accent : kit::withAlpha(lk.panel, 0.6f));
+            kit::textMid(r, kFilters[i], fr.cx(), fr.y, fr.h, kSmall, on ? lk.accentText : lk.textDim, kit::Align::Center, kit::Weight::Bold);
+        }
+        // ---- rows
+        const std::vector<int> vis = shown();
+        const int n = static_cast<int>(vis.size());
+        if (n == 0) {
+            kit::text(r, filter_ == 1 ? "None installed yet: tick some and press Install." : "Everything here is installed!", s.list.cx(),
+                      s.list.y + 20, kBody, lk.textDim, kit::Align::Center);
+        }
+        const float sc = anim::ease(anim::id("tp.scroll"), scroll_, anim::kSnappy);
+        {
+            Clip clip(r, s.list.inset(-1, 0));
+            for (int k = 0; k < n; ++k) {
+                const FRect rc{s.list.x, s.list.y + (static_cast<float>(k) - sc) * s.rowH, s.list.w - 4, s.rowH - 2};
+                if (rc.b() < s.list.y - 2 || rc.y > s.list.b() + 2) continue;
+                const ThemePackRow& row = rows_[static_cast<size_t>(vis[static_cast<size_t>(k)])];
+                const bool foc = k == focus_, hov = k == hoverRow_, on = checked_[static_cast<size_t>(vis[static_cast<size_t>(k)])];
+                kit::roundFill(r, rc, kit::rCard, foc ? lk.hover : hov ? kit::withAlpha(lk.hover, 0.5f) : kit::withAlpha(lk.panel, 0.55f));
+                // The check mark (installed rows show a green tick and cannot be ticked).
+                const float bs = rc.h - 6;
+                const FRect box{rc.x + 4, rc.cy() - bs / 2, bs, bs};
+                if (row.installed) {
+                    kit::roundFill(r, box, 1.5f, kit::withAlpha(lk.ok, 0.25f));
+                    kit::icon(r, Icon::Check, box.cx(), box.cy(), bs * 0.8f, lk.ok, true);
+                } else {
+                    kit::roundFill(r, box, 1.5f, on ? lk.accent : lk.panelAlt);
+                    kit::roundFrame(r, box, 1.5f, 0.6f, on ? lk.accent : lk.border);
+                    if (on) kit::icon(r, Icon::Check, box.cx(), box.cy(), bs * 0.8f, lk.accentText, true);
+                }
+                // The pack's picture (downloaded with the list), then its name.
+                const float ps = rc.h - 2;
+                const FRect pic{box.r() + 4, rc.cy() - ps / 2, ps, ps};
+                kit::roundFill(r, pic, 1.5f, kit::withAlpha(lk.panelAlt, 0.8f));
+                drawIcon(r, row.id, pic);
+                const std::string right = row.installed ? std::string("Installed") : row.outdated ? "Update " + sizeText(row.size) : sizeText(row.size);
+                const float rw = kit::textW(right, kSmall, kit::Weight::Bold);
+                kit::textMid(r, right, rc.r() - 5, rc.y, rc.h, kSmall, row.installed ? lk.ok : lk.textDim, kit::Align::Right, kit::Weight::Bold);
+                kit::textMid(r, kit::fit(row.name, kBody, rc.r() - pic.r() - rw - 16, kit::Weight::Bold), pic.r() + 5, rc.y, rc.h, kBody, lk.text,
+                             kit::Align::Left, kit::Weight::Bold);
+            }
+            if (focus_ >= 0 && focus_ < n) {
+                rim_.to({s.list.x, s.list.y + (static_cast<float>(focus_) - sc) * s.rowH, s.list.w - 4, s.rowH - 2}, !rim_.shown());
+                rim_.draw(r, kit::rCard, cv.pixel);
+            }
+        }
+        // ---- the focused pack
+        if (s.wide && focus_ >= 0 && focus_ < n) {
+            const ThemePackRow& row = rows_[static_cast<size_t>(vis[static_cast<size_t>(focus_)])];
+            kit::panel(r, s.detail);
+            const FRect inr = s.detail.inset(8);
+            float y = inr.y;
+            sectionLabel(r, tabs_[static_cast<size_t>(tab_)].label, inr.x, y);
+            y += 10;
+            for (const std::string& l : wrapText(row.name, 8.0f, inr.w, kit::Weight::Heavy, 2)) {
+                kit::text(r, l, inr.x, y, 8.0f, lk.text, kit::Align::Left, kit::Weight::Heavy);
+                y += kit::lineH(8.0f);
+            }
+            y += 3;
+            std::vector<std::pair<std::string, kit::Argb>> chips;
+            chips.push_back({row.installed ? "Installed" : row.outdated ? "Update available" : "Not installed", row.installed ? lk.ok : lk.warn});
+            chips.push_back({sizeText(row.size), 0});
+            y = chipFlow(r, chips, inr.x, y, inr.w, true) + 4;
+            // The big picture: as wide as the panel allows, square (the icons are 96 x 96), leaving room for the text.
+            if (iconFor(r, row.id)) {
+                const float big = std::min({inr.w, inr.b() - y - 4 * kit::lineH(kSmall), 96.0f});
+                if (big >= 24) {
+                    const FRect pic{inr.x, y, big, big};
+                    kit::roundFill(r, pic.inset(-1), 2.0f, kit::withAlpha(lk.border, 0.6f));
+                    drawIcon(r, row.id, pic);
+                    y += big + 5;
+                }
+            }
+            for (const std::string& l : wrapText(row.description, kSmall, inr.w, kit::Weight::Regular, 5)) {
+                kit::text(r, l, inr.x, y, kSmall, lk.textSoft);
+                y += kit::lineH(kSmall) + 0.5f;
+            }
+            if (kind == "costume")
+                kit::text(r, kit::fit("Costumes are optional: levels play without them", kSmall, inr.w), inr.x, inr.b() - kit::lineH(kSmall),
+                          kSmall, lk.textDim);
+        }
+    }
+
+    // ---- footer
+    {
+        float left = s.f.foot.x + kEdge;
+        if (!error_.empty() && rows_.empty()) {
+            kit::button(r, anim::id("tp.retry"), s.retry, "Try again", true, bi(hoverBtn_ == 4, true), Icon::Reset);
+        } else if (!loading_) {
+            int nChecked = 0;
+            for (size_t i = 0; i < rows_.size(); ++i) nChecked += checked_[i] && !rows_[i].installed ? 1 : 0;
+            const bool idle = busy_.empty();
+            kit::button(r, anim::id("tp.all"), s.all, "Install all", false, bi(hoverBtn_ == 1, false, !idle || have == total), Icon::Import);
+            kit::button(r, anim::id("tp.select"), s.select, "Select all", false, bi(hoverBtn_ == 2, false), Icon::Check);
+            kit::button(r, anim::id("tp.install"), s.install, "Install (" + std::to_string(nChecked) + ")", true,
+                        bi(hoverBtn_ == 3, false, !idle || nChecked == 0), Icon::Import);
+            const float right = s.all.x - 8;
+            const std::string line = !busy_.empty() ? busy_
+                                                     : (cv.pixel ? Prompt::label(Prompt::Confirm) + " tick, " + Prompt::tabs() + " tabs"
+                                                                 : Prompt::label(Prompt::Confirm) + " to tick, " + Prompt::tabs() + " change tab");
+            kit::textMid(r, kit::fit(line, kSmall, right - left), left, s.f.foot.y, s.f.foot.h, kSmall, busy_.empty() ? lk.textDim : lk.accent,
+                         kit::Align::Left, kit::Weight::Bold);
+        }
     }
     paneEnd(r, layer_, layered, openAt_, s.f);
     kit::backButton(r, bi(hoverBtn_ == 0, false), s.f.compact);

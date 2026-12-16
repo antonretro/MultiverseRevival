@@ -87,20 +87,87 @@ def _tile_bytes(td, where):
     return raw
 
 
+_THEMES = ("Overworld", "Underground", "Castle", "Underwater", "CastleUnderwater", "ClassicSnow", "Mushroom", "Gray",
+           "GhostHouse", "AirShip", "Snow", "Athletic")  # engine/assets/Level.cpp resolveLegacyTheme
+
+
+def _theme(j):
+    """The stage's theme name the way the game resolves it: text, or a 2019 theme number (with ThemeSet)."""
+    v = j.get("Theme")
+    if v is None or isinstance(v, str):
+        return v or ""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise LevelCodeError("Level field Theme is not text.")
+    if isinstance(j.get("CustomThemeName"), str) and j["CustomThemeName"]:
+        return j["CustomThemeName"]
+    t = int(v)
+    s = j.get("ThemeSet")
+    if isinstance(s, int) and not isinstance(s, bool) and 1 <= s <= 8:
+        t = (-1, 0, 1, 2, 3, 8, 9, 10, 11)[s]
+    return _THEMES[t] if 0 <= t < len(_THEMES) else ""
+
+
+def _tile_ids(td, expected, where):
+    """Tile ids as 2-byte little-endian bytes, decoded exactly like engine/assets/Level.cpp loadLevel: 2019 run-length
+    ("2696x0,21x121"), Map v1.2 hex, base64(zlib) with 1 (v1.x) or 2 (v2.x) bytes per tile, v0.9 one character per
+    tile; MVR2 codes carry the bytes. The count must equal the level size (the game refuses anything else)."""
+    bad = LevelCodeError(f"The tile data in {where} is not valid.")
+    if expected > MAX_TILE_BYTES // 2:
+        raise bad
+    if isinstance(td, bytes):
+        raw = td  # MVR2 packs only the 2-bytes-per-tile form (game/levels/LevelCode.cpp)
+    elif isinstance(td, str):
+        if "x" in td and "," in td:  # run-length
+            ids = []
+            for part in td.split(","):
+                if "x" not in part:
+                    continue
+                c, _, t = part.partition("x")
+                try:
+                    c, t = int(c), int(t)
+                except ValueError:
+                    raise bad
+                if c < 0 or len(ids) + c > expected:
+                    raise LevelCodeError(f"{where}: the tile grid does not match the level size.")
+                ids.extend([t & 0xFFFF] * c)
+            raw = b"".join(i.to_bytes(2, "little") for i in ids)
+        elif len(td) == expected * 2 and all(ch in "0123456789abcdefABCDEF" for ch in td):  # hex
+            raw = bytes(b for k in range(expected) for b in (int(td[2 * k:2 * k + 2], 16), 0))
+        elif not td.startswith("eJ") and len(td) == expected:  # one character per tile
+            raw = bytes(b for ch in td for b in ((max(0, ord(ch) - 65) & 0xFFFF).to_bytes(2, "little")))
+        else:
+            try:
+                raw = _inflate_capped(base64.b64decode(td, validate=True), MAX_TILE_BYTES, "tile data")
+            except (ValueError, TypeError):
+                raise bad
+            if len(raw) == expected:  # Map v1.x: one byte per tile
+                raw = bytes(b for x in raw for b in (x, 0))
+    else:
+        raise LevelCodeError(f"The level has no tiles in {where}.")
+    if len(raw) != 2 * expected:
+        raise LevelCodeError(f"{where}: the tile grid does not match the level size.")
+    return raw
+
+
+def _pages(j, name, default, hi, where):
+    v = j.get(name)
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return default  # the game's integer(j, key, fallback): missing or not a number -> the default
+    v = int(v)
+    if not 1 <= v <= hi:
+        raise LevelCodeError(f"{where}: {name} is out of range.")
+    return v
+
+
 def _check_stage(j, where, depth, counts):
-    """Validates one stage (the level or a sub-stage); returns (tile bytes, width tiles, height tiles)."""
+    """Validates one stage (the level or a sub-stage) the way the game's loader reads it; returns (tile bytes, width
+    tiles, height tiles)."""
     if not isinstance(j, dict):
         raise LevelCodeError(f"{where} is not a level.")
-    raw = _tile_bytes(j.get("TileData"), where)
-    mp, mv = j.get("MaxPage"), j.get("MaxVerticalPage")
-    w = h = 0
-    if mp is not None or mv is not None:
-        for name, v, hi in (("MaxPage", mp, MAX_PAGES_W), ("MaxVerticalPage", mv, MAX_PAGES_H)):
-            if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= hi:
-                raise LevelCodeError(f"{where}: {name} is out of range.")
-        w, h = mp * 16, mv * 16
-        if len(raw) != 2 * w * h:
-            raise LevelCodeError(f"{where}: the tile grid does not match the level size.")
+    w = _pages(j, "MaxPage", 16, MAX_PAGES_W, where) * 16
+    h = _pages(j, "MaxVerticalPage", 1, MAX_PAGES_H, where) * 16
+    raw = _tile_ids(j.get("TileData"), w * h, where)
+    _theme(j)
     for k in OBJECT_LISTS:
         v = j.get(k)
         if v is None:
@@ -127,7 +194,10 @@ def _canonical(j):
             if v is None:
                 continue
             if k == "TileData":
-                out[k] = base64.b64encode(_tile_bytes(v, "tiles")).decode()
+                try:  # the same bytes in MVR1 (zlib text) and MVR2 (bytes) hash alike, as before
+                    out[k] = base64.b64encode(_tile_bytes(v, "tiles")).decode()
+                except LevelCodeError:  # an older tile encoding (run-length, hex, 1 byte per tile): kept as it is
+                    out[k] = v if isinstance(v, str) else base64.b64encode(v).decode() if isinstance(v, bytes) else v
             else:
                 out[str(k)] = _canonical(v)
         return out
@@ -182,7 +252,7 @@ def parse(text: str) -> LevelInfo:
         title=_text(j.get("Title"), "Title").strip() or "Untitled",
         creator=_text(j.get("Creator"), "Creator").strip(),
         game_theme=_text(j.get("GameTheme"), "GameTheme"),
-        theme=_text(j.get("Theme"), "Theme"),
+        theme=_theme(j),
         code=code,
         level_crc=f"{want:08x}",
         content_hash=hashlib.sha256(canon).hexdigest(),

@@ -15,6 +15,9 @@
 # Needs a desktop build first (build.bat); the Wii U part needs tools/build_wiiu.py's output. Intermediate files are
 # deleted as it goes (disk space). README.txt is generated in the release folder (tools/make_readme.py) and copied into each zip.
 #   powershell -ExecutionPolicy Bypass -File tools\make_release.ps1 [-Windows] [-Android] [-WiiU] [-N3DS] [-Wii] [-StageDir E:\mvr_build]
+# -Base (Beta 7): the base game with NO Nintendo data (tools/make_base_data.py), for GitHub Releases: the same file names
+# (MultiverseRevival-<ver>-<platform>.zip, Android .apk), SHA256SUMS.txt, and tools/check_base_release.py fails the run if any
+# package holds original data (path + content check) or a file is 2 GB or more. Nothing is published.
 # -StageDir: build the big intermediates (packed exe, Android pack / CMake / gradle output / temp, zips) on another
 # drive; finished files are then moved to -OutDir, or to -SpareOutDir when that would leave under 2.5 GB free there.
 param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS, [switch]$Wii,
@@ -37,7 +40,13 @@ param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS, [switch]
       [switch]$NoAddonPaks,
       # World-language fonts (OFL; never in git): Noto Sans CJK / Arabic and Unifont with their licence files. They are
       # copied into data\ours\Resources\Font (git-ignored) so every pak carries them; 3DS / Wii keep only Unifont.
-      [string]$FontDir = 'E:\mvr_fonts')
+      [string]$FontDir = 'E:\mvr_fonts',
+      # Beta 7 base game (no Nintendo assets): tools/make_base_data.py assembles a play folder (CandyArcade, Candy Nights,
+      # our sounds/songs + default.SF2, neoarc's menu songs, our Ours minus the pack files) and every package is made
+      # from it instead of -PlayFolder's Data. Styles, costumes and icons are Theme Packs.
+      [switch]$Base,
+      [string]$AudioDir = 'E:\mvr_audio',
+      [string]$LeaveOut = '')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $WiiBuild) { $WiiBuild = "$repo\build\wii" }
@@ -57,10 +66,23 @@ if (Test-Path $FontDir) {
 }
 # The Revival ability cards AbilityCard{Double,Long,Triple}Jump.png (Demo 2.1 art, Nintendo-derived, never in git): made into
 # data\ours from the play folder's Demo 2.1 data before any pak takes data\ours, so no package ships without them.
-$cardSrc = "$PlayFolder\Data\Demo 2.1"
-if (-not (Test-Path "$cardSrc\Resources\Sprite\AbilityFlag.sprite")) { throw "No $cardSrc\Resources\Sprite\AbilityFlag.sprite for the ability cards" }
-python -I "$repo\tools\make_ability_cards.py" $cardSrc - "$repo\data\ours\Resources\Sprite" | Out-Host
-if ($LASTEXITCODE) { throw 'make_ability_cards failed' }
+$oursDir = "$repo\data\ours"
+$originalPlay = $PlayFolder  # the original data (the base check compares against it)
+if ($Base) {
+    # No ability cards (Demo 2.1 art): the base game's data is assembled from known parts into a new folder.
+    $baseRoot = if ($StageDir) { $StageDir } else { 'E:\mvr_tmp' }
+    $basePlay = "$baseRoot\base_play_$(Get-Date -Format yyyyMMdd-HHmmss)"
+    $lo = if ($LeaveOut) { @('--leave-out', $LeaveOut) } else { @() }
+    python -I "$repo\tools\make_base_data.py" --play $PlayFolder --out $basePlay --audio $AudioDir @lo | Out-Host
+    if ($LASTEXITCODE) { throw 'make_base_data failed' }
+    $PlayFolder = $basePlay
+    $oursDir = "$basePlay\Ours"
+} else {
+    $cardSrc = "$PlayFolder\Data\Demo 2.1"
+    if (-not (Test-Path "$cardSrc\Resources\Sprite\AbilityFlag.sprite")) { throw "No $cardSrc\Resources\Sprite\AbilityFlag.sprite for the ability cards" }
+    python -I "$repo\tools\make_ability_cards.py" $cardSrc - "$repo\data\ours\Resources\Sprite" | Out-Host
+    if ($LASTEXITCODE) { throw 'make_ability_cards failed' }
+}
 if (-not ($Windows -or $Android -or $WiiU -or $N3DS -or $Wii)) {
     $Windows = $Android = $WiiU = $true
     $N3DS = Test-Path "$N3dsBuild\MultiverseRevival.cia"  # only when a 3DS build is there
@@ -75,6 +97,7 @@ foreach ($d in @($OutDir, $SpareOutDir)) {
     }
 }
 $names = @('README.txt')
+if ($Base) { $names += 'SHA256SUMS.txt' }
 if ($Windows) { $names += "MultiverseRevival-$tag-Windows.zip" }
 if ($Android) { $names += "MultiverseRevival-$tag-Android.apk" }
 if ($WiiU) { $names += "MultiverseRevival-$tag-WiiU.zip" }
@@ -141,7 +164,7 @@ function Publish($file) {
 
 if ($Windows) {
     $tmp = if ($StageDir) { "$StageDir\MultiverseRevival_release.exe" } else { "$repo\build\MultiverseRevival_release.exe" }
-    python -I "$repo\tools\make_pack.py" --exe "$WinBuild\MultiverseRevival.exe" --src $PlayFolder --ours "$repo\data\ours" --out $tmp @excludeArgs
+    python -I "$repo\tools\make_pack.py" --exe "$WinBuild\MultiverseRevival.exe" --src $PlayFolder --ours $oursDir --out $tmp @excludeArgs
     if ($LASTEXITCODE) { throw 'make_pack failed' }
     & "$WinBuild\mvr_vfs_check.exe" $tmp @addons | Select-Object -Last 1  # add-on folders are their own paks: not checked in the main one
     if ($LASTEXITCODE) { throw 'vfs check failed' }
@@ -164,7 +187,7 @@ if ($Android) {
     $apk = "$work\MultiverseRevival-$tag-Android.apk"
     $st = if ($StageDir) { "$StageDir\android" } else { '' }
     & "$PSScriptRoot\build_android.ps1" -Release -PlayFolder $PlayFolder -DataFolders $folders -Out $apk -StageDir $st `
-        -AddonFolders $addons -NoAddonPaks:$NoAddonPaks -PrebuiltLibs $AndroidLibs
+        -AddonFolders $addons -NoAddonPaks:$NoAddonPaks -PrebuiltLibs $AndroidLibs -OursDir $oursDir
     if (-not (Test-Path $apk)) { throw 'APK not built' }
     # Intermediates: the 1+ GB pack, CMake folders and gradle's output.
     if ($st) { Remove-Item $st -Recurse -Force -ErrorAction SilentlyContinue }
@@ -193,7 +216,7 @@ if ($WiiU) {
         $empty = "$wdir\empty.bin"
         [IO.File]::WriteAllBytes($empty, [byte[]]@())
         $pak = "$wdir\MultiverseRevival.pak"
-        python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --ours "$repo\data\ours" --out $pak @excludeArgs
+        python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --ours $oursDir --out $pak @excludeArgs
         if ($LASTEXITCODE) { throw 'make_pack (Wii U) failed' }
         $addonPaks = New-AddonPaks $wdir $PlayFolder $list
         # newlib on the Wii U's 32-bit CPU seeks with a 32-bit offset: a pak of 2 GB or more would not read past that point.
@@ -215,7 +238,7 @@ if ($N3DS) {
     # Always pack 3DS data into a single MultiverseRevival.pak (loose FAT32 files take 1-2 min/level on real 3DS hardware).
     $stage = "$N3dsBuild\stage"
     if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
-    python -I "$repo\tools\make_3ds_data.py" --folder $stage --play-folder $PlayFolder --ours "$repo\data\ours" --cache "$N3dsBuild\shrunk"
+    python -I "$repo\tools\make_3ds_data.py" --folder $stage --play-folder $PlayFolder --ours $oursDir --cache "$N3dsBuild\shrunk"
     if ($LASTEXITCODE) { throw 'make_3ds_data failed' }
     # 3DS: Unifont only (Noto CJK is ~20 MB a weight; the 3DS has 64 / 128 MB in all).
     $noto = "$stage\3ds\MultiverseRevival\Ours\Resources\Font\Noto"
@@ -254,7 +277,7 @@ if ($Wii) {
     $stage = "$WiiBuild\stage"
     if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
     # Same layout tool as the 3DS (no @2x partners), with the Wii's 1024x1024 texture limit and its own shrink cache.
-    python -I "$repo\tools\make_3ds_data.py" --folder $stage --play-folder $PlayFolder --ours "$repo\data\ours" `
+    python -I "$repo\tools\make_3ds_data.py" --folder $stage --play-folder $PlayFolder --ours $oursDir `
         --cache "$WiiBuild\shrunk" --max 1024x1024 --app apps/MultiverseRevival
     if ($LASTEXITCODE) { throw 'make_3ds_data (Wii) failed' }
     # Wii: Unifont only (88 MB of RAM in all).
@@ -278,4 +301,19 @@ if ($Wii) {
     } finally { $zip.Dispose() }
     $zipPath = Publish $zipPath
     "Wii: $zipPath ({0:N0} MB)" -f ((Get-Item $zipPath).Length / 1MB)
+}
+
+# Beta 7 base release (GitHub Releases: one release per version, every platform attached): no Nintendo-derived file in any
+# base package (path + content check, tools/check_base_release.py), every file under 2 GB, and SHA256SUMS.txt beside them.
+# A failure stops here: nothing is published by this script (the coordinator creates the release by hand).
+if ($Base) {
+    $outs = @(foreach ($d in @($OutDir, $SpareOutDir)) {
+        if (Test-Path $d) { Get-ChildItem $d -File | Where-Object { $_.Name -like "MultiverseRevival-$tag-*" } | ForEach-Object { $_.FullName } }
+    })
+    if (-not $outs) { throw 'No base release files to check' }
+    $sums = "$OutDir\SHA256SUMS.txt"
+    if (Test-Path $sums) { throw "$sums already exists (nothing is ever overwritten)" }
+    python -I "$repo\tools\check_base_release.py" --play $originalPlay --cache "$env:TEMP\mvr_base_check_cache.json" --sums $sums @outs | Out-Host
+    if ($LASTEXITCODE) { throw 'Base release check FAILED: original (Nintendo-derived) data in a base package; see the list above' }
+    "Base release ready for GitHub: $($outs.Count) file(s) + $sums"
 }

@@ -1,11 +1,15 @@
 #include "game/levels/OnlineStageService.h"
+#include <ctime>
 #include <cctype>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include "engine/assets/Codec.h"
 #include "engine/net/Http.h"
+#include "game/levels/JsonGet.h"
 #include "game/levels/LevelCode.h"
+#include "game/levels/LevelLibrary.h"
 #include "game/levels/ServerList.h"
 
 namespace mvr {
@@ -62,18 +66,18 @@ bool OnlineStageService::parseMeta(const json& l, StageMeta& s) {
     const int64_t id = l["id"].get<int64_t>();
     s.id = std::to_string(id);
     s.updatedId = id;  // ids rise with every upload: "Uploaded time" sorts by it
-    s.title = l.value("title", std::string("Untitled"));
-    s.creator = l.value("creator", std::string());
-    s.comment = l.value("description", std::string());
-    s.style = l.value("game_theme", std::string());
-    s.theme = l.value("theme", std::string());
-    s.shareCode = l.value("code", std::string());
-    s.hasPicture = l.value("has_thumb", false);
-    s.creatorIcon = l.value("creator_icon", std::string());
+    s.title = jget(l, "title", std::string("Untitled"));
+    s.creator = jget(l, "creator", std::string());
+    s.comment = jget(l, "description", std::string());
+    s.style = jget(l, "game_theme", std::string());
+    s.theme = jget(l, "theme", std::string());
+    s.shareCode = jget(l, "code", std::string());
+    s.hasPicture = jget(l, "has_thumb", false);
+    s.creatorIcon = jget(l, "creator_icon", std::string());
     if (l.contains("creator_bg") && l["creator_bg"].is_number_integer()) s.creatorBg = static_cast<uint32_t>(l["creator_bg"].get<int64_t>());
-    s.likes = l.value("likes", 0);
-    s.downloads = l.value("downloads", 0);
-    s.revision = l.value("version", 1);
+    s.likes = jget(l, "likes", 0);
+    s.downloads = jget(l, "downloads", 0);
+    s.revision = jget(l, "version", 1);
     if (l.contains("created") && l["created"].is_number()) s.uploaded = static_cast<int64_t>(l["created"].get<double>());
     return true;
 }
@@ -130,6 +134,110 @@ bool OnlineStageService::fetchList(std::vector<StageMeta>& out, std::string& err
     return true;
 }
 
+bool OnlineStageService::parseStagePacks(const std::string& text, std::vector<OnlinePack>& out) {
+    const json j = json::parse(text, nullptr, false);
+    if (!j.is_object() || !j.contains("stagepacks") || !j["stagepacks"].is_array()) return false;
+    for (const json& p : j["stagepacks"]) {
+        if (!p.is_object() || !p.contains("id") || !p["id"].is_number_integer()) continue;
+        OnlinePack o;
+        o.id = p["id"].get<int>();
+        o.name = jget(p, "name", std::string());
+        o.creator = jget(p, "creator", std::string());
+        o.description = jget(p, "description", std::string());
+        o.levels = jget(p, "levels", 0);
+        o.downloads = jget(p, "downloads", 0);
+        o.official = jget(p, "official", false);
+        if (p.contains("thumb_level") && p["thumb_level"].is_number_integer()) o.thumbLevel = p["thumb_level"].get<int>();
+        if (p.contains("styles") && p["styles"].is_array())
+            for (const json& s : p["styles"])
+                if (s.is_string()) o.styles.push_back(s.get<std::string>());
+        if (o.name.empty() || o.levels <= 0) continue;
+        out.push_back(std::move(o));
+    }
+    return true;
+}
+
+bool OnlineStageService::fetchStagePacks(std::vector<OnlinePack>& out, std::string& error) {
+    out.clear();
+    const Reply r = call("GET", "/api/stagepacks?sort=new&limit=100", "", false);
+    if (!r.ok) { error = r.error; return false; }
+    if (!parseStagePacks(r.text, out)) { error = "The level server sent something unexpected."; return false; }
+    return true;
+}
+
+bool OnlineStageService::installStagePack(int id, const std::string& myDir, const std::function<void(int, int)>& progress,
+                                          std::string& outDir, std::string& error) {
+    const Reply r = call("GET", "/api/stagepacks/" + std::to_string(id) + "?install=1", "", true);
+    if (!r.ok) { error = r.error; return false; }
+    const json& stages = r.body.contains("stages") && r.body["stages"].is_array() ? r.body["stages"] : json::array();
+    if (stages.empty()) { error = "That stage pack has no levels right now."; return false; }
+    std::string name = sanitizeLevelName(jget(r.body, "name", std::string()));
+    if (name.empty()) name = "Stage Pack " + std::to_string(id);
+    // The folder (Beta 7 review): never wipe a folder that is not this same server pack installed before. A pack named
+    // like the player's own pack, or like a reserved folder ("Downloaded"), gets "Name (2)", "Name (3)"...
+    std::string low = name;
+    for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (low == "downloaded" || name.front() == '.') name = "Stage Pack " + name;
+    auto sameInstall = [id](const fs::path& d) {
+        std::ifstream f(d / "StagePack.json", std::ios::binary);
+        if (!f) return false;
+        const json pj = json::parse(f, nullptr, false);
+        return jget(pj, "ServerPackId", 0) == id;
+    };
+    fs::path dir = fs::path(myDir) / name;
+    for (int n = 2;; ++n) {
+        std::error_code e0;
+        if (!fs::exists(dir, e0) || sameInstall(dir)) break;
+        if (n > 999) { error = "Too many folders named " + name + "."; return false; }
+        dir = fs::path(myDir) / (name + " (" + std::to_string(n) + ")");
+    }
+    const fs::path part = fs::path(myDir) / (".installing " + std::to_string(id));  // nothing half-done shows in the list
+    std::error_code ec;
+    fs::remove_all(part, ec);
+    fs::create_directories(part, ec);
+    if (ec) { error = "Could not make the folder: " + ec.message(); return false; }
+    json order = json::array();
+    const int total = static_cast<int>(stages.size());
+    for (int i = 0; i < total; ++i) {
+        if (progress) progress(i, total);
+        const json& s = stages[static_cast<size_t>(i)];
+        if (!s.is_object() || !s.contains("id") || !s["id"].is_number_integer()) continue;
+        const Reply c = call("GET", "/api/levels/" + std::to_string(s["id"].get<int>()) + "/code", "", false);
+        if (!c.ok) { error = c.error; fs::remove_all(part, ec); return false; }
+        const DecodedLevelCode d = decodeLevelCode(c.text);
+        if (!d.ok) { error = "A level in that pack is damaged: " + d.error; fs::remove_all(part, ec); return false; }
+        char num[8];
+        std::snprintf(num, sizeof num, "%02d ", i + 1);
+        std::string title = sanitizeLevelName(jget(s, "title", std::string()));
+        const std::string stem = num + (title.empty() ? std::string("Stage") : title);
+        std::ofstream f(part / (stem + ".sfmb_map"), std::ios::binary | std::ios::trunc);
+        f.write(reinterpret_cast<const char*>(d.file.data()), static_cast<std::streamsize>(d.file.size()));
+        if (!f) { error = "Could not save the stage pack (disk full?)."; fs::remove_all(part, ec); return false; }
+        order.push_back(stem);
+    }
+    if (progress) progress(total, total);
+    // The pack file the original reads (plain JSON, as v7.8 / 2019 "StagePack.json") plus our play order.
+    json pj = {{"Name", jget(r.body, "name", name)}, {"Creator", jget(r.body, "creator", std::string())},
+               {"InitialStage", order.empty() ? std::string() : order[0].get<std::string>()}, {"Stages", order},
+               {"ServerPackId", id}};
+    {
+        std::ofstream f(part / "StagePack.json", std::ios::binary | std::ios::trunc);
+        f << pj.dump(1, '\t');
+        if (!f) { error = "Could not save the stage pack."; fs::remove_all(part, ec); return false; }
+    }
+    // This pack's own earlier install (see the folder choice above) may hold the player's edits (review): it is kept, moved
+    // aside as ".backup <name> <time>" (dot folders never show in the lists), never deleted.
+    if (std::error_code e1; fs::exists(dir, e1)) {
+        const fs::path bak = fs::path(myDir) / (".backup " + dir.filename().string() + " " + std::to_string(std::time(nullptr)));
+        fs::rename(dir, bak, ec);
+        if (ec) { error = "Could not keep the old copy of the pack: " + ec.message(); fs::remove_all(part, ec); return false; }
+    }
+    fs::rename(part, dir, ec);
+    if (ec) { error = "Could not finish the install: " + ec.message(); fs::remove_all(part, ec); return false; }
+    outDir = dir.string();
+    return true;
+}
+
 bool OnlineStageService::download(const StageMeta& stage, const std::string& destDir, std::string& outPath, std::string& error) {
     const Reply r = call("GET", "/api/levels/" + stage.id + "/code", "", false);
     if (!r.ok) { error = r.error; return false; }
@@ -151,7 +259,7 @@ bool OnlineStageService::download(const StageMeta& stage, const std::string& des
 bool OnlineStageService::like(const StageMeta& stage, int& newCount, std::string& error) {
     const Reply r = call("POST", "/api/levels/" + stage.id + "/like", "", true);
     if (!r.ok) { error = r.error; return false; }
-    newCount = r.body.value("likes", stage.likes);
+    newCount = jget(r.body, "likes", stage.likes);
     return true;
 }
 
@@ -163,6 +271,25 @@ bool OnlineStageService::rate(const StageMeta&, int, double&, std::string& error
 bool OnlineStageService::report(const StageMeta& stage, const std::string& kind, const std::string& reason, std::string& error) {
     const Reply r = call("POST", "/api/levels/" + stage.id + "/report", json{{"kind", kind}, {"reason", reason}}.dump(), true);
     if (!r.ok) { error = r.error; return false; }
+    return true;
+}
+
+bool OnlineStageService::uploadStagePack(const std::string& name, const std::vector<PackLevelKey>& levels, int& id, std::string& message) {
+    json lv = json::array();
+    for (const PackLevelKey& k : levels) lv.push_back({{"code", k.code}, {"edit_key", k.editKey}});
+    json body = {{"name", name}, {"levels", lv}};
+    {
+        std::lock_guard<std::mutex> lock(creatorMu_);
+        if (!playerName_.empty()) body["player_name"] = playerName_;
+    }
+    const Reply r = call("POST", "/api/stagepacks", body.dump(), true);
+    if (!r.ok) {
+        message = r.error;
+        return false;
+    }
+    id = jget(r.body, "id", 0);
+    message = jget(r.body, "status", std::string()) == "pending" ? "Uploaded! Waiting for approval - it appears in Find a stage pack once approved."
+                                                                 : "Uploaded! It is in Find a stage pack now.";
     return true;
 }
 
@@ -191,11 +318,11 @@ bool OnlineStageService::upload(const UploadRequest& req, UploadResult& out) {
     const Reply r = call("POST", update ? "/api/levels/" + std::to_string(req.updateId) + "/update" : "/api/levels", body.dump(), true);
     if (!r.ok) { out.message = r.error; return false; }
     out.ok = true;
-    out.id = r.body.value("id", int64_t{0});
-    out.shareCode = r.body.value("code", std::string());
-    out.editKey = r.body.value("edit_key", std::string());
-    out.status = r.body.value("status", std::string());
-    out.version = r.body.value("version", 1);
+    out.id = jget(r.body, "id", int64_t{0});
+    out.shareCode = jget(r.body, "code", std::string());
+    out.editKey = jget(r.body, "edit_key", std::string());
+    out.status = jget(r.body, "status", std::string());
+    out.version = jget(r.body, "version", 1);
     // Beta 5 (Anthony): say plainly that a new level waits for a moderator, or the player thinks nothing happened.
     if (out.status == "pending")
         out.message = std::string(update ? "Updated" : "Uploaded") + "! Waiting for approval - it appears in Online once approved. Code " +

@@ -35,6 +35,7 @@
 #include "engine/ui/Loading.h"
 #include "game/ui/MenuPane.h"
 #include "game/ui/TextPromptDialog.h"
+#include "game/levels/PackMaker.h"
 
 namespace mvr {
 
@@ -508,6 +509,36 @@ void Editor::save(bool askName, std::function<void()> then) {
     });
 }
 
+// Save to stage pack (Beta 7; the original editor's "ForStagePack"): saves the level, then asks for a pack name. An existing
+// pack of that name in MyLevels gets a copy of the level as its last stage; a new name makes the pack. Reorder, remove and
+// Upload are on the Stage Pack screen (Edit pack).
+void Editor::saveToStagePack() {
+    save(false, [this] {
+        const std::string level = viewer_.currentFile();
+        if (level.empty()) return;
+        std::string last;
+        for (const packmaker::MyPack& p : packmaker::list(saveDir_))
+            if (p.serverId == 0) last = p.name;  // a default to type over: one of the player's own packs
+        prompt("Stage pack name", last, [this, level](const std::string& typed) {
+            if (typed.empty()) return;
+            std::string dir, error;
+            for (const packmaker::MyPack& p : packmaker::list(saveDir_))
+                if (p.serverId == 0 && (p.name == typed || fs::path(p.dir).filename().string() == typed)) dir = p.dir;
+            const bool made = dir.empty();
+            if (made && !packmaker::create(saveDir_, typed, viewer_.levelData().value("Creator", std::string()), dir, error)) {
+                toast(error);
+                return;
+            }
+            if (!packmaker::addLevel(dir, level, error)) {
+                toast(error);
+                return;
+            }
+            const size_t n = packmaker::load(dir).stages.size();
+            toast(std::string(made ? "New stage pack " : "Added to ") + "\"" + typed + "\": " + std::to_string(n) + (n == 1 ? " stage" : " stages"));
+        });
+    });
+}
+
 // Save as: a name taken by a level of any kind in MyLevels (an .mmr, or a legacy .sfmb_map / .map that the new .mmr would
 // hide) that is NOT the open level gets a free "<name> (2)" instead (#122 review: an unrelated Foo.sfmb_map vanished behind
 // a new Foo.mmr). The open level's own name (its .mmr, or the legacy file it was opened from) is kept: that is a save.
@@ -886,6 +917,7 @@ void Editor::command(const std::string& id) {
         mode_ = Mode::Open;
     } else if (id == "save") save(false);
     else if (id == "saveas") save(true);
+    else if (id == "savepack") saveToStagePack();
     else if (id == "import") importLevel();
     else if (id == "export") exportLevel();
     else if (id == "exportclassic") exportClassic();

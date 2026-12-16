@@ -5,11 +5,13 @@
 #include <SDL_image.h>
 #include <miniz.h>
 #include <algorithm>
+#include <map>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -58,13 +60,18 @@ struct Pack {
     std::unordered_map<std::string, File> files;  // lower-case relative path -> blob
     std::unordered_map<std::string, std::vector<Child>> dirs;  // lower-case relative folder ("" = base) -> children
     std::unordered_set<std::string> knownDirs{""};  // folders already listed in their parent (across all packs)
+    int missingLinks = 0;  // link entries (method 2) whose target no earlier pack had
     std::unordered_map<std::string, size_t> childAt;  // file key -> its entry in dirs[parent] (an add-on replacing it: O(1))
-    // The index is read without a lock once loader threads run, so packs are mounted only on the thread that called
-    // mountSelf (the main thread, before any loader starts); mount() from another thread is refused.
+    // Packs are mounted only on the thread that called mountSelf (the main thread); mount() from another thread is
+    // refused. Beta 7 mounts downloaded theme packs while loader threads (texture prefetch, audio) read the index, so
+    // every index read holds `idx` shared and a mount holds it exclusive (files / dirs rehash, sources can reallocate).
     std::thread::id owner;
     bool ownerSet = false;
+    std::shared_mutex idx;
 };
 Pack& pack() { static Pack p; return p; }
+using ReadLock = std::shared_lock<std::shared_mutex>;
+using WriteLock = std::unique_lock<std::shared_mutex>;
 
 std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -163,7 +170,8 @@ template <class T> T rd(const uint8_t*& p) { return readLEAdvance<T>(p); }
 
 namespace {
 // Reads the footer + index through `readAt` (offset, buffer, bytes) and fills the pack's tables.
-template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::string& name, uint16_t src) {
+template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::string& name, uint16_t src,
+                                       const std::string& onlyPrefix = std::string(), const fs::path& diskBase = fs::path()) {
     Pack& pk = pack();
     if (size < kFooter) return false;
     uint8_t foot[kFooter];
@@ -178,6 +186,8 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
     const uint32_t count = rd<uint32_t>(p);
     pk.files.reserve(pk.files.size() + count);
     pk.dirs[""];
+    uint32_t added = 0;
+    std::map<std::string, bool> onDisk;  // fill-only: "data/<x>" -> that folder exists loose next to the game
     for (uint32_t i = 0; i < count && p < end; ++i) {
         const uint16_t len = rd<uint16_t>(p);
         const std::string rel(reinterpret_cast<const char*>(p), len);
@@ -188,17 +198,50 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
         fl.raw = rd<uint64_t>(p);
         fl.method = rd<uint8_t>(p);
         fl.src = src;
+        // Only part of the pack (Beta 7: a Beta 6 exe's Data/ folders, never its Ours/ over the new game's own files).
+        if (!onlyPrefix.empty()) {
+            const std::string k = lower(rel);
+            if (k.rfind(onlyPrefix, 0) != 0) continue;
+            // Fill-only (Beta 7 review): an old pack only adds what nothing else has. A path an earlier pack has, or a
+            // whole Data/<X> folder that is loose on disk next to the game, stays the newer copy's.
+            if (pk.files.count(k)) continue;
+            const size_t s1 = rel.find('/'), s2 = s1 == std::string::npos ? s1 : rel.find('/', s1 + 1);
+            if (s2 != std::string::npos && !diskBase.empty()) {
+                const std::string top = k.substr(0, s2);
+                auto it = onDisk.find(top);
+                if (it == onDisk.end()) {
+                    std::error_code ec;
+                    it = onDisk.emplace(top, fs::is_directory(diskBase / fs::u8path(rel.substr(0, s2)), ec)).first;
+                }
+                if (it->second) continue;
+            }
+        }
+        if (fl.method == 2) {
+            // A link (Beta 7 theme packs, tools/make_theme_packs.py): the blob is the UTF-8 path of a file an EARLIER mounted
+            // pack has (MarioCore), with the same bytes. It becomes that file's entry under this path, so folders, listings
+            // and sizes work exactly as for a real file and no bytes are stored twice. A missing target leaves the path out.
+            std::string target(static_cast<size_t>(std::min<uint64_t>(fl.stored, 1024)), '\0');
+            if (fl.stored == 0 || fl.stored > 1024 || !readAt(fl.off, target.data(), target.size())) continue;
+            auto to = pk.files.find(lower(target));
+            if (to == pk.files.end()) {
+                ++pk.missingLinks;
+                continue;
+            }
+            fl = to->second;
+        }
         const std::string key = lower(rel);
         size_t slash = rel.rfind('/');
         std::string parent = slash == std::string::npos ? "" : key.substr(0, slash);
         const std::string leaf = slash == std::string::npos ? rel : rel.substr(slash + 1);
         if (auto old = pk.files.find(key); old != pk.files.end()) {  // an add-on replacing a file: same folder entry, new size
             old->second = fl;
+            ++added;
             if (auto at = pk.childAt.find(key); at != pk.childAt.end())
                 pk.dirs[parent][at->second].size = static_cast<int64_t>(fl.raw);
             continue;
         }
         pk.files[key] = fl;
+        ++added;
         // Register the file in its folder and every folder up to the base (once each, across all packs).
         std::vector<Child>& siblings = pk.dirs[parent];
         pk.childAt[key] = siblings.size();
@@ -211,12 +254,12 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
             parent = up;
         }
     }
-    SDL_Log("vfs: %u packed files mounted from %s", count, name.c_str());
+    SDL_Log("vfs: %u of %u packed files mounted from %s", added, count, name.c_str());
     return true;
 }
 }  // namespace
 
-bool mount(const fs::path& file, const fs::path& base) {
+bool mount(const fs::path& file, const fs::path& base, const std::string& onlyPrefix) {
     Pack& pk = pack();
     if (pk.ownerSet && pk.owner != std::this_thread::get_id()) {
         SDL_Log("vfs: %s not mounted: packs are mounted only on the thread that called mountSelf", file.string().c_str());
@@ -240,7 +283,8 @@ bool mount(const fs::path& file, const fs::path& base) {
         f.seekg(static_cast<std::streamoff>(off));
         return static_cast<bool>(f.read(static_cast<char*>(dst), static_cast<std::streamsize>(n)));
     };
-    if (!mountWith(readAt, size, file.string(), static_cast<uint16_t>(pk.sources.size()))) return false;
+    WriteLock lock(pk.idx);  // loader threads may be reading the index (Beta 7 runtime mounts)
+    if (!mountWith(readAt, size, file.string(), static_cast<uint16_t>(pk.sources.size()), lower(onlyPrefix), base)) return false;
     pk.sources.push_back(std::move(src));
     pk.baseKey = b;
     pk.on = true;
@@ -265,7 +309,16 @@ int mountAddons(const fs::path& dir, const fs::path& base) {
     return mounted;
 }
 
-int addonCount() { return pack().sources.size() > 1 ? static_cast<int>(pack().sources.size()) - 1 : 0; }
+int missingLinks() { ReadLock l(pack().idx); return pack().missingLinks; }
+
+int addonCount() { ReadLock l(pack().idx); return pack().sources.size() > 1 ? static_cast<int>(pack().sources.size()) - 1 : 0; }
+
+std::vector<std::string> mountedFiles() {
+    ReadLock l(pack().idx);
+    std::vector<std::string> out;
+    for (const auto& s : pack().sources) out.push_back(s->name);
+    return out;
+}
 
 bool mountSelf() {
     if (pack().tried) return pack().on;
@@ -321,6 +374,7 @@ bool mountSelf() {
         auto readAt = [rw](uint64_t off, void* dst, size_t n) {
             return SDL_RWseek(rw, static_cast<Sint64>(off), RW_SEEK_SET) >= 0 && SDL_RWread(rw, dst, 1, n) == n;
         };
+        WriteLock lock(pk.idx);
         if (!mountWith(readAt, SDL_RWsize(rw), "assets/" + asset, static_cast<uint16_t>(pk.sources.size()))) {
             SDL_RWclose(rw);
             return false;
@@ -384,7 +438,7 @@ bool mountSelf() {
 #endif
 }
 
-bool mounted() { return pack().on; }
+bool mounted() { ReadLock l(pack().idx); return pack().on; }
 
 #ifdef __WII__
 static std::string& wiiAppDirRef() { static std::string d; return d; }
@@ -398,7 +452,7 @@ void setWiiAppDir(const char* argv0) {
     wiiAppDirRef() = s.substr(0, slash + 1);
 }
 #endif
-size_t packFileCount() { return pack().files.size(); }
+size_t packFileCount() { ReadLock l(pack().idx); return pack().files.size(); }
 
 std::string baseDir() {
     static const std::string dir = [] {
@@ -507,7 +561,10 @@ static const fs::path& redirected(const fs::path& p) {
 bool exists(const fs::path& path) {
     loading::pump();  // b6-loadfix: a new style's first level checks thousands of paths (StyleCatalog): the card keeps moving
     const fs::path& p = redirected(path);
-    if (packFile(p) || packDir(p)) return true;
+    {
+        ReadLock l(pack().idx);
+        if (packFile(p) || packDir(p)) return true;
+    }
 #ifdef __3DS__
     return sdKind(p) != 0;
 #endif
@@ -516,7 +573,10 @@ bool exists(const fs::path& path) {
 }
 
 bool isDir(const fs::path& p) {
-    if (packDir(p)) return true;
+    {
+        ReadLock l(pack().idx);
+        if (packDir(p)) return true;
+    }
 #ifdef __3DS__
     return sdKind(p) == 2;
 #endif
@@ -526,7 +586,10 @@ bool isDir(const fs::path& p) {
 
 bool isFile(const fs::path& path) {
     const fs::path& p = redirected(path);
-    if (packFile(p)) return true;
+    {
+        ReadLock l(pack().idx);
+        if (packFile(p)) return true;
+    }
 #ifdef __3DS__
     return sdKind(p) == 1;
 #endif
@@ -537,7 +600,10 @@ bool isFile(const fs::path& path) {
 int64_t fileSize(const fs::path& path) {
     loading::pump();  // b6-loadfix (see exists)
     const fs::path& p = redirected(path);
-    if (const File* f = packFile(p)) return static_cast<int64_t>(f->raw);
+    {
+        ReadLock l(pack().idx);
+        if (const File* f = packFile(p)) return static_cast<int64_t>(f->raw);
+    }
     std::error_code ec;
     const auto n = fs::file_size(p, ec);
     return ec ? -1 : static_cast<int64_t>(n);
@@ -546,7 +612,10 @@ int64_t fileSize(const fs::path& path) {
 bool read(const fs::path& path, std::vector<uint8_t>& out) {
     loading::pump();  // b6-loadfix: a level load reads many files on the main thread; its loading card keeps moving (no-op otherwise)
     const fs::path& p = redirected(path);
-    if (const File* f = packFile(p)) return readPack(*f, out);
+    {
+        ReadLock l(pack().idx);  // held while the File entry and its source are used
+        if (const File* f = packFile(p)) return readPack(*f, out);
+    }
     std::ifstream f(p, std::ios::binary);
     if (!f) return false;
     out.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
@@ -562,7 +631,12 @@ bool readText(const fs::path& p, std::string& out) {
 
 SDL_RWops* openRW(const fs::path& path) {
     const fs::path& p = redirected(path);
-    if (!packFile(p)) return SDL_RWFromFile(p.string().c_str(), "rb");
+    bool inPack;
+    {
+        ReadLock l(pack().idx);  // released before read() takes it again (no nested shared locks)
+        inPack = packFile(p) != nullptr;
+    }
+    if (!inPack) return SDL_RWFromFile(p.string().c_str(), "rb");
     std::vector<uint8_t> b;
     if (!read(p, b)) return nullptr;
     void* mem = SDL_malloc(b.empty() ? 1 : b.size());
@@ -660,12 +734,15 @@ static std::vector<Entry> listUncached(const fs::path& dir) {
     std::vector<Entry> out;
     std::unordered_set<std::string> names;
     std::string k;
-    if (keyOf(dir, k))
-        if (auto it = pack().dirs.find(k); it != pack().dirs.end())
-            for (const Child& c : it->second) {
-                out.push_back({dir / c.name, c.dir, c.size});
-                names.insert(lower(c.name));
-            }
+    {
+        ReadLock l(pack().idx);
+        if (keyOf(dir, k))
+            if (auto it = pack().dirs.find(k); it != pack().dirs.end())
+                for (const Child& c : it->second) {
+                    out.push_back({dir / c.name, c.dir, c.size});
+                    names.insert(lower(c.name));
+                }
+    }
     std::error_code ec;
     for (fs::directory_iterator d(dir, ec), end; !ec && d != end; d.increment(ec)) {
         const std::string n = d->path().filename().string();
