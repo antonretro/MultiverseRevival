@@ -394,6 +394,7 @@ public:
     void openStyleSample(const std::string& style, const std::string& theme = "") { loadPreviewStage(style, theme.empty() ? previewThemes(style).front() : theme); }  // theme: dev shots (MVR_SHOT_THEME)
     void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
     bool styleHasBanner(Hud::Banner b) const { return styleHud_.hasOwnBanner(b); }  // else ResultBanner draws letters
+    unsigned hudLetterOutlineForTests() const { return styleHud_.letterOutline(); }  // row 160: the words' outline colour
     // The HUD's bottom status bar height (HUD units) while renderHud draws one (SMB3 / SMA4 per-game look), else 0. The app
     // puts it in ScreenLayout::bottomBarUnits before each world pass, so the view ends above the bar (bug #114).
     int hudBottomBarUnits() const {
@@ -466,6 +467,7 @@ public:
     const std::vector<std::string>& styleSpriteDirs() const { return styleSpriteDirs_; }
     const std::string& themeName() const { return level_.theme; }
     const std::string& styleName() const { return level_.gameTheme; }
+    uint64_t texturesGeneration() const { return texturesGen_; }  // bumps when the style's textures are replaced (caches key on it)
     const std::vector<std::string>& dataDirs() const { return dataDirs_; }
     // Editor "Hide from screen": skip drawing tiles / objects.
     void setHidden(bool tiles, bool objects) { hideTiles_ = tiles; hideObjects_ = objects; }
@@ -550,6 +552,18 @@ public:
     void saveLevelJson(const std::string& path);
     // Draws tile `id` from the open theme's tile sheet at screen (x, y) (16x16); false if the sheet lacks it.
     bool drawTile(uint16_t id, int x, int y);
+    // A palette icon sample of a tile platform (1013 Island, 1019 Mushroom Island ...): its cells as the game builds them, 3 wide
+    // and 2 tall at the stage's top-left (Beta 6.5 row 154: the icon is the platform's own art). Empty for other types.
+    std::vector<struct PlatformCell> platformIconCells(int type) const;
+    // Beta 6.5 row 159 (platform art = icon): Lift 6003, Sky Lift 6010, Boss Bridge 6005 and River Bridge 1016 draw the style's
+    // own MapObject frames / tiles. A pack whose DesignPalette cell shows other art (fan NSMBW: blue squares for its cyan-ball
+    // Sky Lift, a fence for its orange River Bridge, pillars for its blue Boss Bridge) gets the icon from the drawn art instead.
+    // `cell`: the 32 x 32 ARGB8888 palette cell. True when under half of its colours are in the drawn art, or under half of
+    // the art's colours in it (a redrawn but faithful icon, like the fan NSMBW yellow Lift, keeps its cell).
+    bool platformIconFromArt(int type, const std::vector<uint32_t>& cell);
+    // That icon: the MapObject frames (Lift 8 9 10, Sky Lift / Boss Bridge their piece x3) side by side, fitted in a `size`
+    // square at (x, y) (size <= 0: at 1x from (x, y)). River Bridge uses platformIconCells. False when the sheet lacks the frames.
+    bool drawPlatformArtIcon(int type, float x, float y, float size);
     // A tile the level's own sheet has no picture for (a blank cell, or an id past the sheet's end like the Marimba Block
     // 256 in a 16-row sheet): the first sheet in the fallback chain that has one (Anthony: "do they have Wii? then just
     // use them"). NSMB family (NSMBU, NSMBWii, NSMBR, NSMB): the sibling styles in that order, then the shared Demo 2.1 /
@@ -1701,7 +1715,8 @@ private:
     PlatformState plat_;
     static bool isPlatformObject(const std::string& group, int type);
     void addPlatformCells(const nlohmann::json& o);
-    std::vector<struct PlatformCell> platformCellsOf(const nlohmann::json& o) const;  // game/objects/Platforms.h, no side effects
+    // game/objects/Platforms.h, no side effects. blankGrid: against an empty 16-tall stage, not this level's tiles (icons).
+    std::vector<struct PlatformCell> platformCellsOf(const nlohmann::json& o, bool blankGrid = false) const;
     void spawnPlatforms();
     void updatePlatforms();  // after Mario's tick: lifts move, carry him and catch him from above
     void drawPlatforms(int cx, int cy);

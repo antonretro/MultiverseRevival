@@ -135,6 +135,7 @@ public:
     }
     bool collectable() const { return (kind_ != Kind::Coin || placed_) && state_ == State::Active; }
     int frame(uint64_t tick) const;  // frame in Item.sprite
+    int age() const { return timer_; }  // ticks since it appeared (the I_ sheets' own clock, 2.1 item +0xe8 [I])
     // The level's item type it came from (e.g. 2800 Mystery shroom / 2801+N a set costume: a Kind::Mushroom that
     // gives a costume, game/player/Costume.h). 0 = not set.
     void setType(int type) { type_ = type; }

@@ -65,16 +65,17 @@ void Hud::setLetterTreatment(HudTreatment t) { gLetters = t; }
 HudTreatment Hud::letterTreatment() { return gLetters; }
 HudTreatment Hud::treatment() { return gTreatment; }
 
-void Hud::letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb) {
+void Hud::letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb,
+                  unsigned outlineArgb) {
     using S = BitmapFont::Style;
     switch (gLetters) {
     case HudTreatment::None: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Plain); break;
     case HudTreatment::Shadow: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Shadow); break;
     case HudTreatment::OutlineShadow:
         font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Shadow);
-        font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline);
+        font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline, outlineArgb);
         break;
-    default: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline); break;
+    default: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Outline, outlineArgb); break;
     }
 }
 
@@ -108,14 +109,14 @@ void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, uns
 }
 
 void Hud::text(SDL_Renderer* r, TextureCache& tex, std::string_view s, int x, int y, int tick, unsigned argb,
-               int pitch) const {
+               int pitch, unsigned outlineArgb) const {
     if (pitch <= 0) pitch = pitch_;
     int pen = x;
     for (char c : s) {
         if (c == '\n') { pen = x; y += BitmapFont::kCell; continue; }
         const int f = frameFor(c, tick);
         if (f >= 0) frame(r, tex, f, pen, y, argb);
-        else if (c != ' ') letters(r, font_, tex, std::string_view(&c, 1), pen, y, argb);
+        else if (c != ' ') letters(r, font_, tex, std::string_view(&c, 1), pen, y, argb, outlineArgb);
         pen += pitch;
     }
 }

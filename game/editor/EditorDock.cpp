@@ -17,6 +17,7 @@
 #include "engine/ui/Lang.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
+#include "game/objects/Platforms.h"
 #include "game/physics/TileCollision.h"
 #include "game/player/Costume.h"
 
@@ -391,6 +392,35 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
             bool darker = false;
             const int art = viewer_.solidArtTile(242, true, darker);
             if (art >= 0 && viewer_.drawTile(static_cast<uint16_t>(art), x, y)) return true;
+        }
+    }
+    // Island / Mushroom Island (Beta 6.5 row 154, Anthony: NSMBWii's Mushroom Island icon was the SNES mushroom while the
+    // placed one is NSMBWii's): the icon is a 3 x 2 sample of the platform's own tiles from the level's sheet, the art that
+    // gets placed (rule: platform art = icon). The DesignPalette cell stays the fallback.
+    // Row 159: Lift / Sky Lift / Boss Bridge / River Bridge whose palette cell shows other art than the style draws
+    // (paletteArtIcon_, set by paletteSheet): the icon is the drawn art, MapObject frames or (River Bridge) its tiles below.
+    const bool artIcon = !off && (e.type == 6003 || e.type == 6010 || e.type == 6005 || e.type == 1016) &&
+                         (paletteSheet(), paletteArtIcon_.count(e.type) > 0);
+    if (artIcon && e.type != 1016 && viewer_.drawPlatformArtIcon(e.type, static_cast<float>(x), static_cast<float>(y), 16.0f)) return true;
+    if ((e.type == 1019 || e.type == 1013 || (artIcon && e.type == 1016)) && !off) {
+        const std::vector<PlatformCell> cells = viewer_.platformIconCells(e.type);
+        if (!cells.empty()) {
+            int x0 = cells[0].tx, x1 = x0, y0 = cells[0].ty, y1 = y0;
+            for (const PlatformCell& c : cells) {
+                x0 = std::min(x0, c.tx); x1 = std::max(x1, c.tx);
+                y0 = std::min(y0, c.ty); y1 = std::max(y1, c.ty);
+            }
+            const int w = (x1 - x0 + 1) * 16, h = (y1 - y0 + 1) * 16, side = std::max(w, h);
+            float sx = 1, sy = 1;
+            SDL_RenderGetScale(r_, &sx, &sy);
+            const float k = 16.0f / static_cast<float>(side);
+            SDL_RenderSetScale(r_, sx * k, sy * k);
+            const int ox = static_cast<int>(std::lround(x / k)) + (side - w) / 2, oy = static_cast<int>(std::lround(y / k)) + (side - h) / 2;
+            bool any = false;
+            for (const PlatformCell& c : cells)
+                if (c.tile > 0) any = viewer_.drawTile(static_cast<uint16_t>(c.tile), ox + (c.tx - x0) * 16, oy + (c.ty - y0) * 16) || any;
+            SDL_RenderSetScale(r_, sx, sy);
+            if (any) return true;
         }
     }
     SDL_Texture* frameTex = nullptr;

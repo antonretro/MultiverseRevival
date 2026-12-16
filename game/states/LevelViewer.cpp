@@ -19,6 +19,8 @@
 #include <fstream>
 #include <map>
 #include <new>
+#include <set>
+#include <tuple>
 #include <unordered_set>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/assets/AbilityFlag.h"
@@ -1788,24 +1790,47 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
         const int fi0 = costume::isCostumeItem(it.type()) ? costume::kMysteryItemFrame : it.frame(tick_);
         // While the P timer runs, a spinning coin holds frame 1 and a Big Coin holds its first frame
         // (StaticCoin::vfunction223 @00555dc0, BigCoin::vfunction223 @0055c7c0; confirmed).
-        const int fi = pSwitchTicks_ > 0 && it.kind() == Item::Kind::Coin ? 1
+        const int fi = pSwitchTicks_ > 0 && it.kind() == Item::Kind::Coin && it.type() != 2024 ? 1  // KeyCoin: no P read
                       : pSwitchTicks_ > 0 && it.kind() == Item::Kind::BigCoin
                           ? 0x37 + 4 * (it.type() == 2038 ? 1 : it.type() == 2039 ? 2 : 0)
                           : fi0;
-        // A coin (StaticCoin 2001: placed, or freed by a P-switch / an enemy) in a style with I_Coin and ItemSpriteVersion 2:
-        // the sheet's "Idle" animation, first + (stage tick % (count * delay)) / delay, held on its first frame while the P
-        // timer runs (Demo 2.1 FUN_004ba690 -> FUN_005a5c30 / FUN_005a5eb0 [C]). 2.1 animates every StaticCoin whose own
-        // sheet was found (+0xe4 == 2, FUN_0055ff30), not only placed ones (#17 review). NSMBW's I_Coin: 30 frames, 2 ticks
-        // each. Delay: the animation's own, else 8, the value FUN_004ba690 pushes (004ba6cc push 8; FUN_005a5c30 takes it
-        // when the animation's +0x28 is -1) [C].
-        if (it.kind() == Item::Kind::Coin && it.type() == 2001 && it.state() != Item::State::Emerging) {
-            if (const ESheet* is = itemSheet(2001)) {
+        // A style with ItemSpriteVersion 2 and the item's own I_ sheet (I_Coin, I_Mushroom, I_FireFlower ...): the sheet's
+        // "Idle" animation at the sheet's own speed, first + (timer % (count * delay)) / delay, held on its first frame while
+        // the P timer runs. Demo 2.1 [C]: FUN_0055ff30 picks the I_ sheet by item type (else Item.sprite), and every item
+        // class's frame slot 0x4fc (StaticCoin FUN_004ba690, Mushroom / 1UP / Mystery FUN_004ba120, flowers FUN_004baa40,
+        // SuperStar FUN_004bb370, suits FUN_004c2120, SuperLeaf FUN_004c1b80, BigCoin FUN_004c2c30, Heart FUN_004c3280,
+        // MagicOrb FUN_004c4660, KeyCoin FUN_004be6d0, Clock FUN_004c1330 ...) plays "Idle" through FUN_005a5c30 (FUN_005a5eb0
+        // in the P-switch / 0x4f case). NSMBW's I_Coin: 30 frames, 2 ticks each (#17); the other items: #15 (HD styles drew the
+        // 8-bit Item.sprite). A set costume (2801+N) is not in the I_ table and keeps the Item.sprite shroom (2.1's lookup
+        // misses it). Every coin animates, placed or freed (2.1: +0xe4 == 2 for any StaticCoin whose sheet was found). Delay:
+        // the animation's own, else the one each slot function pushes (FUN_005a5c30 takes it when the animation's +0x28 is
+        // -1) [C]: StaticCoin 8 (004ba6cc), KeyCoin 4 (004be711), every other item 4 (Mushroom 004ba150, BigCoin 004c2cab ...).
+        // Clock: the coins (StaticCoin, BigCoin) use the stage tick ([d4]+0xec) [C]; the others their own +0xe8, taken as
+        // the item's age [I]. Rising out of a block it is cropped like the Item.sprite frames below.
+        if (it.type() > 0 && !costume::isCostumeItem(it.type()) && fi0 >= 0) {
+            if (const ESheet* is = itemSheet(it.type())) {
                 if (const SpriteAnimation* a = is->sheet.animation("Idle"); a && !a->frames.empty()) {
-                    const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 8;
+                    // Stage clock + P-timer hold: StaticCoin 2001 (FUN_004ba690) and the Big Coins 2037-2039 (FUN_004c2c30)
+                    // only. The KeyCoin 2024 is a Kind::Coin too, but its FUN_004be6d0 never reads the P timer and runs on
+                    // its own +0xe8 with delay 4, 2 once touched (state 7) [C] (#15 review: FUN_004be6d0's +0xe4 == 2 branch
+                    // @004be6f7 pushes [esi+0xe8], 4 / 2, 0; the stage clock & 0x1f >> 3 is its Item.sprite branch, Item::frame).
+                    const bool coin = it.type() == 2001 || (it.type() >= 2037 && it.type() <= 2039);
+                    const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay)
+                                         : it.type() == 2001 ? 8 : it.type() == 2024 && it.popping() ? 2 : 4;
                     const uint64_t n = a->frames.size();
-                    const int cf = a->frames[pSwitchTicks_ > 0 ? 0 : static_cast<size_t>((tick_ % (n * delay)) / delay)];
+                    const uint64_t clock = coin ? tick_ : static_cast<uint64_t>(std::max(0, it.age()));
+                    // Only the coins hold their first frame under the P timer (StaticCoin / BigCoin check it; the Mushroom's
+                    // FUN_004ba120 always animates).
+                    const bool hold = pSwitchTicks_ > 0 && coin;
+                    const int cf = a->frames[hold ? 0 : static_cast<size_t>((clock % (n * delay)) / delay)];
                     if (cf >= 0 && cf < static_cast<int>(is->sheet.frames.size())) {
-                        drawFrame(&is->sheet, is->tex, cf, it.x(), it.y(), cx, cy);
+                        const SpriteFrame& f = is->sheet.frames[static_cast<size_t>(cf)];
+                        const float top = it.y() - f.oy;
+                        const int h = f.h - it.hiddenRows(top, f.h, it.state() == Item::State::Emerging ? bumpOffset(it.blockTx(), it.blockTy()) : 0);
+                        if (h > 0) {
+                            SDL_Rect src{f.x, f.y, f.w, h};
+                            drawTexture(renderer_, is->tex, &src, worldDst(it.x() - f.ox, top, f.w, h, cx, cy));
+                        }
                         continue;
                     }
                 }
@@ -2776,15 +2801,34 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
                 if (ty < topRow) return true;
             return false;
         };
+        // Beta 6.5 row 170 (Anthony: pipes drew behind jump-through platforms): a pipe that comes out below the platform into
+        // open air passes THROUGH it (a pipe from the ground up through a floating Semi Solid) and stays in front, as 2.1
+        // draws every pipe (45 over the platform's 14 / 15). Only a pipe planted into terrain (platform cells, ground, slopes,
+        // or any tile that blocks: hard blocks, bricks, ? blocks) all the way down to its end is hidden by it. Only the same
+        // pipe's own cells count (PipeTile::obj): a sideways pipe in the air under it does not make it "pass through".
+        std::set<std::tuple<int, int, int>> pipeObjCells;
+        for (const PipeTile& pt : pipeTiles_) pipeObjCells.insert({pt.tx, pt.ty, pt.obj});
+        const auto passesThrough = [&](const PipeTile& pt) {
+            for (int ty = pt.ty + 1; ty < level_.heightTiles && pipeObjCells.count({pt.tx, ty, pt.obj}); ++ty) {
+                const size_t c = static_cast<size_t>(ty) * level_.widthTiles + pt.tx;
+                const uint16_t d = c < display_.size() ? static_cast<uint16_t>(display_[c]) : 0;
+                const uint16_t raw = level_.tileAt(pt.tx, ty);
+                const bool terrain = platformAt.count(c) || GroundAutoTile::isGround(d) || isSlopeTile(d) ||
+                                     tileCollision(raw) != TileCollision::None;
+                if (!terrain) return true;
+            }
+            return false;
+        };
         for (const PipeTile& pt : pipeTiles_) {
             if (pt.front != front || pt.overGround || pt.tx < 0 || pt.ty < 0 || pt.tx >= level_.widthTiles || pt.ty >= level_.heightTiles) continue;
             const size_t cell = static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx;
             const int x = pt.tx * T - cx, y = pt.ty * T - cy;
             if (x + T < 0 || x > screenLayout().worldW || y + T < 0 || y > screenLayout().worldH) continue;
-            if (auto it = platformAt.find(cell); it != platformAt.end())
+            if (auto it = platformAt.find(cell); it != platformAt.end()) {
+                const bool through = passesThrough(pt);  // Solid 1027 is ground-like: it hides the pipe either way
                 for (int priority : {14, 15, kSolidDrawPriority})
                     for (const PipeTile* bt : it->second) {
-                        if (bt->priority != priority || (priority != kSolidDrawPriority && !sinksInto(pt, bt->order))) continue;
+                        if (bt->priority != priority || (priority != kSolidDrawPriority && (through || !sinksInto(pt, bt->order)))) continue;
                         int art = priority == kSolidDrawPriority ? platformDrawArt(bt->tileId, bt->tx, bt->ty, bt->order) : bt->tileId;
                         if (art < 0) continue;
                         if (cell < structureSolid_.size() && structureSolid_[cell] == 2 && (art = semiArtTile(bt->tileId)) < 0) continue;
@@ -2792,6 +2836,7 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
                         const SDL_Rect dst{x, y, T, T};
                         drawTexture(renderer_, tiles, &src, &dst);
                     }
+            }
             if (cell >= display_.size()) continue;
             const uint16_t id = static_cast<uint16_t>(display_[cell]);
             if (id == 0 || !(GroundAutoTile::isGround(id) || isSlopeTile(id))) continue;
@@ -4811,12 +4856,16 @@ const LevelViewer::ESheet* LevelViewer::itemSheet(int type) {
         {2049, "I_RottenMushroom"}, {2050, "I_MagicOrb"}, {2051, "I_3UP"}, {2052, "I_BubbleFlower"},
         {2800, "I_MysteryMushroom"},
     };
-    const char* key = nullptr;
-    for (const Name& n : kNames) if (n.type == type) { key = n.key; break; }
-    if (!key) return nullptr;
-    const std::string slot = std::string("#item:") + key;  // its own slot in sharedSheets_ (cleared on a style change)
+    // Its own slot in sharedSheets_ (cleared on a style change), keyed by type id: "#item:2001" stays inside std::string's
+    // small buffer, so the per-item, per-frame lookup allocates nothing (3DS); the name table is read only on a miss.
+    char slotBuf[16];
+    std::snprintf(slotBuf, sizeof slotBuf, "#item:%d", type);
+    const std::string slot(slotBuf);
     auto it = sharedSheets_.find(slot);
     if (it == sharedSheets_.end()) {
+        const char* key = nullptr;
+        for (const Name& n : kNames) if (n.type == type) { key = n.key; break; }
+        if (!key) return nullptr;
         ESheet es;
         for (const std::string& dir : itemSpriteDirs_) {
             if (!vfs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;

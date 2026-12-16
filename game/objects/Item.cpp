@@ -43,6 +43,10 @@ int Item::frame(uint64_t tick) const {
         // step a frame every 4 ticks (a 16-tick cycle, three times too fast: the coin whirled).
         // A coin popped out of a block (not placed) keeps the quick spin: that is a different class (its timing is not traced).
         case Kind::Coin: {
+            // DoorKeyCoin 2024 (Demo 2.1 FUN_004be6d0, the DoorKeyCoin vtable's slot 319 [C]), Item.sprite branch: frames
+            // 0x12 + (stage clock & 31) >> 3, 8 ticks each; touched (state 7, popping): (clock & 15) >> 2, 4 ticks each.
+            // It never reads the P timer.
+            if (type_ == 2024) return 0x12 + static_cast<int>(placed_ ? (tick & 31) >> 3 : (tick & 15) >> 2);
             if (!placed_) { static const int spin[] = {1, 13, 14, 13}; return spin[(tick / 4) % 4]; }
             const int t = static_cast<int>(tick % 48);
             return t < 24 ? 1 : t < 32 ? 13 : t < 40 ? 14 : 13;

@@ -98,7 +98,11 @@ public:
     HudTreatment letters(bool multiverseMode = false) const { return letterTreatment(multiverseMode); }
     // Does a HUD picture sheet already carry a dark outline round its digits and head? True when most of the edge pixels of
     // frames 0-9 and 25 are dark (ours; public for the test).
-    static bool sheetHasOutline(const std::string& pngPath, const SpriteSheet& sheet);
+    // `edgeArgb` (optional) gets the most common dark edge colour (opaque), the colour the digits are outlined in.
+    static bool sheetHasOutline(const std::string& pngPath, const SpriteSheet& sheet, unsigned* edgeArgb = nullptr);
+    // The colour the HUD words are outlined in: the style's own digit outline when it is clearly not black (SMAS: navy,
+    // Beta 6.5 row 160), else black. Not black also turns the words' outline on for a baked sheet (letterTreatment).
+    unsigned letterOutline() const { return letterOutline_; }
 
 private:
     const Hud& hud() const { return own_ ? *own_ : *shared_; }
@@ -141,6 +145,8 @@ private:
     bool hd_ = false;          // see hd()
     int hdSetting_ = -1;       // ThemeSettings "MvrHdUi" (ours): -1 not set, 0 pixel art, 1 HD
     bool baked_ = false;       // the style's own HUD art already has a dark outline (detected in configure)
+    unsigned letterOutline_ = 0xFF000000;  // see letterOutline()
+    bool colouredOutline() const { return baked_ && (letterOutline_ & 0xFFFFFFu) != 0; }
     int styleOutline_ = -1;    // ThemeSettings "MvrHudText" (ours): -1 not set, else a HudTreatment
 };
 

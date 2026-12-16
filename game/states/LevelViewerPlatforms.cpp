@@ -21,20 +21,131 @@ bool LevelViewer::isPlatformObject(const std::string& group, int type) {
 }
 
 // The cells of one 1021 / 1016 / 1027 / 1019 / 1013 object (no side effects; buildStructures' pipe pre-pass reads them too).
-std::vector<PlatformCell> LevelViewer::platformCellsOf(const nlohmann::json& o) const {
+std::vector<PlatformCell> LevelViewer::platformCellsOf(const nlohmann::json& o, bool blankGrid) const {
     const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0);
-    auto tileAt = [this](int tx, int ty) { return tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ? 0 : static_cast<int>(level_.tileAt(tx, ty)); };
+    auto tileAt = [this, blankGrid](int tx, int ty) {
+        if (blankGrid) return 0;  // icon: the same cells whatever level is open
+        return tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ? 0 : static_cast<int>(level_.tileAt(tx, ty));
+    };
+    const int stageH = blankGrid ? 16 : level_.heightTiles;
     auto num = [&o](const char* key, int def) {
         auto f = o.find(key);
         return f != o.end() && f->is_number() ? static_cast<int>(f->get<double>()) : def;
     };
     std::vector<PlatformCell> cells;
-    if (type == 1021) cells = semiSolidCells(x, y, num("Width", 3), num("Height", 0), num("SubType", kSemiDefaultSubType), o.value("IsBodyPartOnly", false), level_.heightTiles, tileAt);
+    if (type == 1021) cells = semiSolidCells(x, y, num("Width", 3), num("Height", 0), num("SubType", kSemiDefaultSubType), o.value("IsBodyPartOnly", false), stageH, tileAt);
     else if (type == 1016) cells = riverBridgeCells(x, y, num("Width", -1), tileAt);
     else if (type == 1027) cells = solidCells(x, y, num("Width", 3), num("Height", 3), num("SubType", 0), tileAt);
-    else if (type == 1019) cells = mushroomIslandCells(x, y, num("Width", 3), num("SubType", 0), level_.heightTiles, tileAt, num("Height", 0));
-    else if (type == 1013) cells = islandCells(x, y, num("Width", 3), level_.heightTiles, tileAt, num("Height", 0));
+    else if (type == 1019) cells = mushroomIslandCells(x, y, num("Width", 3), num("SubType", 0), stageH, tileAt, num("Height", 0));
+    else if (type == 1013) cells = islandCells(x, y, num("Width", 3), stageH, tileAt, num("Height", 0));
     return cells;
+}
+
+std::vector<PlatformCell> LevelViewer::platformIconCells(int type) const {
+    if (!isPlatformObject("MapObject", type)) return {};
+    const nlohmann::json o = {{"Type", type}, {"X", 0}, {"Y", 0}, {"Width", 3}, {"Height", 2}};
+    return platformCellsOf(o, true);  // a blank grid: this level's tiles at (0,0) must not change the icon
+}
+
+namespace {
+// The MapObject frames each of these types draws, left to right (drawPlatforms: Lift caps 8 / 10 around middle 9, Sky Lift
+// frame 11 every 16 px; BossBridge::kTileFrame 26 per piece), three pieces like a default placed one.
+std::vector<int> platformArtFrames(int type) {
+    if (type == 6003) return {8, 9, 10};
+    if (type == 6010) return {11, 11, 11};
+    if (type == 6005) return {26, 26, 26};
+    return {};
+}
+int colourDist(uint32_t a, uint32_t b) {
+    return std::abs(static_cast<int>((a >> 16) & 255) - static_cast<int>((b >> 16) & 255)) +
+           std::abs(static_cast<int>((a >> 8) & 255) - static_cast<int>((b >> 8) & 255)) +
+           std::abs(static_cast<int>(a & 255) - static_cast<int>(b & 255));
+}
+}  // namespace
+
+bool LevelViewer::platformIconFromArt(int type, const std::vector<uint32_t>& cell) {
+    if (!textures_) return false;
+    // The image the game draws this type from and the 1x rects of the pieces in it.
+    std::string image;
+    std::vector<SDL_Rect> rects;
+    if (type == 1016) {
+        image = theme_.tileImage;
+        for (const PlatformCell& c : platformIconCells(1016))
+            if (c.tile > 0) rects.push_back({(c.tile % 16) * 16, (c.tile / 16) * 16, 16, 16});
+    } else {
+        const std::vector<int> frames = platformArtFrames(type);
+        const SpriteSheet* mo = frames.empty() ? nullptr : objectSheet("MapObject");
+        if (!mo || !themedTexture("MapObject", mo)) return false;
+        auto it = themedImages_.find("MapObject");
+        if (it == themedImages_.end()) return false;
+        image = it->second.image;
+        for (int f : frames) {
+            if (f >= static_cast<int>(mo->frames.size())) return false;  // no art: the palette's own rules (hidden / cell)
+            const SpriteFrame& fr = mo->frames[static_cast<size_t>(f)];
+            rects.push_back({fr.x, fr.y, fr.w, fr.h});
+        }
+    }
+    if (image.empty() || rects.empty()) return false;
+    const std::string path = textures_->pathOf(image);
+    SDL_Surface* raw = path.empty() ? nullptr : vfs::loadSurface(path);
+    SDL_Surface* s = raw ? SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0) : nullptr;
+    if (raw) SDL_FreeSurface(raw);
+    if (!s) return false;
+    std::vector<uint32_t> art;  // the drawn pieces' opaque pixels
+    const auto* px = static_cast<const uint32_t*>(s->pixels);
+    const int pitch = s->pitch / 4;
+    for (const SDL_Rect& r : rects)
+        for (int y = std::max(0, r.y); y < std::min(s->h, r.y + r.h); ++y)
+            for (int x = std::max(0, r.x); x < std::min(s->w, r.x + r.w); ++x)
+                if ((px[y * pitch + x] >> 24) > 200) art.push_back(px[y * pitch + x]);
+    SDL_FreeSurface(s);
+    std::vector<uint32_t> icon;
+    for (uint32_t c : cell) if ((c >> 24) > 200) icon.push_back(c);
+    if (art.empty() || icon.empty()) return false;
+    auto uniq = [](std::vector<uint32_t> v) {
+        for (uint32_t& c : v) c |= 0xFF000000u;
+        std::sort(v.begin(), v.end());
+        v.erase(std::unique(v.begin(), v.end()), v.end());
+        return v;
+    };
+    const std::vector<uint32_t> artU = uniq(art), iconU = uniq(icon);
+    // The share of one list's pixels with a colour near one of the other's (24: HD / filtered copies differ a few levels),
+    // the platform icon test's measure.
+    auto share = [](const std::vector<uint32_t>& pixels, const std::vector<uint32_t>& colours) {
+        size_t hits = 0;
+        for (uint32_t p : pixels)
+            for (uint32_t c : colours)
+                if (colourDist(p, c) <= 24) { ++hits; break; }
+        return static_cast<double>(hits) / static_cast<double>(pixels.size());
+    };
+    return share(icon, artU) < 0.5 || share(art, iconU) < 0.5;
+}
+
+bool LevelViewer::drawPlatformArtIcon(int type, float x, float y, float size) {
+    const std::vector<int> frames = platformArtFrames(type);
+    const SpriteSheet* mo = frames.empty() ? nullptr : objectSheet("MapObject");
+    SDL_Texture* t = mo ? themedTexture("MapObject", mo) : nullptr;
+    if (!t) return false;
+    int w = 0, h = 0;
+    for (int f : frames) {
+        if (f >= static_cast<int>(mo->frames.size())) return false;
+        w += mo->frames[static_cast<size_t>(f)].w;
+        h = std::max(h, mo->frames[static_cast<size_t>(f)].h);
+    }
+    if (w <= 0 || h <= 0) return false;
+    const float fit = size > 0 ? size / static_cast<float>(std::max(w, h)) : 1.0f;  // size <= 0: 1x from (x, y) (tests)
+    const float box = size > 0 ? size : 0.0f;
+    float pen = x + (box > 0 ? (box - w * fit) / 2 : 0.0f);
+    const int top = static_cast<int>(std::lround(y + (box > 0 ? (box - h * fit) / 2 : 0.0f)));
+    for (int f : frames) {
+        const SpriteFrame& fr = mo->frames[static_cast<size_t>(f)];
+        const SDL_Rect src{fr.x, fr.y, fr.w, fr.h};
+        const int x0 = static_cast<int>(std::lround(pen)), x1 = static_cast<int>(std::lround(pen + fr.w * fit));
+        const SDL_Rect dst{x0, top, std::max(1, x1 - x0), std::max(1, static_cast<int>(std::lround(fr.h * fit)))};
+        drawTexture(renderer_, t, &src, &dst);
+        pen += fr.w * fit;
+    }
+    return true;
 }
 
 // Writes the tiles of one 1021 / 1016 / 1027 / 1019 / 1013 object: drawn like the pipes; Solid cells block, Semi cells are one-way floors.
