@@ -99,6 +99,7 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
                 la.packFileNotes.push_back(r.ok ? (r.alreadyThere ? r.name + " is already installed."
                                                                    : "Installed " + r.name + " from file!")
                                                 : "Could not install " + packs::pathText(file.filename()) + ": " + r.error);
+                if (r.ok && !r.needs.empty()) la.packFileNeeds.push_back({r.name, r.needs});  // checked at the title
             }
         }
         packs::mountInstalled(packs::themePacksDirs(), vfs::baseDir(), packOpt);
