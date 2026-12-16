@@ -314,10 +314,13 @@ int main(int argc, char** argv) {
                 const double base = s.y;
                 for (int i = 0; i < 120; ++i) s.followRevival(1000, 800 - 48, 0, true, 0);  // a step 3 tiles up
                 CHECK(std::fabs(s.y - base) < 0.5, "SMB3 camera: landing on a step inside the band does not move the view");
-                StageCamera r = s;  // the other styles follow it
+                // N-18 (Anthony #67 band): the other styles hold the view too while his feet stay inside the band.
+                StageCamera r = s;
                 r.smb3Vertical = false;
                 for (int i = 0; i < 120; ++i) r.followRevival(1000, 800 - 48, 0, true, 0);
-                CHECK(r.y < base - 40, "other styles: the view follows the landing height");
+                CHECK(std::fabs(r.y - base) < 0.5, "N-18: landing on a platform 3 tiles up does not move the view");
+                for (int i = 0; i < 120; ++i) r.followRevival(1000, 800 - 32, 0, true, 0);
+                CHECK(std::fabs(r.y - base) < 0.5, "N-18: landing on a platform 2 tiles up does not move the view");
                 for (int i = 0; i < 120; ++i) s.followRevival(1000, 800 - 160, 0, true, 0);  // 10 tiles up: above the band's top
                 const double high = s.y;
                 CHECK(high < base - 100, "SMB3 camera: climbing above the threshold scrolls up");
@@ -330,6 +333,32 @@ int main(int argc, char** argv) {
                 }
                 CHECK(std::fabs(s.y - base) < 1.0, "SMB3 camera: landing back on the ground returns the view");
                 CHECK(maxStep <= 2 * StageCamera::kDownMax + 0.01, "SMB3 camera: it eases back (no snap)");
+            }
+            // N-18: climbing a staircase (a 1-tile step every 24 ticks, 16 steps up) past the band's top: the view starts to
+            // follow only once his feet pass the band, then follows smoothly (no jumps, no back-and-forth) and keeps him in view.
+            {
+                StageCamera st;
+                st.levelW = 256 * 16;
+                st.levelH = 1600;
+                st.startRevival(1000, 1200, 1);
+                const double base = st.y;
+                double py = 1200;
+                std::vector<double> ys;
+                double firstMove = -1, worstTop = 1;
+                for (int i = 0; i < 16 * 24 + 120; ++i) {
+                    if (i < 16 * 24 && i % 24 == 0) py -= 16;
+                    st.followRevival(1000, py, 0, true, 0);
+                    ys.push_back(st.y);
+                    if (firstMove < 0 && std::fabs(st.y - base) > 0.5) firstMove = (py - base) / st.viewH;
+                    worstTop = std::min(worstTop, (py - st.y) / st.viewH);
+                }
+                double maxStep = 0;
+                for (size_t i = 1; i < ys.size(); ++i) maxStep = std::max(maxStep, std::fabs(ys[i] - ys[i - 1]));
+                std::printf("      staircase camera: starts at feet %.2f of the view, max step %.2f px, feet never above %.2f\n",
+                            firstMove, maxStep, worstTop);
+                CHECK(firstMove > 0 && firstMove <= StageCamera::kBandTop + 0.01, "N-18: the view starts to follow only past the band's top");
+                CHECK(ys.back() < base - 150, "N-18: climbing 16 tiles up (256 px; ~89 px of it inside the band), the view follows him up");
+                CHECK(maxStep < 4.0 && worstTop >= StageCamera::kKeepTop - 0.01, "N-18: the follow is smooth (no step over 4 px) and keeps him in view");
             }
         }
         {

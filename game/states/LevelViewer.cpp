@@ -4150,6 +4150,7 @@ void LevelViewer::followCamera(bool snap) {
         c.catchV = revival_.catchV;
         c.lookDir = revival_.lookDir;
         c.anchorY = revival_.anchorY;
+        c.velY = revival_.velY;
         c.lead = revival_.lead;
         {  // SMB3 family: Mario 3's vertical scroll (StageCamera::smb3Vertical); other styles keep following each landing height
             const std::string& st = styleName();
@@ -5334,6 +5335,23 @@ void LevelViewer::tick() {
             if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
             // Mega Mushroom: the blocks in this tick's path break first, so the wall never stops him (row 175).
             megaSmash(player_.vx() + (in.right ? 1.0f : in.left ? -1.0f : 0.0f), std::min(player_.vy(), 0.0f));
+            // Boss Bridge top (N-16): Demo 2.1's bridge box is x - 8 .. x - 8 + 16 * Length, y - 15 .. y (FUN_004da490: top =
+            // y - 16 + 1.0, DAT_00c32638 [C]), one pixel lower than the solid tile row we mark for it. Feet up to 1 px below the
+            // tile top over a bridge would clear the box in the original, so they are lifted onto the tile top here, and the
+            // tile physics then carries him over and lands him (79.5 px, Demo 2.1's highest running jump, reaches a bridge
+            // 80 px up, as in CandyNights 1-1's stairs). Walking keeps the tile top (no 1 px lip where a bridge meets ground).
+            {
+                const float py = player_.y(), hw = player_.halfWidth(), vx = player_.vx();
+                const float l = player_.x() - hw + std::min(vx, 0.0f) - 1.0f, r = player_.x() + hw + std::max(vx, 0.0f) + 1.0f;
+                for (const BossBridge& br : b2_.bridges) {
+                    if (br.length() < 1) continue;
+                    const float top = static_cast<float>(br.tileY() * T);
+                    if (py > top && py <= top + 1.0f && l < br.right() && r > br.left()) {
+                        player_.shift(0.0f, top - py);
+                        break;
+                    }
+                }
+            }
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             // Skid dust: the cadence stays [I]. Demo 2.1 (checked Beta 6): entering the skid state 6 plays "RunBreak" once when
             // vx > 2.0 (FUN_005d2b50 case 6, DAT_00c326e0) [C] and spawns no Dust there; the only per-tick "RunBreak" + Dust loop

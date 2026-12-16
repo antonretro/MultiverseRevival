@@ -659,10 +659,17 @@ struct StageGizmo {
     }
     // After this crate moved: out of any crate it now overlaps. Its middle above the other's: it sits on that crate's top
     // (stops falling). Below it while rising (floating): its top stops at that crate's bottom.
-    void settleOnCrates(const std::vector<StageGizmo>& all) {
+    // `prevY` = this crate's y before this tick's move. A crate it already overlapped there (placed overlapping in the editor)
+    // is left alone: Demo 2.1's sweep only stops a move INTO a solid, so two crates placed 8 px into each other both stay on
+    // the floor (Pumpkin_Patch_Panic x 296: draw-queue dump, both bottoms at 208) [T]. Before, the second one was lifted
+    // onto the first's top (32 px too high).
+    void settleOnCrates(const std::vector<StageGizmo>& all, float prevY) {
+        const float curY = y;
         for (const StageGizmo& d : all) {
             if (&d == this || !isCrate(d)) continue;
             if (!(left() < d.right() - 0.01f && right() > d.left() + 0.01f && top() < d.bottom() && bottom() > d.top())) continue;
+            if (curY == prevY) continue;  // no vertical move: nothing to settle (sideways moves stop in crateRoomX)
+            if (std::min(prevY + height(), d.bottom()) - std::max(prevY, d.top()) > 0.01f) continue;  // inside it already
             if (top() + bottom() < d.top() + d.bottom()) {
                 y = d.top() - height();
                 if (vy > 0) vy = 0;
