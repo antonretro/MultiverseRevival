@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 66** (target 0) · open 19 · needs-repro 22 · fixed-unshipped 20 · proof-owed 5 · proven 66 (not counted) · updated 2026-12-16
+**Open: 65** (target 0) · open 19 · needs-repro 22 · fixed-unshipped 20 · proof-owed 4 · proven 67 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -108,7 +108,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proof-owed | ui | S69/row24_gameover_menu.png (free play) |
 | G-33 | Galoombas act like normal Goombas (dc5a7ad2, 7e0d18e4) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
 | G-37 | Layering by 2.1 priority bands (b6-layers16, edc45a6a) | Anthony (AccAppsBlued) | proof-owed | draw | — |
-| G-44 | Yoshi tongue wrong position (b6-layers16) | Anthony (AccAppsBlued) | proof-owed | draw | — |
+| G-44 | Yoshi tongue wrong position (b6-layers16) | Anthony (AccAppsBlued) | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-44_yoshi_tongue_from_mouth.png + G-44_SMW_tongue_frames.png / G-44_SMB3_tongue_frames.png: riding Yoshi, B: the tongue starts inside his open mouth facing right and left (SMW) and left (SMB3; the first right-facing press in SMB3 gave no tongue in this run) (installed Beta 6, build 2318) |
 | A-117b | Cannon position / direction vs 2.1 (cb8f9fa7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-117b_cannon_vs_21.txt + A-117b_cannon_21_top_b6_bottom.png: same SMB AirShip stage, Directions 0/2/4/6: body kind, body x -5, head turn and head middle (+0,-9 / +0,-7 hanging) identical to the running Demo 2.1 capture (pixel-exact sprite match) (installed Beta 6, build 2318) |
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-137_water_over_solid_orig_vs_b6.png + A-137_water_numbers.txt: the Brothers Super water test stage: Solid 1027 blocks under the water line drawn green as in Demo 2.1, 0.0% wave-texture pixels (no zig-zag) (installed Beta 6, build 2318) |
 | G-45 | REPEAT: piranha hiding in a block / ground shows below it (b6-sml2level, f02fe3d0) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-45_piranha_hidden_ground_pipe.png (installed Beta 6, build 2318) |
