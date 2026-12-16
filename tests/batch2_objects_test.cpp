@@ -464,6 +464,41 @@ static void inGame(const std::vector<std::string>& dirs) {
         key(v, SDLK_RIGHT, false);
         CHECK(v.playerY() > 129, "...a solid tile at the same height is still a wall");
 
+        // N-16, CandyNights 1-1's stairs: floor top y 208, a Boss Bridge foot 80 px up (top 128), as in the level. Full running
+        // jumps from the floor, the jump pressed at every pixel of a 160 px run-up window: the highest feet reached and whether
+        // any lands on the bridge. Apex above 128 (feet < 128) would land on the tile alone; the decomp box (top + 1) catches
+        // an apex in 128..129.
+        {
+            float bestApex = 1e9f;
+            int landed = 0, tries = 0;
+            for (int jumpAt = 0; jumpAt < 160; jumpAt += 2) {
+                v.newLevel("b2stairs");
+                put(v, "EventObject", {{"Type", 6005}, {"X", 488.0}, {"Y", 144.0}, {"Length", 2}, {"Chain", false}});  // x 480 .. 512
+                v.startPlaytest(40, 208);
+                for (int c = 0; c < 40; ++c) v.setTileForTests(c, 13, 0x0E);  // the floor, row 13 (top 208), after the start
+                key(v, SDLK_x, true);
+                key(v, SDLK_RIGHT, true);
+                bool jumped = false, onBridge = false;
+                float apex = 1e9f;
+                for (int t = 0; t < 400 && !onBridge; ++t) {
+                    if (!jumped && v.playerX() >= 260 + jumpAt) { key(v, SDLK_z, true); jumped = true; }
+                    play(v, 1);
+                    if (jumped) apex = std::min(apex, v.playerY());
+                    if (jumped && std::fabs(v.playerY() - 128) < 0.01f && v.playerX() > 480 && v.playerX() < 512) onBridge = true;
+                    if (jumped && v.playerY() >= 208 && v.playerX() > 300 + jumpAt) break;  // back on the floor
+                }
+                key(v, SDLK_z, false);
+                key(v, SDLK_RIGHT, false);
+                key(v, SDLK_x, false);
+                ++tries;
+                if (onBridge) ++landed;
+                bestApex = std::min(bestApex, apex);
+            }
+            std::printf("      stairs jump: best apex feet %.2f (floor 208 -> %.2f px up), %d of %d run-ups land on the 80 px bridge\n",
+                        bestApex, 208 - bestApex, landed, tries);
+            CHECK(landed > 0, "N-16: a full running jump lands on a Boss Bridge 80 px up (CandyNights 1-1 stairs)");
+        }
+
         // Goal Post: the bar scores by height, then the remaining time turns into points (50 a unit, a unit a tick, decomp
         // GameStateHitGoalPost::vfunction4), then the stage ends.
         v.newLevel("b2post");
