@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 84** (target 0) · open 17 · needs-repro 20 · fixed-unshipped 20 · proof-owed 27 · proven 47 (not counted) · updated 2026-12-16
+**Open: 82** (target 0) · open 17 · needs-repro 20 · fixed-unshipped 20 · proof-owed 25 · proven 49 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -106,11 +106,9 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-22 | Blurry cards, green lines on cards | Anthony | proof-owed | ui | — |
 | G-23 | Bob-omb / POW fall through the floor (crates part done + shot) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-23_bobomb_pow_on_floor.png (Bob-omb + POW; crates shot earlier) (installed Beta 6, build 2318) |
 | G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proof-owed | ui | S69/row24_gameover_menu.png (free play) |
-| G-31 | Jump sound missing (AccAppsBlued): wall-jump sound d2fe19c4; audio, needs an SE log | Anthony (AccAppsBlued) | proof-owed | play | — |
 | G-33 | Galoombas act like normal Goombas (dc5a7ad2, 7e0d18e4) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
 | G-36 | SMW goal gate in other styles: freeze + music restarts (b6-items15, 07ce6639) | Anthony (AccAppsBlued) | proof-owed | play | — |
 | G-37 | Layering by 2.1 priority bands (b6-layers16, edc45a6a) | Anthony (AccAppsBlued) | proof-owed | draw | — |
-| G-38 | Air Spin needs its own sound (a1beb708) | Anthony (AccAppsBlued) | proof-owed | play | NOTES/b6_batch3_shots/7_air_spin.png (frames) |
 | G-44 | Yoshi tongue wrong position (b6-layers16) | Anthony (AccAppsBlued) | proof-owed | draw | — |
 | G-45 | REPEAT: piranha hiding in a block / ground shows below it (b6-sml2level, f02fe3d0) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-45_piranha_hidden_ground_pipe.png (installed Beta 6, build 2318) |
 | G-49 | Ground pound somersaults, too floaty (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-49_pound_trace.txt (accel to 5 px/tick, no drift, 14-tick stall) (installed Beta 6, build 2318) |
@@ -154,6 +152,8 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| G-31 | Jump sound missing (AccAppsBlued): wall-jump sound d2fe19c4; audio, needs an SE log | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-31_wallkick_onsets.txt + G-31_wallkick_slide_kick.png: disk-audio capture; wall run has 2 JumpSmall onsets (jump + the kick off the wall), the mid-air no-wall control only 1 (installed Beta 6, build 2318) |
+| G-38 | Air Spin needs its own sound (a1beb708) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-38_airspin_onsets.txt + G-38_airspin_vs_control.png: AirSpin card + Spin (RB) in mid-air plays SMW JumpSpinOnce (xcorr 0.96 at the press); control without the card 0.18; Mario floats in the spin (installed Beta 6, build 2318) |
 | A-119 | Stage music keeps playing in the menus (3dd56be3) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-119_walk15_music_log.txt: padwalk 15 on the installed Beta 6 copy: stage asks Overworld; after pause > Back to Levels (and after Restart, then Back) the menu is on StageList again, back to the title = Title; all music checks ok (installed Beta 6, build 2318) |
 | GH-16 | NSMBWii airship plays overworld music (G-11, 3afabcc0; 646b9131 BGM log): needs a sound log | GitHub, Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/GH-16_airship_music_match.txt + GH-16_nsmbwii_airship_vs_overworld.png: SDL disk-audio capture of the game's own mix; NSMBWii Airship theme best matches Airship.ogg (0.62, next InsideAirship 0.41), Overworld theme matches Overworld.ogg (1.00) (installed Beta 6, build 2318) |
 | G-47 | Title background moves in 1 px steps; enemies frozen (b6-polish2, 021ddef8) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-47_title_pan_deltas.txt: 47 title shots ~3 ticks apart, ground scroll 6-10 screen px every step, 0 stalls, 39/47 steps not a multiple of 4 (= sub-world-pixel pan; a 1 px step pan gives only multiples of 4). Enemies move between shots (E:/mvr_tmp/b65/proof_b6/b9_t.png) (installed Beta 6, build 2318) |
