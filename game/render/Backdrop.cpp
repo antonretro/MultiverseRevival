@@ -8,6 +8,7 @@
 #include <sstream>
 #include <unordered_map>
 #include "engine/assets/Sprite.h"
+#include "engine/assets/JsonSafe.h"
 #include "engine/assets/Theme.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
@@ -86,7 +87,7 @@ const json* findDef(const json& defs, const char* list, const std::string& name)
     if (it == defs.end() || !it->is_array()) return nullptr;
     const std::string key = lower(name);
     for (const json& d : *it)
-        if (d.is_object() && lower(d.value("Name", "")) == key) return &d;
+        if (d.is_object() && lower(jsonGet(d, "Name", "")) == key) return &d;  // jsonGet: wrong types give the default (A-86)
     return nullptr;
 }
 float num(const json& d, const char* key, float fallback) {
@@ -132,10 +133,10 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
         if (const json* d = findDef(defs, "BgLayerDefinition", name)) {
             l.ratioX = num(*d, "ScrollRatio", 0.33f);
             l.ratioY = num(*d, "ScrollRatioY", l.ratioX);  // missing key -> same as X (FUN_005bb920)
-            if (d->value("UseSameScrollRatioForXY", false)) l.ratioY = l.ratioX;
+            if (jsonGet(*d, "UseSameScrollRatioForXY", false)) l.ratioY = l.ratioX;
             l.autoX = num(*d, "AutoScrollH", 0);
             l.autoY = num(*d, "AutoScrollV", 0);
-            l.fixedTo = d->value("FixedTo", static_cast<int>(Bottom));
+            l.fixedTo = jsonGet(*d, "FixedTo", static_cast<int>(Bottom));
         }
         // FUN_0060ff50: Layer<Name> then FarBackground<Name> in the style folder (slot list {1}), then both in the
         // BaseTheme folder ({5}); not the shared folder. Confirmed. (Shared Resources/Sprite stands in for the SMB
@@ -158,7 +159,7 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
         else if (const json* own = findDef(defs, "BgObjectSetDefinition", cls)) set = own;  // else the theme's own set stays
     }
     if (!decoSheet_ || !set) return;
-    std::stringstream entries(set->value("Patterns", ""));
+    std::stringstream entries(jsonGet(*set, "Patterns", ""));
     for (std::string entry; std::getline(entries, entry, ',');) {
         entry = trim(entry);
         const auto colon = entry.find(':');
@@ -170,9 +171,9 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
         if (!(pos >> px >> sep >> py) || (sep != 'x' && sep != 'X')) continue;
 
         const json* def = findDef(defs, "BgObjectDefinition", name);
-        const int placement = def ? def->value("Placement", 1) : 1;
-        const int width = std::max(1, def ? def->value("Width", 1) : 1);
-        if (def && def->value("HideIfBgLayerExist", false) && (!layers_.empty() || !missing_.empty())) continue;
+        const int placement = def ? jsonGet(*def, "Placement", 1) : 1;
+        const int width = std::max(1, def ? jsonGet(*def, "Width", 1) : 1);
+        if (def && jsonGet(*def, "HideIfBgLayerExist", false) && (!layers_.empty() || !missing_.empty())) continue;
         // Y: Ground (1) sits on row levelH-3; other placements count negative Y from that row.
         int ty = py;
         if (placement == 1) ty = heightTiles - 3;

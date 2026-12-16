@@ -254,7 +254,7 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
         settings.load(gameDir.string());
         const nlohmann::json& j = settings.raw();
         if (!j.is_object()) continue;
-        if (!haveBase) { base = j.value("BaseTheme", std::string()); haveBase = true; }
+        if (!haveBase) { base = settings.rawValue("BaseTheme", std::string()); haveBase = true; }  // a non-string: none (A-86)
         if (auto it = j.find("HUDTextWidth"); !havePitch && it != j.end() && it->is_number()) {
             pitch_ = std::clamp(it->get<int>(), 4, 16);
             havePitch = true;
