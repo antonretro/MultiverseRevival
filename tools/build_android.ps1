@@ -2,16 +2,19 @@
 # the data pack (tools/make_pack.py, stored uncompressed in the APK's assets), the TV banner/icons, then gradle.
 # Output: a new C:\mvr_tmp\release_staging\android-<time>\MultiverseRevival.apk (or -Out; never overwritten). Optional: -Install (adb install -r + launch on the box).
 #
-#   powershell -ExecutionPolicy Bypass -File tools\build_android.ps1 [-SkipPack] [-Install] [-Abis arm64-v8a] [-Release] [-NoHd]
-# Default: arm64-v8a only, HD (@2x) pictures kept, PNGs recompressed losslessly.
+#   powershell -ExecutionPolicy Bypass -File tools\build_android.ps1 [-Base] [-SkipPack] [-Install] [-Abis arm64-v8a] [-Release] [-NoHd]
+# Default: arm64-v8a + armeabi-v7a (Beta 7: phones and 32-bit TV boxes like the MXQ Pro), HD (@2x) pictures kept, PNGs
+# recompressed losslessly.
+# -Base (Beta 7): the base game with no Nintendo data (tools/make_base_data.py from -PlayFolder into the stage folder),
+# its data_folders.txt and Ours; the pack is checked by tools/check_base_release.py before gradle runs.
 # -Release: sign with the release key from -KeyProps (outside the repo, never committed) and name the build after
 # app/Version.h's MVR_VERSION. Without it the APK is signed with the debug key.
 param(
     [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
     [string[]]$DataFolders = @('Data/Demo 2.1', 'Data/v7.8', 'Data/Classic 2019'),
-    # arm64 only (Beta 5): nearly every phone, handheld and TV box since about 2017 is 64-bit; -Abis armeabi-v7a,arm64-v8a
-    # builds both for an old 32-bit box.
-    [string[]]$Abis = @('arm64-v8a'),
+    # Both (Beta 7, the 32 + 64-bit goal): arm64 for phones, armeabi-v7a for 32-bit boxes (MXQ Pro, Android 7.1).
+    # -Abis arm64-v8a builds one for a quicker test.
+    [string[]]$Abis = @('arm64-v8a', 'armeabi-v7a'),
     # A new staging folder each run; never the published "Multiverse Revival Release" folder, never an existing file.
     [string]$Out = "C:\mvr_tmp\release_staging\android-$(Get-Date -Format yyyyMMdd-HHmmss)\MultiverseRevival.apk",
     [switch]$SkipPack,
@@ -30,7 +33,11 @@ param(
     # Already-built native code (tools/package_from_ci.ps1: the CI's jniLibs\<abi>\libmain.so): skips step 1.
     [string]$PrebuiltLibs = '',
     # The Ours folder to pack (make_release.ps1 -Base: the base game's own copy). Default: the repo's data\ours.
-    [string]$OursDir = ''
+    [string]$OursDir = '',
+    # Beta 7 base game: see the top. -AudioDir / -LeaveOut as make_release.ps1 -Base.
+    [switch]$Base,
+    [string]$AudioDir = 'E:\mvr_audio',
+    [string]$LeaveOut = ''
 )
 $ErrorActionPreference = 'Stop'
 # Safety (2026-12-01): stop before building if the APK would land in the published release folder or replace a file.
@@ -54,6 +61,18 @@ if ($StageDir) {
     $env:GRADLE_OPTS = "-Djava.io.tmpdir=$($tmp -replace '\\', '/')"
 }
 New-Item -ItemType Directory -Force "$stage\assets", "$stage\jniLibs" | Out-Null
+$originalPlay = $PlayFolder
+if ($Base) {
+    # The base game's data, assembled into a new folder (never over an old one), then packed like any play folder.
+    $basePlay = Join-Path $stage "base_play-$(Get-Date -Format yyyyMMdd-HHmmss)"
+    $lo = if ($LeaveOut) { @('--leave-out', $LeaveOut) } else { @() }
+    python -I "$repo\tools\make_base_data.py" --play $PlayFolder --out $basePlay --audio $AudioDir @lo
+    if ($LASTEXITCODE) { throw 'make_base_data failed' }
+    $PlayFolder = $basePlay
+    $OursDir = "$basePlay\Ours"
+    $DataFolders = @(Get-Content "$basePlay\data_folders.txt" | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith('#') })
+    $AddonFolders = @()
+}
 
 # 1. Native code, one CMake build folder per ABI (or the CI's, -PrebuiltLibs).
 if ($PrebuiltLibs) {
@@ -80,7 +99,14 @@ Get-ChildItem "$stage\jniLibs" -Directory | Where-Object { $Abis -notcontains $_
 # 2. Data pack (paths relative to internal storage; read in place from assets/mvr.pack).
 if (-not $SkipPack -or -not (Test-Path "$stage\assets\mvr.pack")) {
     $list = "$stage\data_folders.txt"
-    (@('# Android pack: data folders, newest first') + $DataFolders) -join "`n" | Set-Content -Encoding ascii $list
+    $head = @('# Android pack: data folders, newest first')
+    # The base game's list (make_base_data.py, also when make_release.ps1 -Base passes its folder): listed Data folders come
+    # from Theme Packs later, so make_pack skips the missing ones.
+    $srcList = "$PlayFolder\data_folders.txt"
+    if ($Base -or ((Test-Path $srcList) -and (Select-String -Path $srcList -Pattern '^# packs-fill' -Quiet))) {
+        $head += '# packs-fill: the Data folders below come from installed Theme Packs; missing ones are skipped.'
+    }
+    ($head + $DataFolders) -join "`n" | Set-Content -Encoding ascii $list
     $empty = "$stage\empty.bin"
     [IO.File]::WriteAllBytes($empty, [byte[]]@())
     $addons = @($AddonFolders | ForEach-Object { $_ -replace '\\', '/' } | Where-Object { $DataFolders -contains $_ })
@@ -112,8 +138,18 @@ if (-not $SkipPack -or -not (Test-Path "$stage\assets\mvr.pack")) {
     }
 }
 
-# 3. TV banner + launcher icons from the title logo (game art: build folder only).
-python -I "$repo\tools\android_art.py" --logo "$PlayFolder\TitleLogo.png" --out "$stage\res"
+# The base game's pack holds no Nintendo data (path, type, name, bytes, pixels, look-alikes, sound fingerprints).
+if ($Base) {
+    $mainRepo = Split-Path (git -C $repo rev-parse --path-format=absolute --git-common-dir) -Parent
+    $refArgs = @(foreach ($r in @("$mainRepo\recovery\data\v5.22", "$mainRepo\recovery\data\v7.8",
+                                  "$env:USERPROFILE\Documents\Mario Multiverse Archive\Themes", 'E:\mvr_theme_packs\packs')) { '--ref'; $r })
+    python -I "$repo\tools\check_base_release.py" --play $originalPlay @refArgs --cache "$env:TEMP\mvr_base_check_cache.json" "$stage\assets\mvr.pack"
+    if ($LASTEXITCODE) { throw 'Base check FAILED: original (Nintendo-derived) data in the Android pack; see the list above' }
+}
+
+# 3. TV banner + launcher icons from the title logo (game art: build folder only). The base game: our own logo (Ours).
+$logo = if ($Base -or -not (Test-Path "$PlayFolder\TitleLogo.png")) { "$OursDir\TitleLogo.png" } else { "$PlayFolder\TitleLogo.png" }
+python -I "$repo\tools\android_art.py" --logo $logo --out "$stage\res"
 if ($LASTEXITCODE) { throw 'android_art failed' }
 
 # 4. Gradle (cached 8.9 distribution; AGP 8.7.2).

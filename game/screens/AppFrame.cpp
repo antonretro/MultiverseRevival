@@ -116,6 +116,7 @@ void AppContext::tick() {
             if (d.ok && (packsNeedRestart || d.waiting > 0)) msg += " Restart the game to use it.";
             else if (d.ok && d.mounted + static_cast<int>(packFetch.mountedIds().size()) > 0 && msg != "Already installed and up to date.")
                 msg += " It is ready to use.";
+            if (d.ok) msg += mountPacksAwaitingNeeds();  // a style installed from a file that waited for Mario Core
             gameToasts.push(msg, !d.ok);
         }
     }

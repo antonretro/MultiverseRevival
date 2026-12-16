@@ -157,6 +157,8 @@ struct AppContext {
     void startPackFileInstall(const std::filesystem::path& file, bool replaceOk);
     std::vector<std::string> missingPacks(const std::vector<std::string>& needs) const;  // not in use now
     bool askPackNeeds(const LaunchArgs::PackNeeds& n);  // "X also needs Mario Core. Download it now (N MB)?" or a toast
+    std::vector<LaunchArgs::PackNeeds> packsAwaitingNeeds;  // installed from a file, mounted once a download brings its needs
+    std::string mountPacksAwaitingNeeds();  // after a download: mounts them; what to add to the download's toast
     void tickPackFileJobs();
     void drawDownloadProgress(SDL_Renderer* r);  // the pill at the top while packFetch is busy
     void startFromTitle(size_t index);

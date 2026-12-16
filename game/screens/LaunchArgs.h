@@ -18,7 +18,12 @@ struct LaunchArgs {
     std::vector<PackFileAsk> packFilesToConfirm;
     // Packs installed from a file that need other packs (a style needs MarioCore): at the title the game offers what is
     // still missing then (AppContext::askPackNeeds).
-    struct PackNeeds { std::string name; std::vector<std::string> needs; };
+    struct PackNeeds {
+        std::string name;
+        std::vector<std::string> needs;
+        std::filesystem::path dest;  // the installed pack file: mounted once the download of its needs finishes
+        std::string id, version;
+    };
     std::vector<PackNeeds> packFileNeeds;
     // The game was already open: the .mvrpack files went to it (game/packs/PackHandoff.h); main() exits at once.
     bool handedOff = false;
