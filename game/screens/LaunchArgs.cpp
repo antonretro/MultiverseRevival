@@ -9,6 +9,7 @@
 #include <vector>
 #include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Vfs.h"
+#include "game/packs/Beta6Data.h"
 #include "engine/platform/Window.h"
 #include "engine/ui/Anim.h"
 #include "app/Version.h"
@@ -30,6 +31,9 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
 #if defined(__3DS__) || defined(__WII__) || defined(__WIIU__)
         packOpt.measureFolders = false;  // one stat per file on SD cards
 #endif
+        // Upgrading from Beta 6 (game/packs/Beta6Data.h): an old exe / pak beside the game keeps its styles (Data/ only),
+        // mounted first so a downloaded theme pack lays itself over it.
+        packs::mountBeta6Data(vfs::baseDir());
         packs::mountInstalled(packs::themePacksDirs(), vfs::baseDir(), packOpt);
     }
     std::vector<std::string>& dataDirs = la.dataDirs;

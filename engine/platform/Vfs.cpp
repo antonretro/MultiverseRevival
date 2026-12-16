@@ -169,7 +169,8 @@ template <class T> T rd(const uint8_t*& p) { return readLEAdvance<T>(p); }
 
 namespace {
 // Reads the footer + index through `readAt` (offset, buffer, bytes) and fills the pack's tables.
-template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::string& name, uint16_t src) {
+template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::string& name, uint16_t src,
+                                       const std::string& onlyPrefix = std::string()) {
     Pack& pk = pack();
     if (size < kFooter) return false;
     uint8_t foot[kFooter];
@@ -194,6 +195,8 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
         fl.raw = rd<uint64_t>(p);
         fl.method = rd<uint8_t>(p);
         fl.src = src;
+        // Only part of the pack (Beta 7: a Beta 6 exe's Data/ folders, never its Ours/ over the new game's own files).
+        if (!onlyPrefix.empty() && lower(rel).rfind(onlyPrefix, 0) != 0) continue;
         if (fl.method == 2) {
             // A link (Beta 7 theme packs, tools/make_theme_packs.py): the blob is the UTF-8 path of a file an EARLIER mounted
             // pack has (MarioCore), with the same bytes. It becomes that file's entry under this path, so folders, listings
@@ -235,7 +238,7 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
 }
 }  // namespace
 
-bool mount(const fs::path& file, const fs::path& base) {
+bool mount(const fs::path& file, const fs::path& base, const std::string& onlyPrefix) {
     Pack& pk = pack();
     if (pk.ownerSet && pk.owner != std::this_thread::get_id()) {
         SDL_Log("vfs: %s not mounted: packs are mounted only on the thread that called mountSelf", file.string().c_str());
@@ -260,7 +263,7 @@ bool mount(const fs::path& file, const fs::path& base) {
         return static_cast<bool>(f.read(static_cast<char*>(dst), static_cast<std::streamsize>(n)));
     };
     WriteLock lock(pk.idx);  // loader threads may be reading the index (Beta 7 runtime mounts)
-    if (!mountWith(readAt, size, file.string(), static_cast<uint16_t>(pk.sources.size()))) return false;
+    if (!mountWith(readAt, size, file.string(), static_cast<uint16_t>(pk.sources.size()), lower(onlyPrefix))) return false;
     pk.sources.push_back(std::move(src));
     pk.baseKey = b;
     pk.on = true;
@@ -288,6 +291,13 @@ int mountAddons(const fs::path& dir, const fs::path& base) {
 int missingLinks() { ReadLock l(pack().idx); return pack().missingLinks; }
 
 int addonCount() { ReadLock l(pack().idx); return pack().sources.size() > 1 ? static_cast<int>(pack().sources.size()) - 1 : 0; }
+
+std::vector<std::string> mountedFiles() {
+    ReadLock l(pack().idx);
+    std::vector<std::string> out;
+    for (const auto& s : pack().sources) out.push_back(s->name);
+    return out;
+}
 
 bool mountSelf() {
     if (pack().tried) return pack().on;
