@@ -3132,8 +3132,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                 const int w = std::max(1, gz.wTiles), h = std::max(1, gz.hTiles);
                 for (int row = 0; row < h; ++row)
                     for (int col = 0; col < w; ++col) {
-                        const int rowPart = row == 0 ? 0 : row == h - 1 ? 32 : 16;
-                        const int colPart = col == 0 ? 0 : col == w - 1 ? 2 : 1;
+                        // The last row / column is tested first: a 1-tall crate is drawn with the bottom pieces and a 1-wide
+                        // one with the right pieces (Demo 2.1 draw-queue dumps, crate sweep 12-16: Switch_Gutter, wechicles,
+                        // Hoppos 1-tall -> src row 32; Zapzoo 1-wide -> src column 2) [T].
+                        const int rowPart = row == h - 1 ? 32 : row == 0 ? 0 : 16;
+                        const int colPart = col == w - 1 ? 2 : col == 0 ? 0 : 1;
                         piece(base + rowPart + colPart, gz.x + col * 16.0f, gz.y + row * 16.0f);
                     }
                 if (kind == 1)  // the stem: bottom-centre at (X, Y - 44) for a 3 x 3 crate, i.e. 4 px into the top row
