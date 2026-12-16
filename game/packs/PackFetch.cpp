@@ -72,6 +72,7 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
                     break;
                 }
                 ++got;
+                clearInstalledFromFile(dir / (id + ".mvrpack"));  // the signed download replaced a pack installed from a file
                 std::lock_guard<std::mutex> lock(st->mu);
                 ++st->done;
                 // The old copy was open (an update of a pack in use): the new one waits as .new and replaces it at the next
@@ -143,6 +144,14 @@ PackFetch::Done PackFetch::poll() {
             st_->mountedVer.emplace_back(fs::path(f).stem().string(), version);
         }
     return d;
+}
+
+bool PackFetch::mountFile(const fs::path& file, const std::string& id, const std::string& version) {
+    if (!vfs::mount(file, vfs::baseDir())) return false;
+    std::lock_guard<std::mutex> lock(st_->mu);
+    st_->mounted.push_back(id);
+    st_->mountedVer.emplace_back(id, version);
+    return true;
 }
 
 InstalledVersions PackFetch::installedVersions() const {

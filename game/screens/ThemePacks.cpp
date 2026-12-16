@@ -4,6 +4,7 @@
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <thread>
 
@@ -28,7 +29,19 @@ void ThemePacks::startList() {
     // merely on disk (broken, too new for this game) is not "installed".
     const packs::InstalledVersions installed = a.packFetch.installedVersions();
     const std::vector<fs::path> dirs = packs::themePacksDirs();
-    std::thread([st, installed, dirs] {
+    std::vector<ThemePackRow> local;  // in use and installed from a .mvrpack file (main thread: lastMount is not shared)
+    for (const packs::Installed& p : packs::lastMount().packs) {
+        if (!p.usable() || !p.isPak || !packs::installedFromFile(p.path)) continue;
+        ThemePackRow r;
+        r.id = p.manifest.id;
+        r.kind = packs::kindName(p.manifest.kind);
+        r.name = p.manifest.name.empty() ? p.manifest.id : p.manifest.name;
+        r.description = p.manifest.description;
+        r.size = static_cast<uint64_t>(p.bytes);
+        r.installed = r.fromFile = true;
+        local.push_back(std::move(r));
+    }
+    std::thread([st, installed, dirs, local] {
         packs::PackList list;
         std::string error;
         const fs::path cache = (dirs.empty() ? fs::path(vfs::userDir()) / "ThemePacks" : dirs.front()) / ".list";
@@ -54,6 +67,12 @@ void ThemePacks::startList() {
                     if (std::error_code ec; fs::exists(d / (e.id + ".mvrpack.new"), ec)) { r.installed = true; r.outdated = false; }
                 rows.push_back(std::move(r));
             }
+        // Packs installed from a file: a listed row gets the mark; one the signed list does not have gets its own row.
+        for (const ThemePackRow& lr : local) {
+            auto it = std::find_if(rows.begin(), rows.end(), [&](const ThemePackRow& x) { return x.id == lr.id; });
+            if (it == rows.end()) rows.push_back(lr);
+            else if (it->installed || it->outdated) it->fromFile = true;
+        }
         {
             std::lock_guard<std::mutex> lock(st->mu);
             st->rows = std::move(rows);

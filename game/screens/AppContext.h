@@ -37,6 +37,7 @@
 #include "game/levels/Tutorial.h"
 #include "game/levels/WorldMap.h"
 #include "game/packs/PackFetch.h"
+#include "game/packs/ThemePack.h"
 #include "game/screens/AppScreen.h"
 #include "game/screens/BugReportDialog.h"
 #include "game/screens/Display.h"
@@ -142,6 +143,19 @@ struct AppContext {
     std::vector<std::string> welcomeStyles;          // one per saved level: its game style
     void startWelcomeBack();
     void tickWelcomeBack();
+    void tickPackFileAsk();  // at the title: one Ask per args.packFilesToConfirm entry ("Replace" / "Keep the ... one")
+    // A .mvrpack while the game runs: installed on a worker ("Installing ..." toast), then mounted / reported by
+    // tickPackFileJobs, which also picks up files a second start handed over (game/packs/PackHandoff.h).
+    struct PackFileJobs {
+        std::mutex mu;
+        int running = 0;
+        std::mutex oneAtATime;  // the workers run one install at a time (two of one id must not race over the same files)
+        std::atomic<bool> cancel{false};  // shutdown(): the copy stops at its next 1 MiB chunk, nothing is moved in place
+        std::vector<std::pair<std::filesystem::path, mvr::packs::FileInstall>> done;
+    };
+    std::shared_ptr<PackFileJobs> packFileJobs = std::make_shared<PackFileJobs>();
+    void startPackFileInstall(const std::filesystem::path& file, bool replaceOk);
+    void tickPackFileJobs();
     void drawDownloadProgress(SDL_Renderer* r);  // the pill at the top while packFetch is busy
     void startFromTitle(size_t index);
     LevelViewer::Event clearCheckEvent(LevelViewer::Event ev);

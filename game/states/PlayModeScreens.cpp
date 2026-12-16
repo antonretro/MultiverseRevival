@@ -748,6 +748,7 @@ void ThemePacksScreen::markInstalled(const std::vector<std::string>& ids) {
         if (std::find(ids.begin(), ids.end(), rows_[i].id) != ids.end()) {
             rows_[i].installed = true;
             rows_[i].outdated = false;
+            rows_[i].fromFile = false;  // downloaded from the signed list now
             checked_[i] = false;
         }
 }
@@ -1006,7 +1007,8 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const FRect pic{box.r() + 4, rc.cy() - ps / 2, ps, ps};
                 kit::roundFill(r, pic, 1.5f, kit::withAlpha(lk.panelAlt, 0.8f));
                 drawIcon(r, row.id, pic);
-                const std::string right = row.installed ? std::string("Installed") : row.outdated ? "Update " + sizeText(row.size) : sizeText(row.size);
+                const std::string right = row.outdated ? "Update " + sizeText(row.size) : row.fromFile ? std::string("From file")
+                                        : row.installed ? std::string("Installed") : sizeText(row.size);
                 const float rw = kit::textW(right, kSmall, kit::Weight::Bold);
                 kit::textMid(r, right, rc.r() - 5, rc.y, rc.h, kSmall, row.installed ? lk.ok : lk.textDim, kit::Align::Right, kit::Weight::Bold);
                 kit::textMid(r, kit::fit(row.name, kBody, rc.r() - pic.r() - rw - 16, kit::Weight::Bold), pic.r() + 5, rc.y, rc.h, kBody, lk.text,
@@ -1031,7 +1033,9 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             }
             y += 3;
             std::vector<std::pair<std::string, kit::Argb>> chips;
-            chips.push_back({row.installed ? "Installed" : row.outdated ? "Update available" : "Not installed", row.installed ? lk.ok : lk.warn});
+            if (row.fromFile) chips.push_back({"Installed from file", lk.accent});  // not from the signed list
+            if (!row.fromFile || row.outdated)
+                chips.push_back({row.installed ? "Installed" : row.outdated ? "Update available" : "Not installed", row.installed ? lk.ok : lk.warn});
             chips.push_back({sizeText(row.size), 0});
             y = chipFlow(r, chips, inr.x, y, inr.w, true) + 4;
             // The big picture: as wide as the panel allows, square (the icons are 96 x 96), leaving room for the text.

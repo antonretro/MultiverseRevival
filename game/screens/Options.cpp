@@ -5,6 +5,7 @@
 #include "game/screens/Screens.h"
 #include "app/Version.h"
 #include "engine/platform/Relaunch.h"
+#include "game/packs/PackFileType.h"
 
 namespace mvr::screens {
 
@@ -87,6 +88,25 @@ void Options::update(const UiInput& in) {
         case mvr::OptionsScreen::Action::Tutorial:
             if (a.optionsReturn == ScreenId::Title) a.startTutorial(nullptr);  // not from the pause menu (a stage is open)
             break;
+        case mvr::OptionsScreen::Action::PackFiles: {  // Windows: per-user file type, only on this press
+            std::string error;
+            if (mvr::packs::registerPackFileType(error) && mvr::packs::packFileTypeOverridden())  // Explorer's choice wins
+                a.gameToasts.push("Done, but Windows is set to open .mvrpack files with another app: right-click one, "
+                                  "Open with, pick Multiverse Revival and tick Always.", false);
+            else if (error.empty())
+                a.gameToasts.push("Done! Double-click a .mvrpack file to install it.", false);
+            else
+                a.gameToasts.push("Could not set it up: " + error, true);
+            break;
+        }
+        case mvr::OptionsScreen::Action::PackFilesOff: {  // the undo: only our keys, only when they point at this exe
+            std::string error;
+            if (mvr::packs::unregisterPackFileType(error))
+                a.gameToasts.push("Done. .mvrpack files no longer open with the game.", false);
+            else
+                a.gameToasts.push(error, true);
+            break;
+        }
         case mvr::OptionsScreen::Action::Back:
             a.screen = a.optionsReturn;
             if (a.screen == ScreenId::Title) a.title->showMenu();

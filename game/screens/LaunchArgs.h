@@ -1,5 +1,6 @@
 #pragma once
 // Command line of MultiverseRevival (D1b: was the top of main()). See the top of app/main.cpp for the usage.
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -10,6 +11,13 @@ struct LaunchArgs {
     // data_folders.txt lines skipped at start because nothing had them yet (Beta 7: a pack installed while the game runs
     // that brings one of these is used from the next start; tick says "restart").
     std::vector<std::string> missingDataDirs;
+    // One line per .mvrpack given on the command line (double-click / "Open with"): "Installed SMB3!" or why not. Toasts.
+    std::vector<std::string> packFileNotes;
+    // .mvrpack files whose pack id is already installed from the server / officially: never replaced without asking.
+    struct PackFileAsk { std::filesystem::path file; std::string id, name; };
+    std::vector<PackFileAsk> packFilesToConfirm;
+    // The game was already open: the .mvrpack files went to it (game/packs/PackHandoff.h); main() exits at once.
+    bool handedOff = false;
     bool oursOnly = false;       // the only data folder is our own (Ours): no Nintendo graphics, the built-in Stickman style plays
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)
@@ -42,6 +50,10 @@ struct LaunchArgs {
 // Reads the command line (and args.txt on the 3DS SD card), then MVR_DATA, then data_folders.txt next to the exe; style
 // pack folders go to the style catalog; MVR_SNAPSHOT.
 LaunchArgs parseLaunchArgs(int argc, char** argv);
+
+// The flags parseLaunchArgs reads a value after ("--play-level x.mvrpack": that value is never a pack file to install,
+// and "Restart now" keeps it; packs::withoutPackFiles).
+const std::vector<std::string>& launchValueFlags();
 // The folders data_folders.txt lists, in order, made absolute (none dropped). Beta 7: a pack installed while the game
 // runs can bring in a listed folder that was missing at start; it is used from the next start (tick says so).
 std::vector<std::string> listedDataFolders();

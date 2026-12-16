@@ -89,6 +89,7 @@
 #include "game/screens/AppContext.h"
 #include "game/packs/PackDownload.h"
 #include "game/packs/PackMount.h"
+#include "game/packs/PackHandoff.h"
 #include "game/packs/WelcomeBack.h"
 #include "game/player/Character.h"
 #include "game/screens/Boot.h"
@@ -478,6 +479,8 @@ void AppContext::start() {
         }
         mvr::TitleScreen::setAdventureAvailable(classic);
     }
+    // A .mvrpack opened with the game (double-click / "Open with"): installed in parseLaunchArgs, said here.
+    for (const std::string& note : args.packFileNotes) gameToasts.push(note, note.rfind("Could not", 0) == 0);
     if (screen == ScreenId::Title) {
         // Welcome back (game/packs/WelcomeBack.h): the first start after Beta 6 or older offers the styles of their own levels.
         // "WelcomeBackPending" (review): LastVersionSeen moves on below, so an offline first start keeps the offer for the
@@ -528,6 +531,88 @@ void AppContext::startWelcomeBack() {
         st->ok = ok;
         st->done = true;
     }).detach();
+}
+
+void AppContext::tickPackFileAsk() {
+    if (args.packFilesToConfirm.empty() || screen != ScreenId::Title) return;
+    const LaunchArgs::PackFileAsk ask = args.packFilesToConfirm.front();
+    args.packFilesToConfirm.erase(args.packFilesToConfirm.begin());
+    const std::string file = mvr::packs::pathText(ask.file.filename());
+    // "Official" only when the signed list (cached by the last fetch) has this pack; else it was dropped in by hand.
+    bool official = false;
+    {
+        const std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
+        mvr::packs::PackList list;
+        if (!dirs.empty() && mvr::packs::cachedPackList(dirs.front() / ".list", list))
+            for (const mvr::packs::ListEntry& e : list.packs)
+                if (e.id == ask.id) official = true;
+    }
+    askYesNo(ask.name + (official ? " is installed from the official theme server." : " is already installed.") +
+                 "\nReplace it with the pack in \"" + file + "\"?",
+             official ? "Keep the official one" : "Keep the installed one", "Replace with the file",
+             [this, ask](bool yes) {
+                 if (yes) startPackFileInstall(ask.file, /*replaceOk*/ true);
+                 screen = ScreenId::Title;
+             }, mvr::kit::Icon::Import);
+}
+
+// While the game runs (the Ask above, a file handed over by a second start): the copy and checks run on a worker
+// (up to 1 GiB), one at a time; tickPackFileJobs mounts the result on this thread and says what happened.
+void AppContext::startPackFileInstall(const std::filesystem::path& file, bool replaceOk) {
+    std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
+    if (dirs.empty()) dirs.push_back(std::filesystem::path(mvr::vfs::userDir()) / "ThemePacks");
+    mvr::packs::ScanOptions opt;
+    opt.gameVersion = MVR_VERSION;
+    std::vector<std::string> inUse = mvr::packs::lastMount().mountedIds;  // open since the start...
+    for (const std::string& id : packFetch.mountedIds()) inUse.push_back(id);  // ...and since (downloads, earlier files)
+    gameToasts.push("Installing " + mvr::packs::pathText(file.filename()) + "...", false);
+    auto jobs = packFileJobs;
+    {
+        std::lock_guard<std::mutex> lock(jobs->mu);
+        ++jobs->running;
+    }
+    std::thread([jobs, file, dirs, inUse, opt, replaceOk] {
+        mvr::packs::FileInstall r;
+        try {
+            std::lock_guard<std::mutex> one(jobs->oneAtATime);  // shared with the jobs: never destroyed under this thread
+            if (!jobs->cancel) r = mvr::packs::installPackFile(file, dirs, inUse, opt, replaceOk, mvr::packs::kMaxPackFileBytes,
+                                                               &jobs->cancel);
+        } catch (const std::exception& e) {
+            r.error = e.what();
+        }
+        std::lock_guard<std::mutex> lock(jobs->mu);
+        jobs->done.emplace_back(file, std::move(r));
+        --jobs->running;
+    }).detach();
+}
+
+void AppContext::tickPackFileJobs() {
+    // A .mvrpack double-clicked while the game is open (Windows: the second start handed it over), once a second.
+    static int wait = 0;
+    if (++wait >= 60) {
+        wait = 0;
+        // Only the mutex owner takes them (a restarted game takes over once the old one is gone); each path is checked
+        // like a command-line file first.
+        for (const std::filesystem::path& f : mvr::packs::takeHandedOffFiles()) {
+            if (mvr::packs::isPackFileArg(f)) startPackFileInstall(f, false);
+            else SDL_Log("packs: hand-off %s is not a theme pack file, ignored", mvr::packs::pathText(f.filename()).c_str());
+        }
+    }
+    std::vector<std::pair<std::filesystem::path, mvr::packs::FileInstall>> done;
+    {
+        std::lock_guard<std::mutex> lock(packFileJobs->mu);
+        done.swap(packFileJobs->done);
+    }
+    for (auto& [file, r] : done) {
+        if (r.needsConfirm) { args.packFilesToConfirm.push_back({file, r.id, r.name}); continue; }  // asked at the title
+        if (!r.ok) { gameToasts.push("Could not install " + mvr::packs::pathText(file.filename()) + ": " + r.error, true); continue; }
+        if (r.alreadyThere) { gameToasts.push(r.name + " is already installed.", false); continue; }
+        if (!r.waiting && packFetch.mountFile(r.dest, r.id, r.version)) {
+            gameToasts.push("Installed " + r.name + " from file! It is ready to use.", false);
+            continue;
+        }
+        gameToasts.push("Installed " + r.name + " from file. Restart the game to use it.", false);
+    }
 }
 
 void AppContext::tickWelcomeBack() {
@@ -584,6 +669,17 @@ void AppContext::runLoop() {
 }
 
 void AppContext::shutdown() {
+    // A .mvrpack install still copying (review): stop it and wait for the worker, so it never runs into exit-time
+    // teardown. It stops within one 1 MiB chunk; the cap only covers a stuck disk, and even then only its own dot-named
+    // ".file.part" is left (never a half pack in place; the next start sweeps it).
+    packFileJobs->cancel = true;
+    for (int waited = 0; waited < 300; ++waited) {
+        {
+            std::lock_guard<std::mutex> lock(packFileJobs->mu);
+            if (packFileJobs->running == 0) break;
+        }
+        SDL_Delay(10);
+    }
     // Window memory: the last spot / size goes to the config file (only if it changed; the profile sync is not needed here).
     if (windowSpotDirty && !config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     mvr::loading::setPresenter({});  // the presenter captures this AppContext; nothing may call it after app.reset() (review)
@@ -1612,11 +1708,13 @@ void AppContext::saveConfig() {
 // Options > Wonder 3D backgrounds > "Restart now" (Anthony: "Shouldn't it restart it for me?"): save the config, start a
 // new copy (same exe, arguments and working folder), then quit the normal way. If it fails the game keeps running.
 bool AppContext::restartGame() {
+    mvr::relaunch::Plan plan = mvr::relaunch::launchPlan();
+    plan.args = mvr::packs::withoutPackFiles(plan.args, launchValueFlags());  // a game opened by double-clicking a .mvrpack: restart without it (review)
     const bool started = mvr::relaunch::restart([this] {
         const bool ok = config.save(configPath);
         if (!ok) SDL_Log("Could not save %s", configPath.c_str());
         return ok;
-    }, mvr::relaunch::launchPlan());
+    }, plan);
     if (started) quit = true;
     else gameToasts.push("Could not restart the game. Close it and start it again to apply.", true);
     return started;

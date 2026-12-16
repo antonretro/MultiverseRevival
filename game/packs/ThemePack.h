@@ -12,6 +12,7 @@
 //                                   (docs/style_packs.md), listed as Kind::Legacy so a dropped-in fan pack still shows up.
 // Packs carry data only, never code: a pack's "features" switch on things the engine already has. A feature this build does
 // not know means the pack needs a newer game (Status::NeedsNewerGame), never "run it anyway".
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -97,5 +98,61 @@ bool isPackFileName(std::string_view name);
 
 // The entries of a .pak file (its index paths, as stored), without mounting it. False when it is not a valid MVRPACK1 file.
 bool pakEntries(const std::filesystem::path& pak, std::vector<std::string>& out);
+
+// Installs a .mvrpack file from anywhere (double-click / "Open with" / a file given on the command line).
+//   1. Copies it first, to "<dir>/.from-file-<n>.file.part" in the first ThemePacks folder that takes it (the game folder
+//      can be read-only: then the user folder). Every check reads that copy, never the source (no check-then-copy race).
+//   2. Checks the copy: at most `maxBytes` (the biggest real pack is ~260 MB); footer + index inside the file
+//      (readIndex); every entry path relative and inside (no "..", no leading / or \, no ':' = drive letters / streams,
+//      no '\'); only the folders official packs use (ThemePacks/<id>/, Data/, Music/, Ours/Resources/Sprite/,
+//      Ours/WorldMap/Art/); exactly one ThemePacks/<id>/pack.json with id == that folder, validId (no device names) and
+//      not starting with '.'; not needing a newer game. Any failure removes the copy.
+//   3. A usable pack with that id already installed (any file name, any ThemePacks folder) is replaced IN PLACE, so it
+//      never stays beside the new one and wins. A folder / legacy pack with that id is never touched (error). One that
+//      did NOT come from a file (downloaded or official) is replaced only with `replaceOk`; without it: needsConfirm,
+//      nothing kept (the caller asks the player first). When that pack is open (`inUse`) the copy waits as "<file>.new".
+//   4. "<pack file>.local" beside it marks "installed from file" (a download of that pack clears it). The source file is
+//      never moved or deleted.
+// Blocking (a copy of up to `maxBytes`): run it off the UI thread while the game is running.
+constexpr uint64_t kMaxPackFileBytes = 1ull << 30;
+struct FileInstall {
+    bool ok = false;
+    bool waiting = false;          // written as .new: restart to use it
+    bool alreadyThere = false;     // the file given IS the installed pack; nothing copied
+    bool needsConfirm = false;     // a downloaded / official pack has this id: ask, then call again with replaceOk
+    std::string id, name, error;   // error: one short line for a toast when !ok
+    std::string version;           // the pack's own version (a live mount records it)
+    std::filesystem::path dest;
+};
+// `cancel` (the game quitting): checked between 1 MiB chunks of the copy and before the move into place; a cancelled
+// install removes its copy and changes nothing.
+FileInstall installPackFile(const std::filesystem::path& file, const std::vector<std::filesystem::path>& dirs,
+                            const std::vector<std::string>& inUse, const ScanOptions& opt = {}, bool replaceOk = false,
+                            uint64_t maxBytes = kMaxPackFileBytes, const std::atomic<bool>* cancel = nullptr);
+
+// A file the game installs as a theme pack when given on its command line (or handed over by a second start): any
+// ".mvrpack" (a bad one gets a "Could not install" toast), and a ".pak" only when it is a theme pack inside (never the
+// game's own MultiverseRevival.pak / Wonder.pak data files).
+bool isPackFileArg(const std::filesystem::path& p);
+// Command-line arguments without pack files; a flag in `valueFlags` keeps the value after it. "Restart now" uses it: a
+// game opened by double-clicking a .mvrpack must not reopen that file (it would be handed to the closing game, and the
+// restart would never come back).
+std::vector<std::string> withoutPackFiles(const std::vector<std::string>& args, const std::vector<std::string>& valueFlags);
+
+// Copies an install cut off by a hard kill (".from-file-*.file.part", never seen by the scan): removed at the next start
+// by the first game (never while another game may be installing).
+void removeStaleFileParts(const std::vector<std::filesystem::path>& dirs);
+
+// True when `file` is a theme pack file (MVRPACK1 with a ThemePacks/<id>/pack.json inside), not e.g. the game's own
+// MultiverseRevival.pak data file. The command line only takes a .pak as a pack when this is true.
+bool looksLikeThemePack(const std::filesystem::path& file);
+
+// "<pack file>.local" beside an installed pack file: it was installed from a file (installPackFile). A mark whose pack
+// is gone is removed and reads false.
+bool installedFromFile(const std::filesystem::path& packFile);
+void clearInstalledFromFile(const std::filesystem::path& packFile);  // a download of that pack replaced it
+
+// A path as UTF-8 text (toasts, logs): path::string() is the ANSI code page on Windows and loses other letters.
+std::string pathText(const std::filesystem::path& p);
 
 }  // namespace mvr::packs

@@ -33,6 +33,9 @@ public:
     // Every pack in use now with its version (Beta 7 review): the start-up mount's usable packs plus this fetcher's.
     // With upToDate() it tells what is current (MarioCore is not fetched again for each style) and what needs an update.
     InstalledVersions installedVersions() const;
+    // Main thread: mounts a pack file installed while the game runs (a .mvrpack opened with the game, not open before),
+    // counted like a download: in mountedIds / installedVersions from now on. False when vfs::mount refuses it.
+    bool mountFile(const std::filesystem::path& file, const std::string& id, const std::string& version);
 
 private:
     struct State {
