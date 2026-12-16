@@ -42,6 +42,15 @@ namespace mvr {
 namespace fs = std::filesystem;
 static constexpr int T = Level::kTileSize;
 static unsigned gRenderResets = 0;  // LevelViewer::renderReset (main thread)
+// A ThemeSettings key read without throwing: missing, null or the wrong type (a hand-edited or fan style: "true" as a
+// string, a number for a name) gives the default. json::value() throws type_error 302 / 306 there (A-86).
+template <class V>
+static V tsValue(const nlohmann::json& j, const char* key, V def) {
+    if (!j.is_object()) return def;
+    const auto it = j.find(key);
+    if (it == j.end() || it->is_null()) return def;
+    try { return it->get<V>(); } catch (const nlohmann::json::exception&) { return def; }
+}
 
 LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly)
     : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)), previewOnly_(previewOnly) {
@@ -454,7 +463,7 @@ void LevelViewer::setupLevel() {
     if (playStyle != style) settings.takeGameplay(catalog_.settings(playStyle));
     static const nlohmann::json kNoSettings = nlohmann::json::object();
     const nlohmann::json& tj = settings.raw().is_object() ? settings.raw() : kNoSettings;  // a style folder without ThemeSettings
-    const std::string base = tj.value("BaseTheme", std::string());
+    const std::string base = tsValue(tj, "BaseTheme", std::string());
     if (settings.needsBaseDefinitions())  // no ground-decoration sets of its own: the BaseTheme's, else SMB's
         for (const std::string& b : {base, std::string("SMB")}) {
             if (b.empty() || b == style) continue;
@@ -478,12 +487,12 @@ void LevelViewer::setupLevel() {
     // Styles without their own GameThemeDefinitions (ThemeVersion 1 / none) draw the 2019 way: one FarBackground<Theme>.
     theme_.legacyBackground = theme_.legacyBackground || settings.legacy();  // merged legacy themes set it per theme
     themeSettings_ = settings;
-    enemySpriteVersion_ = tj.value("EnemySpriteVersion", 2);
+    enemySpriteVersion_ = tsValue(tj, "EnemySpriteVersion", 2);
     // ThemeSetting +400, right before EnemySpriteVersion (+0x194) in Demo 2.1's settings table (_global.c:336958 [C]); the
     // editor gives both the same range and default (_global.c:27138-27156 [C]).
-    itemSpriteVersion_ = tj.value("ItemSpriteVersion", 2);
-    marioSameSpeedAnim_ = tj.value("MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
-    marioMinRun_ = tj.value("MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
+    itemSpriteVersion_ = tsValue(tj, "ItemSpriteVersion", 2);
+    marioSameSpeedAnim_ = tsValue(tj, "MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
+    marioMinRun_ = tsValue(tj, "MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
     styleRules_ = StyleRules::from(tj);
     // Roster rule (Anthony): Mario, Luigi, Blue Toad and Yellow Toad play in every style whose own folders (the style or its
     // BaseTheme, not the shared SMB sheets) carry their REAL art. The style's SupportedCharacters (the original's, e.g. NSMBU
@@ -594,20 +603,20 @@ void LevelViewer::setupLevel() {
     }
     laps.lap("noArt");
     {
-        std::string mode = tj.value("PhysicsMode", std::string());
+        std::string mode = tsValue(tj, "PhysicsMode", std::string());
         std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
         player_.setPhysicsMode(mode == "SMB3" ? Player::PhysicsMode::SMB3 : mode == "SMW" ? Player::PhysicsMode::SMW
                                                                                           : Player::PhysicsMode::Classic);
     }
     // Wall slide / wall jump for stages WITHOUT an "AbilityFlag" key (ours): the NSMB-like styles plus Odyssey; a ThemeSettings
     // "WallJump" key wins if present. A stage with the key uses its bit 0x40 instead (applyAbilities, LevelViewerAbilities.cpp).
-    styleWallJump_ = tj.contains("WallJump") ? tj.value("WallJump", false)
+    styleWallJump_ = tj.contains("WallJump") ? tsValue(tj, "WallJump", false)
                                              : (playStyle == "NSMB" || playStyle == "NSMBR" || playStyle == "NSMBU" ||
                                                 playStyle == "NSMBWii" || playStyle == "SMO");  // the saved style's rule
-    marioSpriteVersion_ = tj.value("MarioSpriteVersion", 3);  // ThemeSettings, "(Default is v3)" (MapEditor text) [C]
+    marioSpriteVersion_ = tsValue(tj, "MarioSpriteVersion", 3);  // ThemeSettings, "(Default is v3)" (MapEditor text) [C]
     applyAbilities();
-    player_.setBigHeight(std::min(30.0f, static_cast<float>(tj.value("ControllableObjectBigHeight", 30))));
-    player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
+    player_.setBigHeight(std::min(30.0f, static_cast<float>(tsValue(tj, "ControllableObjectBigHeight", 30))));
+    player_.setSmallHeight(static_cast<float>(tsValue(tj, "ControllableObjectSmallHeight", 16)));
     laps.lap("settings");
 
     // Editor theme pictures: when only the theme changed inside the same style, keep the style's texture cache, sprite
@@ -632,8 +641,8 @@ void LevelViewer::setupLevel() {
     for (const std::string& st : {style, base})
         if (!st.empty())
             for (std::string& d : catalog_.settingsSpriteDirs(st)) itemSpriteDirs_.push_back(std::move(d));
-    styleBlocksVanish_ = tj.value("MvrBlocksVanish", false);
-    styleWalkStride_ = tj.value("MvrWalkStridePx", 0.0f);
+    styleBlocksVanish_ = tsValue(tj, "MvrBlocksVanish", false);
+    styleWalkStride_ = tsValue(tj, "MvrWalkStridePx", 0.0f);
     // Tier of each style folder (0 the style, 1 its BaseTheme, 2 SMB): decided here, because a pack's folder is not
     // named after its style.
     std::map<std::string, int> tierOf;
@@ -763,6 +772,9 @@ void LevelViewer::setupLevel() {
                        }
                        return false;
                    });
+    // A-139: the HUD's light-sky outline judges what is really behind it, the back-most picture when it covers the top
+    // (SML1's cream: ColorSky says blue, so its white HUD stayed bare), else ColorSky. Claude's pick, Anthony can change it.
+    hudSky_ = textures_ ? backdrop_.topColour(*textures_, static_cast<unsigned>(theme_.bgColor)) : static_cast<unsigned>(theme_.bgColor);
     // Wonder's live 3D far background (Beta 5.5): an EXTRA file next to the theme's original-format 2D files. The original
     // game ignores Backdrop3D/, so shared themes / levels still load there; the FarBackground<Theme>.png layers are never
     // changed, they simply are not drawn while the 3D layer is (and are the fallback when the file is missing or 3D is off).
@@ -3266,7 +3278,7 @@ void LevelViewer::loadPlayerSprites() {
     const std::vector<std::string> listed = stageListedCharacters();
     const bool marioListed = std::find(listed.begin(), listed.end(), "Mario") != listed.end();
     const bool uniquePhysics = level_.raw.value("MVRCharacterPhysics", false) || (!listed.empty() && !marioListed);
-    player_.setProperties(uniquePhysics ? PhysicalProperties::forCharacter(character::baseName(character_), tj.value("ToadJumpsSameHeightAsMario", false))
+    player_.setProperties(uniquePhysics ? PhysicalProperties::forCharacter(character::baseName(character_), tsValue(tj, "ToadJumpsSameHeightAsMario", false))
                                         : PhysicalProperties{});
     // (The big box height, Toad's 24 included, is set by fitBoxToSprites below.)
     mario_ = loadCharacterSheet("MarioSmall");
@@ -6062,7 +6074,7 @@ void LevelViewer::renderHudPreview(int screenW) {
     hv.worldName = hudWorldName();
     if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
     if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));
-    styleHud_.setSky(static_cast<unsigned>(theme_.bgColor));
+    styleHud_.setSky(hudSky_);  // A-139: the colour behind the HUD (Backdrop::topColour)
     styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, screenW);
 }
 
@@ -6108,7 +6120,7 @@ void LevelViewer::renderHud() {
             hv.collectMax = std::max(keyNeeded, keys_);
         }
         hv.showReserve = hasAbility(ability::ItemBox);  // the item box (card 0x20)
-        styleHud_.setSky(static_cast<unsigned>(theme_.bgColor));  // also for the banners below
+        styleHud_.setSky(hudSky_);  // also for the banners below (A-139: the colour behind the HUD)
         if (!hideHud_) styleHud_.draw(renderer_, hv,static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW);
         if (!hideHud_ && hv.showReserve && reserveItem_ >= 0) {  // the stored item, centred both ways in the box the HUD drew (ours)
             SDL_Texture* itex = nullptr;

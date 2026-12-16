@@ -223,13 +223,8 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     boot.frame(60);
     editor = std::make_unique<mvr::Editor>(window.renderer(), viewer, skin, saveDir);
     // Editor size (Beta 6.5 #1): one number, GameConfig "EditorScalePercent", shared by Options > Editor size and the editor's buttons.
-    // Once (review of #1): a config from before the percent has no EditorScalePercent: the editor's old Small / Medium /
-    // Large carries over as 85 / 100 / 120% instead of everyone dropping to 100%.
-    if (!config.editorScaleSaved && editor->legacyEditorPercent() > 0) {
-        config.editorScalePercent = editor->legacyEditorPercent();
-        config.editorScaleSaved = true;
-        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
-    }
+    // The old Small / Medium / Large carry-over runs after config.load() below: saved here it wrote a default config over
+    // the player's settings (HUD style, device key, profile...) on the first run after Beta 6 (N-4).
     editor->setEditorSizeHooks([this] { return config.editorScalePercent; },
                                [this](int pct) {
                                    config.editorScalePercent = pct;
@@ -353,6 +348,13 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     installCrashNote((fs::path(configPath).parent_path() / "crash_log.txt").string(), args.padScript.empty());
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    // Once (review of #1): a config from before the percent has no EditorScalePercent: the editor's old Small / Medium /
+    // Large carries over as 85 / 100 / 120% instead of everyone dropping to 100%. Only after the load above (N-4).
+    if (!config.editorScaleSaved && editor->legacyEditorPercent() > 0) {
+        config.editorScalePercent = editor->legacyEditorPercent();
+        config.editorScaleSaved = true;
+        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+    }
     // LEVELS: "Only show ready levels" (verified levels list) is remembered in config.json ("OnlyReadyLevels").
     levelsHub->setOnlyReady(config.onlyReadyLevels);
     levelsHub->setOnlyReadyHook([this](bool on) {
@@ -1182,15 +1184,15 @@ void AppContext::openAttract() {
 
 void AppContext::tickAttract() {
     attractFx.tick();
-    if (attractFx.kind() == Fx::FadeOut) {
-        if (attractFx.finished()) {
-            attractX = 0;
-            if (viewer.demo()) openAttract();  // the demo starts over
-            else { if (args.attractStyle.empty()) ++attractIdx; openAttract(); }  // next stage (a forced --attract-style stays)
-            attractFx.start(Fx::FadeIn, 40);
-        }
+    if (attractFx.kind() == Fx::FadeOut && attractFx.finished()) {
+        attractX = 0;
+        if (viewer.demo()) openAttract();  // the demo starts over
+        else { if (args.attractStyle.empty()) ++attractIdx; openAttract(); }  // next stage (a forced --attract-style stays)
+        attractFx.start(Fx::FadeIn, 40);
         return;
     }
+    // While the fade-out runs the world keeps ticking (the same demo input / muted tick / pan as before it), so the stage
+    // never freezes into the black (A-87b); both FadeOut starts below are guarded by !attractFx.active(), so it runs once.
     // The attract stage is always the demo while it is behind a menu: a screen that is not "over the title" may have
     // turned the demo off, and a non-demo stage here would play its own music and sounds over the title's.
     if (viewer.playing() && !viewer.demo()) viewer.setDemo(true);

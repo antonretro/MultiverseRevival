@@ -645,12 +645,22 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
 
     // A style's own E_<Name> sheet animation first (EnemySpriteVersion 2; the SM64 style's 64 models), else the
     // Enemy.sprite frame below (ours: these classes drew only Enemy.sprite frames before).
-    auto enemyAnim = [&](int type, const char* anim, float x, float y, bool fx = false) {
+    // GH-15 review: a sheet without the state's animation draws its "Idle" (never a flicker to the 8-bit sheet while the
+    // style has the enemy's own art). `at` is the animation's timer: 7.8 passes each enemy's own count (FUN_005349d0 loops
+    // timer % (frames * delay) / delay; FUN_00534d20 plays once and holds the last frame [C], _global.c:150613 / 150793),
+    // so an animation starts on its first frame when its state starts; -1 = the global tick. `fy`: upside down, the flag
+    // 7.8 sets when a shell / fireball / star knocks an enemy away (EnemyObjectBase.c:1839, state 0x2e [C]).
+    auto enemyAnim = [&](int type, const char* anim, float x, float y, bool fx = false, bool fy = false, int64_t at = -1,
+                         bool once = false) {
         const ESheet* es = enemySheet(type);
         const SpriteAnimation* a = es ? es->sheet.animation(anim) : nullptr;
+        if ((!a || a->frames.empty()) && es) { a = es->sheet.animation("Idle"); once = false; at = -1; }
         if (!a || a->frames.empty()) return false;
         const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
-        drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)], x, y, cx, cy, fx);
+        const uint64_t t = at >= 0 ? static_cast<uint64_t>(at) : tick_;
+        const size_t idx = static_cast<size_t>(once ? std::min<uint64_t>(t / delay, n - 1) : (t % (n * delay)) / delay);
+        if (fy) blit(&es->sheet, es->tex, a->frames[idx], x, y, fx, true);
+        else drawFrame(&es->sheet, es->tex, a->frames[idx], x, y, cx, cy, fx);
         return true;
     };
 
@@ -713,37 +723,77 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
         }
         sprite("Enemy", d.frame(tick_), d.x() + d.shake(), d.y(), d.flipX(), d.flipY());
     }
+    // The Bros in an E_ style (GH-15 / A-27, A-28: NSMB / NSMBWii / NSMBU drew them from the 8-bit Enemy.sprite): their
+    // E_<Name>Bros sheet, named animation by state as 7.8 picks it (HammerBrothers.c:762-795, FireBrothers.c:302-336,
+    // SledgeBrothers.c:382-432 [C]): knocked away "Die"; a weapon in hand "AimWeapon" (Fire Bro "ThrowFire"); the Sledge Bro
+    // "ThrowWeapon" for the 16 ticks after a throw; else "Idle". Art faces right like every enemy sheet (Enemy::flipX).
+    // Timers (GH-15 review, 7.8 [C]): "AimWeapon" plays once on the throw count (HammerBrothers.c:776-789: FUN_00534d20 with
+    // WeaponOwner +0x4 while 0 < it < the animation's length), so it starts on its first frame when the Bro picks the weapon
+    // up; "Die" loops on the state timer +0xc0 (reset when knocked away), upside down. "ThrowFire" / "ThrowWeapon" the same
+    // way as "AimWeapon" [I: not traced separately]. "Idle" stays on the global tick (7.8: the state timer; same look).
+    auto broAnim = [&](int type, const char* hold, bool knocked, int knockAge, bool holding, int counter, bool sledge,
+                       float x, float y, bool left) {
+        if (knocked) return enemyAnim(type, "Die", x, y, left, true, knockAge);
+        if (holding) return enemyAnim(type, hold, x, y, left, false, counter - 1, true);
+        if (sledge && counter >= 16 && counter < 32) return enemyAnim(type, "ThrowWeapon", x, y, left, false, counter - 16, true);
+        return enemyAnim(type, "Idle", x, y, left);
+    };
     for (const HammerBro& h : band(b.hammerBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.hammerBros, h);
         if (h.gone()) continue;
-        sprite("Enemy", h.frame(tick_), h.x(), h.y(), h.facing() < 0, h.knockedAway());  // art faces right (see Enemy::flipX)
+        if (!broAnim(3015, "AimWeapon", h.knockedAway(), h.knockAge(), h.holding(), h.throwCounter(), false, h.x(), h.y(), h.facing() < 0))
+            sprite("Enemy", h.frame(tick_), h.x(), h.y(), h.facing() < 0, h.knockedAway());  // art faces right (see Enemy::flipX)
     }
     for (const FireBrothers& fb : band(b.fireBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.fireBros, fb);
         if (fb.gone()) continue;
-        sprite("Enemy", fb.frame(tick_), fb.x(), fb.y(), fb.facing() < 0, fb.knockedAway());
+        if (!broAnim(3030, "ThrowFire", fb.knockedAway(), fb.knockAge(), fb.holding(), fb.throwCounter(), false, fb.x(), fb.y(), fb.facing() < 0))
+            sprite("Enemy", fb.frame(tick_), fb.x(), fb.y(), fb.facing() < 0, fb.knockedAway());
     }
     for (const BoomerangBrothers& bb : band(b.boomerangBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.boomerangBros, bb);
         if (bb.gone()) continue;
-        sprite("Enemy", bb.frame(tick_), bb.x(), bb.y(), bb.facing() < 0, bb.knockedAway());
+        if (!broAnim(3029, "AimWeapon", bb.knockedAway(), bb.knockAge(), bb.holding(), bb.throwCounter(), false, bb.x(), bb.y(), bb.facing() < 0))
+            sprite("Enemy", bb.frame(tick_), bb.x(), bb.y(), bb.facing() < 0, bb.knockedAway());
     }
     for (const SledgeBrothers& sb : band(b.sledgeBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.sledgeBros, sb);
         if (sb.gone()) continue;
-        sprite("Enemy", sb.frame(tick_), sb.x(), sb.y(), sb.facing() < 0, sb.knockedAway());
+        if (!broAnim(3023, "AimWeapon", sb.knockedAway(), sb.knockAge(), sb.holding(), sb.throwCounter(), true, sb.x(), sb.y(), sb.facing() < 0))
+            sprite("Enemy", sb.frame(tick_), sb.x(), sb.y(), sb.facing() < 0, sb.knockedAway());
     }
     for (const HeavyBrothers& hb : band(b.heavyBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.heavyBros, hb);
         if (hb.body.gone()) continue;
-        sprite("Enemy", hb.body.frame(tick_), hb.body.x(), hb.body.y(), hb.body.facing() < 0, hb.body.knockedAway());
+        // The Heavy Bros are the Sledge Bro body (Enemy.cpp sheetKey: 3077 / 3078 / 3079 -> E_SledgeBros): same picks (GH-15).
+        const SledgeBrothers& sb = hb.body;
+        if (!broAnim(3077, "AimWeapon", sb.knockedAway(), sb.knockAge(), sb.holding(), sb.throwCounter(), true, sb.x(), sb.y(), sb.facing() < 0))
+            sprite("Enemy", hb.body.frame(tick_), hb.body.x(), hb.body.y(), hb.body.facing() < 0, hb.body.knockedAway());
     }
+    // GH-15: Blooper / Cheep Cheep / Lakitu in an E_ style draw their E_ sheet, named animation as 7.8 picks it [C]:
+    // Bloober.c:372-395 "Swim" while it pushes up (our pulse, Enemy frame 60), else "Idle"; CheepCheep.c:494-505 "Idle";
+    // Lakitu.c:552-570 "Hide" for ticks 1-16 of the throw count (our frame 70), else "Idle", and the "Cloud" animation
+    // drawn first at the same spot while it rides (Lakitu.c:170-180); knocked away "Die" for all three. E_ art faces right
+    // (Enemy::flipX); the Enemy.sprite Cheep faces left, hence its opposite flag below.
     for (const Blooper& bl : band(b.bloopers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.bloopers, bl);
         if (bl.gone()) continue;
-        sprite("Enemy", bl.frame(tick_), bl.x(), bl.y(), false, bl.knockedAway());
+        const bool drawn = bl.knockedAway() ? enemyAnim(3010, "Die", bl.x(), bl.y(), false, true, bl.knockAge())
+                                            : enemyAnim(3010, bl.isPulsing() ? "Swim" : "Idle", bl.x(), bl.y());
+        if (!drawn) sprite("Enemy", bl.frame(tick_), bl.x(), bl.y(), false, bl.knockedAway());
     }
     for (const CheepCheep& cc : band(b.cheepCheeps, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.cheepCheeps, cc);
         if (cc.gone()) continue;
-        sprite("Enemy", cc.frame(tick_), cc.x(), cc.y(), cc.facing() > 0, cc.knockedAway());
+        const bool drawn = cc.knockedAway() ? enemyAnim(3011, "Die", cc.x(), cc.y(), cc.facing() < 0, true, cc.knockAge())
+                                            : enemyAnim(3011, "Idle", cc.x(), cc.y(), cc.facing() < 0);
+        if (!drawn) sprite("Enemy", cc.frame(tick_), cc.x(), cc.y(), cc.facing() > 0, cc.knockedAway());
     }
     for (const Lakitu& lk : band(b.lakitus, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.lakitus, lk);
         if (lk.gone()) continue;
-        sprite("Enemy", lk.frame(tick_), lk.x(), lk.y(), lk.facing() < 0, lk.knockedAway());
+        const bool left = lk.facing() < 0;
+        if (const ESheet* les = enemySheet(3016)) {
+            // The cloud only from its own "Cloud" animation (enemyAnim would fall back to "Idle": a second Lakitu).
+            if (const SpriteAnimation* ca = les->sheet.animation("Cloud"); !lk.knockedAway() && ca && !ca->frames.empty())
+                enemyAnim(3016, "Cloud", lk.x(), lk.y(), left);
+            const bool drawn = lk.knockedAway() ? enemyAnim(3016, "Die", lk.x(), lk.y(), left, true, lk.knockAge())
+                                                : enemyAnim(3016, lk.frame(tick_) == 70 ? "Hide" : "Idle", lk.x(), lk.y(), left);
+            if (drawn) continue;
+        }
+        sprite("Enemy", lk.frame(tick_), lk.x(), lk.y(), left, lk.knockedAway());
     }
     for (const LakituCloud& c : band(b.clouds, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.clouds, c);
         sprite("Enemy", c.frame(tick_), c.x(), c.y());

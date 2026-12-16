@@ -39,6 +39,7 @@ public:
     int type() const { return type_; }
     int facing() const { return vx_ < 0 ? -1 : vx_ > 0 ? 1 : dir_; }
     bool knockedAway() const { return knocked_; }
+    int knockAge() const { return knockAge_; }  // ticks since it was knocked away: the HD "Die" animation's timer (GH-15)
     bool gone() const { return gone_; }
     void setLevelBottom(float y) { levelBottom_ = y; }
     int frame(uint64_t tick) const;
@@ -51,6 +52,7 @@ private:
     int dir_ = -1;
     bool swimming_ = true;
     bool knocked_ = false;
+    int knockAge_ = 0;
     bool gone_ = false;
 };
 

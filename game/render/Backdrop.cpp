@@ -7,7 +7,9 @@
 #include <cstring>
 #include <sstream>
 #include <unordered_map>
+#include <vector>
 #include "engine/assets/Sprite.h"
+#include "engine/assets/JsonSafe.h"
 #include "engine/assets/Theme.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
@@ -86,7 +88,7 @@ const json* findDef(const json& defs, const char* list, const std::string& name)
     if (it == defs.end() || !it->is_array()) return nullptr;
     const std::string key = lower(name);
     for (const json& d : *it)
-        if (d.is_object() && lower(d.value("Name", "")) == key) return &d;
+        if (d.is_object() && lower(jsonGet(d, "Name", "")) == key) return &d;  // jsonGet: wrong types give the default (A-86)
     return nullptr;
 }
 float num(const json& d, const char* key, float fallback) {
@@ -132,10 +134,10 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
         if (const json* d = findDef(defs, "BgLayerDefinition", name)) {
             l.ratioX = num(*d, "ScrollRatio", 0.33f);
             l.ratioY = num(*d, "ScrollRatioY", l.ratioX);  // missing key -> same as X (FUN_005bb920)
-            if (d->value("UseSameScrollRatioForXY", false)) l.ratioY = l.ratioX;
+            if (jsonGet(*d, "UseSameScrollRatioForXY", false)) l.ratioY = l.ratioX;
             l.autoX = num(*d, "AutoScrollH", 0);
             l.autoY = num(*d, "AutoScrollV", 0);
-            l.fixedTo = d->value("FixedTo", static_cast<int>(Bottom));
+            l.fixedTo = jsonGet(*d, "FixedTo", static_cast<int>(Bottom));
         }
         // FUN_0060ff50: Layer<Name> then FarBackground<Name> in the style folder (slot list {1}), then both in the
         // BaseTheme folder ({5}); not the shared folder. Confirmed. (Shared Resources/Sprite stands in for the SMB
@@ -158,7 +160,7 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
         else if (const json* own = findDef(defs, "BgObjectSetDefinition", cls)) set = own;  // else the theme's own set stays
     }
     if (!decoSheet_ || !set) return;
-    std::stringstream entries(set->value("Patterns", ""));
+    std::stringstream entries(jsonGet(*set, "Patterns", ""));
     for (std::string entry; std::getline(entries, entry, ',');) {
         entry = trim(entry);
         const auto colon = entry.find(':');
@@ -170,9 +172,9 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
         if (!(pos >> px >> sep >> py) || (sep != 'x' && sep != 'X')) continue;
 
         const json* def = findDef(defs, "BgObjectDefinition", name);
-        const int placement = def ? def->value("Placement", 1) : 1;
-        const int width = std::max(1, def ? def->value("Width", 1) : 1);
-        if (def && def->value("HideIfBgLayerExist", false) && (!layers_.empty() || !missing_.empty())) continue;
+        const int placement = def ? jsonGet(*def, "Placement", 1) : 1;
+        const int width = std::max(1, def ? jsonGet(*def, "Width", 1) : 1);
+        if (def && jsonGet(*def, "HideIfBgLayerExist", false) && (!layers_.empty() || !missing_.empty())) continue;
         // Y: Ground (1) sits on row levelH-3; other placements count negative Y from that row.
         int ty = py;
         if (placement == 1) ty = heightTiles - 3;
@@ -227,6 +229,58 @@ int Backdrop::decorationAt(int px, int py) const {
         if (px >= left && px < left + f.w && py >= top && py < top + f.h) return static_cast<int>(i);
     }
     return -1;
+}
+
+unsigned Backdrop::topColour(const TextureCache& tex, unsigned fallback) const {
+    for (const Layer& l : layers_) {  // the first layer with a picture is the back-most one (drawLayers' "sky")
+        const std::string path = tex.pathOf(l.imageName);
+        if (path.empty()) continue;
+        unsigned out = fallback;
+        if (SDL_Surface* raw = vfs::loadSurface(path)) {
+            if (SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0)) {
+                SDL_Rect src{0, 0, s->w, s->h};
+                if (l.sheet && !l.sheet->frames.empty()) {
+                    const SpriteFrame& f = l.sheet->frames.front();
+                    src = {f.x, f.y, f.w, f.h};
+                }
+                src.w = std::min(src.w, s->w - src.x);
+                src.h = std::min(src.h, s->h - src.y) / 2;  // the upper half: a tall picture fixed to the bottom shows its middle at the top of the screen
+                if (src.x >= 0 && src.y >= 0 && src.w > 0 && src.h > 0 && SDL_LockSurface(s) == 0) {
+                    // The band's most common opaque colour: the sky itself (an average let SML1's clouds pull its cream
+                    // under the light-sky line). Colours are binned at 5 bits a channel (32768 fixed bins, so an HD gradient
+                    // sky costs no more than a 3-colour one) and big pictures are sampled on a grid of at most ~64k pixels.
+                    std::vector<uint32_t> counts(1u << 15, 0);
+                    const int step = std::max(1, static_cast<int>(std::sqrt(static_cast<double>(src.w) * src.h / 65536.0)));
+                    uint64_t n = 0, seen = 0;
+                    for (int y = src.y; y < src.y + src.h; y += step) {
+                        const auto* row = static_cast<const Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch;
+                        for (int x = src.x; x < src.x + src.w; x += step) {
+                            ++seen;
+                            const Uint8* p = row + x * 4;
+                            if (p[3] < 128) continue;
+                            ++counts[((p[0] >> 3) << 10) | ((p[1] >> 3) << 5) | (p[2] >> 3)];
+                            ++n;
+                        }
+                    }
+                    SDL_UnlockSurface(s);
+                    // Mostly see-through (hills, a skyline over the clear colour): the clear colour is what the HUD sits on.
+                    if (n * 10 >= seen * 6) {
+                        uint32_t best = 0;
+                        for (unsigned bin = 0; bin < counts.size(); ++bin)
+                            if (counts[bin] > best) {
+                                best = counts[bin];
+                                const unsigned r = ((bin >> 10) & 31) << 3 | 4, g = ((bin >> 5) & 31) << 3 | 4, b = (bin & 31) << 3 | 4;
+                                out = (r << 16) | (g << 8) | b;  // the bin's middle colour
+                            }
+                    }
+                }
+                SDL_FreeSurface(s);
+            }
+            SDL_FreeSurface(raw);
+        }
+        return out;
+    }
+    return fallback;
 }
 
 void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint) const {

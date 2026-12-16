@@ -48,6 +48,9 @@ public:
     // which needs plain ground (0x79) on every one of those cells.
     struct Decoration { std::string anim; int x, y; int tx = 0, ty = 0, width = 1; bool ground = false; };
     const std::vector<Layer>& layers() const { return layers_; }
+    // The colour behind the HUD (A-139, ours): the back-most layer picture's most common colour over its upper half when that
+    // half is mostly opaque (a picture sky, e.g. SML1's cream), else `fallback` (ThemeSettings ColorSky). 0xRRGGBB.
+    unsigned topColour(const TextureCache& tex, unsigned fallback) const;
     const std::vector<std::string>& missingLayers() const { return missing_; }  // layers with no picture (not drawn)
     // Every place the theme's pattern puts a decoration (load). Which of them show is decided live (shown()): the ground
     // rule reads the tiles as they are NOW, so deleting or changing the ground under one removes it at once, in the

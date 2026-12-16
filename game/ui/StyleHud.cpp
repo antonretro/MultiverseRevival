@@ -182,7 +182,7 @@ bool StyleHud::sheetHasOutline(const std::string& pngPath, const SpriteSheet& sh
 
 HudTreatment StyleHud::treatmentFor(bool multiverseMode) const {
     if (outlineMode_ == 1) return HudTreatment::Outline;   // Options > Text outline: On
-    if (needsOutline()) return HudTreatment::Outline;      // white art on a light sky (also with Text outline Off, the default)
+    if (needsOutline(multiverseMode)) return HudTreatment::Outline;  // white art on a light sky (also with Text outline Off, the default)
     if (outlineMode_ == 2) return HudTreatment::None;      // Off
     if (gameBoy_ && styleOutline_ < 0) return HudTreatment::None;  // Game Boy ink: no outline, no shadow
     if (styleOutline_ >= 0) return static_cast<HudTreatment>(styleOutline_);  // the style's own setting (MvrHudText)
@@ -195,7 +195,7 @@ HudTreatment StyleHud::treatmentFor(bool multiverseMode) const {
 // that is None, so they never sit bare on a white cloud (SMAS). An explicit choice (Options, MvrHudText) applies to both.
 HudTreatment StyleHud::letterTreatment(bool multiverseMode) const {
     const HudTreatment pictures = treatmentFor(multiverseMode);
-    if (needsOutline()) return HudTreatment::Outline;
+    if (needsOutline(multiverseMode)) return HudTreatment::Outline;
     if (outlineMode_ != 0 || styleOutline_ >= 0 || !baked_) return pictures;
     if (colouredOutline()) return HudTreatment::Outline;  // words outlined in the digits' own colour (letterOutline_, row 160)
     const HudTreatment game = multiverseMode ? HudTreatment::Outline : treatmentFor(look_);
@@ -254,7 +254,7 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
         settings.load(gameDir.string());
         const nlohmann::json& j = settings.raw();
         if (!j.is_object()) continue;
-        if (!haveBase) { base = j.value("BaseTheme", std::string()); haveBase = true; }
+        if (!haveBase) { base = settings.rawValue("BaseTheme", std::string()); haveBase = true; }  // a non-string: none (A-86)
         if (auto it = j.find("HUDTextWidth"); !havePitch && it != j.end() && it->is_number()) {
             pitch_ = std::clamp(it->get<int>(), 4, 16);
             havePitch = true;

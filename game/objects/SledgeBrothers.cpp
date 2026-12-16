@@ -44,6 +44,7 @@ SledgeBrothers::Output SledgeBrothers::tick(const CollisionFn& c, float stageGra
     if (gone_) return out;
     ++timer_;
     if (knocked_) {
+        ++knockAge_;
         vy_ = std::min(vy_ + stageGravity, 4.0f);
         x_ += vx_;
         y_ += vy_;

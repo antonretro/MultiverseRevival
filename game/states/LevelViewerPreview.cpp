@@ -146,7 +146,7 @@ std::vector<fs::path> LevelViewer::previewSpriteFiles(const std::string& style, 
     if (hdTextures_) return {};  // HD textures load through their own path (TextureCache::get never takes these)
     const StyleCatalog::Pair real = catalog_.real(style, theme);
     const nlohmann::json& raw = catalog_.settings(real.style).raw();
-    const std::string base = raw.is_object() ? raw.value("BaseTheme", std::string()) : std::string();
+    const std::string base = raw.is_object() ? catalog_.settings(real.style).rawValue("BaseTheme", std::string()) : std::string();  // A-86: a non-string BaseTheme no longer throws
     return pickSprites(dataDirs_, {real.style, base}, lowerName(real.theme), false, 40, 64u << 20);
 }
 
