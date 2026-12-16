@@ -140,7 +140,11 @@ private:
     unsigned tint_ = 0xFFFFFFFF;
     int outlineMode_ = 0;
     bool lightSky_ = false;    // see setSky()
-    bool needsOutline() const { return lightSky_ && !gameBoy_ && tint_ == 0xFFFFFFFF && styleOutline_ < 0; }  // not for Game Boy ink
+    // Not for Game Boy ink. The ink tint (tint_) is used by the per-game layout only: Mode::Multiverse draws the untinted white
+    // art (draw: hud().draw), so there a tinted style's white HUD on a light sky still needs it (A-139: SML1's cream sky).
+    bool needsOutline(bool multiverseMode = false) const {
+        return lightSky_ && !gameBoy_ && (multiverseMode || tint_ == 0xFFFFFFFF) && styleOutline_ < 0;
+    }
     bool gameBoy_ = false;     // a four-colour style: its HUD is dark ink already, an outline makes blobs of it
     bool hd_ = false;          // see hd()
     int hdSetting_ = -1;       // ThemeSettings "MvrHdUi" (ours): -1 not set, 0 pixel art, 1 HD

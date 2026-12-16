@@ -901,6 +901,7 @@ private:
     std::function<bool(const PlacedObject&, int, int)> placeholder_;
     std::vector<Fallback> fallbacks_;  // this level's fallbacks (noteFallback), cleared by setupLevel
     Backdrop backdrop_;  // parallax layers + ground decorations
+    unsigned hudSky_ = 0;  // A-139: the colour behind the HUD for its light-sky outline (Backdrop::topColour, set at load)
     Backdrop3D backdrop3d_;  // Wonder: the live 3D far background (extra Backdrop3D/<Theme>.mvb3 file; the 2D layers stay as the fallback)
     std::string error_;
     std::string hopNotice_;  // takeHopNotice

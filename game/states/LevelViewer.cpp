@@ -763,6 +763,9 @@ void LevelViewer::setupLevel() {
                        }
                        return false;
                    });
+    // A-139: the HUD's light-sky outline judges what is really behind it, the back-most picture when it covers the top
+    // (SML1's cream: ColorSky says blue, so its white HUD stayed bare), else ColorSky. Claude's pick, Anthony can change it.
+    hudSky_ = textures_ ? backdrop_.topColour(*textures_, static_cast<unsigned>(theme_.bgColor)) : static_cast<unsigned>(theme_.bgColor);
     // Wonder's live 3D far background (Beta 5.5): an EXTRA file next to the theme's original-format 2D files. The original
     // game ignores Backdrop3D/, so shared themes / levels still load there; the FarBackground<Theme>.png layers are never
     // changed, they simply are not drawn while the 3D layer is (and are the fallback when the file is missing or 3D is off).
@@ -6062,7 +6065,7 @@ void LevelViewer::renderHudPreview(int screenW) {
     hv.worldName = hudWorldName();
     if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
     if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));
-    styleHud_.setSky(static_cast<unsigned>(theme_.bgColor));
+    styleHud_.setSky(hudSky_);  // A-139: the colour behind the HUD (Backdrop::topColour)
     styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, screenW);
 }
 
@@ -6108,7 +6111,7 @@ void LevelViewer::renderHud() {
             hv.collectMax = std::max(keyNeeded, keys_);
         }
         hv.showReserve = hasAbility(ability::ItemBox);  // the item box (card 0x20)
-        styleHud_.setSky(static_cast<unsigned>(theme_.bgColor));  // also for the banners below
+        styleHud_.setSky(hudSky_);  // also for the banners below (A-139: the colour behind the HUD)
         if (!hideHud_) styleHud_.draw(renderer_, hv,static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW);
         if (!hideHud_ && hv.showReserve && reserveItem_ >= 0) {  // the stored item, centred both ways in the box the HUD drew (ours)
             SDL_Texture* itex = nullptr;
