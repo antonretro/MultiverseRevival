@@ -277,6 +277,11 @@ public:
     // The Home / General / View ribbon buttons whose Phosphor icon is missing (no kit::Icon or no codepoint); empty = every
     // button has one (tests/editor_test.cpp). Their pictures do not depend on the UI size.
     std::vector<std::string> ribbonButtonsWithoutIcon() const;
+    // Tests (editor UX piece 1 review): ids that appear in more than one of Home / General / View (should be none), every
+    // id in those tabs, and how many palette cells of the open tab are on screen.
+    std::vector<std::string> ribbonButtonsInTwoTabs() const;
+    int ribbonButtonsInHomeTabs() const;
+    int ribbonVisiblePaletteCells() const;
     // Editor size (Beta 6.5 #1): a percentage, 50..200 in steps of 5 (ScreenLayout::editorPercent, GameConfig
     // "EditorScalePercent"). View > Editor size: Smaller / Bigger (5% steps) / Default (100%); Preferences: the old
     // Small / Medium / Large as presets of it (85 / 100 / 120%).

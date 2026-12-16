@@ -19,8 +19,13 @@ stick = cursor; reviewers found it "acceptable, not ideal", so take the wheel, s
 - Dead code: Classic layout, Simple/Pro presets, "Find anything".
 
 ## PC (piece 1)
-- Ribbon: no Home / General / View tabs. The ribbon is the **parts palette** (Blocks, Slopes, Items, Enemy, Gizmos,
-  Events, Etc) with a fixed **Tools** group at its left (Select, Draw, Eraser, Fill, Eyedropper, Hand).
+- Ribbon: Home / General / View stay (Anthony, Dec 16: "Keep, reorganize"), each with one job and no button in two
+  tabs. **Home** = File (New, Open, Save, Save as, Import, Export 2.1), Edit (Undo, Redo, Find object), Play test (Play
+  test, From cursor, From start point, In game, Replay, Set start point). **General** = the level: Style and theme +
+  Stage settings, Stage (Main, Sub 1-4), Stage size, Level's own (Custom blocks, Pixel art, Enemy templates), Level bot.
+  **View** = Zoom, Show (grid, boundary, trail, inputs), Hide, Lock, Editor size, Help (Shortcuts, About). Then the
+  **parts palette** tabs (Blocks, Slopes, Items, Enemy, Gizmos, Events, Etc), each led by a fixed **Tools** group
+  (Select, Eraser, Draw, Fill, Eyedropper, Hand).
 - Title bar keeps Home (title screen), menus, level name, Undo / Redo, Play test. Status bar keeps Main/Sub, style
   chip, zoom. Right dock keeps Properties / Objects / Layers (lock, hide, grid) / History / Minimap.
 - Menus lose their own duplicates (Replay only in Play; Preferences only in File). Missing from menus before:
@@ -59,6 +64,12 @@ stick = cursor; reviewers found it "acceptable, not ideal", so take the wheel, s
   drawn TV-sized, and it must work with a **remote alone** (MXQ-style: D-pad, OK, Back, Menu): D-pad = cursor, OK =
   place, Back = undo / close, Menu = big on-screen menu with the parts wheel and Eraser in it. A mouse plugged in
   switches that box to the PC layout.
+
+## Wii U and Wii (Anthony, Dec 16: "like the 3DS ... we don't want it too complicated")
+- **Wii U:** the GamePad (854x480 touch) = the editable level with the touch layout (phone-sized version); the TV = the
+  3DS top screen (whole-level overview / the game during a play test).
+- **Wii:** the touch layout on the TV, driven by the Wii Remote pointer: point + A = tap, hold B + move = scroll,
+  Minus = undo, Plus = play test, 1 = eraser, 2 = parts. Classic Controller / GameCube pad (no pointer) = controller layout.
 
 ## Simple mode (Anthony, Dec 16)
 - "Simple" = the touch layout (3DS / mobile) on ANY platform, PC included (clicks = taps, wheel = zoom); "Full" =

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 #include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
 #include "engine/platform/GamePad.h"
@@ -170,7 +171,8 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"Tools", {big("select", "Select"), big("erase", "Eraser"), small("draw", "Draw"),
                                  small("fill", "Fill"), small("pick", "Eyedropper"), small("pan", "Hand")}});
         const auto& tabs = paletteTabs();
-        const PaletteTab& t = tabs[static_cast<size_t>(std::min<int>(tab - 3, static_cast<int>(tabs.size()) - 1))];
+        if (tabs.empty()) return out;  // no palette data: the Tools group alone (review: never index [-1])
+        const PaletteTab& t = tabs[static_cast<size_t>(std::clamp<int>(tab - kFirstPaletteTab, 0, static_cast<int>(tabs.size()) - 1))];
         if (!search_.empty()) {  // search results lead
             RibbonGroup g{"Results for \"" + search_ + "\"", {}};
             const std::string q = lower(search_);
@@ -335,6 +337,32 @@ std::vector<std::string> Editor::ribbonButtonsWithoutIcon() const {
     return out;
 }
 
+std::vector<std::string> Editor::ribbonButtonsInTwoTabs() const {
+    std::map<std::string, std::set<int>> where;
+    for (int tab = 0; tab < kFirstPaletteTab; ++tab)
+        for (const RibbonGroup& g : ribbonGroups(tab))
+            for (const RibbonItem& it : g.items)
+                if (it.id.rfind("label:", 0) != 0) where[baseId(it.id)].insert(tab);
+    std::vector<std::string> out;
+    for (const auto& [id, tabs] : where)
+        if (tabs.size() > 1) out.push_back(id);
+    return out;
+}
+
+int Editor::ribbonButtonsInHomeTabs() const {
+    int n = 0;
+    for (int tab = 0; tab < kFirstPaletteTab; ++tab)
+        for (const RibbonGroup& g : ribbonGroups(tab)) n += static_cast<int>(g.items.size());
+    return n;
+}
+
+int Editor::ribbonVisiblePaletteCells() const {
+    int n = 0;
+    for (const DockHit& h : ribbonHits())
+        if (h.tab >= 0 && h.rc.x >= 0 && h.rc.x + h.rc.w <= uiW()) ++n;
+    return n;
+}
+
 void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float s, bool on) {
     const std::string id = baseId(rawId);
     const kit::Argb ink = on ? K().accentText : K().icon, acc = on ? K().accentText : K().accent;
@@ -424,6 +452,7 @@ void Editor::drawRibbonBar() {
     kit::fill(r_, {0, static_cast<float>(top), static_cast<float>(uiW()), static_cast<float>(kBodyH)}, K().panelAlt);
     kit::fill(r_, {0, static_cast<float>(top + kBodyH) - 0.5f, static_cast<float>(uiW()), 0.5f}, K().border);
     const auto hits = ribbonHits();
+    const std::vector<RibbonGroup> groups = ribbonGroups(tab_);  // once a frame: the button labels below (review: 3DS)
     const int curTab = tab_;
     // the accent underline glides under the open tab
     for (const DockHit& h : hits)
@@ -469,7 +498,7 @@ void Editor::drawRibbonBar() {
             if (on) kit::roundFrame(r_, r, kit::rSmall, 0.5f, kit::withAlpha(K().accent, 0.8f));
             if (pressed) r = r.moved(0, 0.5f);
             std::string label;
-            for (const RibbonGroup& g : ribbonGroups(tab_))  // the Tools group
+            for (const RibbonGroup& g : groups)
                 for (const RibbonItem& it : g.items)
                     if (label.empty() && it.id == id) label = it.label;
             const bool bigBtn = h.rc.h > kSmallH;

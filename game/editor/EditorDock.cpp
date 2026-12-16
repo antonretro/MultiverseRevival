@@ -52,7 +52,8 @@ const std::vector<DockItem> kMenuItems[] = {
     {{"new", "New", "Ctrl+N"}, {"open", "Open...", "Ctrl+O"}, {"save", "Save", "Ctrl+S"},
      {"saveas", "Save as...", "Ctrl+Shift+S"}, {"savepack", "Save to stage pack...", ""}, {"import", "Import level...", ""}, {"export", "Export level...", ""}, {"exportclassic", "Export for classic (2.1)...", ""},
      {"copycode", "Copy level code", ""}, {"uploadcode", "Upload level online", ""}, {"entercode", "Enter level code (clipboard)", ""},
-     // Editor UX piece 1: the menus are the complete list, each command in one menu (Home / General / View tabs gone)
+     // Editor UX piece 1: the menus are the complete list, each command in one menu (the Home / General / View tabs keep
+     // the everyday buttons, each in one tab)
      {"manage", "Pixel art and enemy templates...", ""}, {"customblocks", "Custom blocks...", ""},
      {"prefs", "Preferences...", ""}, {"about", "About", ""}, {"exit", "Exit editor", ""}},  // #84: Esc clears the selection / opens the menu, it never exits
     {{"undo", "Undo", "Ctrl+Z"}, {"redo", "Redo", "Ctrl+Y"}, {"cut", "Cut", "Ctrl+X"}, {"copy", "Copy", "Ctrl+C"},
