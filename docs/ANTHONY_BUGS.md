@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 69** (target 0) · open 18 · needs-repro 22 · fixed-unshipped 20 · proof-owed 9 · proven 62 (not counted) · updated 2026-12-16
+**Open: 69** (target 0) · open 19 · needs-repro 22 · fixed-unshipped 20 · proof-owed 8 · proven 63 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -58,6 +58,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-139 | SML1 stages: SMB HUD's white text hard to read on light backgrounds (outline/shadow; pending his pick) | Anthony | open | draw | — |
 | A-131 | NPC floats after its crate breaks (4678743e, 3acd8cf1) | Anthony | open | play | REOPENED 12-16: the NPC stays in the air after its crate breaks (installed Beta 6, the build's own crate-break hook): E:/mvr_tmp/b65/proof_b6/proof/A-131_REOPENED_npc_floats_after_crate_break.png |
 | N-1 | Profile > Name > Rename with a Name change coupon does nothing: stays on Profile, no keyboard, coupon not used (a paid action that does nothing). Suspected: the A press / click that picks Rename carries into the Name screen and confirms the unchanged name at once (Profile.cpp EditName -> Name::update Done) | proof pass | open | ui | E:/mvr_tmp/b65/proof_b6/proof/FINDING_rename_with_coupon_stays_on_profile.png (installed Beta 6, build 2318; proof config Coupons=1, footer "You have 1"; A press and click both stay on Profile; without a coupon A opens the Shop as designed) |
+| N-2 | Walking from one crate onto the next: Mario flips to the falling pose for one tick at the seam (vy 0.33, JumpDown at t=116) | proof pass | open | play | E:/mvr_tmp/b65/proof_b6/proof/GH-7_crate_trace.txt (installed Beta 6, build 2318) |
 | A-87b | Title crossfade: both stages keep updating (021ddef8). REOPENED: the outgoing stage freezes during its 40-tick fade-out (tickAttract returns before viewer.tick() while FadeOut); fade through black, no crossfade | Anthony | open | ui | E:/mvr_tmp/b65/proof_b6/proof/A-87b_title_fade_motion.txt + A-87b_fadeout_frozen_koopa.png (installed Beta 6, build 2318) |
 | GH-3 | SMW Bob-omb + Galoomba walk backwards (A-35): every SMW sheet faces right and both paths mirror; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-4 | SMW Super Star upside down while bouncing (A-37): frames upright in every sheet; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
@@ -102,7 +103,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-175 | Mega Mario smashes bricks / blocks / terrain (b5022a09) | Anthony | fixed-unshipped | play | P65/play/mega_smash.png |
 | A-176 | 3DS menus cramped / clipped text (544f3b62, 877d43df, b5dee363) | Anthony | fixed-unshipped | ui | P65/ui/176_*.png (real 3DS check owed) |
 | GH-2 | Player hitbox from each style's own sprite (G-10; per-sprite boxes 1f937095): shot for every style owed | GitHub, Anthony | proof-owed | draw | P65/draw/hb_small.png, hb_big.png (exe only) |
-| GH-7 | Crates: standing on / pushing makes the player jerk (A-40, fixed 5.1, crateRide_): motion bug, needs a clip | GitHub, Anthony | proof-owed | play | — |
 | G-22 | Blurry cards, green lines on cards | Anthony | proof-owed | ui | — |
 | G-23 | Bob-omb / POW fall through the floor (crates part done + shot) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-23_bobomb_pow_on_floor.png (Bob-omb + POW; crates shot earlier) (installed Beta 6, build 2318) |
 | G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proof-owed | ui | S69/row24_gameover_menu.png (free play) |
@@ -138,6 +138,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-132 | Crate debris never disappears (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-132_crate_debris_gone.png (real pound break, debris gone by tick 300) (installed Beta 6, build 2318) |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
+| GH-7 | Crates: standing on / pushing makes the player jerk (A-40, fixed 5.1, crateRide_): motion bug, needs a clip | GitHub, Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/GH-7_crate_trace.txt: MVR_TRACE: pushing a crate moves 1.0 px every tick (0 reversals, feet y fixed); standing/walking on a crate keeps y fixed with Walk/Idle only (installed Beta 6, build 2318). Seam flicker split to N-2 |
 | G-4 | NSMBWii sign low-res (kept its real sign, b5a51f9b) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-4_nsmbwii_sign_zoom.png + G-4_nsmbwii_sign_2x.txt: real play at 4x: the NSMBWii Sign draws its own @2x frame (edge steps of 2 screen px = half a game px); that frame is pixel art in the original data, so none sharper exists. Palette icon (b5a51f9b) not shot (installed Beta 6, build 2318) |
 | G-51 | Blue line under the Autumn NSMBDS background (5632ecb4) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-51_autumn_pit_no_blue_band.png + G-51_autumn_pit_bottom.txt: NSMB DS Autumn with a pit: bottom 32 px of the pit columns 0.0% blue (backdrop bottom row stretched) (installed Beta 6, build 2318) |
 | G-36 | SMW goal gate in other styles: freeze + music restarts (b6-items15, 07ce6639) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-36_goalpost_SMB_NSMBWii_frames.png + G-36_goalpost_music.txt: SMW goal gate in SMB and NSMBWii: tape taken, enemy pops, Mario walks on, camera follows (no freeze); disk audio: stage track opening found once at level start, never again after the tape (no restart) (installed Beta 6, build 2318) |
