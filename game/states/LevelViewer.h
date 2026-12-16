@@ -382,6 +382,8 @@ public:
     double drawnCameraY(double alpha) const { return prevCamY_ + (camY_ - prevCamY_) * alpha; }
     // Testing: come out of the pipe with this exit index (what a pipe warp does after its fade), keeping the power-up.
     void testExitPipe(int exitIndex, bool inPlace = true) { spawnAtPipeExit(exitIndex, player_.big(), form_, inPlace); }
+    // Testing (G-16 warp fuzz): put the player's feet here mid-play, keeping the stage, the way back and the camera rules.
+    void testPlacePlayer(float feetX, float feetY) { player_.spawn(feetX, feetY); prevPX_ = feetX; prevPY_ = feetY; }
     // Testing (G-16 warp fuzz): the open stage's warp pipes as {dir (0 down, 1 right, 2 up, 3 left), tile x, tile y}.
     std::vector<std::array<int, 3>> testWarps() const {
         std::vector<std::array<int, 3>> out;
