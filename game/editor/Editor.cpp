@@ -3726,6 +3726,7 @@ SDL_Texture* Editor::paletteSheet() {
     if (paletteKey_ + "|" + name != paletteCleanKey_) {
         paletteCleanKey_ = paletteKey_ + "|" + name;
         paletteSlotEmpty_.clear();
+        paletteArtIcon_.clear();
         if (paletteClean_) SDL_DestroyTexture(paletteClean_);
         paletteClean_ = nullptr;
         std::vector<std::string> dirs = viewer_.styleSpriteDirs();
@@ -3787,6 +3788,23 @@ SDL_Texture* Editor::paletteSheet() {
                     if (slot < paletteSlotEmpty_.size()) paletteSlotEmpty_[slot] = any ? 0 : 1;
                 }
             if (s->w / 32 != 16) paletteSlotEmpty_.clear();  // an unusual sheet: no guessing
+            // Beta 6.5 row 159 (platform art = icon): a Lift / Sky Lift / Boss Bridge / River Bridge cell that shows other art
+            // than the style draws gets its icon from the drawn art (LevelViewer::platformIconFromArt).
+            paletteArtIcon_.clear();
+            for (const int type : {6003, 6010, 6005, 1016}) {
+                const PaletteEntry* pe = editorEntry(type);
+                if (!pe || pe->icon < 0 || s->w / 32 != 16) continue;
+                const int cx = (pe->icon % 16) * 32, cy = (pe->icon / 16) * 32;
+                if (cy + 32 > s->h) continue;
+                std::vector<uint32_t> cell(32 * 32);
+                for (int y = 0; y < 32; ++y)
+                    for (int x = 0; x < 32; ++x) {
+                        Uint8 cr, cg, cb, ca;
+                        SDL_GetRGBA(px[(cy + y) * pitch + cx + x], fmt, &cr, &cg, &cb, &ca);
+                        cell[static_cast<size_t>(y) * 32 + x] = (static_cast<uint32_t>(ca) << 24) | (cr << 16) | (cg << 8) | cb;
+                    }
+                if (viewer_.platformIconFromArt(type, cell)) paletteArtIcon_.insert(type);
+            }
             if (changed) {
                 paletteClean_ = SDL_CreateTextureFromSurface(r_, s);
                 if (paletteClean_) SDL_SetTextureBlendMode(paletteClean_, SDL_BLENDMODE_BLEND);

@@ -183,6 +183,40 @@ bool cellIcon(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, int type, Im
     return any;
 }
 
+// Row 159: Lift / Sky Lift / Boss Bridge whose palette cell shows other art than the style draws: the editor's icon is the
+// MapObject frames (LevelViewer::drawPlatformArtIcon), drawn here at 1x and read back.
+bool artIcon(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, int type, Img& out) {
+    SDL_SetRenderTarget(r, target);
+    SDL_RenderSetViewport(r, nullptr);
+    SDL_RenderSetClipRect(r, nullptr);
+    SDL_RenderSetScale(r, 1.0f, 1.0f);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+    SDL_RenderClear(r);
+    const bool ok = v.drawPlatformArtIcon(type, 0, 0, 0.0f);  // at 1x from the corner: the pixels the game draws
+    if (ok) {
+        constexpr int BW = 256, BH = 128;  // the drawn pieces' box is read back from this corner area
+        std::vector<uint32_t> all(static_cast<size_t>(BW) * BH);
+        const SDL_Rect box{0, 0, BW, BH};
+        SDL_RenderReadPixels(r, &box, SDL_PIXELFORMAT_ARGB8888, all.data(), BW * 4);
+        int x0 = BW, y0 = BH, x1 = -1, y1 = -1;
+        for (int y = 0; y < BH; ++y)
+            for (int x = 0; x < BW; ++x)
+                if ((all[static_cast<size_t>(y) * BW + x] >> 24) > 8) { x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y); }
+        if (x1 >= 0) {
+            out.w = x1 - x0 + 1;
+            out.h = y1 - y0 + 1;
+            out.px.resize(static_cast<size_t>(out.w) * out.h);
+            for (int y = 0; y < out.h; ++y)
+                for (int x = 0; x < out.w; ++x) out.px[static_cast<size_t>(y) * out.w + x] = all[static_cast<size_t>(y0 + y) * BW + x0 + x];
+        }
+        SDL_SetRenderTarget(r, nullptr);
+        return x1 >= 0;
+    }
+    SDL_SetRenderTarget(r, nullptr);
+    return false;
+}
+
 const Kind kKinds[] = {
     {1027, "Solid", 195, "MapObject"},      {1021, "Semi Solid", 27, "MapObject"},  {1013, "Island", 19, "MapObject"},
     {1019, "Mushroom Island", 25, "MapObject"}, {6003, "Lift", 89, "EventObject"},  {6010, "Sky Lift", 90, "EventObject"},
@@ -604,6 +638,15 @@ int main(int argc, char** argv) {
             const bool tileIcon = (k.type == 1013 || k.type == 1019) && cellIcon(r, target, v, k.type, icon);  // as the editor
             bool haveIcon = (tileIcon || (k.icon < 0 ? frameIcon(r, target, v, k.type, icon) : paletteIcon(v, k.icon, icon))) &&
                             std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
+            // Row 159: a Lift / Sky Lift / Boss Bridge / River Bridge cell showing other art: the editor shows the drawn art.
+            if (haveIcon && !tileIcon && (k.type == 6003 || k.type == 6010 || k.type == 6005 || k.type == 1016) &&
+                icon.w == 32 && icon.h == 32 && v.platformIconFromArt(k.type, icon.px)) {
+                Img drawn;
+                if (k.type == 1016 ? cellIcon(r, target, v, k.type, drawn) : artIcon(r, target, v, k.type, drawn)) {
+                    std::printf("%-10s %-16s palette cell shows other art: icon from the drawn art (row 159)\n", style.c_str(), k.name);
+                    icon = drawn;
+                }
+            }
             if (hidden.count(k.type)) { std::printf("%-10s %-16s hidden in this style (no art)\n", style.c_str(), k.name); ++skipped; continue; }
             // A gizmo with a blank palette cell in this style is hidden from the palette (Mario Maker rule) and draws nothing.
             if (isGizmo(k.type) && !haveIcon) { std::printf("%-10s %-16s no palette icon in this style (hidden)\n", style.c_str(), k.name); ++skipped; continue; }

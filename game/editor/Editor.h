@@ -898,6 +898,7 @@ private:
     void updateResizeCursor(bool active);      // <-> / up-down over splitters, stage edges and resize handles; !active: arrow
     bool showUnavailable_ = false;             // View > Show objects with no art in this style
     mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)
+    mutable std::set<int> paletteArtIcon_;  // platform types whose icon comes from the drawn art (row 159, paletteSheet)
     std::string undoWhat_;                     // what the next pushUndo() is for (History panel)
     std::vector<std::string> undoNames_, redoNames_;
 

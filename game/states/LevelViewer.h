@@ -554,6 +554,15 @@ public:
     // A palette icon sample of a tile platform (1013 Island, 1019 Mushroom Island ...): its cells as the game builds them, 3 wide
     // and 2 tall at the stage's top-left (Beta 6.5 row 154: the icon is the platform's own art). Empty for other types.
     std::vector<struct PlatformCell> platformIconCells(int type) const;
+    // Beta 6.5 row 159 (platform art = icon): Lift 6003, Sky Lift 6010, Boss Bridge 6005 and River Bridge 1016 draw the style's
+    // own MapObject frames / tiles. A pack whose DesignPalette cell shows other art (fan NSMBW: blue squares for its cyan-ball
+    // Sky Lift, a fence for its orange River Bridge, pillars for its blue Boss Bridge) gets the icon from the drawn art instead.
+    // `cell`: the 32 x 32 ARGB8888 palette cell. True when under half of its colours are in the drawn art, or under half of
+    // the art's colours in it (a redrawn but faithful icon, like the fan NSMBW yellow Lift, keeps its cell).
+    bool platformIconFromArt(int type, const std::vector<uint32_t>& cell);
+    // That icon: the MapObject frames (Lift 8 9 10, Sky Lift / Boss Bridge their piece x3) side by side, fitted in a `size`
+    // square at (x, y) (size <= 0: at 1x from (x, y)). River Bridge uses platformIconCells. False when the sheet lacks the frames.
+    bool drawPlatformArtIcon(int type, float x, float y, float size);
     // A tile the level's own sheet has no picture for (a blank cell, or an id past the sheet's end like the Marimba Block
     // 256 in a 16-row sheet): the first sheet in the fallback chain that has one (Anthony: "do they have Wii? then just
     // use them"). NSMB family (NSMBU, NSMBWii, NSMBR, NSMB): the sibling styles in that order, then the shared Demo 2.1 /

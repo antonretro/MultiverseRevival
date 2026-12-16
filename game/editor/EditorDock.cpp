@@ -397,7 +397,12 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
     // Island / Mushroom Island (Beta 6.5 row 154, Anthony: NSMBWii's Mushroom Island icon was the SNES mushroom while the
     // placed one is NSMBWii's): the icon is a 3 x 2 sample of the platform's own tiles from the level's sheet, the art that
     // gets placed (rule: platform art = icon). The DesignPalette cell stays the fallback.
-    if ((e.type == 1019 || e.type == 1013) && !off) {
+    // Row 159: Lift / Sky Lift / Boss Bridge / River Bridge whose palette cell shows other art than the style draws
+    // (paletteArtIcon_, set by paletteSheet): the icon is the drawn art, MapObject frames or (River Bridge) its tiles below.
+    const bool artIcon = !off && (e.type == 6003 || e.type == 6010 || e.type == 6005 || e.type == 1016) &&
+                         (paletteSheet(), paletteArtIcon_.count(e.type) > 0);
+    if (artIcon && e.type != 1016 && viewer_.drawPlatformArtIcon(e.type, static_cast<float>(x), static_cast<float>(y), 16.0f)) return true;
+    if ((e.type == 1019 || e.type == 1013 || (artIcon && e.type == 1016)) && !off) {
         const std::vector<PlatformCell> cells = viewer_.platformIconCells(e.type);
         if (!cells.empty()) {
             int x0 = cells[0].tx, x1 = x0, y0 = cells[0].ty, y1 = y0;
