@@ -713,20 +713,34 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
         }
         sprite("Enemy", d.frame(tick_), d.x() + d.shake(), d.y(), d.flipX(), d.flipY());
     }
+    // The Bros in an E_ style (GH-15 / A-27, A-28: NSMB / NSMBWii / NSMBU drew them from the 8-bit Enemy.sprite): their
+    // E_<Name>Bros sheet, named animation by state as 7.8 picks it (HammerBrothers.c:762-795, FireBrothers.c:302-336,
+    // SledgeBrothers.c:382-432 [C]): knocked away "Die"; a weapon in hand "AimWeapon" (Fire Bro "ThrowFire"); the Sledge Bro
+    // "ThrowWeapon" for the 16 ticks after a throw; else "Idle". Art faces right like every enemy sheet (Enemy::flipX).
     for (const HammerBro& h : band(b.hammerBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.hammerBros, h);
         if (h.gone()) continue;
-        sprite("Enemy", h.frame(tick_), h.x(), h.y(), h.facing() < 0, h.knockedAway());  // art faces right (see Enemy::flipX)
+        const char* anim = h.knockedAway() ? "Die" : h.holding() ? "AimWeapon" : "Idle";
+        if (!enemyAnim(3015, anim, h.x(), h.y(), h.facing() < 0))
+            sprite("Enemy", h.frame(tick_), h.x(), h.y(), h.facing() < 0, h.knockedAway());  // art faces right (see Enemy::flipX)
     }
     for (const FireBrothers& fb : band(b.fireBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.fireBros, fb);
         if (fb.gone()) continue;
-        sprite("Enemy", fb.frame(tick_), fb.x(), fb.y(), fb.facing() < 0, fb.knockedAway());
+        const char* anim = fb.knockedAway() ? "Die" : fb.holding() ? "ThrowFire" : "Idle";
+        if (!enemyAnim(3030, anim, fb.x(), fb.y(), fb.facing() < 0))
+            sprite("Enemy", fb.frame(tick_), fb.x(), fb.y(), fb.facing() < 0, fb.knockedAway());
     }
     for (const BoomerangBrothers& bb : band(b.boomerangBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.boomerangBros, bb);
         if (bb.gone()) continue;
-        sprite("Enemy", bb.frame(tick_), bb.x(), bb.y(), bb.facing() < 0, bb.knockedAway());
+        const char* anim = bb.knockedAway() ? "Die" : bb.holding() ? "AimWeapon" : "Idle";
+        if (!enemyAnim(3029, anim, bb.x(), bb.y(), bb.facing() < 0))
+            sprite("Enemy", bb.frame(tick_), bb.x(), bb.y(), bb.facing() < 0, bb.knockedAway());
     }
     for (const SledgeBrothers& sb : band(b.sledgeBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.sledgeBros, sb);
         if (sb.gone()) continue;
+        const char* anim = sb.knockedAway() ? "Die"
+                         : sb.holding() ? "AimWeapon"
+                         : (sb.throwCounter() >= 16 && sb.throwCounter() < 32) ? "ThrowWeapon" : "Idle";
+        if (enemyAnim(3023, anim, sb.x(), sb.y(), sb.facing() < 0)) continue;
         sprite("Enemy", sb.frame(tick_), sb.x(), sb.y(), sb.facing() < 0, sb.knockedAway());
     }
     for (const HeavyBrothers& hb : band(b.heavyBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.heavyBros, hb);
