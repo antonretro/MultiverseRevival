@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
 #include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Level.h"
@@ -342,9 +343,9 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             press("pal:1");
         }
     }
-    // Tools: the ribbon's General tab (the original's Tools group).
+    // Tools: the Tools group that leads every palette tab (the original's Tools group).
     click(ed, cx, cy);
-    CHECK(press("rtab:1") && press("cmd:erase"), "General > Eraser");
+    CHECK(press("rtab:3") && press("cmd:erase"), "A palette tab's Tools > Eraser");
     click(ed, cx, cy);
     CHECK(viewer.level().tileAt(wx / 16, wy / 16) != 1, "Eraser from the tool strip erases");
     // The dock covers the right of the canvas until it is collapsed (Tab).
@@ -522,6 +523,74 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const uint32_t props = d.groupOf(dock::Panel::Properties)->id;
         CHECK(d.dockTo(dock::Panel::History, props, dock::Side::Centre) && d.groupOf(dock::Panel::History) == d.groupOf(dock::Panel::Properties),
               "Dock: drop it on Properties as a tab");
+        {  // GH-20 (moving / docking felt glitchy), with the real mouse
+            int tx = 0, ty = 0;
+            // A small wobble on a docked tab is a click: the panel stays docked.
+            ed.renderUi();
+            CHECK(ed.findButton("ptab:Properties", tx, ty), "GH-20: the Properties tab");
+            const dock::Node* pg = d.groupOf(dock::Panel::Properties);
+            const bool wasDocked = pg && !d.isFloating(pg);
+            {  // a wobble of at most 6 units never lifts the panel (a click)
+                click(ed, tx, ty);  // the tab shown first: the wobble's own click must then change nothing
+                const std::string before = d.save().dump();
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 3, ty + 2));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 6, ty - 6));
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, tx + 6, ty - 6));
+                CHECK(d.save().dump() == before, "GH-20: a 6-unit wobble on a tab is a click: the layout is unchanged");
+            }
+            // 9 units lifts it, but letting go over its own docked group changes nothing
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 4, ty + 2));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 9, ty + 3));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, tx + 9, ty + 3));
+            pg = d.groupOf(dock::Panel::Properties);
+            CHECK(wasDocked && pg && !d.isFloating(pg), "GH-20: a small drag on a docked tab doesn't tear the panel off");
+            // A floating window follows the pointer while it is dragged (no ghost) and stays where it is let go.
+            CHECK(d.toggleFloat(dock::Panel::History), "GH-20: float History");
+            ed.renderUi();
+            const dock::Node* fg = d.groupOf(dock::Panel::History);
+            const dock::Rect r0 = fg ? fg->rc : dock::Rect{};
+            CHECK(ed.findButton("ptab:History", tx, ty), "GH-20: the floating History tab");
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 15, ty + 10));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 30, ty + 20));
+            fg = d.groupOf(dock::Panel::History);
+            const bool live = fg && d.isFloating(fg) && fg->rc.x > r0.x && fg->rc.y > r0.y;
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, tx + 30, ty + 20));
+            fg = d.groupOf(dock::Panel::History);
+            CHECK(live && fg && d.isFloating(fg) && fg->rc.x > r0.x, "GH-20: a floating window moves with the pointer and stays there");
+            // Let go on the right window edge: the window docks there.
+            ed.renderUi();
+            CHECK(ed.findButton("ptab:History", tx, ty), "GH-20: the moved History tab");
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 20, ty));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, screenLayout().uiW - 1, ty));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, screenLayout().uiW - 1, ty));
+            fg = d.groupOf(dock::Panel::History);
+            CHECK(fg && !d.isFloating(fg), "GH-20: a window let go on the right edge docks there");
+            // A floating window with two tabs, moved by its empty header and docked: both tabs, same order, same one shown.
+            CHECK(d.toggleFloat(dock::Panel::History), "GH-20: float History for the two-tab window");
+            dock::Node* two = d.groupOf(dock::Panel::History);
+            CHECK(two && d.dockTo(dock::Panel::Minimap, two->id, dock::Side::Centre), "GH-20: Minimap joins it as a tab");
+            d.activate(dock::Panel::History);
+            ed.renderUi();
+            two = d.groupOf(dock::Panel::History);
+            int mx = 0, my = 0;
+            const bool tabs2 = two && d.isFloating(two) && two->tabs.size() == 2 && ed.findButton("ptab:Minimap", mx, my);
+            const int hx = mx + 28;  // past the last tab, left of the header's own buttons
+            CHECK(tabs2 && hx < two->rc.r() - 30, "GH-20: the two-tab window has empty header space to grab");
+            if (tabs2 && hx < two->rc.r() - 30) {
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, hx, my));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, hx + 20, my));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, screenLayout().uiW - 1, my));
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, screenLayout().uiW - 1, my));
+                const dock::Node* g2 = d.groupOf(dock::Panel::History);
+                CHECK(g2 && !d.isFloating(g2) && g2 == d.groupOf(dock::Panel::Minimap) && g2->tabs.size() == 2 &&
+                          g2->tabs[0] == dock::Panel::History && g2->tabs[1] == dock::Panel::Minimap && g2->active == 0,
+                      "GH-20: the whole window docks: both tabs, same order, History still shown");
+            }
+        }
         CHECK(!d.remove(dock::Panel::Palette) || !d.shown(dock::Panel::Palette), "Close the palette panel");
         ed.setShellPreset(0);  // Window > Reset layout
         ed.renderUi();
@@ -1642,7 +1711,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.objectsChanged();
         key(ed, SDLK_d);
     }
-    {  // Home and General fit: no ribbon scroll arrow at 1280x720 or 1920x1080, Small / Medium / Large
+    {  // Editor UX piece 1: the Tools group leads every palette tab and shows whole at 1280x720 / 1920x1080, every UI size
         const ScreenLayout savedLayout = screenLayout();
         bool fits = true;
         std::string where;
@@ -1651,8 +1720,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                 ed.setUiScale(k);
                 screenLayout().update(w, h);
                 ed.tick();
-                for (int t : {0, 1, 2}) {
-                    int x = 0, y = 0;
+                int x = 0, y = 0;
+                for (int t : {0, 1, 2}) {  // Home, General and View show every group: no scroll arrow
                     if (ed.findButton("rtab:" + std::to_string(t), x, y)) click(ed, x, y);
                     ed.tick();
                     ed.renderUi();  // the ribbon measures its text with the last frame's font scale
@@ -1661,25 +1730,34 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                         where += " " + std::to_string(w) + "x" + std::to_string(h) + "/size" + std::to_string(k) + "/tab" + std::to_string(t);
                     }
                 }
-            }
-        if (!fits) std::printf("  clipped ribbon:%s\n", where.c_str());
-        {  // measure: each group's left / right edge on Home / General at 1920x1080 Medium (units)
-            ed.setUiScale(2);
-            screenLayout().update(1920, 1080);
-            ed.tick();
-            for (int t : {0, 1, 2}) {
-                int x = 0, y = 0;
-                if (ed.findButton("rtab:" + std::to_string(t), x, y)) click(ed, x, y);
+                if (ed.findButton("rtab:3", x, y)) click(ed, x, y);
                 ed.tick();
                 ed.renderUi();
-                std::printf("  ribbon tab %d (uiW %d):", t, screenLayout().uiW);
-                for (const char* g : {"File", "Edit", "Play test", "Options", "Stage size", "Tools", "Lock from selection",
-                                      "Hide from screen", "Stage", "View", "UI size", "Etc"})
-                    if (ed.findButton(std::string("rgroup:") + g, x, y)) std::printf(" %s@%d", g, x);
-                std::printf("\n");
+                for (const char* id : {"cmd:select", "cmd:erase", "cmd:draw", "cmd:fill", "cmd:pick", "cmd:pan"})
+                    if (!ed.findButton(id, x, y) || x < 0 || x >= screenLayout().uiW) {
+                        fits = false;
+                        where += " " + std::to_string(w) + "x" + std::to_string(h) + "/size" + std::to_string(k) + "/" + id;
+                    }
             }
+        if (!fits) std::printf("  clipped ribbon:%s\n", where.c_str());
+        CHECK(fits, "Home, General, View and a palette tab's Tools group show whole at 1280x720 and 1920x1080, every UI size");
+        // Small screens (review): the 3DS bottom screen and a phone in landscape still show the Tools group whole and a
+        // fair share of palette cells beside it on a palette tab.
+        for (const auto& [w, h] : {std::pair<int, int>{320, 240}, {780, 360}}) {
+            ed.setUiScale(2);
+            screenLayout().update(w, h);
+            ed.tick();
+            int x = 0, y = 0;
+            if (ed.findButton("rtab:3", x, y)) click(ed, x, y);
+            ed.tick();
+            ed.renderUi();
+            bool tools = true;
+            for (const char* id : {"cmd:select", "cmd:erase", "cmd:draw", "cmd:pan"})
+                tools = tools && ed.findButton(id, x, y) && x >= 0 && x < screenLayout().uiW;
+            const int cells = ed.ribbonVisiblePaletteCells();
+            std::printf("  %dx%d: ribbon %d units wide, %d palette cells shown\n", w, h, screenLayout().uiW, cells);
+            CHECK(tools && cells >= 6, "Small screen: the Tools group shows whole and at least 6 palette cells beside it");
         }
-        CHECK(fits, "Home, General and View show every group (no scroll arrow) at 1280x720 and 1920x1080, every UI size");
         ed.setUiScale(2);
         screenLayout() = savedLayout;
         ed.tick();
@@ -1905,15 +1983,39 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             }
         }
         kit::setUiPercent(100);
-        ed.setUiScale(1);  // his size, at 1080p: the Home ribbon shows Replay under Stage properties
+        ed.setUiScale(1);
         ed.tick();
         int bx = 0, by = 0;
-        // #85b (668b467e / 5ba9e48f): Replay took the Level bot button's place under Stage properties; the bot's own
-        // buttons stay on the View tab (and in the Play menu)
-        CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:replay", bx, by)),
-              "Home > Options: Replay under Stage properties, where Level bot was (1080p, Small)");
-        CHECK(ed.findButton("rtab:2", bx, by) && (click(ed, bx, by), ed.tick(), ed.findButton("cmd:botsettings", bx, by)),
-              "View > Level bot: Bot settings is still a button (1080p, Small)");
+        // Editor UX piece 1 (Anthony, Dec 16: "home and general seem like the exact same thing ... shouldn't theme stuff
+        // be in general?"): each tab has one job and no button is in two tabs. Home = file / undo / play test; General =
+        // the level (style and theme, stage settings, sub-stages, size); View = zoom, overlays, hide / lock, size, help.
+        auto onTab = [&](int t, const char* cmd) {
+            return ed.findButton("rtab:" + std::to_string(t), bx, by) && (click(ed, bx, by), ed.tick(), ed.renderUi(),
+                                                                          ed.findButton(std::string("cmd:") + cmd, bx, by));
+        };
+        CHECK(onTab(0, "save") && onTab(0, "replay") && !onTab(0, "theme") && !onTab(0, "grid"), "Home: Save and Replay, no theme / view buttons");
+        CHECK(onTab(1, "theme") && onTab(1, "settings") && onTab(1, "stage1") && !onTab(1, "save") && !onTab(1, "grid"),
+              "General: Style and theme, Stage settings, sub-stages");
+        CHECK(onTab(2, "grid") && onTab(2, "hidetiles") && onTab(2, "locktiles") && !onTab(2, "theme") && !onTab(2, "save"),
+              "View: grid, hide and lock layers");
+        {
+            std::set<std::string> seen;
+            bool once = true;
+            for (int t = 0; t < 3; ++t)
+                for (const char* id : {"new", "open", "save", "undo", "redo", "test", "replay", "theme", "settings", "stage0", "pagew+",
+                                       "customblocks", "zoomin", "grid", "hidetiles", "locktiles", "uiplus", "keys", "about", "objects"})
+                    if (onTab(t, id) && !seen.insert(id).second) once = false;
+            CHECK(once && seen.size() == 20, "Every Home / General / View button is in exactly one of the three tabs");
+            const std::vector<std::string> twice = ed.ribbonButtonsInTwoTabs();  // every id, not only the 20 above
+            for (const std::string& id : twice) std::printf("  ribbon button in two tabs: %s\n", id.c_str());
+            CHECK(twice.empty() && ed.ribbonButtonsInHomeTabs() >= 30, "No id of Home / General / View is in two of them (all ids)");
+        }
+        CHECK(ed.findButton("rtab:3", bx, by) && (click(ed, bx, by), ed.tick(), ed.renderUi(), ed.findButton("cmd:select", bx, by)) &&
+                  ed.findButton("cmd:erase", bx, by) && ed.findButton("cmd:pan", bx, by),
+              "A palette tab leads with the Tools group");
+        CHECK(ed.findButton("menu:4", bx, by) && (click(ed, bx, by), ed.findButton("item:replay", bx, by)), "Play > Replay last test");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
         // Beta 6 (Anthony: "I press Stage properties. That button doesn't work anymore."): it only focused the Properties
         // panel, already open on the stage, so nothing changed. Every entry point opens the Stage settings window now.
         for (int sz = 1; sz <= 3; ++sz) {
@@ -1921,11 +2023,11 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             ed.setUiScale(sz);
             ed.tick();
             ed.selectNone();
-            CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:settings", bx, by)),
-                  ("Home > Options: Stage properties has a button" + tag).c_str());
+            CHECK(ed.findButton("menu:3", bx, by) && (click(ed, bx, by), ed.findButton("item:settings", bx, by)),
+                  ("Stage > Stage settings... has a menu row" + tag).c_str());
             click(ed, bx, by);
             ed.tick();
-            CHECK(ed.stageSettingsOpen(), ("Home > Stage properties opens the Stage settings window" + tag).c_str());
+            CHECK(ed.stageSettingsOpen(), ("Stage > Stage settings... opens the Stage settings window" + tag).c_str());
             ed.renderUi();
             ed.handleEvent(keyDown(SDLK_ESCAPE));
             ed.tick();
@@ -1962,8 +2064,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(press("item:uismall") && ed.uiScale() == 1, "Preferences > Editor size: Small");
         ed.setUiScale(2);
         ed.tick();
-        CHECK(press("menu:2") && press("item:prefs") && ed.openMenu() == Editor::kPrefsMenu, "View > Editor size and preferences opens Preferences");
-        CHECK(press("item:uimed") && ed.uiScale() == 2, "Preferences (from View) > Editor size: Medium");
+        CHECK(press("menu:0") && press("item:prefs") && ed.openMenu() == Editor::kPrefsMenu, "File > Preferences opens Preferences");
+        CHECK(press("item:uimed") && ed.uiScale() == 2, "Preferences (from File) > Editor size: Medium");
     }
     {  // the fixed 416x240 pop-ups never clip (review): 1024x768 at Large (120%) is 2 px per unit now (outH / 480), and the
        // Esc menu and Manage would cap anything over 2.25 (416 units fit)
@@ -2008,8 +2110,7 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
     screenLayout().update(W, H);
     ed.setClassicLayout(false);
     for (const char* style : {"NSMBU", "SMB"})
-        for (int tab : {0, 1, 2, 5, 6}) {  // Home, General, View (the command icons), two palette tabs
-            if (tab < 2 && std::string(style) != "SMB") continue;
+        for (int tab : {3, 5, 6}) {  // three palette tabs (each leads with the Tools group's icons)
             ed.switchStyle(style);
             ed.tick();
             int x = 0, y = 0;
@@ -2117,7 +2218,7 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
         };
         ed.switchStyle("SMB");
         int x = 0, y = 0;
-        if (ed.findButton("rtab:0", x, y)) click(ed, x, y);
+        (void)x, (void)y;
         for (int k = 1; k <= 3; ++k) {
             ed.setUiScale(k);
             screenLayout().update(W, H);
@@ -2670,17 +2771,6 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
     botFlat(viewer, ed);
     CHECK(viewer.level().widthTiles == 256, "Bot: a fresh level to test on");
     // Settings: a real button opens the window, every row is a button.
-    auto viewTab = [&] {  // the View ribbon tab, drawn once (the ribbon measures its text with the last frame's font scale)
-        const bool ok = press("rtab:2");
-        ed.handleEvent(mouse(SDL_MOUSEMOTION, 480, 540));
-        for (int i = 0; i < 3; ++i) ed.tick();
-        SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
-        ed.renderWorld(1.0);
-        SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
-        ed.renderUi();
-        SDL_RenderSetScale(r, 1, 1);
-        return ok;
-    };
     CHECK(playItem("botsettings") && ed.botSettingsOpen(), "Bot: Play > Bot settings opens the settings window");
     CHECK(!ed.hasUnsaved(), "Bot settings: just opening the window does not change the level");
     CHECK(ed.botSettings().effort == 1 && ed.botSettings().tries == 3 && ed.botSettings().timeLimit == 1 && ed.botSettings().speed == 1.0f &&
@@ -3001,15 +3091,15 @@ static void botShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std
     ed.botSettings() = BotSettings{};
     ed.botSettings().tries = 4;
     ed.tick();
-    press("rtab:2");
+    auto playItem = [&](const std::string& id) { return press("menu:4") && press("item:" + id); };  // the bot lives in the Play menu
     ed.tick();
     ed.renderUi();
-    press("cmd:botsettings");
+    playItem("botsettings");
     ed.handleEvent(mouse(SDL_MOUSEMOTION, W / 2, H / 2));
     ed.tick();
     snap("bot_1_settings");
     press("bot:close");
-    press("cmd:botcheck");
+    playItem("botcheck");
     for (int i = 0; i < 6000 && ed.botBusy(); ++i) ed.tick();
     ed.setZoom(150);
     for (int i = 0; i < 20; ++i) ed.tick();
@@ -3019,11 +3109,11 @@ static void botShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std
         for (int ty = 3; ty <= 12; ++ty) wall.push_back({38, ty, 121});
         viewer.editTiles(wall);
     }
-    press("cmd:botcheck");
+    playItem("botcheck");
     for (int i = 0; i < 6000 && ed.botBusy(); ++i) ed.tick();
     for (int i = 0; i < 20; ++i) ed.tick();
     snap("bot_3_stuck");
-    press("cmd:botwatch");
+    playItem("botwatch");
     for (int i = 0; i < 150; ++i) ed.tick();
     snap("bot_4_watch");
     press("botstop");

@@ -391,7 +391,7 @@ std::vector<std::pair<Side, Rect>> Layout::edgeTargets() const {
             {Side::Bottom, {a.x + a.w / 2 - s / 2, a.b() - 2 - s, s, s}}};
 }
 
-DropTarget Layout::dropAt(int x, int y, Panel p) const {
+DropTarget Layout::dropAt(int x, int y, Panel p, uint32_t ignore) const {
     DropTarget t;
     const Rect a = area_;
     const int sideW = std::max(kMinPanel, a.w * 22 / 100), sideH = std::max(kMinPanel, a.h * 28 / 100);
@@ -409,7 +409,7 @@ DropTarget Layout::dropAt(int x, int y, Panel p) const {
     // The group (or canvas) under the pointer: its compass.
     const Node* under = nullptr;
     for (const Node* g : groups())
-        if (g->rc.contains(x, y)) under = g;  // last = topmost (floating)
+        if (g->id != ignore && g->rc.contains(x, y)) under = g;  // last = topmost (floating)
     const Layout* self = this;
     const Node* own = const_cast<Layout*>(self)->groupOf(p);
     const uint32_t gid = under ? under->id : 0;

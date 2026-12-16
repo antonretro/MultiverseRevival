@@ -277,6 +277,11 @@ public:
     // The Home / General / View ribbon buttons whose Phosphor icon is missing (no kit::Icon or no codepoint); empty = every
     // button has one (tests/editor_test.cpp). Their pictures do not depend on the UI size.
     std::vector<std::string> ribbonButtonsWithoutIcon() const;
+    // Tests (editor UX piece 1 review): ids that appear in more than one of Home / General / View (should be none), every
+    // id in those tabs, and how many palette cells of the open tab are on screen.
+    std::vector<std::string> ribbonButtonsInTwoTabs() const;
+    int ribbonButtonsInHomeTabs() const;
+    int ribbonVisiblePaletteCells() const;
     // Editor size (Beta 6.5 #1): a percentage, 50..200 in steps of 5 (ScreenLayout::editorPercent, GameConfig
     // "EditorScalePercent"). View > Editor size: Smaller / Bigger (5% steps) / Default (100%); Preferences: the old
     // Small / Medium / Large as presets of it (85 / 100 / 120%).
@@ -643,6 +648,7 @@ private:
     // --- the D7 shell ---
     struct PanelDrag {
         bool down = false, lifted = false;
+        bool moveWindow = false;  // a floating window dragged by its header: the window itself follows the pointer
         dock::Panel panel = dock::Panel::Palette;
         uint32_t group = 0;
         int x0 = 0, y0 = 0, offX = 0, offY = 0, w = 0, h = 0;
@@ -695,6 +701,9 @@ private:
     // ribbon + property grid (EditorRibbon.cpp): the Demo 2.1 MapEditor layout in the kit look
     struct RibbonItem { std::string id, label; int size = 0; int tab = -1, panel = -1, button = -1; };  // 0 big, 1 small, 2 palette, 3 result
     struct RibbonGroup { std::string name; std::vector<RibbonItem> items; };
+    // Ribbon tab numbers: 0 Home, 1 General, 2 View, then palette tab i is i + 3.
+    static constexpr int kFirstPaletteTab = 3;
+    std::string ribbonTabName(int t) const;
     std::vector<RibbonGroup> ribbonGroups(int tab) const;
     std::vector<DockHit> ribbonHits() const;
     UiRect ribbonDropRect(UiRect from, int n) const;

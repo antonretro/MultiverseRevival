@@ -52,21 +52,24 @@ const std::vector<DockItem> kMenuItems[] = {
     {{"new", "New", "Ctrl+N"}, {"open", "Open...", "Ctrl+O"}, {"save", "Save", "Ctrl+S"},
      {"saveas", "Save as...", "Ctrl+Shift+S"}, {"savepack", "Save to stage pack...", ""}, {"import", "Import level...", ""}, {"export", "Export level...", ""}, {"exportclassic", "Export for classic (2.1)...", ""},
      {"copycode", "Copy level code", ""}, {"uploadcode", "Upload level online", ""}, {"entercode", "Enter level code (clipboard)", ""},
-     {"manage", "Manage...", ""}, {"prefs", "Preferences...", ""}, {"exit", "Exit editor", ""}},  // #84: Esc clears the selection / opens the menu, it never exits
+     // Editor UX piece 1: the menus are the complete list, each command in one menu (the Home / General / View tabs keep
+     // the everyday buttons, each in one tab)
+     {"manage", "Pixel art and enemy templates...", ""}, {"customblocks", "Custom blocks...", ""},
+     {"prefs", "Preferences...", ""}, {"about", "About", ""}, {"exit", "Exit editor", ""}},  // #84: Esc clears the selection / opens the menu, it never exits
     {{"undo", "Undo", "Ctrl+Z"}, {"redo", "Redo", "Ctrl+Y"}, {"cut", "Cut", "Ctrl+X"}, {"copy", "Copy", "Ctrl+C"},
      {"paste", "Paste", "Ctrl+V"}, {"duplicate", "Duplicate", "Ctrl+D"}, {"delete", "Delete", "Del"}, {"objects", "Find object...", "Ctrl+F"},
      {"textedit", "Edit text", "F2"}},
     {{"grid", "Grid", "G"}, {"zoomin", "Zoom in", "="}, {"zoomout", "Zoom out", "-"}, {"zoom100", "Zoom 100%", "Ctrl+0"},
      {"boundary", "Boundary", ""}, {"trail", "Test trail", ""}, {"inputs", "Test inputs", ""},
      {"hidetiles", "Hide tiles", ""}, {"hideitems", "Hide items", ""}, {"hideobj", "Hide objects", ""},
-     {"prefs", "Editor size and preferences...", ""}, {"keys", "Keyboard shortcuts", "F1"}},
+     {"keys", "Keyboard shortcuts", "F1"}},  // Preferences: File only
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"pagew+", "Wider (+1 page)", ""}, {"pagew-", "Narrower", ""},
-     {"pageh+", "Taller (+1 page)", ""}, {"pageh-", "Shorter", ""}, {"settings", "Stage settings...", ""}, {"replay", "Replay last test", ""},
+     {"pageh+", "Taller (+1 page)", ""}, {"pageh-", "Shorter", ""}, {"settings", "Stage settings...", ""},  // Replay: Play only
      {"theme", "Style and theme...", "Ctrl+T"}, {"locktiles", "Lock tiles", ""}, {"lockitems", "Lock items", ""},
      {"lockobj", "Lock objects", ""}},
-    {{"test", "Play-test", "F5"}, {"fromcursor", "Play from the cursor", "Ctrl+Enter"}, {"teststart", "Test from start", "F6"}, {"ingame", "Play in game", ""},
-     {"replay", "Replay last test", ""}, {"playbot", "Set test start", ""}, {"botcheck", "Can this be beaten? (bot)", ""}, {"botwatch", "Watch bot play", ""},
+    {{"test", "Play test", "F5"}, {"fromcursor", "Play from cursor", "Ctrl+Enter"}, {"teststart", "Play from start point", "F6"}, {"ingame", "Play in game", ""},
+     {"replay", "Replay last test", ""}, {"playbot", "Set test start point", ""}, {"botcheck", "Can this be beaten? (bot)", ""}, {"botwatch", "Watch bot play", ""},
      {"botsettings", "Bot settings...", ""}},
     {{"resetlayout", "Reset layout", ""}, {"hotbar", "Mario Maker toolbar", ""},
      {"inventory", "Inventory", "Ctrl+K"},
@@ -241,6 +244,7 @@ void Editor::modernCommand(const std::string& id) {
         const int i = std::stoi(id.substr(6));
         if (i >= 0 && i < 9) { const auto l = static_cast<LevelViewer::SceneLayer>(i); viewer_.setSceneLayerVisible(l,!viewer_.sceneLayerVisible(l)); saveUiPrefs(); }
     }
+    else if (id == "about") toast("Multiverse Revival editor - based on neoarc's SFMB MapEditor v8.3 (Demo 2.1)");  // File > About
     else if (id == "layersreset") { for (int i=0;i<9;++i) viewer_.setSceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i),true); saveUiPrefs(); }
     else if (id == "cut") { pushUndo(); copySelection(true); }
     else if (id == "copy") copySelection(false);
