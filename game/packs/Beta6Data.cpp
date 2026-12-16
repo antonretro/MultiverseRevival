@@ -39,6 +39,9 @@ template <class T> T rd(const unsigned char*& p) {
 bool candidateName(const std::string& fileName) {
     const std::string n = lower(fileName);
     if (n.rfind("multiverserevival", 0) != 0) return false;
+    // tools/ship.ps1 moves the running exe aside as "MultiverseRevival.running-<date>.exe": an older copy of this very
+    // game, never Beta 6 data (review).
+    if (n.find(".running-") != std::string::npos) return false;
     const bool exe = n.size() > 4 && n.compare(n.size() - 4, 4, ".exe") == 0;
     const bool pak = n.size() > 4 && n.compare(n.size() - 4, 4, ".pak") == 0;
     if (!exe && !pak) return false;
@@ -121,6 +124,10 @@ std::vector<fs::path> mountBeta6Data(const fs::path& gameDir) {
 #if defined(__3DS__) || defined(__WII__) || defined(__WIIU__) || defined(__ANDROID__)
     (void)gameDir;
 #else
+    // The game has its own Data already (loose next to it, or in its own pack: a full play copy, a dev folder): the old
+    // data is not needed and must never be read in its place (review: Anthony's Downloads play copy sits beside the
+    // "Multiverse Revival Release" folder). Theme packs mount after this, so only the game's own Data counts here.
+    if (vfs::isDir(gameDir / "Data")) return done;
     for (const fs::path& f : findBeta6Data(gameDir, vfs::mountedFiles())) {
         if (vfs::mount(f, gameDir, "Data/")) {  // the first (best) one only: older copies hold the same styles
             SDL_Log("packs: Beta 6 data kept from %s (its Data/ folders)", f.string().c_str());

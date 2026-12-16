@@ -174,6 +174,8 @@ int main() {
         const std::vector<std::string> order = downloadOrder(list, {"SMB3", "SMW"}, cur);
         CHECK(order.size() == 2 && order[0] == "SMB3" && order[1] == "SMW", "an update and a new style, MarioCore not again");
         CHECK(upToDate(list, {{"SMB3", "1.0"}, {"SMB3", "2.0"}}).size() == 1, "a current copy beside an old one counts");
+        CHECK(outdated(list, {{"SMB3", "odd build"}}, "SMB3") && !outdated(list, {{"SMB3", "3.0"}}, "SMB3"),
+              "an unreadable different version is an update; a newer one is current");
         const std::string q = welcomeBackQuestion(welcomeBackOffer(list, used, {}, here));
         CHECK(q.find("3 styles") != std::string::npos && q.find("96.0 MB") != std::string::npos, "question names count and size");
     }

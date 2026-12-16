@@ -405,7 +405,9 @@ bool outdated(const PackList& list, const InstalledVersions& installed, const st
     for (const auto& [iid, ver] : installed) {
         if (iid != id) continue;
         any = true;
-        if (ver.empty() || update::compareVersions(ver, e->version) >= 0) return false;  // one current copy is enough
+        // Current: the same version text, or a newer one. compareVersions answers 0 for text it cannot read (review), so
+        // "0" alone never means current: a different, unreadable version is an update (once: the new copy then matches).
+        if (ver.empty() || ver == e->version || update::compareVersions(ver, e->version) > 0) return false;  // one current copy is enough
     }
     return any;
 }

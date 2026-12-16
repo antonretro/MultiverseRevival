@@ -134,7 +134,11 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         for (const std::string& dir : listedDataFolders()) {
             // A listed folder that is neither on disk nor in a mounted pack is skipped quietly (Beta 5: e.g. the
             // Wonder add-on pak left out of a build); dropping the add-on in later brings it back.
-            if (!mvr::vfs::exists(dir)) { SDL_Log("data folder not found, skipped: %s", dir.c_str()); continue; }
+            if (!mvr::vfs::exists(dir)) {
+                SDL_Log("data folder not found, skipped: %s", dir.c_str());
+                la.missingDataDirs.push_back(dir);
+                continue;
+            }
             dataDirs.push_back(dir);
         }
     // Unpacked theme packs (ThemePacks/<id>/Data/<folder>): each copy goes in front of the same data folder.

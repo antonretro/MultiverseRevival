@@ -147,7 +147,10 @@ int main() {
         const fs::path game = root / "Multiverse Revival Beta 7";
         writePak(game / "MultiverseRevival.exe", {{"Ours/x.txt", "new"}});  // the running game: skipped
         writePak(game / "MultiverseRevival.Wonder.pak", {{"Data/Wonder/w.txt", "w"}});  // an add-on: never
-        writePak(game / "MultiverseRevival-Beta6.exe", {{"Ours/o.txt", "old ours"}, {"Data/SMB3/s.txt", "old smb3"}});
+        writePak(game / "MultiverseRevival-Beta6.exe", {{"Ours/o.txt", "old ours"}, {"Data/SMB3/s.txt", "old smb3"},
+                                                        {"Data/Shared/a.txt", "old a"}, {"Data/LooseDir/l.txt", "old loose"}});
+        writePak(game / "MultiverseRevival.running-20261216.exe", {{"Data/X/x.txt", "x"}});  // ship.ps1's moved-aside copy
+        writeFile(base / "Data" / "LooseDir" / "l.txt", "loose on disk");  // a Data/<X> folder the game has loose
         writePak(game / "MultiverseRevivalNoData.exe", {{"Ours/o.txt", "only ours"}});
         writeFile(game / "MultiverseRevivalPlain.exe", "not a pack");
         writePak(root / "Multiverse Revival Beta 6" / "MultiverseRevival.exe", {{"Data/SMW/w.txt", "old smw"}});
@@ -163,6 +166,8 @@ int main() {
         std::string t;
         CHECK(mvr::vfs::readText(base / "Data" / "SMB3" / "s.txt", t) && t == "old smb3", "its Data/ file reads");
         CHECK(!mvr::vfs::exists(base / "Ours" / "o.txt"), "its Ours/ stays out");
+        CHECK(mvr::vfs::readText(base / "Data" / "Shared" / "a.txt", t) && t == "from Aaa", "fill-only: an earlier pack's file wins");
+        CHECK(mvr::vfs::readText(base / "Data" / "LooseDir" / "l.txt", t) && t == "loose on disk", "fill-only: a loose Data folder wins");
     }
 
     if (failures == 0) std::printf("theme pack mount tests passed\n");

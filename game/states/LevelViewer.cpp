@@ -1538,12 +1538,17 @@ void LevelViewer::updateItems() {
             int id = costume::pickWithPool(it.type(), pool, costume::readPoolOnce(level_.raw), &poolPick_,
                                            [] { return std::rand(); });
             // Beta 7 (Anthony): costumes are downloads and only looks. A plain random shroom keeps 2.1's pick() (its own
-            // random table: 2.1 wins, review); only when that costume is not installed does it pick again from the same
-            // table, so it never turns into one 2.1 would not give. Nothing installed after a few tries ("it should just
-            // not show any costume"): the shroom works as a Super Mushroom.
-            if (it.type() == costume::kMysteryType && pool.empty())
-                for (int tries = 0; tries < 64 && !costume::isInstalled(dataDirs_, id); ++tries)
-                    id = costume::pick(it.type(), [] { return std::rand(); });
+            // random table: 2.1 wins, review). When that costume is not installed it picks once more, straight from the
+            // installed costumes that 2.1's table can give at random (one folder listing, review: re-rolling missed with
+            // few installed). None of those ("it should just not show any costume"): the shroom is a Super Mushroom.
+            if (it.type() == costume::kMysteryType && pool.empty() && !costume::isInstalled(dataDirs_, id)) {
+                const auto& t = costume::table();
+                std::vector<int> can;
+                for (int c : costume::installed(dataDirs_))
+                    if (c >= 0 && c < static_cast<int>(t.size()) && t[static_cast<size_t>(c)].random && t[static_cast<size_t>(c)].index >= 0)
+                        can.push_back(c);
+                if (!can.empty()) id = can[static_cast<size_t>(std::rand()) % can.size()];
+            }
             if (!costume::isInstalled(dataDirs_, id)) {
                 if (!player_.big() && !hasForm()) beginShapeChange(true, form_);
                 continue;

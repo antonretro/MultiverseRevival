@@ -106,10 +106,11 @@ void AppContext::tick() {
     if (const mvr::packs::PackFetch::Done d = packFetch.poll(); d.mounted > 0 || d.finished) {
         // Beta 7 review: a mounted pack's files are live at once, but a data folder that was missing at start (the first
         // style pack of a base-only game brings Data/v7.8) is only read from the next start. Say which, honestly.
+        // Only the listed folders that were missing at start count (review: with command-line data folders nothing is
+        // "missing", so a download is never wrongly told to restart).
         if (d.mounted > 0)
-            for (const std::string& dir : mvr::listedDataFolders())
-                if (std::find(args.dataDirs.begin(), args.dataDirs.end(), dir) == args.dataDirs.end() && mvr::vfs::exists(dir))
-                    packsNeedRestart = true;
+            for (const std::string& dir : args.missingDataDirs)
+                if (mvr::vfs::exists(dir)) packsNeedRestart = true;
         if (d.finished) {
             std::string msg = d.message;
             if (d.ok && (packsNeedRestart || d.waiting > 0)) msg += " Restart the game to use it.";

@@ -5,6 +5,7 @@
 #include <SDL_image.h>
 #include <miniz.h>
 #include <algorithm>
+#include <map>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -170,7 +171,7 @@ template <class T> T rd(const uint8_t*& p) { return readLEAdvance<T>(p); }
 namespace {
 // Reads the footer + index through `readAt` (offset, buffer, bytes) and fills the pack's tables.
 template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::string& name, uint16_t src,
-                                       const std::string& onlyPrefix = std::string()) {
+                                       const std::string& onlyPrefix = std::string(), const fs::path& diskBase = fs::path()) {
     Pack& pk = pack();
     if (size < kFooter) return false;
     uint8_t foot[kFooter];
@@ -185,6 +186,8 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
     const uint32_t count = rd<uint32_t>(p);
     pk.files.reserve(pk.files.size() + count);
     pk.dirs[""];
+    uint32_t added = 0;
+    std::map<std::string, bool> onDisk;  // fill-only: "data/<x>" -> that folder exists loose next to the game
     for (uint32_t i = 0; i < count && p < end; ++i) {
         const uint16_t len = rd<uint16_t>(p);
         const std::string rel(reinterpret_cast<const char*>(p), len);
@@ -196,7 +199,23 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
         fl.method = rd<uint8_t>(p);
         fl.src = src;
         // Only part of the pack (Beta 7: a Beta 6 exe's Data/ folders, never its Ours/ over the new game's own files).
-        if (!onlyPrefix.empty() && lower(rel).rfind(onlyPrefix, 0) != 0) continue;
+        if (!onlyPrefix.empty()) {
+            const std::string k = lower(rel);
+            if (k.rfind(onlyPrefix, 0) != 0) continue;
+            // Fill-only (Beta 7 review): an old pack only adds what nothing else has. A path an earlier pack has, or a
+            // whole Data/<X> folder that is loose on disk next to the game, stays the newer copy's.
+            if (pk.files.count(k)) continue;
+            const size_t s1 = rel.find('/'), s2 = s1 == std::string::npos ? s1 : rel.find('/', s1 + 1);
+            if (s2 != std::string::npos && !diskBase.empty()) {
+                const std::string top = k.substr(0, s2);
+                auto it = onDisk.find(top);
+                if (it == onDisk.end()) {
+                    std::error_code ec;
+                    it = onDisk.emplace(top, fs::is_directory(diskBase / fs::u8path(rel.substr(0, s2)), ec)).first;
+                }
+                if (it->second) continue;
+            }
+        }
         if (fl.method == 2) {
             // A link (Beta 7 theme packs, tools/make_theme_packs.py): the blob is the UTF-8 path of a file an EARLIER mounted
             // pack has (MarioCore), with the same bytes. It becomes that file's entry under this path, so folders, listings
@@ -216,11 +235,13 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
         const std::string leaf = slash == std::string::npos ? rel : rel.substr(slash + 1);
         if (auto old = pk.files.find(key); old != pk.files.end()) {  // an add-on replacing a file: same folder entry, new size
             old->second = fl;
+            ++added;
             if (auto at = pk.childAt.find(key); at != pk.childAt.end())
                 pk.dirs[parent][at->second].size = static_cast<int64_t>(fl.raw);
             continue;
         }
         pk.files[key] = fl;
+        ++added;
         // Register the file in its folder and every folder up to the base (once each, across all packs).
         std::vector<Child>& siblings = pk.dirs[parent];
         pk.childAt[key] = siblings.size();
@@ -233,7 +254,7 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
             parent = up;
         }
     }
-    SDL_Log("vfs: %u packed files mounted from %s", count, name.c_str());
+    SDL_Log("vfs: %u of %u packed files mounted from %s", added, count, name.c_str());
     return true;
 }
 }  // namespace
@@ -263,7 +284,7 @@ bool mount(const fs::path& file, const fs::path& base, const std::string& onlyPr
         return static_cast<bool>(f.read(static_cast<char*>(dst), static_cast<std::streamsize>(n)));
     };
     WriteLock lock(pk.idx);  // loader threads may be reading the index (Beta 7 runtime mounts)
-    if (!mountWith(readAt, size, file.string(), static_cast<uint16_t>(pk.sources.size()), lower(onlyPrefix))) return false;
+    if (!mountWith(readAt, size, file.string(), static_cast<uint16_t>(pk.sources.size()), lower(onlyPrefix), base)) return false;
     pk.sources.push_back(std::move(src));
     pk.baseKey = b;
     pk.on = true;

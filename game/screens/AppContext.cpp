@@ -480,8 +480,10 @@ void AppContext::start() {
     }
     if (screen == ScreenId::Title) {
         // Welcome back (game/packs/WelcomeBack.h): the first start after Beta 6 or older offers the styles of their own levels.
-        if (mvr::packs::offerWelcomeBack(config.lastVersionSeen, hadConfig, MVR_VERSION) || std::getenv("MVR_WELCOME_BACK"))
-            startWelcomeBack();
+        // "WelcomeBackPending" (review): LastVersionSeen moves on below, so an offline first start keeps the offer for the
+        // next one; it is cleared once the list has arrived (asked, or nothing to offer).
+        if (mvr::packs::offerWelcomeBack(config.lastVersionSeen, hadConfig, MVR_VERSION)) config.welcomeBackPending = true;
+        if (config.welcomeBackPending || std::getenv("MVR_WELCOME_BACK")) startWelcomeBack();
         using mvr::changelog::Show;
         const Show show = mvr::changelog::decide(config.lastVersionSeen, hadConfig, MVR_VERSION);
         if (show != Show::None) {
@@ -504,7 +506,10 @@ void AppContext::startWelcomeBack() {
     welcomeStyles.clear();
     for (const mvr::LevelInfo& lv : mvr::scanMyLevels(saveDir)) welcomeStyles.push_back(lv.style);
     const std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
-    if (welcomeStyles.empty() || dirs.empty()) return;  // no saved levels: nothing of theirs to bring back
+    if (welcomeStyles.empty() || dirs.empty()) {  // no saved levels: nothing of theirs to bring back, now or later
+        if (config.welcomeBackPending) { config.welcomeBackPending = false; saveConfig(); }
+        return;
+    }
     auto st = std::make_shared<WelcomeBackFetch>();
     welcomeFetch = st;
     const std::filesystem::path cache = dirs.front() / ".list";
@@ -524,12 +529,16 @@ void AppContext::startWelcomeBack() {
 void AppContext::tickWelcomeBack() {
     if (!welcomeFetch || screen != ScreenId::Title) return;  // asked at the title only (after What's new, name, icon)
     mvr::packs::PackList list;
+    bool gotList = false;
     {
         std::lock_guard<std::mutex> lock(welcomeFetch->mu);
         if (!welcomeFetch->done) return;
-        if (welcomeFetch->ok) list = welcomeFetch->list;
+        gotList = welcomeFetch->ok;
+        if (gotList) list = welcomeFetch->list;
     }
-    welcomeFetch.reset();  // once, whatever the answer
+    welcomeFetch.reset();  // once per start
+    if (!gotList) return;  // offline: "WelcomeBackPending" stays, the next start asks
+    if (config.welcomeBackPending) { config.welcomeBackPending = false; saveConfig(); }  // asked now (or nothing to offer)
     const std::vector<std::string> have = mvr::packs::upToDate(list, packFetch.installedVersions());
     const mvr::packs::WelcomeBackOffer offer = mvr::packs::welcomeBackOffer(
         list, welcomeStyles, have, [this](const std::string& s) { return !mvr::StyleCatalog::styleFolders(args.dataDirs, s).empty(); });

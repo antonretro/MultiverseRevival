@@ -28,6 +28,8 @@ bool mountSelf();
 // "MultiverseRevival.<Name>.pak" next to it (Android: the assets named in mvr_addons.txt); a missing add-on is silent.
 // onlyPrefix (Beta 7): only the entries whose path starts with it (case folded), e.g. "Data/" of a Beta 6 exe kept next
 // to the game (game/packs/Beta6Data.h): its old style data joins, its Ours/ never lays itself over the new game's files.
+// Such a mount is FILL-ONLY: a path an earlier pack already has, or any file under a Data/<X> folder that is loose on
+// disk in `base`, keeps the newer copy (review: the old exe never overrides the game's own data).
 bool mount(const std::filesystem::path& file, const std::filesystem::path& base, const std::string& onlyPrefix = std::string());
 // The files mounted so far (the main pack first), as given to mount() / found by mountSelf().
 std::vector<std::string> mountedFiles();
