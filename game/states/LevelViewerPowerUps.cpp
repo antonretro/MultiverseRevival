@@ -55,10 +55,11 @@ const SpriteSheet& LevelViewer::marioLook() const {
 // 16 / 32 in PlayableCharacterDefine (FUN_005b8470 [C]). Crouch is the fixed 14 px duck box (Player::kCrouchHeight). A head
 // that pokes out of the box is fixed with the sprite's draw offset, never the box.
 void LevelViewer::fitBoxToSprites() {
-    const auto& tj = themeSettings_.raw();
-    float small = static_cast<float>(tj.value("ControllableObjectSmallHeight", 16));
+    // rawValue: a style with no folder here (Beta 7: a pack not installed) has no ThemeSettings; raw().value() threw and
+    // failed the whole set-up ("the file is damaged") before the missing-pack prompt could ask.
+    float small = static_cast<float>(themeSettings_.rawValue("ControllableObjectSmallHeight", 16));
     // Toad's big hitbox is 24 px; every other tall character is capped at 30 px (never 32 px, so 2-tile tunnels never snag).
-    const float styleBig = std::min(30.0f, static_cast<float>(tj.value("ControllableObjectBigHeight", 30)));
+    const float styleBig = std::min(30.0f, static_cast<float>(themeSettings_.rawValue("ControllableObjectBigHeight", 30)));
     float big = character::baseName(character_) == "Toad" ? 24.0f : styleBig;
     // Beta 5.5 (Anthony, hitbox per sprite): each form's box is its own sprite measured, not a style number: small = the small
     // Idle sprite's height (at most one tile), big / suit = the worn form's Idle sprite height minus 2 px (SMB1 32 -> 30, at most
