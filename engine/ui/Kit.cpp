@@ -52,6 +52,7 @@ struct State {
     bool forcePixel = false;
     bool forceSmooth = false;  // SmoothText scope: the smooth font even on a pixel canvas (the in-level dialogue box)
     int menuFont = 0;  // b55: 0 Auto (smooth when the canvas is big), 1 HD, 2 Pixel
+    bool classic = false;  // Options > Menu look: Classic (setClassicMenus)
     bool geomOk = true;
     float alpha = 1;
     std::vector<SDL_Vertex> v;
@@ -128,7 +129,7 @@ constexpr uint32_t kBase[] = {0x0B0B0D, 0x151518};  // bg, panel (the contrast r
 
 Look derive(uint32_t accentRgbIn, uint32_t tint) {
     Look l = st().base;
-    const uint32_t a = clampAccent(accentRgbIn);
+    const uint32_t a = st().classic ? 0xFFD800u : clampAccent(accentRgbIn);  // Classic: the original's gold focus everywhere
     l.accent = argb(a);
     l.accentText = contrast(a, l.inkLight) >= contrast(a, l.inkDark) ? l.inkLight : l.inkDark;
     if (tint) {
@@ -270,13 +271,18 @@ bool pixelText() {
     State& g = st();
     if (g.forceSmooth && !g.forcePixel && face(Weight::Regular)) return false;
     // The pixel font only when chosen (Options > Menu font: Pixel) or when no smooth face loaded; small canvases stay smooth.
+    // The Classic menu look is the game's own font too, except in the languages it has no letters for (CJK, Arabic, Cyrillic).
+    if (g.classic && g.skin) {
+        const std::string& code = lang::current();
+        if (code != "ja" && code != "zh" && code != "ko" && code != "ar" && code != "ru" && code != "uk") return true;
+    }
     return g.forcePixel || g.menuFont == 2 || !face(Weight::Regular);
 }
 bool pixelText(Weight w) {
     State& g = st();
     if (w == Weight::Display) {
         if (g.fonts.headerFontStyle == 3) return true;  // Pixel choice
-        if (g.fonts.customDisplay) return false;        // Mario / Mario Maker font
+        if (g.fonts.customDisplay && !g.classic) return false;  // Mario / Mario Maker font (Classic: the game's own letters)
     }
     return pixelText();
 }
@@ -427,6 +433,82 @@ void setTheme(const Look& baseIn) {
 }
 
 const Look& theme() { return st().base; }
+
+// Options > Menu look: Classic (Anthony, 2026-12-16: "we're going to do the classic menu now ... part of this beta 7").
+// The original Demo 2.1 menu colours (engine/ui/UiKit.h UiColor, confirmed from the 2019 build's UI constructors): black
+// translucent boxes (panel D0, buttons B0), white text with C0C0C0 secondary, the 70 popup dim, a gold FFD800 focus. Flat:
+// no soft shadows. The navy and brown come from UIElement's own 9-slices (the header plates and windows draw that art).
+Look classicLook() {
+    Look l = baseLook();
+    l.bg = argb(0x000000);
+    l.panel = argb(0x000000, 0xD0);
+    l.panelAlt = argb(0x101830);
+    l.window = argb(0x000000, 0xD0);
+    l.border = argb(0xFFFFFF, 0x60);
+    l.rim = argb(0xFFFFFF, 0x50);
+    l.button = argb(0x000000, 0xB0);
+    l.hover = argb(0x2A2A2A, 0xE0);
+    l.press = argb(0x404040, 0xF0);
+    l.text = argb(0xFFFFFF);
+    l.textDim = argb(0xC0C0C0);
+    l.textSoft = argb(0xE0E0E0);
+    l.textBright = argb(0xFFFFFF);
+    l.icon = argb(0xFFFFFF);
+    l.iconOff = argb(0x707070);
+    l.focus = argb(0xFFD800);
+    l.scrim = argb(0x000000, 0x70);
+    l.bracket = argb(0xFFD800);
+    l.buttonTop = argb(0x000000, 0xB0);
+    l.hoverTop = argb(0x2A2A2A, 0xE0);
+    l.knob = argb(0xFFFFFF);
+    l.shadowAlpha = 0;
+    return l;
+}
+
+namespace {
+Look g_savedTheme;
+Shapes g_savedShapes;
+}  // namespace
+
+void setClassicMenus(bool on) {
+    State& g = st();
+    if (g.classic == on) return;
+    if (on) {
+        g_savedTheme = g.base;
+        g_savedShapes = shapes();
+        Shapes sh;
+        sh.pills = sh.roundIcons = false;
+        sh.squareWindows = true;
+        sh.focusLift = 1.0f;  // the original's focus is a colour, nothing moves
+        setShapes(sh);
+        g.classic = true;
+        setTheme(classicLook());
+    } else {
+        g.classic = false;
+        setShapes(g_savedShapes);
+        setTheme(g_savedTheme);
+    }
+}
+bool classicMenus() { return st().classic; }
+
+// The original UIElement art, at a whole number of device pixels per art pixel (crisp at any canvas scale), inside rc.
+bool artPanel(SDL_Renderer* r, FRect rc, int style, Argb tint) {
+    const UiSkin* skin = st().skin;
+    if (!skin || rc.w <= 0 || rc.h <= 0) return false;
+    const float s = std::max(0.01f, st().canvas.scale);
+    const int k = std::max(1, static_cast<int>(std::floor(s + 0.01f)));
+    const int x0 = static_cast<int>(std::lround(rc.x * s)), y0 = static_cast<int>(std::lround(rc.y * s));
+    const int x1 = static_cast<int>(std::lround(rc.r() * s)), y1 = static_cast<int>(std::lround(rc.b() * s));
+    const UiRect u{(x0 + k - 1) / k, (y0 + k - 1) / k, std::max(1, x1 / k - (x0 + k - 1) / k), std::max(1, y1 / k - (y0 + k - 1) / k)};
+    const uint32_t alpha = static_cast<uint32_t>(std::lround(((tint >> 24) & 0xFF) * opacity()));
+    if (alpha == 0) return true;  // faded out (UiSkin reads alpha 0 as opaque)
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(r, &sx, &sy);
+    SDL_RenderSetScale(r, static_cast<float>(k), static_cast<float>(k));
+    skin->panel(r, u, static_cast<PanelStyle>(style), (alpha << 24) | (tint & 0xFFFFFF));
+    SDL_RenderSetScale(r, sx, sy);
+    return true;
+}
 
 uint32_t areaRgb(Area a) {
     switch (a) {
@@ -1427,8 +1509,15 @@ void scrim(SDL_Renderer* r, float alpha) {
     fill(r, {0, 0, c.w, c.h}, withAlpha(argb(look().scrim & 0xFFFFFF), std::clamp(alpha, 0.0f, 1.0f)));  // the scrim token's colour
 }
 
+// Classic menu look: the original boxes. Windows and panels are UIList's rounded box (BoxType 1) in black D0 / B0;
+// header strips are the navy 9-slice with its white rim, the plate the original put titles on.
+static bool classicBox(SDL_Renderer* r, FRect rc, Argb tint) {
+    return st().classic && artPanel(r, rc, static_cast<int>(PanelStyle::Rounded), tint);
+}
+
 void panel(SDL_Renderer* r, FRect rc) {
     const Look& l = look();
+    if (classicBox(r, rc, 0xB0000000u)) return;
     shadow(r, rc, rCard, 1);
     roundFill(r, rc, rCard, l.panel);
     roundFrame(r, rc, rCard, 1.0f / st().canvas.scale * 1.0f, l.rim);
@@ -1436,6 +1525,10 @@ void panel(SDL_Renderer* r, FRect rc) {
 
 void window(SDL_Renderer* r, FRect rc, float open) {
     const Look& l = look();
+    if (st().classic) {
+        Opacity op(std::clamp(open, 0.0f, 1.0f));
+        if (classicBox(r, rc, 0xD0000000u)) return;
+    }
     const float R = windowR();
     shadow(r, rc, R, 3, open);
     roundFill(r, rc, R, l.window);
@@ -1444,6 +1537,7 @@ void window(SDL_Renderer* r, FRect rc, float open) {
 
 void headerStrip(SDL_Renderer* r, FRect rc) {
     const Look& l = look();
+    if (st().classic && artPanel(r, rc, static_cast<int>(PanelStyle::Navy))) return;
     fill(r, rc, l.panelAlt);
     fill(r, {rc.x, rc.b() - 1.0f / st().canvas.scale, rc.w, 1.0f / st().canvas.scale}, l.border);
 }
@@ -1478,6 +1572,7 @@ static void fanPoly(SDL_Renderer* r, const std::vector<SDL_FPoint>& poly, Argb c
 // every stripe are clipped polygons, so nothing is drawn outside it (no pixel-snapped fill, nothing below its bottom edge).
 void stripedHeader(SDL_Renderer* r, FRect rc, Argb base, float topRadius, float bottomRadius) {
     if (rc.w <= 0 || rc.h <= 0) return;
+    if (st().classic && artPanel(r, rc, static_cast<int>(PanelStyle::Navy))) return;  // Classic: the navy title plate, no stripes
     const float R = std::clamp(topRadius, 0.0f, std::min(rc.w, rc.h) / 2);
     std::vector<SDL_FPoint> shape;
     const int segs = R > 0 ? cornerSegs(R) : 0;
@@ -1912,6 +2007,25 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
     // The button-shape rule (design pass sheet a): everything you press is a pill. Primary = filled with the area accent
     // on a 1 u darker lip (one per screen); secondary = an outline pill. Focus lifts it to 1.03 with the thin ring.
     const Look& l = look();
+    if (st().classic && st().skin) {
+        // Classic: the original UIButton RenderBox (black B0, rounded box art); the main button is the navy plate. Focus /
+        // hover: the label turns gold (UiColor::TextFocus) inside a gold frame. Disabled: grey text (UiColor::TextDisabled).
+        const FRect b = rc.moved(0, s.pressed ? 1.0f / 3 : 0);
+        Opacity op(s.disabled ? 0.6f : 1.0f);
+        if (primary) artPanel(r, b, static_cast<int>(PanelStyle::Navy));
+        else artPanel(r, b, static_cast<int>(PanelStyle::Rounded), s.pressed ? 0xF0303030u : 0xB0000000u);
+        const bool hot = (s.hover || s.focused) && !s.disabled;
+        if (hot) roundFrame(r, b, 0, std::max(1.0f / st().canvas.scale, 2.0f / 3), l.focus);
+        const Argb tc = s.disabled ? argb(0x707070) : hot ? l.focus : l.text;
+        const float gw = g == Icon::None ? 0 : size * 1.15f + 2.67f;
+        float x = b.cx() - (textW(label, size, Weight::Bold) + gw) / 2;
+        if (g != Icon::None) {
+            icon(r, g, x + size * 0.55f, b.cy(), size * 1.15f, tc);
+            x += gw;
+        }
+        textMid(r, label, x, b.y, b.h, size, tc, Align::Left, Weight::Bold);
+        return;
+    }
     const float hov = anim::fade(anim::id(id, 1), s.hover || s.focused ? 1.0f : 0.0f, anim::tHover);
     const float lift = anim::ease(anim::id(id, 4), s.focused && !anim::reduceMotion() ? shapes().focusLift : 1.0f, anim::kSnappy);
     // Press: squash to 0.96 (smooth buttons), spring back bouncy on release.
@@ -1951,6 +2065,14 @@ void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool
     const float fl = anim::ease(anim::id(id, 4), s.focused && !anim::reduceMotion() ? shapes().focusLift : 1.0f, anim::kSnappy);
     FRect b{rc.cx() - rc.w * sx * fl / 2, rc.b() - rc.h * sy * fl + lift, rc.w * sx * fl, rc.h * sy * fl};
     const float rad = shapes().roundIcons ? std::min(b.w, b.h) / 2 : rCard;  // icon buttons are circles (design pass sheet a)
+    if (st().classic && st().skin) {  // Classic: a black box like the original's icon buttons; gold when focused
+        const bool hot = s.hover || s.focused;
+        if (accentFill) artPanel(r, rc, static_cast<int>(PanelStyle::Navy));
+        else artPanel(r, rc, static_cast<int>(PanelStyle::Rounded), s.pressed ? 0xF0303030u : 0xB0000000u);
+        if (hot) roundFrame(r, rc, 0, std::max(1.0f / st().canvas.scale, 2.0f / 3), l.focus);
+        icon(r, g, rc.cx(), rc.cy(), rc.w * 0.66f, hot ? l.focus : l.text, accentFill);
+        return;
+    }
     shadow(r, b, rad, hov > 0.5f ? 2 : 1);
     const Argb top = accentFill ? mix(l.accent, l.inkLight, 0.15f) : mix(l.buttonTop, l.hoverTop, hov);
     const Argb bot = accentFill ? l.accent : mix(l.button, l.hover, hov);
