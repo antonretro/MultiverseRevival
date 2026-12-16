@@ -1772,8 +1772,21 @@ void AppContext::openOptions(ScreenId from) {
     if (from == ScreenId::Pause) {
         options.peachAvailable = viewer.characterAvailable("Peach") && viewer.styleRules().characterAllowed("Peach");
         options.yellowToadAvailable = viewer.characterAvailable("YellowToad");
+        options.toadAvailable = viewer.characterAvailable("Toad");
     } else {
         options.yellowToadAvailable = true;  // from the title: he plays in every style with his art
+        // Beta 7 base game: no installed style has a Toad sheet (CandyArcade ships without them) until a style pack brings one.
+        // Not cached, so the Toads come back right after a pack install; the first sheet found ends the look.
+        bool toadAny = false;
+        {
+            const StyleCatalog& cat = viewer.catalog();
+            for (const std::string& style : cat.styles()) {
+                for (const std::string& dir : cat.spriteDirs(style))
+                    if (mvr::vfs::exists(fs::path(dir) / "ToadSmall.sprite")) { toadAny = true; break; }
+                if (toadAny) break;
+            }
+        }
+        options.toadAvailable = toadAny;
         if (peachInAnyStyle < 0) {
             peachInAnyStyle = 0;
             const StyleCatalog& cat = viewer.catalog();

@@ -845,6 +845,7 @@ private:
         std::vector<std::string> heroDirs;
         std::set<std::string> characters, powerUps, listedSuitsOnly;
         bool noYellowToad = false;
+        bool noToad = false;  // no Toad sheet anywhere for this style (own, borrowed, shared Resources/Sprite)
     };
     std::map<std::string, HeroLift> heroLifts_;
     StyleRules styleRules_;
