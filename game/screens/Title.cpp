@@ -81,6 +81,7 @@ void Title::update(const UiInput& in) {
             break;
         case mvr::TitleScreen::Action::Packs:  // Beta 7: Theme Packs (install styles, costumes, music, stages)
             static_cast<ThemePacks*>(a.screens.get(ScreenId::ThemePacks))->startList();
+            a.packsReturn = ScreenId::Title;  // from the title, Back is the title (never a stale editor return)
             a.screen = ScreenId::ThemePacks;
             break;
         case mvr::TitleScreen::Action::Gallery:  // Screenshots: the pictures F12 took
