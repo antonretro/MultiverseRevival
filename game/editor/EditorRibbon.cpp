@@ -328,6 +328,7 @@ std::vector<std::string> Editor::ribbonButtonsWithoutIcon() const {
       for (const RibbonGroup& g : ribbonGroups(tab))
         for (const RibbonItem& it : g.items) {
             if (it.size > 1 || it.id.rfind("label:", 0) == 0) continue;
+            if (baseId(it.id).rfind("stage", 0) == 0) continue;  // the sub-stage pages: our page drawing with its letter
             const kit::Icon ic = ribbonIcon(baseId(it.id));
             if (ic == kit::Icon::None || kit::iconCodepoint(ic) == 0) out.push_back(it.id);
         }

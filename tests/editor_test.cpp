@@ -2013,8 +2013,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(press("item:uismall") && ed.uiScale() == 1, "Preferences > Editor size: Small");
         ed.setUiScale(2);
         ed.tick();
-        CHECK(press("menu:2") && press("item:prefs") && ed.openMenu() == Editor::kPrefsMenu, "View > Editor size and preferences opens Preferences");
-        CHECK(press("item:uimed") && ed.uiScale() == 2, "Preferences (from View) > Editor size: Medium");
+        CHECK(press("menu:0") && press("item:prefs") && ed.openMenu() == Editor::kPrefsMenu, "File > Preferences opens Preferences");
+        CHECK(press("item:uimed") && ed.uiScale() == 2, "Preferences (from File) > Editor size: Medium");
     }
     {  // the fixed 416x240 pop-ups never clip (review): 1024x768 at Large (120%) is 2 px per unit now (outH / 480), and the
        // Esc menu and Manage would cap anything over 2.25 (416 units fit)
