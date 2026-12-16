@@ -99,17 +99,20 @@ bool isPackFileName(std::string_view name);
 bool pakEntries(const std::filesystem::path& pak, std::vector<std::string>& out);
 
 // Installs a .mvrpack file from anywhere (double-click / "Open with" / a file given on the command line).
-// Checks, in order (Beta 7 review):
-//   - size: at most `maxBytes` (the biggest real pack is ~260 MB); footer + index inside the file (readIndex);
-//   - every entry path is relative and stays inside: no "..", no leading / or \, no ':' (drive letters, streams), no '\';
-//   - exactly one ThemePacks/<id>/pack.json, id == that folder, validId and not starting with '.' (the id is only ever a
-//     file name, never a path); not needing a newer game.
-// Then copies it (via <id>.mvrpack.part, so a cut copy never looks installed) to <id>.mvrpack in the folder that already
-// holds a pack with that id, else dirs.front(), and writes <id>.mvrpack.local beside it: "installed from file" (the Theme
-// Packs screen says so; a download of that pack removes the mark). The source file is never moved or deleted.
-// A pack with the same id that did NOT come from a file (downloaded from the signed list, or official) is never replaced
-// unless `replaceOk`: without it the result is needsConfirm and nothing is copied (the caller asks the player first).
-// When that pack is open now (`inUse`: ids of mounted packs) the copy waits as <id>.mvrpack.new for the next start.
+//   1. Copies it first, to "<dir>/.from-file-<n>.file.part" in the first ThemePacks folder that takes it (the game folder
+//      can be read-only: then the user folder). Every check reads that copy, never the source (no check-then-copy race).
+//   2. Checks the copy: at most `maxBytes` (the biggest real pack is ~260 MB); footer + index inside the file
+//      (readIndex); every entry path relative and inside (no "..", no leading / or \, no ':' = drive letters / streams,
+//      no '\'); only the folders official packs use (ThemePacks/<id>/, Data/, Music/, Ours/Resources/Sprite/,
+//      Ours/WorldMap/Art/); exactly one ThemePacks/<id>/pack.json with id == that folder, validId (no device names) and
+//      not starting with '.'; not needing a newer game. Any failure removes the copy.
+//   3. A usable pack with that id already installed (any file name, any ThemePacks folder) is replaced IN PLACE, so it
+//      never stays beside the new one and wins. A folder / legacy pack with that id is never touched (error). One that
+//      did NOT come from a file (downloaded or official) is replaced only with `replaceOk`; without it: needsConfirm,
+//      nothing kept (the caller asks the player first). When that pack is open (`inUse`) the copy waits as "<file>.new".
+//   4. "<pack file>.local" beside it marks "installed from file" (a download of that pack clears it). The source file is
+//      never moved or deleted.
+// Blocking (a copy of up to `maxBytes`): run it off the UI thread while the game is running.
 constexpr uint64_t kMaxPackFileBytes = 1ull << 30;
 struct FileInstall {
     bool ok = false;
@@ -128,8 +131,12 @@ FileInstall installPackFile(const std::filesystem::path& file, const std::vector
 // MultiverseRevival.pak data file. The command line only takes a .pak as a pack when this is true.
 bool looksLikeThemePack(const std::filesystem::path& file);
 
-// "<id>.mvrpack.local" beside an installed pack: it was installed from a file (installPackFile).
-bool installedFromFile(const std::vector<std::filesystem::path>& dirs, std::string_view id);
-void clearInstalledFromFile(const std::filesystem::path& dir, std::string_view id);  // a download of that pack replaced it
+// "<pack file>.local" beside an installed pack file: it was installed from a file (installPackFile). A mark whose pack
+// is gone is removed and reads false.
+bool installedFromFile(const std::filesystem::path& packFile);
+void clearInstalledFromFile(const std::filesystem::path& packFile);  // a download of that pack replaced it
+
+// A path as UTF-8 text (toasts, logs): path::string() is the ANSI code page on Windows and loses other letters.
+std::string pathText(const std::filesystem::path& p);
 
 }  // namespace mvr::packs

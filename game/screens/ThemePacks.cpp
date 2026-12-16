@@ -31,7 +31,7 @@ void ThemePacks::startList() {
     const std::vector<fs::path> dirs = packs::themePacksDirs();
     std::vector<ThemePackRow> local;  // in use and installed from a .mvrpack file (main thread: lastMount is not shared)
     for (const packs::Installed& p : packs::lastMount().packs) {
-        if (!p.usable() || !p.isPak || !packs::installedFromFile(dirs, p.manifest.id)) continue;
+        if (!p.usable() || !p.isPak || !packs::installedFromFile(p.path)) continue;
         ThemePackRow r;
         r.id = p.manifest.id;
         r.kind = packs::kindName(p.manifest.kind);
@@ -65,13 +65,13 @@ void ThemePacks::startList() {
                 r.outdated = packs::outdated(list, installed, e.id);
                 for (const fs::path& d : dirs)  // an update already downloaded, used at the next start
                     if (std::error_code ec; fs::exists(d / (e.id + ".mvrpack.new"), ec)) { r.installed = true; r.outdated = false; }
-                r.fromFile = (r.installed || r.outdated) && packs::installedFromFile(dirs, e.id);
                 rows.push_back(std::move(r));
             }
-        // Packs installed from a file that the signed list does not have: listed too, marked "Installed from file".
+        // Packs installed from a file: a listed row gets the mark; one the signed list does not have gets its own row.
         for (const ThemePackRow& lr : local) {
-            const bool listed = std::any_of(rows.begin(), rows.end(), [&](const ThemePackRow& x) { return x.id == lr.id; });
-            if (!listed) rows.push_back(lr);
+            auto it = std::find_if(rows.begin(), rows.end(), [&](const ThemePackRow& x) { return x.id == lr.id; });
+            if (it == rows.end()) rows.push_back(lr);
+            else if (it->installed || it->outdated) it->fromFile = true;
         }
         {
             std::lock_guard<std::mutex> lock(st->mu);

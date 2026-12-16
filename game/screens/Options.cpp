@@ -90,7 +90,10 @@ void Options::update(const UiInput& in) {
             break;
         case mvr::OptionsScreen::Action::PackFiles: {  // Windows: per-user file type, only on this press
             std::string error;
-            if (mvr::packs::registerPackFileType(error))
+            if (mvr::packs::registerPackFileType(error) && mvr::packs::packFileTypeOverridden())  // Explorer's choice wins
+                a.gameToasts.push("Done, but Windows is set to open .mvrpack files with another app: right-click one, "
+                                  "Open with, pick Multiverse Revival and tick Always.", false);
+            else if (error.empty())
                 a.gameToasts.push("Done! Double-click a .mvrpack file to install it.", false);
             else
                 a.gameToasts.push("Could not set it up: " + error, true);

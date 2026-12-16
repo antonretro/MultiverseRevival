@@ -92,6 +92,7 @@
 #include "game/screens/AppContext.h"
 #include "game/packs/PackDownload.h"
 #include "game/packs/PackMount.h"
+#include "game/packs/PackHandoff.h"
 #include "game/packs/WelcomeBack.h"
 #include "game/player/Character.h"
 #include "game/screens/Boot.h"
@@ -539,39 +540,79 @@ void AppContext::tickPackFileAsk() {
     if (args.packFilesToConfirm.empty() || screen != ScreenId::Title) return;
     const LaunchArgs::PackFileAsk ask = args.packFilesToConfirm.front();
     args.packFilesToConfirm.erase(args.packFilesToConfirm.begin());
-    const std::string file = std::filesystem::u8path(ask.file).filename().string();
-    askYesNo(ask.name + " is already installed from the theme server.\nReplace it with the pack in \"" + file + "\"?",
-             "Keep the downloaded one", "Replace with the file",
+    const std::string file = mvr::packs::pathText(ask.file.filename());
+    // "Official" only when the signed list (cached by the last fetch) has this pack; else it was dropped in by hand.
+    bool official = false;
+    {
+        const std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
+        mvr::packs::PackList list;
+        if (!dirs.empty() && mvr::packs::cachedPackList(dirs.front() / ".list", list))
+            for (const mvr::packs::ListEntry& e : list.packs)
+                if (e.id == ask.id) official = true;
+    }
+    askYesNo(ask.name + (official ? " is installed from the official theme server." : " is already installed.") +
+                 "\nReplace it with the pack in \"" + file + "\"?",
+             official ? "Keep the official one" : "Keep the installed one", "Replace with the file",
              [this, ask](bool yes) {
-                 if (yes) installPackFileNow(ask.file, /*replaceOk*/ true);
-                 else mvr::packs::removeIncomingCopy(ask.file);
+                 if (yes) startPackFileInstall(ask.file, /*replaceOk*/ true);
+                 else mvr::packs::removeIncomingCopy(mvr::packs::pathText(ask.file));  // Android: its cache copy
                  screen = ScreenId::Title;
              }, mvr::kit::Icon::Import);
 }
 
-// While the game runs (the Ask above, or Android's "Open with" on a running game): install, then mount it at once when
-// nothing had that pack open; an update of an open pack waits as .new for the next start.
-void AppContext::installPackFileNow(const std::string& path, bool replaceOk) {
+// While the game runs (the Ask above, a file handed over by a second start, Android's "Open with"): the copy and checks
+// run on a worker (up to 1 GiB), one at a time; tickPackFileJobs mounts the result on this thread and says what happened.
+void AppContext::startPackFileInstall(const std::filesystem::path& file, bool replaceOk) {
     std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
     if (dirs.empty()) dirs.push_back(std::filesystem::path(mvr::vfs::userDir()) / "ThemePacks");
     mvr::packs::ScanOptions opt;
     opt.gameVersion = MVR_VERSION;
     std::vector<std::string> inUse = mvr::packs::lastMount().mountedIds;  // open since the start...
     for (const std::string& id : packFetch.mountedIds()) inUse.push_back(id);  // ...and since (downloads, earlier files)
-    const std::filesystem::path file = std::filesystem::u8path(path);
-    const mvr::packs::FileInstall r = mvr::packs::installPackFile(file, dirs, inUse, opt, replaceOk);
-    if (r.needsConfirm) {  // a downloaded pack has this id: ask at the title first (tickPackFileAsk); keep the copy till then
-        args.packFilesToConfirm.push_back({path, r.name});
-        return;
+    gameToasts.push("Installing " + mvr::packs::pathText(file.filename()) + "...", false);
+    auto jobs = packFileJobs;
+    {
+        std::lock_guard<std::mutex> lock(jobs->mu);
+        ++jobs->running;
     }
-    mvr::packs::removeIncomingCopy(path);
-    if (!r.ok) { gameToasts.push("Could not install " + file.filename().string() + ": " + r.error, true); return; }
-    if (r.alreadyThere) { gameToasts.push(r.name + " is already installed.", false); return; }
-    if (!r.waiting && packFetch.mountFile(r.dest.string(), r.version)) {
-        gameToasts.push("Installed " + r.name + " from file! It is ready to use.", false);
-        return;
+    std::thread([jobs, file, dirs, inUse, opt, replaceOk] {
+        static std::mutex oneAtATime;  // two installs of one id must not race over the same files
+        mvr::packs::FileInstall r;
+        try {
+            std::lock_guard<std::mutex> one(oneAtATime);
+            r = mvr::packs::installPackFile(file, dirs, inUse, opt, replaceOk);
+        } catch (const std::exception& e) {
+            r.error = e.what();
+        }
+        std::lock_guard<std::mutex> lock(jobs->mu);
+        jobs->done.emplace_back(file, std::move(r));
+        --jobs->running;
+    }).detach();
+}
+
+void AppContext::tickPackFileJobs() {
+    // A .mvrpack double-clicked while the game is open (Windows: the second start handed it over), once a second.
+    static int wait = 0;
+    if (++wait >= 60 && !mvr::packs::anotherGameRunning()) {  // only the first game (the mutex holder) takes them
+        wait = 0;
+        for (const std::filesystem::path& f : mvr::packs::takeHandedOffFiles()) startPackFileInstall(f, false);
     }
-    gameToasts.push("Installed " + r.name + " from file. Restart the game to use it.", false);
+    std::vector<std::pair<std::filesystem::path, mvr::packs::FileInstall>> done;
+    {
+        std::lock_guard<std::mutex> lock(packFileJobs->mu);
+        done.swap(packFileJobs->done);
+    }
+    for (auto& [file, r] : done) {
+        if (r.needsConfirm) { args.packFilesToConfirm.push_back({file, r.id, r.name}); continue; }  // asked at the title
+        mvr::packs::removeIncomingCopy(mvr::packs::pathText(file));  // Android: PackFileBridge's cache copy, now handled
+        if (!r.ok) { gameToasts.push("Could not install " + mvr::packs::pathText(file.filename()) + ": " + r.error, true); continue; }
+        if (r.alreadyThere) { gameToasts.push(r.name + " is already installed.", false); continue; }
+        if (!r.waiting && packFetch.mountFile(r.dest, r.id, r.version)) {
+            gameToasts.push("Installed " + r.name + " from file! It is ready to use.", false);
+            continue;
+        }
+        gameToasts.push("Installed " + r.name + " from file. Restart the game to use it.", false);
+    }
 }
 
 // Android, a running game: one queued "Open with" file a second (PackFileBridge.takeIncomingPack over JNI).
@@ -611,7 +652,7 @@ void AppContext::tickIncomingPackFiles() {
     if (loader) env->DeleteLocalRef(loader);
     env->DeleteLocalRef(actCls);
     env->DeleteLocalRef(activity);
-    if (!path.empty()) installPackFileNow(path, false);
+    if (!path.empty()) startPackFileInstall(std::filesystem::u8path(path), false);
 #endif
 }
 

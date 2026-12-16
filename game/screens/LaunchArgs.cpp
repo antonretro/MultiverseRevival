@@ -15,6 +15,7 @@
 #include "engine/ui/Anim.h"
 #include "app/Version.h"
 #include "game/packs/PackMount.h"
+#include "game/packs/PackHandoff.h"
 #ifdef __3DS__
 #include "platform/3ds/N3dsSystem.h"
 #endif
@@ -49,6 +50,17 @@ static bool isPackFileArg(const std::string& arg) {
     return ext == ".pak" && packs::looksLikeThemePack(p);
 }
 
+// Flags followed by a value (the loop below): their value is never read as a pack file.
+static bool takesValue(const std::string& a) {
+    static const char* const kFlags[] = {"--snapshot", "--pan", "--editor-style", "--levels", "--stage-clear", "--editor-level",
+                                         "--record", "--bot-result", "--play-level", "--dialogue-shot", "--game-over", "--intro",
+                                         "--play", "--hud-style", "--attract-style", "--pad-script", "--profile-layout",
+                                         "--profile-style", "--size"};
+    for (const char* f : kFlags)
+        if (a == f) return true;
+    return false;
+}
+
 LaunchArgs parseLaunchArgs(int argc, char** argv) {
     LaunchArgs la;
     {
@@ -64,21 +76,31 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         // mounted first so a downloaded theme pack lays itself over it.
         packs::mountBeta6Data(vfs::baseDir());
         // A .mvrpack given on the command line (double-click / "Open with", plan step 3b): installed before the mount
-        // below, so it is in use from this start. Nothing is mounted yet, so nothing is "in use".
+        // below, so it is in use from this start. Nothing is mounted yet, so nothing is "in use". This runs before the
+        // window exists (no frozen window); a game that is already open gets the file instead (PackHandoff.h).
         {
+            std::vector<std::filesystem::path> files;
+            for (int i = 1; i < argc; ++i) {
+                if (!argv[i]) continue;
+                if (takesValue(argv[i])) { ++i; continue; }  // "--play-level x.mvrpack": a flag's value, not a pack
+                if (isPackFileArg(argv[i])) files.push_back(std::filesystem::u8path(argv[i]));
+            }
+            if (packs::anotherGameRunning() && !files.empty() && packs::handOffFiles(files)) {
+                SDL_Log("packs: %u file(s) handed to the game that is already open", static_cast<unsigned>(files.size()));
+                la.handedOff = true;
+                return la;
+            }
             std::vector<std::filesystem::path> dirs = packs::themePacksDirs();
             if (dirs.empty()) dirs.push_back(std::filesystem::path(vfs::userDir()) / "ThemePacks");
-            for (int i = 1; i < argc; ++i) {
-                if (!argv[i] || !isPackFileArg(argv[i])) continue;
-                const std::filesystem::path file = std::filesystem::u8path(argv[i]);
+            for (const std::filesystem::path& file : files) {
                 const packs::FileInstall r = packs::installPackFile(file, dirs, {}, packOpt);
-                SDL_Log("packs: install %s: %s", argv[i],
-                        r.ok ? r.dest.string().c_str() : r.needsConfirm ? "needs the player's OK" : r.error.c_str());
-                if (r.needsConfirm) { la.packFilesToConfirm.push_back({file.string(), r.name}); continue; }
-                packs::removeIncomingCopy(file.string());  // Android: PackFileBridge's cache copy, now handled
+                SDL_Log("packs: install %s: %s", packs::pathText(file).c_str(),
+                        r.ok ? packs::pathText(r.dest).c_str() : r.needsConfirm ? "needs the player's OK" : r.error.c_str());
+                if (r.needsConfirm) { la.packFilesToConfirm.push_back({file, r.id, r.name}); continue; }
+                packs::removeIncomingCopy(packs::pathText(file));  // Android: PackFileBridge's cache copy, now handled
                 la.packFileNotes.push_back(r.ok ? (r.alreadyThere ? r.name + " is already installed."
                                                                    : "Installed " + r.name + " from file!")
-                                                : "Could not install " + file.filename().string() + ": " + r.error);
+                                                : "Could not install " + packs::pathText(file.filename()) + ": " + r.error);
             }
         }
         packs::mountInstalled(packs::themePacksDirs(), vfs::baseDir(), packOpt);

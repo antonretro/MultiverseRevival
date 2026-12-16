@@ -26,10 +26,10 @@ bool setValue(const std::wstring& key, const std::wstring& value) {
     return r == ERROR_SUCCESS;
 }
 
-bool getValue(const std::wstring& key, std::wstring& out) {
+bool getValue(const std::wstring& key, std::wstring& out, const wchar_t* name = nullptr) {
     wchar_t buf[2048];
     DWORD size = sizeof(buf);
-    if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS) return false;
+    if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), name, RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS) return false;
     out.assign(buf);
     return true;
 }
@@ -97,7 +97,14 @@ bool unregisterPackFileType(std::string& error) {
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     return true;
 }
+bool packFileTypeOverridden() {
+    std::wstring prog;
+    if (!getValue(L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.mvrpack\\UserChoice", prog, L"ProgId"))
+        return false;
+    return lowerW(prog) != lowerW(kProgId);
+}
 #else
+bool packFileTypeOverridden() { return false; }
 bool registerPackFileType(std::string& error) {
     error = "Only on Windows.";
     return false;

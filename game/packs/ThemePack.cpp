@@ -3,7 +3,9 @@
 #include <miniz.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -348,6 +350,14 @@ bool validId(std::string_view id) {
         const unsigned char u = static_cast<unsigned char>(c);
         if (!(std::isalnum(u) || c == ' ' || c == '.' || c == '_' || c == '-' || c == '+')) return false;
     }
+    // Windows device names (CON, NUL, COM1 ...), also with an extension ("nul.txt"): the id becomes a file name.
+    std::string base = lower(id.substr(0, id.find('.')));
+    while (!base.empty() && base.back() == ' ') base.pop_back();
+    static const char* const kDevices[] = {"con", "prn", "aux", "nul"};
+    for (const char* d : kDevices)
+        if (base == d) return false;
+    if (base.size() == 4 && (base.compare(0, 3, "com") == 0 || base.compare(0, 3, "lpt") == 0) && base[3] >= '1' && base[3] <= '9')
+        return false;
     return true;
 }
 
@@ -505,17 +515,69 @@ bool looksLikeThemePack(const fs::path& file) {
     return std::any_of(entries.begin(), entries.end(), [](const PakEntry& e) { return !manifestFolderOf(e.path).empty(); });
 }
 
-bool installedFromFile(const std::vector<fs::path>& dirs, std::string_view id) {
-    std::error_code ec;
-    for (const fs::path& d : dirs)
-        if (fs::is_regular_file(d / (std::string(id) + ".mvrpack.local"), ec)) return true;
-    return false;
+std::string pathText(const fs::path& p) {
+    const std::u8string u = p.u8string();
+    return std::string(reinterpret_cast<const char*>(u.data()), u.size());
 }
 
-void clearInstalledFromFile(const fs::path& dir, std::string_view id) {
+bool installedFromFile(const fs::path& packFile) {
+    fs::path mark = packFile;
+    mark += ".local";
     std::error_code ec;
-    fs::remove(dir / (std::string(id) + ".mvrpack.local"), ec);
+    if (!fs::is_regular_file(mark, ec)) return false;
+    if (!fs::exists(packFile, ec)) {  // the pack is gone: a stale mark (Beta 7 review nit)
+        fs::remove(mark, ec);
+        return false;
+    }
+    return true;
 }
+
+void clearInstalledFromFile(const fs::path& packFile) {
+    fs::path mark = packFile;
+    mark += ".local";
+    std::error_code ec;
+    fs::remove(mark, ec);
+}
+
+namespace {
+
+// Folders a pack file from outside the signed list may write (the ones official packs use, tools/make_theme_packs.py):
+// its own ThemePacks/<id>/, Data/ (data folders and Data/Styles), Music/, and the Ours sprite folders costumes, profile
+// icons and MarioCore's ability cards / world map art live in. Anything else (Ours/lang, Base/, the game folder's own
+// files) is refused: a pack only adds art and sound.
+bool allowedFileEntry(std::string_view path, std::string_view id) {
+    auto starts = [&](std::string_view pre) { return path.size() > pre.size() && path.substr(0, pre.size()) == pre; };
+    if (starts("ThemePacks/")) {
+        const std::string own = "ThemePacks/" + std::string(id) + "/";
+        return path.size() > own.size() && iequals(path.substr(0, own.size()), own);
+    }
+    return starts("Data/") || starts("Music/") || starts("Ours/Resources/Sprite/") || starts("Ours/WorldMap/Art/");
+}
+
+// A name no other install / download uses: "<dir>/.from-file-<n>.file.part" (dot first: the scan skips it; ".file.part"
+// so a paused download's "<id>.mvrpack.part" is never touched).
+fs::path tempPart(const fs::path& dir) {
+    static std::atomic<unsigned> counter{0};
+    const auto now = static_cast<unsigned long long>(std::chrono::steady_clock::now().time_since_epoch().count());
+    return dir / (".from-file-" + std::to_string(now) + "-" + std::to_string(counter++) + ".file.part");
+}
+
+// Moves `from` to `to`, replacing it; across folders (another drive) by copying first.
+bool moveOver(const fs::path& from, const fs::path& to) {
+    std::error_code ec;
+    if (from.parent_path() == to.parent_path()) {
+        fs::rename(from, to, ec);
+        return !ec;
+    }
+    const fs::path tmp = tempPart(to.parent_path());
+    if (!fs::copy_file(from, tmp, fs::copy_options::overwrite_existing, ec) || ec) { fs::remove(tmp, ec); return false; }
+    fs::rename(tmp, to, ec);
+    if (ec) { fs::remove(tmp, ec); return false; }
+    fs::remove(from, ec);
+    return true;
+}
+
+}  // namespace
 
 FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& dirs, const std::vector<std::string>& inUse,
                             const ScanOptions& opt, bool replaceOk, uint64_t maxBytes) {
@@ -523,73 +585,98 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
     std::error_code ec;
     if (!fs::is_regular_file(file, ec)) { r.error = "That file could not be found."; return r; }
     if (dirs.empty()) { r.error = "No ThemePacks folder."; return r; }
-    const uintmax_t bytes = fs::file_size(file, ec);
-    if (ec || bytes > maxBytes) { r.error = "The file is too big to be a theme pack."; return r; }
+    if (fs::file_size(file, ec) > maxBytes || ec) { r.error = "The file is too big to be a theme pack."; return r; }
 
-    // Every entry stays inside the pack (the mount reads them as plain relative paths).
-    {
-        std::ifstream f(file, std::ios::binary);
-        std::vector<PakEntry> entries;
-        if (!f || !readIndex(f, entries)) { r.error = "Not a theme pack file (damaged or unfinished download?)"; return r; }
-        for (const PakEntry& e : entries)
-            if (!safeRel(e.path) || e.path.find('\\') != std::string::npos) {
-                r.error = "The pack has an unsafe file path inside.";
-                return r;
-            }
+    // 1. Copy first (review: no check-then-copy race): every check below reads OUR copy, which nobody else can swap.
+    //    The first folder that takes it wins (the game folder can be read-only: then the user folder).
+    fs::path part, tempDir;
+    for (const fs::path& d : dirs) {
+        fs::create_directories(d, ec);
+        const fs::path t = tempPart(d);
+        if (fs::copy_file(file, t, fs::copy_options::overwrite_existing, ec) && !ec) { part = t; tempDir = d; break; }
+        fs::remove(t, ec);
     }
-    Installed p = scanPak(file);
+    if (part.empty()) { r.error = "Could not copy the pack (disk full, or the ThemePacks folder is read-only?)."; return r; }
+    auto fail = [&](std::string why) {
+        fs::remove(part, ec);
+        r.error = std::move(why);
+        return r;
+    };
+
+    // 2. Check the copy: size, footer + index bounds, every entry path, the manifest.
+    if (fs::file_size(part, ec) > maxBytes || ec) return fail("The file is too big to be a theme pack.");
+    std::vector<PakEntry> entries;
+    {
+        std::ifstream f(part, std::ios::binary);
+        if (!f || !readIndex(f, entries)) return fail("Not a theme pack file (damaged or unfinished download?)");
+    }
+    for (const PakEntry& e : entries)
+        if (!safeRel(e.path) || e.path.find('\\') != std::string::npos) return fail("The pack has an unsafe file path inside.");
+    Installed p = scanPak(part);
     checkAlone(p, opt);
     r.id = p.manifest.id;
     r.name = p.manifest.name.empty() ? p.manifest.id : p.manifest.name;
     r.version = p.manifest.version;
-    if (p.status == Status::Broken) { r.error = p.problem; return r; }
-    if (p.status == Status::NeedsNewerGame) { r.error = r.name + ": " + p.problem; return r; }
-    if (!validId(r.id) || r.id.front() == '.') { r.error = "The pack's id is not valid."; return r; }
+    if (p.status == Status::Broken) return fail(p.problem);
+    if (p.status == Status::NeedsNewerGame) return fail(r.name + ": " + p.problem);
+    if (!validId(r.id) || r.id.front() == '.') return fail("The pack's id is not valid.");
+    for (const PakEntry& e : entries)
+        if (!allowedFileEntry(e.path, r.id)) return fail("The pack has files outside the folders a theme pack may use.");
 
-    // A pack with this id already here? Install over it, in its folder; ask first unless it came from a file too.
+    // 3. A pack with this id already installed? Replace THAT pack (whatever its file name), asking first unless it came
+    //    from a file too. A folder / legacy pack is never touched: say so.
     ScanOptions quick = opt;
     quick.measureFolders = false;
-    fs::path dir = dirs.front();
+    const Installed* match = nullptr;
+    std::vector<Installed> found;
     for (const fs::path& d : dirs) {
-        bool found = false;
-        for (const Installed& q : scan(d, quick)) {
-            if (q.status == Status::Broken || !iequals(q.manifest.id, r.id)) continue;
-            if (fs::equivalent(file, q.path, ec)) {
-                r.ok = r.alreadyThere = true;
-                r.dest = q.path;
-                return r;
-            }
-            if (!replaceOk && !installedFromFile({d}, r.id)) {
-                r.needsConfirm = true;
-                return r;
-            }
-            found = true;
+        found = scan(d, quick);
+        for (const Installed& q : found)
+            if (q.status != Status::Broken && q.status != Status::Duplicate && iequals(q.manifest.id, r.id)) { match = &q; break; }
+        if (match) break;
+    }
+    fs::path target;
+    bool open = false;
+    if (match) {
+        if (fs::equivalent(file, match->path, ec)) {
+            fs::remove(part, ec);
+            r.ok = r.alreadyThere = true;
+            r.dest = match->path;
+            return r;
         }
-        if (found) { dir = d; break; }
+        if (!match->isPak)
+            return fail(r.name + " is installed as a folder (" + pathText(match->path.filename()) +
+                        "). Remove that folder first to install this file.");
+        if (!replaceOk && !installedFromFile(match->path)) {
+            fs::remove(part, ec);
+            r.needsConfirm = true;
+            return r;
+        }
+        target = match->path;  // that file, keeping its name: the replaced pack never stays beside it and wins
+        open = std::any_of(inUse.begin(), inUse.end(), [&](const std::string& id) { return iequals(id, r.id); });
+    } else {
+        target = tempDir / (r.id + ".mvrpack");  // validId: a plain file name (no separators, ':' or device names)
     }
 
-    fs::create_directories(dir, ec);
-    if (!fs::is_directory(dir, ec)) { r.error = "The ThemePacks folder could not be made."; return r; }
-    const fs::path dest = dir / (r.id + ".mvrpack");  // validId: a plain file name, no separators or ':'
-    const bool open = fs::exists(dest, ec) &&
-        std::any_of(inUse.begin(), inUse.end(), [&](const std::string& id) { return iequals(id, r.id); });
-    r.dest = open ? fs::path(dest.string() + ".new") : dest;
-    const fs::path part = dest.string() + ".part";
-    fs::remove(part, ec);
-    if (!fs::copy_file(file, part, fs::copy_options::overwrite_existing, ec) || ec) {
-        fs::remove(part, ec);
-        r.error = "Could not copy the pack (disk full?).";
-        return r;
-    }
-    fs::rename(part, r.dest, ec);  // replaces an older copy of this pack (same id): that is the update
-    if (ec) {
-        fs::remove(part, ec);
-        r.error = "Could not install the pack (is the old one open?).";
-        return r;
-    }
-    std::ofstream(dir / (r.id + ".mvrpack.local")) << file.filename().string() << "\n";  // the "installed from file" mark
+    // 4. In place: over the old pack, or as "<file>.new" when it is open (promoted at the next start).
+    fs::path dest = target;
+    if (open) dest += ".new";
+    if (!moveOver(part, dest)) return fail("Could not install the pack (is the old one open?).");
+    fs::path mark = target;
+    mark += ".local";
+    std::ofstream(mark, std::ios::binary) << pathText(file.filename()) << "\n";  // the "installed from file" mark
+    // Stale marks of packs that are gone (review nit): one sweep per install.
+    for (const fs::path& d : dirs)
+        for (fs::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec)) {
+            const fs::path m = it->path();
+            if (m.extension() != ".local") continue;
+            fs::path packFile = m;
+            packFile.replace_extension();
+            installedFromFile(packFile);  // removes the mark when its pack is gone
+        }
     r.ok = true;
     r.waiting = open;
+    r.dest = dest;
     return r;
 }
 

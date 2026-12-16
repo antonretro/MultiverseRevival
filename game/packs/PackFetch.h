@@ -35,7 +35,7 @@ public:
     InstalledVersions installedVersions() const;
     // Main thread: mounts a pack file installed while the game runs (a .mvrpack opened with the game, not open before),
     // counted like a download: in mountedIds / installedVersions from now on. False when vfs::mount refuses it.
-    bool mountFile(const std::string& file, const std::string& version);
+    bool mountFile(const std::filesystem::path& file, const std::string& id, const std::string& version);
 
 private:
     struct State {

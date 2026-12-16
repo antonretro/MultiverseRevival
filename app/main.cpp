@@ -83,6 +83,7 @@ int main(int argc, char** argv) {
     SYS_Report("MVR: mounted=%d\n", mvr::vfs::mounted() ? 1 : 0);
 #endif
     mvr::LaunchArgs args = mvr::parseLaunchArgs(argc, argv);
+    if (args.handedOff) return 0;  // a .mvrpack double-clicked while the game is open: that game installs it
     const std::vector<std::string>& dataDirs = args.dataDirs;
 
     mvr::Window window;

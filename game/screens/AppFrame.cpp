@@ -120,6 +120,7 @@ void AppContext::tick() {
         }
     }
     tickIncomingPackFiles();  // Android: a .mvrpack opened with the running game
+    tickPackFileJobs();  // .mvrpack installs on the worker, and files handed over by a second start
     tickPackFileAsk();  // a .mvrpack opened with the game whose id is a downloaded pack: ask before replacing it
     tickWelcomeBack();  // Beta 7 "Welcome back": asks once at the title when the pack list has arrived
     if (args.botWatch && screen == ScreenId::Editor && editor) {  // --bot-watch: "Watch bot play" at once, quit once it is over

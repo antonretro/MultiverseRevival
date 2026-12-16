@@ -35,15 +35,16 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
             <!-- Theme packs (Beta 7, PackFileBridge.java): "Open with Multiverse Revival" for a .mvrpack from Files,
-                 Downloads or Discord. Android has no MIME type for .mvrpack, so file managers send octet-stream; the
-                 game checks the file fully (packs::installPackFile) and says "Could not install" for anything else. -->
+                 Downloads or Discord. Never offered for every octet-stream file (review): only our own type, or a
+                 path ending in .mvrpack. pathPattern only matches when the filter also names the intent's type, so
+                 octet-stream (and no type) appear INSIDE the pathPattern filter only. The game checks the file fully
+                 (packs::installPackFile) and says "Could not install" for anything else. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
-                <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/x-mvrpack" />
             </intent-filter>
             <intent-filter>
@@ -52,8 +53,19 @@
                 <data android:scheme="file" />
                 <data android:scheme="content" />
                 <data android:host="*" />
+                <data android:mimeType="application/octet-stream" />
                 <data android:pathPattern=".*\\.mvrpack" />
                 <data android:pathPattern=".*\\..*\\.mvrpack" />
+                <data android:pathPattern=".*\\..*\\..*\\.mvrpack" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.mvrpack" />
+                <data android:pathPattern=".*\\..*\\.mvrpack" />
+                <data android:pathPattern=".*\\..*\\..*\\.mvrpack" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
