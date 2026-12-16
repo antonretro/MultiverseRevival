@@ -2278,7 +2278,73 @@ void LevelViewer::updateBatch3() {
 
     // Skewers (3045).
     for (Skewer& sk : b3_.skewers) {
-        if (sk.tick()) {
+        // Beta 6.5 #39 (Demo 2.1 FUN_00497050 / FUN_004975c0 [C]): while thrusting, the tiles the tip's face is about to enter
+        // are hit first (a brick / ? block / weak custom block breaks or gives its contents, as a shell's side hit: attack 7
+        // there), and a solid tile left in the way stops the pillar against it with the slam (sound + pause). Only tiles past
+        // the face's rest line count, so the wall it is mounted in never stops it. The tile kinds it may break are ours [I].
+        const bool thrusting = sk.state() == Skewer::State::Thrust;
+        const int sdir = sk.direction();
+        const float sgn = sdir == 0 || sdir == 3 ? 1.0f : -1.0f;  // Down / Right grow the face's coordinate
+        // The face's coordinate (along the thrust) and its span (across it), from the box that hurts Mario.
+        auto face = [&](float& along, float& a0, float& a1) {
+            float l = 0, t = 0, r = 0, b = 0;
+            sk.getBounds(l, t, r, b);
+            along = sdir == 0 ? b : sdir == 2 ? t : sdir == 3 ? r : l;
+            a0 = sdir == 0 || sdir == 2 ? l + 1.0f : t + 1.0f;
+            a1 = sdir == 0 || sdir == 2 ? r - 1.0f : b - 1.0f;
+        };
+        auto cellAt = [&](float along, float across, int& tx, int& ty) {
+            const float wx = sdir == 0 || sdir == 2 ? across : along, wy = sdir == 0 || sdir == 2 ? along : across;
+            tx = static_cast<int>(std::floor(wx / T));
+            ty = static_cast<int>(std::floor(wy / T));
+        };
+        float restAlong = 0;  // the face at rest (no extension): cells up to it are the wall the pillar comes out of
+        {
+            float a0 = 0, a1 = 0;
+            face(restAlong, a0, a1);
+            restAlong -= sgn * sk.extension();
+        }
+        auto beyondRest = [&](float along) { return sgn > 0 ? std::floor(along / T) > std::floor((restAlong - 0.01f) / T)
+                                                            : std::floor(along / T) < std::floor((restAlong + 0.01f) / T); };
+        if (thrusting) {
+            float along = 0, a0 = 0, a1 = 0;
+            face(along, a0, a1);
+            const float next = along + sgn * (Skewer::kThrustStep - 0.01f);
+            if (beyondRest(next))
+                for (float s = a0; s <= a1 + 0.01f; s += std::min(static_cast<float>(T), std::max(1.0f, a1 - s))) {
+                    int tx = 0, ty = 0;
+                    cellAt(next, s, tx, ty);
+                    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) { if (s >= a1) break; continue; }
+                    const uint16_t id = level_.tileAt(tx, ty);
+                    const CustomBlockDef* cb = custom_.def(id);
+                    if (id == 1 || id == 2 || (cb && cb->strength == 1)) hitBlock(tx, ty, true);
+                    if (s >= a1) break;
+                }
+        }
+        bool slam = sk.tick();
+        if (thrusting && sk.extension() > 0.0f) {
+            auto blocked = [&]() {
+                float along = 0, a0 = 0, a1 = 0;
+                face(along, a0, a1);
+                const float inside = along - sgn * 0.01f;
+                if (!beyondRest(inside)) return false;
+                for (float s = a0;; s += std::min(static_cast<float>(T), std::max(1.0f, a1 - s))) {
+                    int tx = 0, ty = 0;
+                    cellAt(inside, s, tx, ty);
+                    if (tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles &&
+                        collisionAt(tx, ty) == TileCollision::Solid)
+                        return true;
+                    if (s >= a1) return false;
+                }
+            };
+            if (blocked()) {
+                float e = sk.extension();
+                while (e > 0.0f && blocked()) { e = std::floor(e - 1.0f); sk.stopAt(e); }
+                sk.stopAt(e);
+                slam = true;
+            }
+        }
+        if (slam) {
             playSE("Thwomp");
         }
         // Crates: the Skewer (FUN_00498050 from vf146) asks the stage for every object in its spike's box (FUN_0058e170) and

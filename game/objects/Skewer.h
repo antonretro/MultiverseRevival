@@ -91,7 +91,7 @@ public:
                 }
                 break;
             case State::Thrust:
-                extension_ += 4.0f;
+                extension_ += kThrustStep;
                 if (extension_ >= maxExtension_) {
                     extension_ = maxExtension_;
                     state_ = State::SlamPause;
@@ -116,6 +116,17 @@ public:
         }
         return slamSound;
     }
+
+    // Beta 6.5 #39: the thrust stops where the tip meets a solid tile. Demo 2.1 FUN_00497050 (state 0x57) [C]: when the tip's
+    // check (vf 0x50) finds something it can't break (FUN_004975c0 breaks what it can with attack 7 and goes on), the tip is
+    // put against it, the screen shakes (0x18) and the pillar goes on to its slam pause (state 2). The caller finds the tile
+    // (LevelViewerBatch3.cpp) and gives the extension that just touches it.
+    void stopAt(float extension) {
+        extension_ = std::clamp(extension, 0.0f, maxExtension_);
+        state_ = State::SlamPause;
+        timer_ = 0;
+    }
+    static constexpr float kThrustStep = 4.0f;  // px per tick while thrusting (State::Thrust below)
 
     // Computes bounding box of the active skewer pillar in world coordinates
     // [C] Demo 2.1 vf328 FUN_004987b0 (rect) with vf332 FUN_00498940 (size: 48 across, length = travel + 16) and FUN_00483ed0 (the
