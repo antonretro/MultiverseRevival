@@ -723,6 +723,21 @@ def write_lists(out, by_id, key=None):
         sign_file(os.path.join(out, 'wii', 'packs.json'), key)
         print('signed with public key', pub.hex())
     print(f'packs.json: {len(packs)} packs, {len(wii)} on the Wii')
+    # upload.txt (review): exactly the files the lists name (the lists, their signatures, every pack build and icon), one
+    # path per line relative to `out`. Upload only these: out/packs may also hold costumes not approved yet (no list entry).
+    names = ['packs.json', 'wii/packs.json'] + (['packs.json.sig', 'wii/packs.json.sig'] if key else [])
+    for p in packs:
+        for build in [p] + [c for c in (p.get('platforms') or {}).values() if c]:
+            names += [u for u in build.get('urls', []) if '://' not in u]
+        if p.get('icon') and '://' not in p['icon']:
+            names.append(p['icon'])
+    seen = []
+    for n in names:
+        if n not in seen and os.path.isfile(os.path.join(out, *n.split('/'))):
+            seen.append(n)
+    with open(os.path.join(out, 'upload.txt'), 'w', encoding='utf-8', newline='\n') as fh:
+        fh.writelines(n + '\n' for n in seen)
+    print(f'upload.txt: {len(seen)} files (upload only these)')
     return packs
 
 

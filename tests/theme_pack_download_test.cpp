@@ -163,6 +163,17 @@ int main() {
         CHECK(welcomeBackOffer(list, {"CandyArcade"}, {}, here).empty(), "only built-in styles: nothing to offer");
         CHECK(welcomeBackOffer(PackList{}, used, {}, here).empty(), "no list (offline): nothing to offer");
         CHECK(sizeText(96u << 20) == "96.0 MB" && sizeText(830 * 1024) == "830 KB", "sizeText");
+        // Beta 7 review: "have" = installed and current. MarioCore current is never fetched again for a style; an older
+        // SMB3 is an update; a pack the list does not carry stays installed.
+        list.packs[1].version = "2.0";  // SMB3 on the server
+        list.packs[0].version = "1.0";  // MarioCore
+        const InstalledVersions inst{{"MarioCore", "1.0"}, {"SMB3", "1.0"}, {"Local", "9"}};
+        const std::vector<std::string> cur = upToDate(list, inst);
+        CHECK(cur.size() == 2 && cur[0] == "MarioCore" && cur[1] == "Local", "upToDate: current and unlisted packs");
+        CHECK(outdated(list, inst, "SMB3") && !outdated(list, inst, "MarioCore") && !outdated(list, inst, "SMW"), "outdated");
+        const std::vector<std::string> order = downloadOrder(list, {"SMB3", "SMW"}, cur);
+        CHECK(order.size() == 2 && order[0] == "SMB3" && order[1] == "SMW", "an update and a new style, MarioCore not again");
+        CHECK(upToDate(list, {{"SMB3", "1.0"}, {"SMB3", "2.0"}}).size() == 1, "a current copy beside an old one counts");
         const std::string q = welcomeBackQuestion(welcomeBackOffer(list, used, {}, here));
         CHECK(q.find("3 styles") != std::string::npos && q.find("96.0 MB") != std::string::npos, "question names count and size");
     }

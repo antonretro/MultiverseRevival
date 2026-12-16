@@ -1,4 +1,5 @@
 #include "game/levels/OnlineStageService.h"
+#include <ctime>
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
@@ -224,7 +225,13 @@ bool OnlineStageService::installStagePack(int id, const std::string& myDir, cons
         f << pj.dump(1, '\t');
         if (!f) { error = "Could not save the stage pack."; fs::remove_all(part, ec); return false; }
     }
-    fs::remove_all(dir, ec);  // only ever this pack's own earlier install (see the folder choice above)
+    // This pack's own earlier install (see the folder choice above) may hold the player's edits (review): it is kept, moved
+    // aside as ".backup <name> <time>" (dot folders never show in the lists), never deleted.
+    if (std::error_code e1; fs::exists(dir, e1)) {
+        const fs::path bak = fs::path(myDir) / (".backup " + dir.filename().string() + " " + std::to_string(std::time(nullptr)));
+        fs::rename(dir, bak, ec);
+        if (ec) { error = "Could not keep the old copy of the pack: " + ec.message(); fs::remove_all(part, ec); return false; }
+    }
     fs::rename(part, dir, ec);
     if (ec) { error = "Could not finish the install: " + ec.message(); fs::remove_all(part, ec); return false; }
     outDir = dir.string();

@@ -103,7 +103,21 @@ static mvr::kit::Area areaFor(mvr::ScreenId id) {
 
 void AppContext::tick() {
     // Beta 7: a missing costume downloading in the background is mounted as soon as it arrives (wearable at the next shroom).
-    if (const mvr::packs::PackFetch::Done d = packFetch.poll(); d.finished) gameToasts.push(d.message, !d.ok);
+    if (const mvr::packs::PackFetch::Done d = packFetch.poll(); d.mounted > 0 || d.finished) {
+        // Beta 7 review: a mounted pack's files are live at once, but a data folder that was missing at start (the first
+        // style pack of a base-only game brings Data/v7.8) is only read from the next start. Say which, honestly.
+        if (d.mounted > 0)
+            for (const std::string& dir : mvr::listedDataFolders())
+                if (std::find(args.dataDirs.begin(), args.dataDirs.end(), dir) == args.dataDirs.end() && mvr::vfs::exists(dir))
+                    packsNeedRestart = true;
+        if (d.finished) {
+            std::string msg = d.message;
+            if (d.ok && (packsNeedRestart || d.waiting > 0)) msg += " Restart the game to use it.";
+            else if (d.ok && d.mounted + static_cast<int>(packFetch.mountedIds().size()) > 0 && msg != "Already installed and up to date.")
+                msg += " It is ready to use.";
+            gameToasts.push(msg, !d.ok);
+        }
+    }
     tickWelcomeBack();  // Beta 7 "Welcome back": asks once at the title when the pack list has arrived
     if (args.botWatch && screen == ScreenId::Editor && editor) {  // --bot-watch: "Watch bot play" at once, quit once it is over
         static int phase = 0, wait = 0, tries = 0;

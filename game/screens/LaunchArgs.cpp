@@ -20,6 +20,24 @@
 
 namespace mvr {
 
+std::vector<std::string> listedDataFolders() {
+    std::vector<std::string> out;
+    const std::string base = vfs::baseDir();
+    std::string text;
+    if (base.empty() || !vfs::readText(base + "data_folders.txt", text)) return out;
+    for (size_t start = 0, end; start < text.size(); start = end + 1) {
+        end = text.find('\n', start);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(start, end - start);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty() || line.front() == '#') continue;
+        std::filesystem::path dir(line);
+        if (dir.is_relative()) dir = std::filesystem::path(base) / dir;
+        out.push_back(dir.string());
+    }
+    return out;
+}
+
 LaunchArgs parseLaunchArgs(int argc, char** argv) {
     LaunchArgs la;
     {
@@ -113,22 +131,11 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
     // Double-click play: without arguments, read data_folders.txt next to the exe (one game folder per line,
     // '#' starts a comment). The first folder is the primary one, like on the command line.
     if (dataDirs.empty())
-        if (const std::string base = mvr::vfs::baseDir(); !base.empty()) {
-            if (std::string text; mvr::vfs::readText(base + "data_folders.txt", text)) {
-                for (size_t start = 0, end; start < text.size(); start = end + 1) {
-                    end = text.find('\n', start);
-                    if (end == std::string::npos) end = text.size();
-                    std::string line = text.substr(start, end - start);
-                    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-                    if (line.empty() || line.front() == '#') continue;
-                    std::filesystem::path dir(line);
-                    if (dir.is_relative()) dir = std::filesystem::path(base) / dir;
-                    // A listed folder that is neither on disk nor in a mounted pack is skipped quietly (Beta 5: e.g. the
-                    // Wonder add-on pak left out of a build); dropping the add-on in later brings it back.
-                    if (!mvr::vfs::exists(dir)) { SDL_Log("data folder not found, skipped: %s", dir.string().c_str()); continue; }
-                    dataDirs.push_back(dir.string());
-                }
-            }
+        for (const std::string& dir : listedDataFolders()) {
+            // A listed folder that is neither on disk nor in a mounted pack is skipped quietly (Beta 5: e.g. the
+            // Wonder add-on pak left out of a build); dropping the add-on in later brings it back.
+            if (!mvr::vfs::exists(dir)) { SDL_Log("data folder not found, skipped: %s", dir.c_str()); continue; }
+            dataDirs.push_back(dir);
         }
     // Unpacked theme packs (ThemePacks/<id>/Data/<folder>): each copy goes in front of the same data folder.
     dataDirs = packs::withFolderPacks(dataDirs, mvr::vfs::baseDir(), packs::lastMount().folderPacks);

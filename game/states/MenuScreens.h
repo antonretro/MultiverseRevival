@@ -145,6 +145,10 @@ public:
 
     // One-line help for a menu item / top-bar icon (ours).
     static const char* hint(int item);
+    // Classic Adventure on the first card (Beta 7 review): on whenever its data is here (full Data, or the Beta 6 data
+    // beside the game); off in the base-only game, where the card is "Multiplayer: coming soon". Set by the app at start.
+    static void setAdventureAvailable(bool on);
+    static bool adventureAvailable();
     static const char* topName(int top);
     // True when the top-bar icon does something today (the rest answer with a toast).
     static bool topWorks(int top);

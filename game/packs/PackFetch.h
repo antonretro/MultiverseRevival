@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include "game/packs/PackDownload.h"
+
 namespace mvr::packs {
 
 class PackFetch {
@@ -19,6 +21,7 @@ public:
         bool finished = false;  // the whole fetch ended this poll
         bool ok = false;
         int mounted = 0;        // packs mounted this poll
+        int waiting = 0;        // updates of a pack in use, waiting as <id>.mvrpack.new for the next start (whole fetch)
         std::string message;    // what to tell the player when finished
     };
     Done poll();  // main thread, once a frame
@@ -27,13 +30,18 @@ public:
     float progress() const;  // 0..1 over the whole fetch (packs done + the current one's share); 0 when idle
     // Ids mounted so far by this fetcher (the Theme Packs screen marks them installed).
     std::vector<std::string> mountedIds() const;
+    // Every pack in use now with its version (Beta 7 review): the start-up mount's usable packs plus this fetcher's.
+    // With upToDate() it tells what is current (MarioCore is not fetched again for each style) and what needs an update.
+    InstalledVersions installedVersions() const;
 
 private:
     struct State {
         mutable std::mutex mu;
         bool running = false, finished = false, ok = false;
-        std::vector<std::string> readyFiles;  // downloaded, not yet mounted
+        std::vector<std::pair<std::string, std::string>> readyFiles;  // downloaded (file, version), not yet mounted
         std::vector<std::string> mounted;     // ids, once poll() mounted them
+        InstalledVersions mountedVer;         // the same with the list's version
+        int waiting = 0;                      // updates waiting as .new for the next start
         std::string message;
         int done = 0, total = 0, percent = 0;
         std::string current;  // the pack's shown name

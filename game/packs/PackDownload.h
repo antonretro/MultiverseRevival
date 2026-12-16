@@ -7,6 +7,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include <utility>
 
 namespace mvr::packs {
 
@@ -68,6 +69,14 @@ bool downloadIcon(const ListEntry& e, const std::string& listUrl, const std::fil
 
 // Start-up, before the scan: every <name>.new in `dir` replaces <name> (an update downloaded while the old pack was open).
 int promotePending(const std::filesystem::path& dir);
+
+// Installed packs (id, its manifest version) that are current against the signed list (Beta 7 review): an installed
+// pack whose version is older than the list's is left out, so it is fetched again (an update); one the list does not
+// carry stays "have" (nothing to update it from). An empty installed version counts as current.
+using InstalledVersions = std::vector<std::pair<std::string, std::string>>;
+std::vector<std::string> upToDate(const PackList& list, const InstalledVersions& installed);
+// True when `id` is installed but older than the list's version (the Theme Packs screen's "Update").
+bool outdated(const PackList& list, const InstalledVersions& installed, const std::string& id);
 
 // Ids in the order to fetch them for `want`: what each needs first (MarioCore before a style), each once, skipping ids
 // in `have` (already installed and usable). Unknown ids are left out.

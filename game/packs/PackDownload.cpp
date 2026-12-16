@@ -11,6 +11,8 @@
 
 #include "engine/net/Http.h"
 #include "game/packs/PackCrypto.h"
+#include "game/packs/ThemePack.h"
+#include "game/update/UpdateCheck.h"
 
 namespace mvr::packs {
 
@@ -154,7 +156,8 @@ bool parsePackList(const std::string& text, const std::string& platform, PackLis
         e.size = build->value("size", uint64_t(0));
         e.sha256 = str(*build, "sha256");
         e.urls = strs(*build, "urls");
-        if (e.id.empty() || e.urls.empty() || !isHex64(e.sha256) || e.size == 0) continue;
+        // validId (review): the id names a file in ThemePacks/; the version is compared and shown, so it gets the same rule.
+        if (!validId(e.id) || (!e.version.empty() && !validId(e.version)) || e.urls.empty() || !isHex64(e.sha256) || e.size == 0) continue;
         out.packs.push_back(std::move(e));
     }
     return true;
@@ -393,6 +396,25 @@ int promotePending(const fs::path& dir) {
         ++n;
     }
     return n;
+}
+
+bool outdated(const PackList& list, const InstalledVersions& installed, const std::string& id) {
+    const ListEntry* e = list.find(id);
+    if (!e || e->version.empty()) return false;
+    bool any = false;
+    for (const auto& [iid, ver] : installed) {
+        if (iid != id) continue;
+        any = true;
+        if (ver.empty() || update::compareVersions(ver, e->version) >= 0) return false;  // one current copy is enough
+    }
+    return any;
+}
+
+std::vector<std::string> upToDate(const PackList& list, const InstalledVersions& installed) {
+    std::vector<std::string> out;
+    for (const auto& [id, ver] : installed)
+        if (!outdated(list, installed, id) && std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
+    return out;
 }
 
 std::vector<std::string> downloadOrder(const PackList& list, const std::vector<std::string>& want,

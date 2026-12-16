@@ -468,6 +468,16 @@ void AppContext::start() {
     syncCreator();
     // What's new (1.0 Beta 4, ours): a welcome screen on the first launch, "What's new in <version>" once after an update
     // (config "LastVersionSeen"; a config from before Beta 4 counts as Beta 3). Options > What's new shows it all.
+    {
+        // Classic Adventure (Beta 7 review): on whenever the Classic pack's data is here (full Data, the Beta 6 data beside
+        // the game); the base-only game shows the "Multiplayer: coming soon" card. Two file checks per data folder, no scan.
+        bool classic = false;
+        for (const std::string& d : args.dataDirs) {
+            const std::filesystem::path p = std::filesystem::path(d) / "Resources" / "Map" / "Classic";
+            classic = classic || mvr::vfs::isFile(p / "StagePack.json") || mvr::vfs::isFile(p / "StagePack.sfmb_stagepack");
+        }
+        mvr::TitleScreen::setAdventureAvailable(classic);
+    }
     if (screen == ScreenId::Title) {
         // Welcome back (game/packs/WelcomeBack.h): the first start after Beta 6 or older offers the styles of their own levels.
         if (mvr::packs::offerWelcomeBack(config.lastVersionSeen, hadConfig, MVR_VERSION) || std::getenv("MVR_WELCOME_BACK"))
@@ -520,8 +530,7 @@ void AppContext::tickWelcomeBack() {
         if (welcomeFetch->ok) list = welcomeFetch->list;
     }
     welcomeFetch.reset();  // once, whatever the answer
-    std::vector<std::string> have = mvr::packs::lastMount().mountedIds;
-    for (const std::string& id : packFetch.mountedIds()) have.push_back(id);
+    const std::vector<std::string> have = mvr::packs::upToDate(list, packFetch.installedVersions());
     const mvr::packs::WelcomeBackOffer offer = mvr::packs::welcomeBackOffer(
         list, welcomeStyles, have, [this](const std::string& s) { return !mvr::StyleCatalog::styleFolders(args.dataDirs, s).empty(); });
     if (offer.empty()) return;
@@ -1033,7 +1042,7 @@ void AppContext::startLevel(size_t index) {
         // packs, and with a style missing goes back to the list until it arrives.
         askYesNo(q, "Play anyway", "Download", [this, ids, styleMissing](bool yes) {
             if (yes && packFetch.start(ids))
-                gameToasts.push(styleMissing ? "Downloading... play the level again when it is done." : "Downloading...", false);
+                gameToasts.push(styleMissing ? "Downloading... a message says when it is ready." : "Downloading...", false);
             if (yes && styleMissing) { backFromFailedLoad(); return; }  // its style comes first: back to the list meanwhile
             beginLevelPlay();
         }, mvr::kit::Icon::Cloud);
@@ -1351,7 +1360,10 @@ void AppContext::openChallenge() {
 void AppContext::ensureAdvPath() {
     if (advPathBuilt) return;
     ensurePacks();
-    if (!packs.empty()) advPath = mvr::adventure::buildPath(packs[mvr::defaultStagePack(packs)]);
+    // Only the real Classic pack (Beta 7 review): the base game's default pack is Candy Nights, whose stages are also named
+    // 1-1.., and Adventure is Classic's campaign.
+    for (const mvr::StagePackInfo& p : packs)
+        if (p.hasPackFile && std::filesystem::path(p.dir).filename() == "Classic") { advPath = mvr::adventure::buildPath(p); break; }
     advPathBuilt = true;
 }
 
