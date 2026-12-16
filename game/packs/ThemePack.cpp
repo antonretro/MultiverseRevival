@@ -10,6 +10,7 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <thread>
 #include <nlohmann/json.hpp>
 
 #include "game/update/UpdateCheck.h"
@@ -565,6 +566,16 @@ fs::path tempPart(const fs::path& dir) {
     return dir / (".from-file-" + std::to_string(now) + "-" + std::to_string(counter++) + ".file.part");
 }
 
+// Removes one of our temp copies. Windows: a file written a moment ago can still be open in a virus scanner / the
+// indexer, and the first remove fails (seen in the tests); a few short retries, then it is left to removeStaleFileParts.
+void removeTemp(const fs::path& p) {
+    for (int i = 0; i < 20; ++i) {
+        std::error_code ec;
+        if (fs::remove(p, ec) || !fs::exists(p, ec)) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+}
+
 enum class Copy { Ok, Failed, Cancelled };
 
 // 1 MiB at a time, stopping when `cancel` is set (the game quitting) or more than `maxBytes` arrive (a file that grows
@@ -594,14 +605,18 @@ Copy copyChunked(const fs::path& from, const fs::path& to, uint64_t maxBytes, co
 bool moveOver(const fs::path& from, const fs::path& to, const std::atomic<bool>* cancel) {
     std::error_code ec;
     if (from.parent_path() == to.parent_path()) {
-        fs::rename(from, to, ec);
-        return !ec;
+        for (int i = 0; i < 20; ++i) {  // a scanner may still hold the fresh copy for a moment (removeTemp)
+            fs::rename(from, to, ec);
+            if (!ec) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        return false;
     }
     const fs::path tmp = tempPart(to.parent_path());
-    if (copyChunked(from, tmp, UINT64_MAX, cancel) != Copy::Ok) { fs::remove(tmp, ec); return false; }
+    if (copyChunked(from, tmp, UINT64_MAX, cancel) != Copy::Ok) { removeTemp(tmp); return false; }
     fs::rename(tmp, to, ec);
-    if (ec) { fs::remove(tmp, ec); return false; }
-    fs::remove(from, ec);
+    if (ec) { removeTemp(tmp); return false; }
+    removeTemp(from);
     return true;
 }
 
@@ -690,12 +705,12 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
         const fs::path t = tempPart(d);
         const Copy c = copyChunked(file, t, maxBytes, cancel);
         if (c == Copy::Ok) { part = t; tempDir = d; break; }
-        fs::remove(t, ec);
+        removeTemp(t);
         if (c == Copy::Cancelled) { r.error = "Cancelled."; return r; }
     }
     if (part.empty()) { r.error = "Could not copy the pack (disk full, too big, or the ThemePacks folder is read-only?)."; return r; }
     auto fail = [&](std::string why) {
-        fs::remove(part, ec);
+        removeTemp(part);
         r.error = std::move(why);
         return r;
     };
@@ -703,10 +718,12 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
     // 2. Check the copy: size, footer + index bounds, every entry path, the manifest.
     if (fs::file_size(part, ec) > maxBytes || ec) return fail("The file is too big to be a theme pack.");
     std::vector<PakEntry> entries;
+    bool indexOk = false;
     {
-        std::ifstream f(part, std::ios::binary);
-        if (!f || !readIndex(f, entries)) return fail("Not a theme pack file (damaged or unfinished download?)");
+        std::ifstream f(part, std::ios::binary);  // closed before fail(): Windows cannot delete a file that is open
+        indexOk = f && readIndex(f, entries);
     }
+    if (!indexOk) return fail("Not a theme pack file (damaged or unfinished download?)");
     for (const PakEntry& e : entries)
         if (!safeRel(e.path) || e.path.find('\\') != std::string::npos) return fail("The pack has an unsafe file path inside.");
     Installed p = scanPak(part);
@@ -727,7 +744,7 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
     bool open = false;
     if (match) {
         if (fs::equivalent(file, match->path, ec)) {
-            fs::remove(part, ec);
+            removeTemp(part);
             r.ok = r.alreadyThere = true;
             r.dest = match->path;
             return r;
@@ -736,7 +753,7 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
             return fail(r.name + " is installed as a folder (" + pathText(match->path.filename()) +
                         "). Remove that folder first to install this file.");
         if (!replaceOk && !installedFromFile(match->path)) {
-            fs::remove(part, ec);
+            removeTemp(part);
             r.needsConfirm = true;
             return r;
         }

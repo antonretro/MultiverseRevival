@@ -110,7 +110,7 @@ static bool hasPart(const fs::path& d) {
     std::error_code ec;
     for (fs::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec)) {
         const std::string n = it->path().filename().string();
-        if (n.size() > 5 && n.compare(n.size() - 5, 5, ".part") == 0) return true;
+        if (n.size() > 5 && n.compare(n.size() - 5, 5, ".part") == 0) { std::printf("  (left: %s)\n", n.c_str()); return true; }
     }
     return false;
 }
@@ -315,7 +315,7 @@ int main() {
             writePak(src / u.first, {{"ThemePacks/Out/pack.json", R"({"format":1,"id":"Out"})"}, {u.second, "x"}});
             r = installPackFile(src / u.first, tps2, {}, o);
             CHECK(!r.ok && r.error.find("outside") != std::string::npos && !fs::exists(tp2 / "Out.mvrpack") && !hasPart(tp2),
-                  (std::string("install: file outside the allowed folders refused: ") + u.second).c_str());
+                  (std::string("install: file outside the allowed folders refused: ") + u.second + " [" + r.error + "]").c_str());
         }
         writePak(src / "allowed.mvrpack", {{"ThemePacks/Ok/pack.json", R"({"format":1,"id":"Ok"})"}, {"ThemePacks/Ok/icon.png", "i"},
                                            {"Data/Styles/Ok/a.txt", "a"}, {"Music/ok.ogg", "m"},
@@ -326,7 +326,7 @@ int main() {
         // A device-name id is refused before it becomes a file name.
         writePak(src / "dev.mvrpack", {{"ThemePacks/NUL/pack.json", R"({"format":1,"id":"NUL"})"}});
         r = installPackFile(src / "dev.mvrpack", tps2, {}, o);
-        CHECK(!r.ok && !hasPart(tp2), "install: device-name id refused");
+        CHECK(!r.ok && !hasPart(tp2), ("install: device-name id refused [" + r.error + "] ok=" + std::to_string(r.ok)).c_str());
 
         // Non-ASCII file name (u8path both ways): installs, and the mark keeps the name.
         {
