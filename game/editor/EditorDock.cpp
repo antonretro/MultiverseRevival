@@ -84,7 +84,7 @@ const std::vector<DockItem> kMenuItems[] = {
      {"unavailable", "Show objects with no art in this style", ""}, 
      {"lookmenu", "Colour theme...", ""}},
     // kLookMenu: Preferences > Colour theme (app-wide, Options > UI theme too).
-    {{"look0", "Dark", ""}, {"look1", "Light", ""}, {"look2", "Classic", ""}, {"look3", "High Contrast", ""},
+    {{"look0", "Dark", ""}, {"look1", "Light", ""}, {"look2", "Classic (original editor)", ""}, {"look3", "High Contrast", ""},
      {"look4", "Retro Orange", ""}, {"look5", "Midnight Blue", ""}, {"look6", "Navy", ""}, {"look7", "Red", ""},
      {"look8", "Green", ""}, {"look9", "Purple", ""}},
 };
