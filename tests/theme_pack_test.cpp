@@ -243,8 +243,15 @@ int main() {
         ScanOptions o;
         o.gameVersion = "1.0 Beta 7";
         const std::vector<fs::path> tps{tp};
+        {  // any other file shared into the game (Android SEND octet-stream): notAPack, nothing installed or left
+            const fs::path photo = src / "holiday photo.mvrpack";
+            { std::ofstream(photo, std::ios::binary) << std::string(4096, 'x'); }
+            const FileInstall n = installPackFile(photo, tps, {}, o);
+            CHECK(!n.ok && n.notAPack, "install: a non-pack file is notAPack (one plain toast)");
+            CHECK(!hasPart(tp) && !fs::exists(tp / "holiday photo.mvrpack"), "install: a non-pack leaves nothing behind");
+        }
         FileInstall r = installPackFile(good, tps, {}, o);
-        CHECK(r.ok && !r.waiting && r.id == "SMWX" && r.name == "SMW X", "install: good pack ok");
+        CHECK(r.ok && !r.notAPack && !r.waiting && r.id == "SMWX" && r.name == "SMW X", "install: good pack ok");
         CHECK(fs::is_regular_file(tp / "SMWX.mvrpack") && fs::is_regular_file(good), "install: named by id, source kept");
         CHECK(!hasPart(tp), "install: no .part left");
         CHECK(installedFromFile(tp / "SMWX.mvrpack"), "install: marked installed from file");

@@ -67,6 +67,10 @@
                 <data android:pathPattern=".*\\..*\\.mvrpack" />
                 <data android:pathPattern=".*\\..*\\..*\\.mvrpack" />
             </intent-filter>
+            <!-- SEND keeps application/octet-stream on purpose (review decision, 2026-12-16): Discord and Google Drive
+                 share a .mvrpack as octet-stream, and Discord is how players get packs. The game is offered for any
+                 shared binary file; one that is not a pack only gets the toast "That file isn't a Multiverse pack."
+                 (FileInstall::notAPack) and nothing is installed or kept (the cache copy is removed). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

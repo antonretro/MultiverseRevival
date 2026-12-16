@@ -97,9 +97,10 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
                         r.ok ? packs::pathText(r.dest).c_str() : r.needsConfirm ? "needs the player's OK" : r.error.c_str());
                 if (r.needsConfirm) { la.packFilesToConfirm.push_back({file, r.id, r.name}); continue; }
                 packs::removeIncomingCopy(packs::pathText(file));  // Android: PackFileBridge's cache copy, now handled
-                la.packFileNotes.push_back(r.ok ? (r.alreadyThere ? r.name + " is already installed."
-                                                                   : "Installed " + r.name + " from file!")
-                                                : "Could not install " + packs::pathText(file.filename()) + ": " + r.error);
+                la.packFileNotes.push_back(r.ok          ? (r.alreadyThere ? r.name + " is already installed."
+                                                                            : "Installed " + r.name + " from file!")
+                                           : r.notAPack ? std::string("That file isn't a Multiverse pack.")  // any file shared in
+                                                        : "Could not install " + packs::pathText(file.filename()) + ": " + r.error);
                 if (r.ok && !r.needs.empty())  // checked at the title; a waiting update (.new) is not mounted live
                     la.packFileNeeds.push_back({r.name, r.needs, r.waiting ? std::filesystem::path() : r.dest, r.id, r.version});
             }

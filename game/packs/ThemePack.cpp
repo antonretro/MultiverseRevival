@@ -724,7 +724,10 @@ FileInstall installPackFile(const fs::path& file, const std::vector<fs::path>& d
         std::ifstream f(part, std::ios::binary);  // closed before fail(): Windows cannot delete a file that is open
         indexOk = f && readIndex(f, entries);
     }
-    if (!indexOk) return fail("Not a theme pack file (damaged or unfinished download?)");
+    if (!indexOk) {
+        r.notAPack = true;  // no pack index at all: any other file shared or opened with the game (Android SEND)
+        return fail("Not a theme pack file (damaged or unfinished download?)");
+    }
     for (const PakEntry& e : entries)
         if (!safeRel(e.path) || e.path.find('\\') != std::string::npos) return fail("The pack has an unsafe file path inside.");
     Installed p = scanPak(part);

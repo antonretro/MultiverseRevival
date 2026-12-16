@@ -120,6 +120,7 @@ struct FileInstall {
     bool waiting = false;          // written as .new: restart to use it
     bool alreadyThere = false;     // the file given IS the installed pack; nothing copied
     bool needsConfirm = false;     // a downloaded / official pack has this id: ask, then call again with replaceOk
+    bool notAPack = false;         // the file has no pack index at all (not a .mvrpack): one plain toast, nothing else
     std::string id, name, error;   // error: one short line for a toast when !ok
     std::string version;           // the pack's own version (a live mount records it)
     std::vector<std::string> needs;  // its "requires" (a style needs MarioCore): the caller offers what is missing

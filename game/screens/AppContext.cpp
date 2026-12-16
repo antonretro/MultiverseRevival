@@ -715,6 +715,8 @@ void AppContext::tickPackFileJobs() {
     for (auto& [file, r] : done) {
         if (r.needsConfirm) { args.packFilesToConfirm.push_back({file, r.id, r.name}); continue; }  // asked at the title
         mvr::packs::removeIncomingCopy(mvr::packs::pathText(file));  // Android: PackFileBridge's cache copy, now handled
+        // Any file shared into the game (Android SEND takes octet-stream: review) that is no pack: one clear line, nothing else.
+        if (r.notAPack) { gameToasts.push("That file isn't a Multiverse pack.", true); continue; }
         if (!r.ok) { gameToasts.push("Could not install " + mvr::packs::pathText(file.filename()) + ": " + r.error, true); continue; }
         if (r.alreadyThere) { gameToasts.push(r.name + " is already installed.", false); continue; }
         // A pack whose needs are missing (a style without MarioCore) is not mounted now: it would draw without them. The
