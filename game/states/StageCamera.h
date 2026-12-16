@@ -67,6 +67,7 @@ struct StageCamera {
     int lookDir = 1;           // walk direction (kept for the caller)
     double catchV = 0;         // the camera's fall speed while Mario dives (Revival, ours): ramps up so a fall scrolls steadily
     double anchorY = 0;        // feet height the view is following
+    double velY = 0;           // the view's vertical speed in px per tick (N-18 smooth follow, critically damped)
     double lead = 0;           // current look-ahead in pixels (eases toward lookDir * viewW * kLead)
     bool smb3Vertical = false;  // SMB3-style vertical scroll (ours, SMB3 family): landing higher inside the band does not move the view
     static constexpr double kLead = 0.12, kLeadGain = 0.5;  // up to ~50 px ahead in a 416 view, built over ~100 px of running (ours)
@@ -77,6 +78,27 @@ struct StageCamera {
     // step", Anthony). Once he has dropped kDiveDepth below the height the view follows and is still falling, the view
     // follows his feet every tick, at most kDiveRamp faster each tick and at most kDiveSpeed times his fall speed.
     static constexpr double kDiveDepth = 40, kDiveRamp = 0.5, kDiveSpeed = 1.5, kDiveVy = 0.5;
+    // N-18 smooth vertical (Anthony #67 band, every style but the SMB3 family): the view holds while his feet stay inside
+    // kBandTop..kBandBottom of the screen, landings included (hops and 2-3 tile platforms never move it); past an edge it
+    // follows just enough to keep him on that edge, through a critically damped ease (no snap, no overshoot) that reaches
+    // its target in about kSmoothY seconds; kTickDt = one game tick (the game steps at a fixed 60 Hz, so the ease is the same
+    // at any frame rate). kKeepTop / kKeepBottom: hard limits for his feet on screen, so a very fast move never loses him.
+    static constexpr double kSmoothY = 0.30, kTickDt = 1.0 / 60, kKeepTop = 0.12, kKeepBottom = 0.94;
+    // One critically damped step (the SmoothDamp form) of `pos` toward `target`; vel in px per tick. Never overshoots.
+    static double smoothStep(double pos, double target, double& vel, double smoothTime = kSmoothY, double dt = kTickDt) {
+        const double omega = 2.0 / smoothTime, k = omega * dt;
+        const double e = 1.0 / (1.0 + k + 0.48 * k * k + 0.235 * k * k * k);
+        const double change = pos - target, v = vel / dt;  // px/s
+        const double temp = (v + omega * change) * dt;
+        double nv = (v - omega * temp) * e;
+        double out = target + (change + temp) * e;
+        if ((target - pos > 0) == (out > target)) {  // no overshoot
+            out = target;
+            nv = 0;
+        }
+        vel = nv * dt;
+        return out;
+    }
 
     static constexpr double kDeadZone = 0.0625, kEase = 0.125, kMaxDX = 1024, kMaxDY = 64, kNoBackOffset = 48;
 
@@ -189,6 +211,7 @@ struct StageCamera {
     void startRevival(double px, double py, int facing) {
         lookDir = facing < 0 ? -1 : 1;
         catchV = 0;
+        velY = 0;
         anchorY = py;
         lead = lookDir * viewW * kLead;
         x = px + lead - viewW / 2.0;
@@ -203,6 +226,9 @@ struct StageCamera {
         else followLeadX(px, vx);
         if (sy != 0) {
             y += sy;
+            velY = 0;
+        } else if (!smb3Vertical) {
+            followBandY(py, onGround, vy);
         } else {
             const double minAnchor = viewH * kFeetAt;
             const double maxAnchor = std::max(minAnchor, bottomY() + viewH * kFeetAt);
@@ -240,6 +266,44 @@ struct StageCamera {
             y += step;
         }
         clamp();
+    }
+    // N-18 vertical follow (every style but the SMB3 family; see kSmoothY). One tick, no auto-scroll.
+    void followBandY(double py, bool onGround, double vy) {
+        const double top = y + viewH * kBandTop, bottom = y + viewH * kBandBottom;
+        // A real drop (the dive, kept from before): deeper than kDiveDepth below the height the view follows and still falling.
+        const bool diving = !onGround && vy > kDiveVy && (catchV > 0 || py > anchorY + kDiveDepth);
+        const double lo = 0, hi = std::max(0.0, bottomY());
+        if (diving) {
+            // Lead the fall: ease toward his feet at kFeetAt, ramping up from the view's own speed (no jerk at the start), at
+            // most kDiveSpeed times his fall speed; it keeps going until he lands or stops falling.
+            double target = std::clamp(py - viewH * kFeetAt, lo, hi);
+            if (!canGoDown && target > y) target = y;
+            double step = std::clamp((target - y) * 0.25, -kUpMax, 2 * kDownMax);
+            if (step > 0) step = std::min(step, std::min(vy * kDiveSpeed, std::max(catchV, velY) + kDiveRamp));
+            catchV = std::max(0.0, step);
+            y += step;
+            velY = step;
+            anchorY = py;
+        } else {
+            catchV = 0;
+            double target = y;  // inside the band: the view holds (hops and landings on 2-3 tile platforms never move it)
+            if (py < top) target = py - viewH * kBandTop;            // above the band: just enough to keep him at its top
+            else if (py > bottom) target = py - viewH * kBandBottom;  // below it: just enough to keep him at its bottom
+            target = std::clamp(target, lo, hi);
+            if (!canGoDown && target > y) target = y;
+            if (target != y) {
+                y = smoothStep(y, target, velY);
+            } else if (velY != 0) {  // still moving (after a climb or a dive): settle gently, no stop dead
+                velY *= 0.85;
+                if (std::fabs(velY) < 0.05 || (!canGoDown && velY > 0)) velY = 0;
+                y += velY;
+            }
+            anchorY = y + viewH * kFeetAt;  // the height the dive test measures from
+        }
+        // Never lose him: feet stay within kKeepTop..kKeepBottom of the view whatever the speed.
+        const double keepLo = py - viewH * kKeepBottom, keepHi = py - viewH * kKeepTop;
+        if (y < keepLo) { y = keepLo; if (velY < 0) velY = 0; }
+        else if (y > keepHi && canGoDown) { y = keepHi; if (velY > 0) velY = 0; }
     }
     // Horizontal look-ahead (ours; the parity exception above), one tick, no auto-scroll. Shared by the Revival camera and
     // the default (Original-vertical) camera, so both keep the same room ahead.

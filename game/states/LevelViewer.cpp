@@ -4150,6 +4150,7 @@ void LevelViewer::followCamera(bool snap) {
         c.catchV = revival_.catchV;
         c.lookDir = revival_.lookDir;
         c.anchorY = revival_.anchorY;
+        c.velY = revival_.velY;
         c.lead = revival_.lead;
         {  // SMB3 family: Mario 3's vertical scroll (StageCamera::smb3Vertical); other styles keep following each landing height
             const std::string& st = styleName();
