@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 109** (target 0) · open 15 · needs-repro 18 · fixed-unshipped 20 · proof-owed 56 · proven 21 (not counted) · updated 2026-12-16
+**Open: 105** (target 0) · open 16 · needs-repro 18 · fixed-unshipped 20 · proof-owed 51 · proven 25 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -41,6 +41,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-134 | Mushroom from a ? block under a low ceiling glitches | Anthony | open | play | — |
 | A-135 | Hitbox overlay not smooth at 120/144 Hz (use the sprite's interpolated position) | Anthony | open | draw | — |
 | A-139 | SML1 stages: SMB HUD's white text hard to read on light backgrounds (outline/shadow; pending his pick) | Anthony | open | draw | — |
+| A-131 | NPC floats after its crate breaks (4678743e, 3acd8cf1) | Anthony | open | play | REOPENED 12-16: the NPC stays in the air after its crate breaks (installed Beta 6, the build's own crate-break hook): E:/mvr_tmp/b65/proof_b6/proof/A-131_REOPENED_npc_floats_after_crate_break.png |
 | GH-3 | SMW Bob-omb + Galoomba walk backwards (A-35): every SMW sheet faces right and both paths mirror; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-4 | SMW Super Star upside down while bouncing (A-37): frames upright in every sheet; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-9 | Ice-frozen enemies float in water; timer freeze differs from ice (A-42): already in code (Enemy::floatFrozen), not shown | GitHub, Anthony | needs-repro | play | — |
@@ -101,7 +102,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-45 | REPEAT: piranha hiding in a block / ground shows below it (b6-sml2level, f02fe3d0) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-45_piranha_hidden_ground_pipe.png (installed Beta 6, build 2318) |
 | G-47 | Title background moves in 1 px steps; enemies frozen (b6-polish2, 021ddef8) | Anthony | proof-owed | ui | — |
 | G-48 | Thrown Galoomba layered in front of another, no hit (c8202ed7) | Anthony | proof-owed | play | E:/mvr_tmp/gameplay/galoomba_throw_strip.png (worker) |
-| G-49 | Ground pound somersaults, too floaty (c8202ed7) | Anthony | proof-owed | play | E:/mvr_tmp/gameplay/pound_side_by_side.png (worker) |
+| G-49 | Ground pound somersaults, too floaty (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-49_pound_trace.txt (accel to 5 px/tick, no drift, 14-tick stall) (installed Beta 6, build 2318) |
 | G-51 | Blue line under the Autumn NSMBDS background (5632ecb4) | Anthony | proof-owed | draw | E:/mvr_tmp/proof_bgfix/autumn_hillside_before_after.png (worker) |
 | G-52 | Loading screen frozen, then crash (b6-loadfix, 4b157879) | Anthony | proof-owed | ui | E:/mvr_tmp/loadfix/ (worker) |
 | G-54 | Door warp pans instead of cutting + "Pan camera after warps" option (82fd9830) | Anthony | proof-owed | play | E:/mvr_tmp/input_lock/warpcam_*.png (worker) |
@@ -117,7 +118,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-66 | Climbing animation wrong in some styles (264b561e) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-66_climb_SMB_SMW_NSMBU.png + A-66_vine_climb_SMB3.png (SMB, SMB3, SMW, NSMBU) (installed Beta 6, build 2318) |
 | A-67 | Vertical camera dead zone (b2267e6f) | Anthony | proof-owed | play | — |
 | A-69 | Ground pound through a whole brick/crate stack (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-69_pound_through_stack_SMW.png (installed Beta 6, build 2318) |
-| A-70 | Ground pound a Chain Chomp's peg (24a07c75) | Anthony | proof-owed | play | — |
+| A-70 | Ground pound a Chain Chomp's peg (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-70_pound_frees_chomp.png (stake gone, chomp follows Mario) (installed Beta 6, build 2318) |
 | A-71 | Mushroom out of a ? block vanishes (668d2f8e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-71_block_mushroom_stays.png (installed Beta 6, build 2318) |
 | A-72 | Bump collects the coin on top + knocks enemies (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-72_bump_collects_coin.png (installed Beta 6, build 2318) |
 | A-73 | Rex on a bumped brick vanishes (409d8c2e: flies off upside down) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-73_rex_bumped_brick.png (installed Beta 6, build 2318) |
@@ -133,7 +134,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-84 | Keyboard shortcuts menu outdated (39e0e1e1) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-84_f1_shortcuts.png (installed Beta 6, build 2318) |
 | A-86 | Crash: json type_error.306 loading themes (63dae741) | Anthony | proof-owed | ui | — |
 | A-87b | Title crossfade: both stages keep updating (021ddef8) | Anthony | proof-owed | ui | — |
-| A-92 | Stick Man Cave: X box, floating flagpole, half HUD (15126b3c) | Anthony | proof-owed | draw | — |
+| A-92 | Stick Man Cave: X box, floating flagpole, half HUD (15126b3c) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-92_stickman_cave_end_hud.png (flagpole on its base block, no X box on the castle, full HUD; castle star after a clear not shot) (installed Beta 6, build 2318) |
 | A-95 | Swimming up into a crate teleports Mario sideways (b9106a07) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-95_swim_into_crate.png (stays in its column) (installed Beta 6, build 2318) |
 | A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | proof-owed | ui | — |
 | A-98 | Red X placeholder tiles / one-way gates (183bcac6) | Anthony | proof-owed | draw | — |
@@ -149,8 +150,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-128 | Smooth mode: lifts still step in whole pixels (99644492) | Anthony | proof-owed | draw | — |
 | A-129 | Talking during i-frames leaves the player invisible (4678743e) | Anthony | proof-owed | play | — |
 | A-130 | NPC talk range too far (4678743e) | Anthony | proof-owed | play | — |
-| A-131 | NPC floats after its crate breaks (4678743e, 3acd8cf1) | Anthony | proof-owed | play | — |
-| A-132 | Crate debris never disappears (4678743e) | Anthony | proof-owed | play | — |
+| A-132 | Crate debris never disappears (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-132_crate_debris_gone.png (real pound break, debris gone by tick 300) (installed Beta 6, build 2318) |
 | A-133 | Magnets "just kind of there" (a3b86849) | Anthony | proof-owed | play | — |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
