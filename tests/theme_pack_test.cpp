@@ -217,6 +217,48 @@ int main() {
     CHECK(fut2 && fut2->usable(), "no gameVersion given: not checked");
     CHECK(bare2 && bare2->bytes == 0, "measureFolders off");
 
+    // installPackFile (double-click / "Open with" a .mvrpack, plan step 3b).
+    {
+        const fs::path src = dir / "inst_src", tp = dir / "inst_tp";
+        fs::create_directories(src, ec);
+        const fs::path good = src / "Downloaded copy (1).mvrpack";
+        writePak(good, {{"ThemePacks/SMWX/pack.json", R"({"format":1,"id":"SMWX","name":"SMW X","version":"1.0"})"},
+                        {"Data/SMWX/a.txt", "v1"}});
+        ScanOptions o;
+        o.gameVersion = "1.0 Beta 7";
+        FileInstall r = installPackFile(good, tp, {}, o);
+        CHECK(r.ok && !r.waiting && r.id == "SMWX" && r.name == "SMW X", "install: good pack ok");
+        CHECK(fs::is_regular_file(tp / "SMWX.mvrpack") && fs::is_regular_file(good), "install: named by id, source kept");
+        CHECK(!fs::exists(tp / "SMWX.mvrpack.part"), "install: no .part left");
+        const std::vector<Installed> after = scan(tp, o);
+        CHECK(after.size() == 1 && after[0].usable() && after[0].manifest.id == "SMWX", "install: scan sees it usable");
+
+        r = installPackFile(tp / "SMWX.mvrpack", tp, {}, o);
+        CHECK(r.ok && r.alreadyThere, "install: the installed file itself = already there");
+
+        r = installPackFile(good, tp, {"smwx"}, o);  // in use (any case): waits as .new
+        CHECK(r.ok && r.waiting && fs::is_regular_file(tp / "SMWX.mvrpack.new"), "install: pack in use -> .new");
+
+        const fs::path junk = src / "junk.mvrpack";
+        writeFile(junk, "not a pack at all");
+        r = installPackFile(junk, tp, {}, o);
+        CHECK(!r.ok && !r.error.empty() && !fs::exists(tp / "junk.mvrpack"), "install: not a pack refused");
+
+        const fs::path future = src / "future.mvrpack";
+        writePak(future, {{"ThemePacks/Fut/pack.json", R"({"format":1,"id":"Fut","gameVersion":"9.0"})"}});
+        r = installPackFile(future, tp, {}, o);
+        CHECK(!r.ok && r.error.find("newer") != std::string::npos && !fs::exists(tp / "Fut.mvrpack"),
+              "install: needs a newer game refused");
+
+        const fs::path wrong = src / "wrong.mvrpack";  // id is not its folder: broken
+        writePak(wrong, {{"ThemePacks/A/pack.json", R"({"format":1,"id":"B"})"}});
+        r = installPackFile(wrong, tp, {}, o);
+        CHECK(!r.ok && !fs::exists(tp / "B.mvrpack"), "install: id/folder mismatch refused");
+
+        r = installPackFile(src / "missing.mvrpack", tp, {}, o);
+        CHECK(!r.ok, "install: missing file refused");
+    }
+
     fs::remove_all(dir, ec);
     if (failures == 0) std::printf("theme pack tests passed\n");
     return failures == 0 ? 0 : 1;

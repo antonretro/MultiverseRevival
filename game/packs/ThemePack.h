@@ -98,4 +98,18 @@ bool isPackFileName(std::string_view name);
 // The entries of a .pak file (its index paths, as stored), without mounting it. False when it is not a valid MVRPACK1 file.
 bool pakEntries(const std::filesystem::path& pak, std::vector<std::string>& out);
 
+// Installs a .mvrpack file from anywhere (double-click / "Open with" / a file given on the command line): checks it is a
+// real pack this build can use, then copies it to <dir>/<id>.mvrpack. The source file is never moved or deleted. When that
+// pack is open right now (`inUse`: ids of mounted packs), the copy waits as <id>.mvrpack.new and replaces it at the next
+// start, like a downloaded update. The copy goes through <id>.mvrpack.part first, so a cut copy never looks installed.
+struct FileInstall {
+    bool ok = false;
+    bool waiting = false;          // written as .new: restart to use it
+    bool alreadyThere = false;     // the file given IS the installed pack; nothing copied
+    std::string id, name, error;   // error: one short line for a toast when !ok
+    std::filesystem::path dest;
+};
+FileInstall installPackFile(const std::filesystem::path& file, const std::filesystem::path& dir,
+                            const std::vector<std::string>& inUse, const ScanOptions& opt = {});
+
 }  // namespace mvr::packs

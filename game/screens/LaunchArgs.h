@@ -10,6 +10,8 @@ struct LaunchArgs {
     // data_folders.txt lines skipped at start because nothing had them yet (Beta 7: a pack installed while the game runs
     // that brings one of these is used from the next start; tick says "restart").
     std::vector<std::string> missingDataDirs;
+    // One line per .mvrpack given on the command line (double-click / "Open with"): "Installed SMB3!" or why not. Toasts.
+    std::vector<std::string> packFileNotes;
     bool oursOnly = false;       // the only data folder is our own (Ours): no Nintendo graphics, the built-in Stickman style plays
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)

@@ -498,4 +498,46 @@ std::vector<Installed> scan(const fs::path& dir, const ScanOptions& opt) {
     return out;
 }
 
+FileInstall installPackFile(const fs::path& file, const fs::path& dir, const std::vector<std::string>& inUse,
+                            const ScanOptions& opt) {
+    FileInstall r;
+    std::error_code ec;
+    if (!fs::is_regular_file(file, ec)) { r.error = "That file could not be found."; return r; }
+    Installed p = scanPak(file);
+    checkAlone(p, opt);
+    r.id = p.manifest.id;
+    r.name = p.manifest.name.empty() ? p.manifest.id : p.manifest.name;
+    if (p.status == Status::Broken) { r.error = p.problem; return r; }
+    if (p.status == Status::NeedsNewerGame) { r.error = r.name + ": " + p.problem; return r; }
+    if (!validId(r.id)) { r.error = "The pack's id is not valid."; return r; }
+
+    fs::create_directories(dir, ec);
+    if (!fs::is_directory(dir, ec)) { r.error = "The ThemePacks folder could not be made."; return r; }
+    const fs::path dest = dir / (r.id + ".mvrpack");
+    if (fs::exists(dest, ec) && fs::equivalent(file, dest, ec)) {
+        r.ok = r.alreadyThere = true;
+        r.dest = dest;
+        return r;
+    }
+    const bool open = fs::exists(dest, ec) &&
+        std::any_of(inUse.begin(), inUse.end(), [&](const std::string& id) { return iequals(id, r.id); });
+    r.dest = open ? fs::path(dest.string() + ".new") : dest;
+    const fs::path part = dest.string() + ".part";
+    fs::remove(part, ec);
+    if (!fs::copy_file(file, part, fs::copy_options::overwrite_existing, ec) || ec) {
+        fs::remove(part, ec);
+        r.error = "Could not copy the pack (disk full?).";
+        return r;
+    }
+    fs::rename(part, r.dest, ec);  // replaces an older copy of this pack (same id): that is the update
+    if (ec) {
+        fs::remove(part, ec);
+        r.error = "Could not install the pack (is the old one open?).";
+        return r;
+    }
+    r.ok = true;
+    r.waiting = open;
+    return r;
+}
+
 }  // namespace mvr::packs

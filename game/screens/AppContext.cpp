@@ -478,6 +478,8 @@ void AppContext::start() {
         }
         mvr::TitleScreen::setAdventureAvailable(classic);
     }
+    // A .mvrpack opened with the game (double-click / "Open with"): installed in parseLaunchArgs, said here.
+    for (const std::string& note : args.packFileNotes) gameToasts.push(note, note.rfind("Could not", 0) == 0);
     if (screen == ScreenId::Title) {
         // Welcome back (game/packs/WelcomeBack.h): the first start after Beta 6 or older offers the styles of their own levels.
         // "WelcomeBackPending" (review): LastVersionSeen moves on below, so an offline first start keeps the offer for the
