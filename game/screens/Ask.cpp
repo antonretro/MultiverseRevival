@@ -25,7 +25,7 @@ void Ask::update(const UiInput& in) {
 
 void Ask::music() {
     if (a.askOverPause) return;  // over a paused stage (Pause > Options): its music stays as the pause left it
-    if (a.askOverMap) a.audio.playBGM(mvr::LevelsHub::kBgm);
+    if (a.askOverMap || a.askOverHub) a.audio.playBGM(mvr::LevelsHub::kBgm);
     else a.playTitleBgm();  // over the world map: its music
 }
 
@@ -37,6 +37,13 @@ void Ask::drawUi(SDL_Renderer* r, int uw, int uh) {
     if (a.askOverMap) {
         a.mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);
         a.menuArea([&] { a.mapScreen.draw(r, a.skin); });
+    }
+    if (a.askOverHub && a.levelsHub) {  // the missing-pack question: the list the level was opened from stays behind it
+        if (a.playFrom == AppContext::PlayFrom::MyLevels) a.myLevels.draw(r, a.skin);
+        else {
+            mvr::kit::setStyle(a.viewer.styleName(), 0, a.config.uiAccent);
+            a.levelsHub->draw(r, a.skin);
+        }
     }
     a.ask.draw(r, a.skin);
 }

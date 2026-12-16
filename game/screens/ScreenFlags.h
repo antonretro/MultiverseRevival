@@ -15,6 +15,7 @@ struct NavState {
     bool askOverMap = false;         // the yes / no question is over the world map
     bool askOverPause = false;       // the yes / no question is over a paused stage (Pause > Options > Restart now)
     bool packsOverEditor = false;    // Theme Packs was opened from the editor's style picker: the edit level is behind it
+    bool askOverHub = false;         // the missing-pack question over the Levels hub / My Levels (the level is opened, not playing)
 };
 
 struct ScreenFlags {

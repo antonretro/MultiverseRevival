@@ -128,6 +128,14 @@ int main() {
             ++failures;
             std::printf("FAIL: Theme Packs over the editor: overTitle %d attractFade %d (want 0 0)\n", f.overTitle, f.attractFade);
         }
+        NavState hub;  // the missing-pack question over the Levels hub: the opened level gets no title demo either
+        hub.askOverHub = true;
+        const ScreenFlags q = flagsFor(Screen::Ask, hub);
+        ++checked;
+        if (q.overTitle || q.attractFade) {
+            ++failures;
+            std::printf("FAIL: missing-pack question over the hub: overTitle %d attractFade %d (want 0 0)\n", q.overTitle, q.attractFade);
+        }
         nav.packsOverEditor = false;  // from the title it is as before
         ++checked;
         if (!flagsFor(Screen::ThemePacks, nav).overTitle) {

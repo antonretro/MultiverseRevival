@@ -376,6 +376,7 @@ struct AppContext {
     // The world map (SMW rules, SMB Deluxe look): game/levels/WorldMap.h, Ours/WorldMap/classic.json.
     worldmap::Map worldMap;
     bool worldMapTried = false, askOverMap = false, castlePrompt = false;
+    bool askOverHub = false;  // the missing-pack question is drawn over the hub / My Levels it was opened from (startLevel)
     // The question is over a paused stage (Pause > Options > Restart now): ScreenFlags keeps the stage still (no title demo)
     // and its music held, and the Ask screen leaves the music alone.
     bool askOverPause = false;
