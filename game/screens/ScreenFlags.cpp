@@ -27,6 +27,14 @@ ScreenFlags flagsFor(ScreenId s, const NavState& nav) {
     f.kitAccent = any(s, {S::StageSelect, S::Credits, S::Controls, S::Pause, S::Confirm, S::Result, S::Ask, S::Server, S::Update,
                           S::Changelog, S::Music, S::Social, S::Mail, S::Help, S::Gallery, S::Shop, S::MyLevels, S::ThemePacks});
     f.pausesMusic = any(s, {S::Pause, S::Confirm}) || (f.inOptions && nav.optionsReturn == S::Pause);
+    if (s == S::Ask && nav.askOverHub) {  // the viewer holds the level just opened: no title demo may run on it
+        f.overTitle = false;
+        f.attractFade = false;
+    }
+    if (s == S::ThemePacks && nav.packsOverEditor) {  // the viewer holds the edit level: no title demo may pan or replace it
+        f.overTitle = false;
+        f.attractFade = false;
+    }
     if (s == S::Ask && nav.askOverPause) {  // asked over a paused stage: no title demo runs on it, its music stays held
         f.overTitle = false;
         f.attractFade = false;

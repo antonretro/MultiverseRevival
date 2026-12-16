@@ -66,6 +66,7 @@ constexpr int kFxTicks = 30;  // the sweep: 0.5 s at 60 Hz (ours, under the 0.6 
 // number of real pixels per preview pixel (nearest neighbour), so they stay sharp at any UI scale.
 struct ThemeLayout {
     UiRect win, styles, grid, pane;
+    UiRect more;  // "Get more styles..." under the style list (kit look, when the editor has a Theme Packs hook)
     int cols = 1, rows = 1;
     int cardW = kMinCardW, cardH = 60, gridX = 0;  // grid x after centring
     float picW = 0, picH = 0;                       // UI units of a whole-pixel picture
@@ -88,13 +89,17 @@ float wholePixelWidth(int maxUnits, float uiScale) {
         if (m % 2 == 0 || m == 1) px = kPrevW * m / 2;  // whole multiples of the preview
     return static_cast<float>(px) / uiScale;
 }
-ThemeLayout themeLayout(bool modern = false, bool list = false) {
+ThemeLayout themeLayout(bool modern = false, bool list = false, bool more = false) {
     ThemeLayout l;
     const float sc = std::max(1.0f, screenLayout().uiScale);
     l.win = modern ? UiRect{8, 8, uiW() - 16, uiH() - 16} : UiRect{6, 10, uiW() - 12, uiH() - 16};
     const int head = modern ? 24 : 14;  // the kit header holds the search field and the Grid / List switch
     const int top = l.win.y + head, h = l.win.h - head - (modern ? 22 : 26);  // under the title, above the key chips
     l.styles = {l.win.x + 8, top, kStyleW, h};
+    if (modern && more) {  // Beta 7 plan section 6: the style picker reaches the Theme Packs screen (the styles not installed)
+        l.styles.h -= 18;
+        l.more = {l.styles.x, l.styles.y + l.styles.h + 3, kStyleW - 8, 14};
+    }
     const bool pane = l.win.w >= kStyleW + kPaneW + 2 * kMinCardW + 60;
     const int paneW = pane ? kPaneW : 0;
     l.grid = {l.styles.x + kStyleW + 12, top, l.win.w - kStyleW - paneW - 28 - (pane ? 12 : 0), h};
@@ -765,7 +770,7 @@ void Editor::tickThemeMenu() {
         // b6-pickerperf: only the styles the list shows (a list can cost a ThemeSettings parse, 25-50 ms; all 36 of them
         // were the stutter of the first second after opening). Scrolling the list brings the next ones.
         bool listed = false;
-        const ThemeLayout tl = themeLayout(modern(), modern() && themeList_);
+        const ThemeLayout tl = themeLayout(modern(), modern() && themeList_, static_cast<bool>(morePacks_));
         const size_t first = static_cast<size_t>(std::max(0, styleScroll_));
         const size_t last = std::min(themeStyles_.size(), first + static_cast<size_t>(std::max(1, tl.styles.h / kStyleRow)) + 1);
         for (size_t si = first; si < last; ++si)
@@ -911,7 +916,7 @@ void Editor::tickBackgroundPreviews() {
 void Editor::handleThemeEvent(const SDL_Event& e) {
     if (e.type != SDL_MOUSEMOTION || e.motion.xrel || e.motion.yrel) themeIdle_ = 0;
     const bool kitLook = modern();
-    const ThemeLayout l = themeLayout(kitLook, kitLook && themeList_);
+    const ThemeLayout l = themeLayout(kitLook, kitLook && themeList_, static_cast<bool>(morePacks_));
     const int nStyles = static_cast<int>(themeStyles_.size());
     const std::string style = nStyles ? themeStyles_[static_cast<size_t>(themeStyle_)] : std::string();
     const std::vector<std::string> themes = themeCards();
@@ -959,6 +964,11 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
                 return;
             }
             if (h.close.contains(x, y)) { closeThemeMenu(); return; }
+            if (l.more.w > 0 && l.more.contains(x, y) && morePacks_) {  // "Get more styles...": the Theme Packs screen
+                closeThemeMenu();
+                morePacks_();
+                return;
+            }
 
             setThemeSearch(false);  // a click anywhere else stops typing (the filter stays)
         }
@@ -1260,7 +1270,7 @@ void Editor::drawThemeMenu() {
 
 void Editor::drawThemeKit() {
     kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
-    const ThemeLayout l = themeLayout(true, themeList_);
+    const ThemeLayout l = themeLayout(true, themeList_, static_cast<bool>(morePacks_));
     const ThemeHeader hd = themeHeader(l, !themeExpList_.empty());
     const kit::Look& K = kit::look();
     const float sc = std::max(1.0f, screenLayout().uiScale);
@@ -1376,6 +1386,14 @@ void Editor::drawThemeKit() {
     }
     slimBar(l.styles.x + l.styles.w - 5.0f, static_cast<float>(l.styles.y), static_cast<float>(visible * kStyleRow), styleScroll_, visible,
             static_cast<int>(themeStyles_.size()));
+    if (l.more.w > 0) {  // Beta 7: styles are Theme Packs; this opens that screen (plan section 6, "Get more styles...")
+        const kit::FRect b = FR(l.more);
+        const bool hot = b.contains(mx, my);
+        kit::roundFill(r_, b, kit::rSmall, hot ? K.hover : K.button);
+        kit::icon(r_, kit::Icon::Cloud, b.x + 8.0f, b.y + b.h / 2.0f, 6, K.accent, true);
+        kit::textMid(r_, kit::fit("Get more styles...", kTiny, b.w - 18), b.x + 15.0f, b.y, b.h, kTiny, K.text, kit::Align::Left,
+                     kit::Weight::Bold);
+    }
     kit::divider(r_, l.grid.x - 7.0f, static_cast<float>(l.grid.y), 0, true, static_cast<float>(l.grid.h));
 
     if (!themeStyles_.empty()) {

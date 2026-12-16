@@ -322,6 +322,7 @@ struct AppContext {
     HelpScreen helpScreen;      // the title's ? icon
     GalleryScreen galleryScreen;  // the title's Gallery icon
     ShopScreen shopScreen;        // the title's Shop icon
+    ScreenId packsReturn = ScreenId::Title;  // where Theme Packs' Back goes: the title, or the editor ("Get more styles...")
     ScreenId shopReturn = ScreenId::Title;  // where the Shop's Back goes: the title, or Profile when the rename coupon sent the player here
     bool nameNeedsCoupon = false;   // the name screen was opened from the profile (not the first launch): a changed name spends one coupon
     mvr::kit::Toasts gameToasts;  // short notes over any screen ("Saved to Gallery"), bottom right
@@ -375,6 +376,7 @@ struct AppContext {
     // The world map (SMW rules, SMB Deluxe look): game/levels/WorldMap.h, Ours/WorldMap/classic.json.
     worldmap::Map worldMap;
     bool worldMapTried = false, askOverMap = false, castlePrompt = false;
+    bool askOverHub = false;  // the missing-pack question is drawn over the hub / My Levels it was opened from (startLevel)
     // The question is over a paused stage (Pause > Options > Restart now): ScreenFlags keeps the stage still (no title demo)
     // and its music held, and the Ask screen leaves the music alone.
     bool askOverPause = false;

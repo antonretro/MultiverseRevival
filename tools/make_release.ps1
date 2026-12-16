@@ -59,6 +59,13 @@ if (-not $WiiUBuild) { $WiiUBuild = "$repo\build\wiiu" }
 
 # Fonts for the world languages (engine/ui/Kit.cpp setTextLanguage): Noto in Resources/Font/Noto, Unifont beside it.
 $fontOut = "$repo\data\ours\Resources\Font"
+# Only the packages that ship Noto stop without it (review): 3DS / Wii U / Wii carry Unifont only.
+$shipsNoto = $Windows -or $Android -or $Base
+$fontsMissing = @('NotoSansCJK-Regular.ttc', 'NotoSansCJK-Bold.ttc') | Where-Object { -not (Test-Path (Join-Path $FontDir $_)) }
+if ($shipsNoto -and $fontsMissing) {
+    # Loud, not a warning (review, Dec 16): a release without them shows no Japanese / Chinese / Korean / Arabic text.
+    throw "World-language fonts missing from ${FontDir}: $($fontsMissing -join ', ') (Noto Sans CJK / Arabic + Unifont, OFL). Copy them there or pass -FontsDir <folder>."
+}
 if (Test-Path $FontDir) {
     New-Item -ItemType Directory -Force "$fontOut\Noto" | Out-Null
     foreach ($f in Get-ChildItem $FontDir -File) {
@@ -66,11 +73,7 @@ if (Test-Path $FontDir) {
         if (-not (Test-Path $dest) -or (Get-Item $dest).Length -ne $f.Length) { Copy-Item $f.FullName $dest -Force }
     }
 } else {
-    # Loud, not a warning (review, Dec 16): a release without them shows no Japanese / Chinese / Korean / Arabic text.
-    throw "No world-language fonts folder ${FontDir} (Noto Sans CJK / Arabic + Unifont, OFL). Copy it there or pass -FontsDir <folder>."
-}
-foreach ($need in 'NotoSansCJK-Regular.ttc', 'NotoSansCJK-Bold.ttc') {
-    if (-not (Test-Path "$fontOut\Noto\$need")) { throw "World-language font $need is missing from ${FontDir}; pass -FontsDir <folder> with the full set." }
+    Write-Warning "No ${FontDir}: the consoles' Unifont is not refreshed (the copy already in data\ours is used)"
 }
 # The Revival ability cards AbilityCard{Double,Long,Triple}Jump.png (Demo 2.1 art, Nintendo-derived, never in git): made into
 # data\ours from the play folder's Demo 2.1 data before any pak takes data\ours, so no package ships without them.

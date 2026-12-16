@@ -68,6 +68,7 @@
 #include <random>
 #include "game/states/MenuScreens.h"
 #include "game/states/PlayModeScreens.h"
+#include "game/screens/Screens.h"  // ThemePacks::startList (the editor's "Get more styles...")
 #include "game/ui/TitleLogos.h"
 #include "game/levels/Adventure.h"
 #include "game/levels/Tutorial.h"
@@ -278,6 +279,11 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     levelsHub->setNeoarcThumbnails(neoThumbs.get());
     editor->setThumbnails(thumbs.get());  // the Open list's detail pane shows level pictures too
     // File > Upload level online: the picture is the hub's card picture for the same file, if it has been made.
+    editor->setMorePacksHook([this] {  // the style picker's "Get more styles...": Theme Packs, Back returns to the editor
+        static_cast<mvr::screens::ThemePacks*>(screens.get(ScreenId::ThemePacks))->startList();
+        packsReturn = ScreenId::Editor;
+        screen = ScreenId::ThemePacks;
+    });
     editor->setUploadHook([this, saveDir = saveDir](const std::string& levelKey, const std::string& code) {
         const std::string path = (fs::path(saveDir) / levelKey).string();
         uploader->start(levelKey, code, thumbs ? thumbs->cachePath(mvr::levelInfoFor(path, mvr::LevelSource::Mine, "")) : std::string());
@@ -372,6 +378,8 @@ ScreenFlags AppContext::flags() const {
     nav.editorPicking = editor && editor->picking();
     nav.askOverMap = askOverMap;
     nav.askOverPause = askOverPause;
+    nav.packsOverEditor = packsReturn == ScreenId::Editor;
+    nav.askOverHub = askOverHub;
     return flagsFor(screen, nav);
 }
 
@@ -606,8 +614,9 @@ std::string AppContext::mountPacksAwaitingNeeds() {
     };
     std::string out;
     if (!ready.empty()) out += " " + join(ready) + (ready.size() == 1 ? " is" : " are") + " ready to use too.";
-    if (!restart.empty() && !packsNeedRestart) out += " Restart the game to use " + join(restart) + ".";
-    return out;  // with packsNeedRestart the toast already says "Restart the game to use it."
+    // Always named (review): with packsNeedRestart the title's mount (tickPackFileAsk) has no download toast saying it.
+    if (!restart.empty()) out += " Restart the game to use " + join(restart) + ".";
+    return out;
 }
 
 void AppContext::tickPackFileAsk() {
@@ -1241,31 +1250,62 @@ void AppContext::startLevel(size_t index) {
     // pack. A built-in style, or a name that played before through a fallback, never asks.
     bool styleMissing = false;
     std::string stylePack;  // the pack that carries it: the style's own, or MarioCore for SMB
-    if (!style.empty() && mvr::StyleCatalog::styleFolders(args.dataDirs, style).empty()) {
+    mvr::packs::PackList list;
+    bool haveList = false;
+    const bool noStyleFolder = !style.empty() && mvr::StyleCatalog::styleFolders(args.dataDirs, style).empty();
+    {
         const std::vector<std::filesystem::path> dirs = mvr::packs::themePacksDirs();
-        mvr::packs::PackList list;
-        if (!dirs.empty() && mvr::packs::cachedPackList(dirs.front() / ".list", list))
-            if (const mvr::packs::ListEntry* e = list.findStyle(style)) { styleMissing = true; stylePack = e->id; }
+        haveList = !dirs.empty() && mvr::packs::cachedPackList(dirs.front() / ".list", list);
     }
+    if (noStyleFolder && haveList)
+        if (const mvr::packs::ListEntry* e = list.findStyle(style)) { styleMissing = true; stylePack = e->id; }
+    const std::string styleName = mvr::StyleCatalog::displayName(style);
+    // No list to offer it from (never fetched / offline) or a style the server has no pack for: never a silent blank level
+    // (review): say what is missing, then it plays in the fallback look. A legacy name that maps to an installed style is
+    // not missing (StyleCatalog::missing); SMB counts by its folder (MarioCore).
+    if (noStyleFolder && !styleMissing && !clearCheck && (style == "SMB" || viewer.catalog().missing(style)))
+        gameToasts.push("This level uses " + styleName + ", which isn't installed. Theme Packs on the title gets it.", true);
     const std::vector<int> missing = mvr::costume::missingFor(args.dataDirs, viewer.level().raw);
     if ((styleMissing || !missing.empty()) && !clearCheck && (styleMissing || costumeAsked.insert(viewer.currentFile()).second)) {
-        std::string q = "This level uses packs you don't have:\n";
-        if (styleMissing) q += "Needed: " + mvr::StyleCatalog::displayName(style) + " style\n";
-        for (size_t i = 0; i < missing.size() && i < 3; ++i)
-            q += "Optional: " + std::string(mvr::costume::name(missing[i])) + " costume (you can play without it)\n";
-        if (missing.size() > 3) q += "Optional: " + std::to_string(missing.size() - 3) + " more costumes\n";
-        q += "Download from the server?";
         std::vector<std::string> ids;
         if (styleMissing) ids.push_back(stylePack);  // its requires (MarioCore) come first (PackFetch downloadOrder)
         for (int id : missing) ids.push_back(mvr::costume::packId(id));
-        // Never a dead end (Beta 7 review): "Play anyway" plays it as it loaded (the fallback look); Download fetches the
-        // packs, and with a style missing goes back to the list until it arrives.
-        askYesNo(q, "Play anyway", "Download", [this, ids, styleMissing](bool yes) {
+        // The whole download, as Welcome back and the needs question show it: each pack and what it requires, once.
+        uint64_t bytes = 0;
+        {
+            std::vector<std::string> counted;
+            std::function<void(const std::string&)> add = [&](const std::string& id) {
+                if (std::find(counted.begin(), counted.end(), id) != counted.end() || !missingPacks({id}).size()) return;
+                counted.push_back(id);
+                if (const mvr::packs::ListEntry* e = haveList ? list.find(id) : nullptr) {
+                    bytes += e->size;
+                    for (const std::string& r : e->requires_) add(r);
+                }
+            };
+            for (const std::string& id : ids) add(id);
+        }
+        const std::string size = bytes ? " (" + mvr::packs::sizeText(bytes) + ")" : std::string();
+        std::string q;
+        if (styleMissing) {
+            q = "This level uses the " + styleName + " style, which you don't have.";
+            if (!missing.empty()) q += "\nIts costumes too (optional: you can play without them).";
+        } else {
+            q = missing.size() == 1 ? "This level uses the " + std::string(mvr::costume::name(missing[0])) + " costume, which you don't have."
+                                    : "This level uses " + std::to_string(missing.size()) + " costumes you don't have.";
+            q += "\nYou can play without them.";
+        }
+        q += "\nDownload " + std::string(ids.size() == 1 ? "it" : "them") + " now" + size + "?";
+        // Never a dead end (Beta 7 review): "Play anyway" plays it as it loaded (the fallback look); Download (the first,
+        // main button, like Welcome back) fetches the packs, and with a style missing goes back to the list until it arrives.
+        // Over the list it was opened from (review: not a bare level background): the hub / My Levels stays drawn behind.
+        askOverHub = levelsHub && (playFrom == PlayFrom::Levels || playFrom == PlayFrom::MyLevels);
+        askYesNo(q, "Play anyway", "Download" + size, [this, ids, styleMissing](bool yes) {
+            askOverHub = false;
             if (yes && packFetch.start(ids))
                 gameToasts.push(styleMissing ? "Downloading... a message says when it is ready." : "Downloading...", false);
             if (yes && styleMissing) { backFromFailedLoad(); return; }  // its style comes first: back to the list meanwhile
             beginLevelPlay();
-        }, mvr::kit::Icon::Cloud);
+        }, mvr::kit::Icon::Cloud, /*yesFirst*/ true);
         return;
     }
     beginLevelPlay();
