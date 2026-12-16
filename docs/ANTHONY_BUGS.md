@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 74** (target 0) · open 17 · needs-repro 22 · fixed-unshipped 20 · proof-owed 15 · proven 57 (not counted) · updated 2026-12-16
+**Open: 73** (target 0) · open 17 · needs-repro 22 · fixed-unshipped 20 · proof-owed 14 · proven 58 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -138,12 +138,12 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-114 | SMB3 status bar full width, view above it (d30147b9) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
 | A-117b | Cannon position / direction vs 2.1 (cb8f9fa7) | Anthony | proof-owed | play | direction honoured: E:/mvr_tmp/b65/proof_b6/proof/A-117b_cannon_fires_right.png; position vs 2.1 still owed |
 | A-118 | SMB3 WORLD label cut off by the P-meter (586904f3) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
-| A-128 | Smooth mode: lifts still step in whole pixels (99644492) | Anthony | proof-owed | draw | — |
 | A-132 | Crate debris never disappears (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-132_crate_debris_gone.png (real pound break, debris gone by tick 300) (installed Beta 6, build 2318) |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| A-128 | Smooth mode: lifts still step in whole pixels (99644492) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-128_lift_subpixel.txt: real play loop at 4x, side-to-side lift: Smooth deck x mod 4 = {0,1,2,3} (sub-pixel), Retro = {0} (whole px) (installed Beta 6, build 2318) |
 | G-52 | Loading screen frozen, then crash (b6-loadfix, 4b157879) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-52_load_numbers.txt + G-52_load_frames_card_then_intro.png: Levels > game level > Play: game log "Loading level: 1126 ms, 7 loading frames, screen still at most 258 ms"; loading card + running bar drawn, then intro; no crash (installed Beta 6, build 2318) |
 | A-107 | Theme menu slow + crashes (dc04882d, 63dae741; speed also GH-18) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-107_theme_menu_timing.txt + A-107_picker_after_scroll.png: MVR_THEME_TIMING, 2 runs: style lists 2.2-2.7 s total (6.0-6.6 s before the fix), worst 258-515 ms (707-755 before); scrolled 6 styles, no crash (installed Beta 6, build 2318) |
 | G-17 | Decorations follow the ground, deleted with it | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-17_decorations_ground_vs_swapped_5_styles.png: NSMBWii, SMB3, SMBLL, SMB, SMW: theme bushes/plants on plain ground (left); the same columns turned to bricks (right) -> those decorations gone (rule checked live at draw, e12888b3) (installed Beta 6, build 2318) |
