@@ -3,9 +3,52 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 namespace mvr {
 
+#ifdef __EMSCRIPTEN__
+// Browser (web player proof): the page owns the loop. One call per requestAnimationFrame runs the ticks that are due
+// (60 a second, the same fixed step as below) and draws one frame; the browser paces it, so there is no frame limiter.
+// run() never returns (simulate_infinite_loop), so everything the callbacks use must outlive main's stack: the web main
+// keeps its objects on the heap, and the callbacks are copied here.
+namespace {
+struct WebLoop {
+    GameLoop::Callbacks cb;
+    uint64_t* ticks = nullptr;
+    uint64_t last = 0;
+    double accumulator = 0.0;
+    double freq = 1.0;
+};
+void webFrame(void* p) {
+    WebLoop& w = *static_cast<WebLoop*>(p);
+    if (!w.cb.pollEvents()) { emscripten_cancel_main_loop(); return; }
+    const uint64_t now = SDL_GetPerformanceCounter();
+    w.accumulator += static_cast<double>(now - w.last) / w.freq;
+    w.last = now;
+    int steps = 0;
+    while (w.accumulator >= GameLoop::kTickSeconds && steps < GameLoop::kMaxTicksPerFrame) {
+        w.cb.tick();
+        ++*w.ticks;
+        w.accumulator -= GameLoop::kTickSeconds;
+        ++steps;
+    }
+    if (steps == GameLoop::kMaxTicksPerFrame) w.accumulator = 0.0;
+    w.cb.render(w.accumulator / GameLoop::kTickSeconds);
+}
+}  // namespace
+
+void GameLoop::run(const Callbacks& cb) {
+    auto* w = new WebLoop;  // lives for the page
+    w->cb = cb;
+    w->ticks = &ticks_;
+    w->freq = static_cast<double>(SDL_GetPerformanceFrequency());
+    w->last = SDL_GetPerformanceCounter();
+    emscripten_set_main_loop_arg(&webFrame, w, 0, 1);
+}
+#else
 void GameLoop::run(const Callbacks& cb) {
     const double freq = static_cast<double>(SDL_GetPerformanceFrequency());
     uint64_t last = SDL_GetPerformanceCounter();
@@ -90,5 +133,6 @@ void GameLoop::run(const Callbacks& cb) {
     }
     if (fpsLog) std::fclose(fpsLog);
 }
+#endif  // __EMSCRIPTEN__
 
 }  // namespace mvr

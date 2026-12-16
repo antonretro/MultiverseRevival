@@ -17,6 +17,10 @@ if(MVR_CCACHE AND NOT CMAKE_CROSSCOMPILING AND NOT MVR_NO_CCACHE)
   set(SDL_CCACHE OFF CACHE BOOL "SDL would put its own plain ccache launcher over ours" FORCE)  # ours covers SDL too
 endif()
 
+if(EMSCRIPTEN)
+    add_compile_options(-fwasm-exceptions)  # the json loaders use try / catch; wasm's own exceptions (smallest, fastest)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -307,6 +311,25 @@ add_library(mvr_game STATIC
 target_link_libraries(mvr_game PUBLIC mvr_engine)
 if(NOT MVR_NO_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT ANDROID)
     target_precompile_headers(mvr_game REUSE_FROM mvr_engine)
+endif()
+
+# --- Web player proof (Emscripten): one stage in a browser tab, play only (docs/web_player.md) ---
+# emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release -DMVR_WEB_DATA=<folder with Base/ and Ours/>
+# Only the level player is linked (app/web_main.cpp: LevelViewer + Window + Audio); the app, its screens and the tests are
+# not configured. Output: MultiverseRevival.html / .js / .wasm / .data.
+if(EMSCRIPTEN)
+    set(MVR_WEB_DATA "" CACHE PATH "folder holding Base/ and Ours/ (free base data, no Nintendo assets), preloaded at /data")
+    add_executable(MultiverseRevivalWeb app/web_main.cpp)
+    set_target_properties(MultiverseRevivalWeb PROPERTIES OUTPUT_NAME MultiverseRevival SUFFIX ".html")
+    target_link_libraries(MultiverseRevivalWeb PRIVATE mvr_game)
+    target_link_options(MultiverseRevivalWeb PRIVATE
+        -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=4194304
+        -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=callMain -sEXPORTED_FUNCTIONS=_main,_mvr_web_fps
+        --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/platform/web/shell.html)
+    if(MVR_WEB_DATA)
+        target_link_options(MultiverseRevivalWeb PRIVATE --preload-file ${MVR_WEB_DATA}@/data)
+    endif()
+    return()  # nothing else is built for the browser
 endif()
 
 # --- App: the single executable (Play / Editor / Settings modes) ---

@@ -35,6 +35,8 @@ recovery/reports/v78/
 
 # Build / tooling
 build/
+build-web/
+build-web-data/
 __pycache__/
 *.pyc
 .vs/

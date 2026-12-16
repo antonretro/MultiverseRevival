@@ -369,7 +369,7 @@ static bool midiName(const std::string& path) {
 }
 
 void Audio::prepareFile(const std::string& path) {
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__EMSCRIPTEN__)  // browser proof: no threads either
     (void)path;  // 3DS: a decoded song is ~10 MB of 64, and same-priority threads on the app core are not time-sliced
     return;
 #else
@@ -422,7 +422,7 @@ std::shared_ptr<Audio::Music> Audio::takePrepared(const std::string& path) {
 }
 
 void Audio::playBGMAsync(const std::string& name, bool loop) {
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__EMSCRIPTEN__)
     playBGM(name, loop);  // 3DS: no decode threads
     return;
 #else
