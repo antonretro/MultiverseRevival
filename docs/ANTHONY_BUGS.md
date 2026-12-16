@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 69** (target 0) · open 19 · needs-repro 22 · fixed-unshipped 20 · proof-owed 8 · proven 63 (not counted) · updated 2026-12-16
+**Open: 68** (target 0) · open 19 · needs-repro 22 · fixed-unshipped 20 · proof-owed 7 · proven 64 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -113,7 +113,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-49 | Ground pound somersaults, too floaty (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-49_pound_trace.txt (accel to 5 px/tick, no drift, 14-tick stall) (installed Beta 6, build 2318) |
 | A-55 | HUD text black outlines: off by default + toggle (c06938fb) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-55_hud_no_outline.png (installed Beta 6, build 2318) |
 | A-56 | Stomped Galoomba vanishes instantly (409d8c2e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
-| A-57 | Thwomps too eager + flying "football" (Chuck art, 331ec977) | Anthony | proof-owed | play | e6c10184 shots (worker build) |
 | A-60 | Double white heart left of the hearts on the lives card (9e1ee388) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-60_lives_card_no_white_heart.png (hearts mode: card shows lives only, HUD 3 red hearts) (installed Beta 6, build 2318) |
 | A-63 | Wiggler head faces the wrong way (d0a795d1) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-63_wiggler_head.png (installed Beta 6, build 2318) |
 | A-64 | Crate not solid for Mario / Wiggler / enemies (c1be27e9) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-64_crate_solid.png (installed Beta 6, build 2318) |
@@ -138,6 +137,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-132 | Crate debris never disappears (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-132_crate_debris_gone.png (real pound break, debris gone by tick 300) (installed Beta 6, build 2318) |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
+| A-57 | Thwomps too eager + flying "football" (Chuck art, 331ec977) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-57_thwomp_trigger.txt + A-57_chuck_own_art.png: Thwomp found per tick by diff vs a run without it: Mario within 16 px at t=185, slam at t=235 (2.1: gap < 16 px, 48-tick warning), so a walking Mario is past when it lands; Chargin' Chuck draws its own SMW art (the "football") (installed Beta 6, build 2318) |
 | GH-7 | Crates: standing on / pushing makes the player jerk (A-40, fixed 5.1, crateRide_): motion bug, needs a clip | GitHub, Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/GH-7_crate_trace.txt: MVR_TRACE: pushing a crate moves 1.0 px every tick (0 reversals, feet y fixed); standing/walking on a crate keeps y fixed with Walk/Idle only (installed Beta 6, build 2318). Seam flicker split to N-2 |
 | G-4 | NSMBWii sign low-res (kept its real sign, b5a51f9b) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-4_nsmbwii_sign_zoom.png + G-4_nsmbwii_sign_2x.txt: real play at 4x: the NSMBWii Sign draws its own @2x frame (edge steps of 2 screen px = half a game px); that frame is pixel art in the original data, so none sharper exists. Palette icon (b5a51f9b) not shot (installed Beta 6, build 2318) |
 | G-51 | Blue line under the Autumn NSMBDS background (5632ecb4) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-51_autumn_pit_no_blue_band.png + G-51_autumn_pit_bottom.txt: NSMB DS Autumn with a pit: bottom 32 px of the pit columns 0.0% blue (backdrop bottom row stretched) (installed Beta 6, build 2318) |
