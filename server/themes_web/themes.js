@@ -128,9 +128,11 @@
   }
 
   function renderTabs() {
-    const list = [{ kind: '', label: 'All' }].concat(kinds);
+    const count = k => k.kind ? packs.filter(p => kindOf(p) === k.kind).length : packs.length;
+    // Empty kinds get no tab (an open "#kind" link still keeps its own tab).
+    const list = [{ kind: '', label: 'All' }].concat(kinds).filter(k => !k.kind || k.kind === tab || count(k) > 0);
     tabs.replaceChildren(...list.map(k => {
-      const n = k.kind ? packs.filter(p => kindOf(p) === k.kind).length : packs.length;
+      const n = count(k);
       const b = el('button', 'tab' + (k.kind === tab ? ' on' : ''), k.label + ' (' + n + ')');
       b.type = 'button';
       b.setAttribute('aria-pressed', k.kind === tab ? 'true' : 'false');
