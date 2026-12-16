@@ -46,7 +46,10 @@ param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS, [switch]
       # from it instead of -PlayFolder's Data. Styles, costumes and icons are Theme Packs.
       [switch]$Base,
       [string]$AudioDir = 'E:\mvr_audio',
-      [string]$LeaveOut = '')
+      [string]$LeaveOut = '',
+      # More original data for the base check (tools/check_base_release.py --ref), besides -PlayFolder's Data: the
+      # recovered 2019 / v7.8 data, the community theme zips and the built theme packs. Missing ones are skipped.
+      [string[]]$BaseRefs = @())
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $WiiBuild) { $WiiBuild = "$repo\build\wii" }
@@ -304,7 +307,7 @@ if ($Wii) {
 }
 
 # Beta 7 base release (GitHub Releases: one release per version, every platform attached): no Nintendo-derived file in any
-# base package (path + content check, tools/check_base_release.py), every file under 2 GB, and SHA256SUMS.txt beside them.
+# base package (path, type, name and content check incl. look-alike pictures and sound fingerprints, tools/check_base_release.py), every file under 2 GB, and SHA256SUMS.txt beside them.
 # A failure stops here: nothing is published by this script (the coordinator creates the release by hand).
 if ($Base) {
     $outs = @(foreach ($d in @($OutDir, $SpareOutDir)) {
@@ -313,7 +316,13 @@ if ($Base) {
     if (-not $outs) { throw 'No base release files to check' }
     $sums = "$OutDir\SHA256SUMS.txt"
     if (Test-Path $sums) { throw "$sums already exists (nothing is ever overwritten)" }
-    python -I "$repo\tools\check_base_release.py" --play $originalPlay --cache "$env:TEMP\mvr_base_check_cache.json" --sums $sums @outs | Out-Host
+    if (-not $BaseRefs) {
+        $mainRepo = Split-Path (git -C $repo rev-parse --path-format=absolute --git-common-dir) -Parent  # recovery\ is not in worktrees
+        $BaseRefs = @("$mainRepo\recovery\data\v5.22", "$mainRepo\recovery\data\v7.8",
+                      "$env:USERPROFILE\Documents\Mario Multiverse Archive\Themes", 'E:\mvr_theme_packs\packs')
+    }
+    $refArgs = @(foreach ($r in $BaseRefs) { '--ref'; $r })
+    python -I "$repo\tools\check_base_release.py" --play $originalPlay @refArgs --cache "$env:TEMP\mvr_base_check_cache.json" --sums $sums @outs | Out-Host
     if ($LASTEXITCODE) { throw 'Base release check FAILED: original (Nintendo-derived) data in a base package; see the list above' }
     "Base release ready for GitHub: $($outs.Count) file(s) + $sums"
 }
