@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 60** (target 0) · open 18 · needs-repro 22 · fixed-unshipped 20 · proof-owed 0 · proven 72 (not counted) · updated 2026-12-16
+**Open: 60** (target 0) · open 17 · needs-repro 23 · fixed-unshipped 20 · proof-owed 0 · proven 72 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -51,7 +51,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-65 | Mega Mushroom vs 2.1: smashing fixed (see A-175); full compare (grow-in, duration, music, pipes, goal) + shrink-back transition not done | Anthony | open | play | P65/play/mega_smash.png (smash only) |
 | A-80 | Flagpole top as an invisible wall (+ setting): d51d0ae7 was a guess and was reverted (779be538); find it in the decomp | Anthony | open | play | — |
 | A-87 | Title screen hitches when the attract stage switches: preload the next one, frame-time graph (living background 021ddef8 is in) | Anthony | open | ui | — |
-| A-91 | SMB1 hill backdrops smear vertical lines up from the hilltops on some stages | Anthony | open | draw | — |
 | A-97 | Stage thumbnails out of date after engine changes: re-render auto thumbnails (ship tool step) | Anthony | open | coord | — |
 | A-134 | Mushroom from a ? block under a low ceiling glitches | Anthony | open | play | — |
 | A-139 | SML1 stages: SMB HUD's white text hard to read on light backgrounds (outline/shadow; pending his pick) | Anthony | open | draw | — |
@@ -81,6 +80,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | needs-repro | ui | 12-16 proof pass: no Talking Flower picture ships (searched built-in levels + resources); a picture NPC whose picture is missing shows neoarc's sprite; needs the online level |
 | A-61 | Music block sound bad in SMB1 (d8031587) | Anthony | needs-repro | play | 2 approaches (theme with no music; subtracting Overworld.ogg) could not isolate the SMB notes from the stage music: E:/mvr_tmp/b65/proof_b6/proof/A-61_note_match.txt (best SMB<->SMW note match 0.2-0.45). Needs a stage with no music (a silent BGM option) or a Demo 2.1 recording of the same notes to compare the sound font |
 | A-86 | Crash: json type_error.306 loading themes (63dae741) | Anthony | needs-repro | ui | 2 approaches: a test style folder with no ThemeSettings (E:/mvr_tmp/b65/proof_b6/xroot) played, edited, F5 and the theme picker opened, no crash (E:/mvr_tmp/b65/proof_b6/proof/A-86_picker_no_crash_nosettings_folder.png), but Beta 6 skips such folders (level falls back to SMB, picker does not list it), so the crash line is never reached from data. Needs the theme Anthony had in build 7 |
+| A-91 | SMB1 hill backdrops smear vertical lines up from the hilltops on some stages | Anthony | needs-repro | draw | E:/mvr_tmp/b65/proof_b6/proof/A-91_notes.txt + A-91_no_smear_4_themes.png: two approaches clean (tall SMB stages at 4x: Overworld/Athletic/Snow; then the only SMB layers the sky top-row stretch could smear: Autumn/Desert/PipeLand). Needs the stage he saw it on |
 | GH-32 | Level lists: hovering during the start transition launches the wrong level: input dropped while fx blocks input (d07dca03) | GitHub, Anthony | fixed-unshipped | ui | no shot possible (transition) |
 | GH-39 | Skewer: draw order + stops at tiles: crate box 1c65673c, stops at solid / breaks bricks 07a35c75 + 0a72386f (hidden blocks pass, 2.1) | GitHub | fixed-unshipped | draw, play | P65/play/skewer_crate.png, P65/draw/proof (39) |
 | D-1 | Android: in-game bug report button does nothing (AabanM): zip copied to Download/MultiverseRevival (1cc00512, ReportBridge) | Discord | fixed-unshipped | ui | needs an APK build + shot |
