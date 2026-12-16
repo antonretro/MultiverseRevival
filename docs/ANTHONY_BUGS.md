@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 85** (target 0) · open 17 · needs-repro 20 · fixed-unshipped 20 · proof-owed 28 · proven 46 (not counted) · updated 2026-12-16
+**Open: 84** (target 0) · open 17 · needs-repro 20 · fixed-unshipped 20 · proof-owed 27 · proven 47 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -148,13 +148,13 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-114 | SMB3 status bar full width, view above it (d30147b9) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
 | A-117b | Cannon position / direction vs 2.1 (cb8f9fa7) | Anthony | proof-owed | play | direction honoured: E:/mvr_tmp/b65/proof_b6/proof/A-117b_cannon_fires_right.png; position vs 2.1 still owed |
 | A-118 | SMB3 WORLD label cut off by the P-meter (586904f3) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
-| A-119 | Stage music keeps playing in the menus (3dd56be3) | Anthony | proof-owed | ui | — |
 | A-128 | Smooth mode: lifts still step in whole pixels (99644492) | Anthony | proof-owed | draw | — |
 | A-132 | Crate debris never disappears (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-132_crate_debris_gone.png (real pound break, debris gone by tick 300) (installed Beta 6, build 2318) |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| A-119 | Stage music keeps playing in the menus (3dd56be3) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-119_walk15_music_log.txt: padwalk 15 on the installed Beta 6 copy: stage asks Overworld; after pause > Back to Levels (and after Restart, then Back) the menu is on StageList again, back to the title = Title; all music checks ok (installed Beta 6, build 2318) |
 | GH-16 | NSMBWii airship plays overworld music (G-11, 3afabcc0; 646b9131 BGM log): needs a sound log | GitHub, Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/GH-16_airship_music_match.txt + GH-16_nsmbwii_airship_vs_overworld.png: SDL disk-audio capture of the game's own mix; NSMBWii Airship theme best matches Airship.ogg (0.62, next InsideAirship 0.41), Overworld theme matches Overworld.ogg (1.00) (installed Beta 6, build 2318) |
 | G-47 | Title background moves in 1 px steps; enemies frozen (b6-polish2, 021ddef8) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-47_title_pan_deltas.txt: 47 title shots ~3 ticks apart, ground scroll 6-10 screen px every step, 0 stalls, 39/47 steps not a multiple of 4 (= sub-world-pixel pan; a 1 px step pan gives only multiples of 4). Enemies move between shots (E:/mvr_tmp/b65/proof_b6/b9_t.png) (installed Beta 6, build 2318) |
 | A-104 | On-screen keyboard has no Go key (7960d7a8) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-104_osk_from_options.png + A-104_osk_go_key_crop.png: Options > Y opens the shared on-screen keyboard; Go key (Start badge) the same size as Back (installed Beta 6, build 2318) |
