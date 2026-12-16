@@ -1770,18 +1770,33 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
                       : pSwitchTicks_ > 0 && it.kind() == Item::Kind::BigCoin
                           ? 0x37 + 4 * (it.type() == 2038 ? 1 : it.type() == 2039 ? 2 : 0)
                           : fi0;
-        // A placed coin (StaticCoin 2001) in a style with I_Coin and ItemSpriteVersion 2: the sheet's "Idle" animation at the
-        // sheet's own speed, first + (timer % (count * delay)) / delay, held on its first frame while the P timer runs
-        // (Demo 2.1 FUN_004ba690 -> FUN_005a5c30 / FUN_005a5eb0 [C]). NSMBW's I_Coin: 30 frames, 2 ticks each (#17). The
-        // default delay when the sheet gives none is the enemies' (drawEnemies), placed by eye.
-        if (it.kind() == Item::Kind::Coin && it.isPlaced() && it.type() == 2001 && it.state() != Item::State::Emerging) {
-            if (const ESheet* is = itemSheet(2001)) {
+        // A style with ItemSpriteVersion 2 and the item's own I_ sheet (I_Coin, I_Mushroom, I_FireFlower ...): the sheet's
+        // "Idle" animation at the sheet's own speed, first + (timer % (count * delay)) / delay, held on its first frame while
+        // the P timer runs. Demo 2.1 [C]: FUN_0055ff30 picks the I_ sheet by item type (else Item.sprite), and every item
+        // class's frame slot 0x4fc (StaticCoin FUN_004ba690, Mushroom / 1UP / Mystery FUN_004ba120, flowers FUN_004baa40,
+        // SuperStar FUN_004bb370, suits FUN_004c2120, SuperLeaf FUN_004c1b80, BigCoin FUN_004c2c30, Heart FUN_004c3280,
+        // MagicOrb FUN_004c4660, KeyCoin FUN_004be6d0, Clock FUN_004c1330 ...) plays "Idle" through FUN_005a5c30 (FUN_005a5eb0
+        // in the P-switch / 0x4f case). NSMBW's I_Coin: 30 frames, 2 ticks each (#17); the other items: #15 (HD styles drew the
+        // 8-bit Item.sprite). A set costume (2801+N) is not in the I_ table and keeps the Item.sprite shroom (2.1's lookup
+        // misses it). The default delay when the sheet gives none is the enemies' (drawEnemies), placed by eye. Rising out of
+        // a block it is cropped like the Item.sprite frames below.
+        if (it.type() > 0 && !costume::isCostumeItem(it.type()) && fi0 >= 0) {
+            if (const ESheet* is = itemSheet(it.type())) {
                 if (const SpriteAnimation* a = is->sheet.animation("Idle"); a && !a->frames.empty()) {
                     const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6;
                     const uint64_t n = a->frames.size();
-                    const int cf = a->frames[pSwitchTicks_ > 0 ? 0 : static_cast<size_t>((tick_ % (n * delay)) / delay)];
+                    // Only the coins hold their first frame under the P timer (StaticCoin / BigCoin check it; the Mushroom's
+                    // FUN_004ba120 always animates).
+                    const bool hold = pSwitchTicks_ > 0 && (it.kind() == Item::Kind::Coin || it.kind() == Item::Kind::BigCoin);
+                    const int cf = a->frames[hold ? 0 : static_cast<size_t>((tick_ % (n * delay)) / delay)];
                     if (cf >= 0 && cf < static_cast<int>(is->sheet.frames.size())) {
-                        drawFrame(&is->sheet, is->tex, cf, it.x(), it.y(), cx, cy);
+                        const SpriteFrame& f = is->sheet.frames[static_cast<size_t>(cf)];
+                        const float top = it.y() - f.oy;
+                        const int h = f.h - it.hiddenRows(top, f.h, it.state() == Item::State::Emerging ? bumpOffset(it.blockTx(), it.blockTy()) : 0);
+                        if (h > 0) {
+                            SDL_Rect src{f.x, f.y, f.w, h};
+                            drawTexture(renderer_, is->tex, &src, worldDst(it.x() - f.ox, top, f.w, h, cx, cy));
+                        }
                         continue;
                     }
                 }
