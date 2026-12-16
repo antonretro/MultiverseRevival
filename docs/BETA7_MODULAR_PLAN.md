@@ -404,6 +404,10 @@ Estimated size (the replacement sound effects + jingles are a guess: ~5 MB):
 Language packs: Japanese, Chinese and Korean need Noto CJK (39 MB). That becomes a `language` pack, offered
 automatically when one of those languages is picked. Everything else stays in the base.
 
+**Measured Dec 16 (first real -Base build):** Windows zip 97 MB (99 MB packed data, 49 MB of it fonts, mostly Noto CJK; exe
+code 20 MB). **Decided (coordinator, Dec 16):** Beta 7 keeps Noto CJK in the base, so every language works offline at first
+start (97 MB is fine next to Beta 6's 1.34 GB). Moving CJK to a `language` pack is a **1.1 item**.
+
 ---
 
 ## 5. Download and install flow
