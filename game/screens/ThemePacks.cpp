@@ -135,7 +135,8 @@ void ThemePacks::update(const UiInput& in) {
                 a.packsReturn = ScreenId::Title;
                 a.screen = ScreenId::Editor;
                 // A pack that brought a data folder is read only from the next start: say so where the player picks styles.
-                if (a.packsNeedRestart) a.editor->showMessage("Restart the game to use the styles you installed");
+                // Only an install of this visit (review): not a restart an earlier visit already said.
+                if (a.packsNeedRestart && !a.packsRestartAtOpen) a.editor->showMessage("Restart the game to use the styles you installed");
                 break;
             }
             a.title->showMenu();
