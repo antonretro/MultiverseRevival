@@ -352,6 +352,10 @@ int main(int argc, char** argv) {
         CHECK(fs::exists(orig), "The game level stays");
 
         // ONLINE (with the #110 default: missing-style stages hidden, as before this toggle existed in the test)
+        // SMB "installed" in the fake data before the list loads: since the TV box test SMB counts as missing like any style
+        // (e647680d), so without it every SMB stage would be hidden here and the list would be empty.
+        std::error_code styleEc;
+        fs::create_directories(data / "Resources" / "GameThemes" / "SMB", styleEc);
         hub.setShowMissingThemes(false);
         hub.setTab(LevelsHub::Tab::Online);
         CHECK(hub.totalCount() == 0, "ONLINE shows \"Loading stage list\" for a frame before fetching");
@@ -365,9 +369,7 @@ int main(int argc, char** argv) {
         hub.applyFilter();
         // A stage whose game style is installed in the test's data folder: one that is not is locked ("You need '<style>'
         // game theme", objects batch 1) and is never downloaded.
-        std::error_code styleEc;
-        fs::create_directories(data / "Resources" / "GameThemes" / "SMB", styleEc);  // SMB "installed" in the fake data
-        int playable = 0;
+        int playable = 0;  // (SMB was "installed" in the fake data above, before the list loaded)
         for (int row = 0; row < static_cast<int>(hub.shownCount()); ++row) {
             hub.setFocusRow(row);
             const std::string style = hub.focusedStage() ? hub.focusedStage()->style : std::string();
