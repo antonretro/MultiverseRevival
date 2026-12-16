@@ -229,9 +229,12 @@ static std::vector<uint8_t> oneNoteMidi(int program, int note, int lengthMs, int
         while (v >>= 7) b[n++] = 0x80 | (v & 0x7f);
         while (n) trk.push_back(b[--n]);
     };
-    vlq(0); trk.insert(trk.end(), {0xC0, static_cast<uint8_t>(program & 127)});
-    vlq(0); trk.insert(trk.end(), {0x90, static_cast<uint8_t>(note & 127), static_cast<uint8_t>(std::clamp(velocity, 1, 127))});
-    vlq(static_cast<uint32_t>(std::max(1, lengthMs) * 480 / 500)); trk.insert(trk.end(), {0x80, static_cast<uint8_t>(note & 127), 0});
+    // 2.1 plays each program on the MIDI channel of the same number (N-5, FUN_0058cc60) [C]: one whose channel is the 10th
+    // of its 16 (9, 25, 41, ...) is a drum channel, so it plays the drum kit, the rest are melodic. Channel 9 or 0 here.
+    const uint8_t ch = (program & 127) % 16 == 9 ? 9 : 0;
+    vlq(0); trk.insert(trk.end(), {static_cast<uint8_t>(0xC0 | ch), static_cast<uint8_t>(program & 127)});
+    vlq(0); trk.insert(trk.end(), {static_cast<uint8_t>(0x90 | ch), static_cast<uint8_t>(note & 127), static_cast<uint8_t>(std::clamp(velocity, 1, 127))});
+    vlq(static_cast<uint32_t>(std::max(1, lengthMs) * 480 / 500)); trk.insert(trk.end(), {static_cast<uint8_t>(0x80 | ch), static_cast<uint8_t>(note & 127), 0});
     vlq(0); trk.insert(trk.end(), {0xFF, 0x2F, 0x00});
     std::vector<uint8_t> m = {'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xE0, 'M', 'T', 'r', 'k'};
     const uint32_t len = static_cast<uint32_t>(trk.size());

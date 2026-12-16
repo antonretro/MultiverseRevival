@@ -39,7 +39,25 @@ static void rules() {
     for (int i = 0; i < 128; ++i) distinct += programByName(programName(i)) == i;
     CHECK(distinct == 128, "Every name maps back to its own program");
     std::vector<NoteTuner> tuners{{100, 0, 12}, {200, 0, 40}};
-    CHECK(tunedProgram(tuners, 50) == 0 && tunedProgram(tuners, 100) == 12 && tunedProgram(tuners, 150) == 12 && tunedProgram(tuners, 300) == 40, "A block uses the nearest Tuner to its left, Piano 1 before any");
+    CHECK(tunedProgram(tuners, 50) == -1 && tunedProgram(tuners, 100) == 12 && tunedProgram(tuners, 150) == 12 && tunedProgram(tuners, 300) == 40, "Our Tuner instrument: the nearest Tuner to its left; none before any (the hitter's instrument plays)");
+    tuners.push_back({250, 0, -1});  // a 2.1 Tuner (only an Octave): no instrument of its own
+    CHECK(tunedProgram(tuners, 300) == 40, "A Tuner without an instrument does not hide the one before it");
+
+    // N-5: Demo 2.1 FUN_005578b0, the hitter's type -> General MIDI program [C].
+    CHECK(hitterProgram(7001) == 114 && hitterProgram(kPlayerHitterType) == 114, "Mario (7001) plays program 114, Steel Drums");
+    for (int t : {7002, 7003, 7004, 7005, 7006, 7800, 7990}) CHECK(hitterProgram(t) == 114, "The other player types play Steel Drums too");
+    CHECK(hitterProgram(2001) == 115 && hitterProgram(2002) == 80 && hitterProgram(2035) == 19 && hitterProgram(3015) == 29 &&
+              hitterProgram(3043) == 6 && hitterProgram(6065) == 20 && hitterProgram(8007) == 60,
+          "Table spot checks: plain cases, a break case (2035 -> 19, 3015 -> 29), a goto case (3043), the Crate (6065 -> 20)");
+    CHECK(hitterProgram(0) == -1 && hitterProgram(2006) == -1 && hitterProgram(6061) == -1 && hitterProgram(9999) == -1, "Types the table does not list: -1 (silent)");
+    CHECK(drumChannel(9) && drumChannel(25) && drumChannel(121) && !drumChannel(114) && !drumChannel(0) && !drumChannel(-1), "Programs on the 10th channel of each 16 are drum channels");
+    // Key = octave * 12 + (levelHeight - ty - 3), the octave from the Tuner's "Octave" pairs or 4 small / 2 big [C].
+    CHECK(noteKeyAt(15, 12, 4) == noteKey(15, 12, false) && noteKeyAt(15, 12, 2) == noteKey(15, 12, true) && noteKeyAt(15, 10, 5) == 62, "Key formula with a given octave");
+    std::vector<std::pair<int, int>> oct;
+    parseTunerOctaves("1|1,127|1", oct);  // SMBSA_1-Castle's Tuner (the one archive level that sets one)
+    CHECK(oct.size() == 2 && tunedOctave(oct, 1, 4) == 1 && tunedOctave(oct, 127, 4) == 1 && tunedOctave(oct, 114, 4) == 4, "Octave pairs: listed programs take the octave, others keep the default");
+    parseTunerOctaves("114|6,bad,1|2|3,114|5,7|-1", oct);
+    CHECK(tunedOctave(oct, 114, 4) == 5 && tunedOctave(oct, 7, 2) == 2 && tunedOctave(oct, 1, 4) == 1, "Later pairs win; -1 = the default; a pair must have exactly two parts");
     NoteState s;
     s.anims.push_back({3, 4, 4, -1});
     s.anims.push_back({5, 6, 3, 1});
@@ -289,6 +307,21 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.startPlaytest(168, 120);
         for (int i = 0; i < 60; ++i) v.tick();
         CHECK(!v.notes().log.empty() && v.notes().log[0].kind == NoteKind::Marimba && v.notes().log[0].program == note::kMarimba, "Marimba Block: always the Marimba, the Tuner does not change it");
+
+        // N-5: no Tuner instrument -> the hitter's (Mario 7001 -> 114 Steel Drums); a 2.1 Tuner "Octave" moves its octave [C].
+        v.newLevel("notehitter");
+        v.editTile(10, 11, 168);
+        v.startPlaytest(168, 120);
+        for (int i = 0; i < 60; ++i) v.tick();
+        CHECK(!v.notes().log.empty() && v.notes().log[0].program == 114 && v.notes().log[0].key == noteKey(v.level().heightTiles, 11, false),
+              "Music Block with no Tuner: Mario plays Steel Drums (114), small octave 4 (2.1 FUN_005578b0)");
+        v.newLevel("noteoctave");
+        put(v, "EventObject", {{"Type", 6061}, {"X", 400.0}, {"Y", 208.0}, {"Octave", "114|6"}});  // right of the block: stage-wide
+        v.editTile(10, 11, 168);
+        v.startPlaytest(168, 120);
+        for (int i = 0; i < 60; ++i) v.tick();
+        CHECK(!v.notes().log.empty() && v.notes().log[0].program == 114 && v.notes().log[0].key == noteKeyAt(v.level().heightTiles, 11, 6),
+              "A 2.1 Tuner \"Octave\" 114|6 puts Mario's notes in octave 6, for every block in the stage");
 
         // Every style (Anthony: "the right sounds in all the themes, and they work correctly"): Note 4, Music 168, Marimba 256,
         // on land and under water. Landing hits it and bounces Mario 40+ px, a jump from below hits it, the Note Block's

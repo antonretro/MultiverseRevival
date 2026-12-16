@@ -1433,7 +1433,9 @@ private:
     void tickDeathGhosts();
     void drawDeathGhosts(int cx, int cy);
     void poundCrates(float l, float t, float r, float b);  // message 0x48 (ground pound) to the crates in this box
-    void hitBlock(int tx, int ty, bool byShell = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
+    // byShell: a sliding shell's side hit (breaks bricks at any Mario size). hitterType: the map type of what hit it (picks a
+    // Music Block's instrument, N-5; 7001 = the player, and the default where the caller does not know).
+    void hitBlock(int tx, int ty, bool byShell = false, int hitterType = 7001);
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
     bool pressOnOff();  // swaps every 178/179 and 182/183 tile when the switch is idle; false if busy
     void updateOnOff();  // busy timer and the 6062 button landing check
@@ -1736,7 +1738,7 @@ private:
     NoteState notes_;
     void spawnNotes();
     void updateNotes();                         // after updateBatch2: landing bounce and side bumps
-    void noteHit(int tx, int ty, int dir);
+    void noteHit(int tx, int ty, int dir, int hitterType = 7001);
     void bounceEnemies();  // enemies standing on a note block hop (LevelViewerNotes.cpp)      // dir: -1 from below, 0 side, +1 landed on
 public:
     const NoteState& notes() const { return notes_; }
