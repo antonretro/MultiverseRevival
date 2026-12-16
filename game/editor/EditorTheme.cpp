@@ -344,12 +344,13 @@ void Editor::openThemeMenu() {
     const std::string cur = shown.first;
     themeExp_ = !themeExpList_.empty() && std::find(themeExpList_.begin(), themeExpList_.end(), cur) != themeExpList_.end();
     themeStyles_ = themeExp_ ? themeExpList_ : themeMain_;
-    if (themeStyles_.empty()) { toast("No game styles found"); return; }
+    if (themeStyles_.empty() && missingRows() == 0) { toast("No game styles found"); return; }
+    if (themeStyles_.empty()) missingSel_ = 0;  // nothing installed on this tab: the first offered style has the focus
     auto it = std::find(themeStyles_.begin(), themeStyles_.end(), cur);
     themeStyle_ = it == themeStyles_.end() ? 0 : static_cast<int>(it - themeStyles_.begin());
     themeCard_ = themeScroll_ = 0;
     styleScroll_ = std::max(0, themeStyle_ - 3);
-    themeGrid_ = true;
+    themeGrid_ = !themeStyles_.empty();  // nothing installed: the list (the offered styles) has the focus
     // cacheValid_, styleHashes_ and the made pictures live for the whole run (the data does not change while playing):
     // a second open is instant.
     previewQueue_.clear();
@@ -367,6 +368,22 @@ void Editor::openThemeMenu() {
     drawnSinceRender_ = false;
     mode_ = Mode::Theme;
     playSE(MenuSound::Confirm);
+}
+
+void Editor::packDownloadsDone() {
+    missingAsked_.clear();  // ok or failed: nothing says "Downloading..." any more (a failure has its own toast)
+    if (mode_ != Mode::Theme || !missingList_ || !modern()) return;
+    // The group is a snapshot from the open: read it again, the focus kept on the same style where it is still listed
+    // (an installed pack now says "Installed - restart to use"; one that could be used at once is gone from the group).
+    const std::string was = missingSel_ >= 0 && missingSel_ < static_cast<int>(themeMissing_.size())
+                                ? themeMissing_[static_cast<size_t>(missingSel_)].style : std::string();
+    themeMissing_ = missingList_();
+    if (missingSel_ < 0) return;
+    auto it = std::find_if(themeMissing_.begin(), themeMissing_.end(), [&](const MissingStyle& m) { return m.style == was; });
+    if (it != themeMissing_.end()) missingSel_ = static_cast<int>(it - themeMissing_.begin());
+    else if (!themeMissing_.empty()) missingSel_ = std::min(missingSel_, static_cast<int>(themeMissing_.size()) - 1);
+    else if (!themeStyles_.empty()) { missingSel_ = -1; themeGrid_ = false; }
+    else closeThemeMenu();  // nothing left to show
 }
 
 void Editor::setThemeTab(bool experimental) {
@@ -1012,8 +1029,10 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
     auto getMissing = [&] {  // the Download button / A on a not-installed row: the pack (and what it requires) downloads
         if (missingSel_ < 0 || missingSel_ >= nMissing) return;
         const MissingStyle& m = themeMissing_[static_cast<size_t>(missingSel_)];
-        if (!getPack_ || !missingAsked_.insert(m.packId).second) return;
-        getPack_(m.packId);
+        if (!getPack_ || m.restart || missingAsked_.count(m.packId)) return;
+        // Marked only once it really started (review): with another download running the row stays offered, to retry.
+        if (!getPack_(m.packId)) return;
+        missingAsked_.insert(m.packId);
         playSE(MenuSound::Confirm);
     };
     if (e.type == SDL_MOUSEWHEEL) {  // the list under the mouse scrolls (else the one with the focus)
@@ -1082,8 +1101,8 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
     if (missingSel_ >= 0) {  // a not-installed row has the focus: up / down walk the group, A downloads
         switch (e.key.keysym.sym) {
             case SDLK_UP:
-                if (missingSel_ == 0) pickStyle(nStyles - 1);
-                else selectMissing(missingSel_ - 1);
+                if (missingSel_ > 0) selectMissing(missingSel_ - 1);
+                else if (nStyles > 0) pickStyle(nStyles - 1);  // no installed style above: the cursor stays on the first row
                 return;
             case SDLK_DOWN: selectMissing(missingSel_ + 1); return;
             case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_z: case SDLK_SPACE: getMissing(); return;
@@ -1395,6 +1414,26 @@ void Editor::drawThemeKit() {
     // --- styles: picture, short code, full name ---
     const int visible = l.styles.h / kStyleRow;
     const int nInstalled = static_cast<int>(themeStyles_.size()), nRows = nInstalled + missingRows();
+    // Not-installed rows: the pack's own title and its server picture (Theme Packs' cache), else the style name / a cloud.
+    auto missingName = [](const MissingStyle& m) { return m.title.empty() ? StyleCatalog::displayName(m.style) : m.title; };
+    auto missingIcon = [&](const MissingStyle& m) -> SDL_Texture* {
+        if (m.iconPath.empty()) return nullptr;
+        auto it = missingIcons_.find(m.iconPath);
+        if (it == missingIcons_.end()) it = missingIcons_.emplace(m.iconPath, IMG_LoadTexture(r_, m.iconPath.c_str())).first;
+        return it->second;
+    };
+    auto drawMissingIcon = [&](const MissingStyle& m, kit::FRect box, kit::Argb cloud, float cloudSize) {
+        if (SDL_Texture* tex = missingIcon(m)) {
+            int tw = 0, th = 0;
+            SDL_QueryTexture(tex, nullptr, nullptr, &tw, &th);
+            const float s = std::min(box.w / std::max(1, tw), box.h / std::max(1, th));
+            const SDL_FRect d{box.x + (box.w - tw * s) / 2, box.y + (box.h - th * s) / 2, tw * s, th * s};
+            SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);  // server icons are pixel art
+            SDL_RenderCopyF(r_, tex, nullptr, &d);
+        } else {
+            kit::icon(r_, kit::Icon::Cloud, box.x + box.w / 2, box.y + box.h / 2, cloudSize, cloud, true);
+        }
+    };
     for (int i = 0; i < visible && styleScroll_ + i < nRows; ++i) {
         const int si = styleScroll_ + i;
         const float y = static_cast<float>(l.styles.y + i * kStyleRow);
@@ -1411,12 +1450,13 @@ void Editor::drawThemeKit() {
             if (f) kit::roundFill(r_, row, kit::rCard, K.accent);
             else if (hot) kit::roundFill(r_, row, kit::rCard, kit::withAlpha(K.hover, 0.6f));
             const kit::Argb on = f ? K.accentText : K.textDim, dim = f ? kit::withAlpha(K.accentText, 0.8f) : K.textDim;
-            kit::icon(r_, kit::Icon::Cloud, row.x + 21.0f, y + row.h / 2.0f, 8, f ? K.accentText : K.textDim, true);
+            drawMissingIcon(m, {row.x + 4, y + 2, 34.0f, row.h - 4}, f ? K.accentText : K.textDim, 8);
             const float tx = row.x + 43.0f, textW = row.x + row.w - tx - 3;
-            kit::text(r_, kit::fit(StyleCatalog::displayName(m.style), kTxt, textW, kit::Weight::Bold), tx, y + 2.5f, kTxt, on, kit::Align::Left,
-                      kit::Weight::Bold);
-            const std::string sub = missingAsked_.count(m.packId) ? std::string("Downloading...")
-                                    : !m.size.empty() ? "Theme Pack - " + m.size : std::string("Theme Pack");
+            kit::text(r_, kit::fit(missingName(m), kTxt, textW, kit::Weight::Bold), tx, y + 2.5f, kTxt, on, kit::Align::Left, kit::Weight::Bold);
+            const std::string sub = m.restart                       ? std::string("Installed - restart to use")
+                                    : missingAsked_.count(m.packId) ? std::string("Downloading...")
+                                    : !m.size.empty()               ? "Theme Pack - " + m.size
+                                                                    : std::string("Theme Pack");
             kit::text(r_, kit::fit(sub, kTiny, textW), tx, y + 11.5f, kTiny, dim);
             continue;
         }
@@ -1473,11 +1513,13 @@ void Editor::drawThemeKit() {
         const MissingStyle& m = themeMissing_[static_cast<size_t>(missingSel_)];
         const float cx = l.grid.x + l.grid.w / 2.0f, cy = l.grid.y + l.grid.h / 2.0f;
         const bool asked = missingAsked_.count(m.packId) > 0;
-        kit::icon(r_, kit::Icon::Cloud, cx, cy - 34.0f, 14, K.accent, true);
-        kit::textMid(r_, StyleCatalog::displayName(m.style), cx, cy - 24.0f, 14, kTxt, K.text, kit::Align::Center, kit::Weight::Bold);
-        kit::textMid(r_, asked ? "Downloading... a message says when it is ready." : "Not installed. It is a free Theme Pack.", cx, cy - 10.0f, 12,
-                     kTiny, K.textDim, kit::Align::Center);
-        if (!asked) {
+        drawMissingIcon(m, {cx - 32.0f, cy - 78.0f, 64.0f, 48.0f}, K.accent, 14);
+        kit::textMid(r_, missingName(m), cx, cy - 24.0f, 14, kTxt, K.text, kit::Align::Center, kit::Weight::Bold);
+        const char* line = m.restart ? "Installed. Restart the game to use it."
+                           : asked   ? "Downloading... a message says when it is ready."
+                                     : "Not installed. It is a free Theme Pack.";
+        kit::textMid(r_, line, cx, cy - 10.0f, 12, kTiny, K.textDim, kit::Align::Center);
+        if (!asked && !m.restart) {
             const kit::FRect b = FR(l.getButton());
             kit::Interact st;
             st.hover = b.contains(mx, my);

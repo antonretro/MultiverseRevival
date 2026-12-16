@@ -147,11 +147,17 @@ public:
     struct MissingStyle {
         std::string style, packId;  // the style's name, the pack that carries it (MarioCore for SMB)
         std::string size;           // the whole download, its requires included ("90.4 MB"; "" = not known)
+        std::string title;          // the pack's own title from the list ("Creeper's NSMBU"; "" = the style's name)
+        std::string iconPath;       // the pack's server picture as Theme Packs cached it ("" = none yet: a cloud)
+        bool restart = false;       // installed this run, but its data folder is read only from the next start
     };
-    void setNotInstalledHooks(std::function<std::vector<MissingStyle>()> list, std::function<void(const std::string&)> get) {
+    // `get` returns false when the download could not start (another one running): the row stays offered.
+    void setNotInstalledHooks(std::function<std::vector<MissingStyle>()> list, std::function<bool(const std::string&)> get) {
         missingList_ = std::move(list);
         getPack_ = std::move(get);
     }
+    // A download batch ended (ok or failed): the picker's rows stop saying "Downloading..." and the group is read again.
+    void packDownloadsDone();
     bool switchEffectRunning() const { return fxTicks_ > 0; }
 
     // --- the D7 shell (EditorShell.cpp): dockable panels, Mario Maker hotbar, Minecraft inventory, popover ---
@@ -1082,7 +1088,8 @@ private:
     std::function<void(const std::string&, const std::string&)> uploadHook_;
     std::function<void()> morePacks_;  // setMorePacksHook
     std::function<std::vector<MissingStyle>()> missingList_;   // setNotInstalledHooks
-    std::function<void(const std::string&)> getPack_;
+    std::function<bool(const std::string&)> getPack_;
+    std::map<std::string, SDL_Texture*> missingIcons_;  // iconPath -> picture (nullptr = could not load); freed in ~Editor
     std::vector<MissingStyle> themeMissing_;  // the "Not installed" group (Styles tab, kit look), from missingList_ at open
     int missingSel_ = -1;                     // the focused not-installed row (-1 = an installed style has the focus)
     std::set<std::string> missingAsked_;      // packs whose download was started from the picker (the panel says so)

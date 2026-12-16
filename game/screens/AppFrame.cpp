@@ -118,6 +118,9 @@ void AppContext::tick() {
                 msg += " It is ready to use.";
             if (d.ok) msg += mountPacksAwaitingNeeds();  // a style installed from a file that waited for Mario Core
             gameToasts.push(msg, !d.ok);
+            // The editor's style picker: rows stop saying "Downloading..." and its "Not installed" group is read again
+            // (ok: installed / restart to use; failed: offered again, the toast above says why).
+            if (editor) editor->packDownloadsDone();
         }
     }
     tickPackFileJobs();  // .mvrpack installs on the worker, and files handed over by a second start

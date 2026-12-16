@@ -293,23 +293,39 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
             const std::vector<fs::path> dirs = mvr::packs::themePacksDirs();
             mvr::packs::PackList list;
             if (dirs.empty() || !mvr::packs::cachedPackList(dirs.front() / ".list", list)) return out;
+            const fs::path icons = dirs.front() / ".list" / "icons";  // Theme Packs' picture cache (<id>-<version>.png)
             for (const mvr::packs::ListEntry& e : list.packs) {
                 if (e.kind != "style" && e.kind != "core") continue;
-                if (!missingPacks({e.id}).size()) continue;  // installed (it may wait for a restart to show)
-                for (const std::string& st : e.styles.empty() ? std::vector<std::string>{e.id} : e.styles) {
+                // Installed this run but its style not readable yet (a data folder the next start reads): still listed,
+                // as "Installed - restart to use" (review), so it never vanishes from both groups.
+                const bool installed = missingPacks({e.id}).empty();
+                const std::vector<std::string> styles = e.styles.empty() ? std::vector<std::string>{e.id} : e.styles;
+                for (const std::string& st : styles) {
                     if (!mvr::StyleCatalog::styleFolders(args.dataDirs, st).empty()) continue;
                     if (std::any_of(out.begin(), out.end(), [&](const mvr::Editor::MissingStyle& m) { return m.style == st; })) continue;
-                    const uint64_t bytes = packDownloadBytes(list, {e.id});
-                    out.push_back({st, e.id, bytes ? mvr::packs::sizeText(bytes) : std::string()});
+                    mvr::Editor::MissingStyle m;
+                    m.style = st;
+                    m.packId = e.id;
+                    m.restart = installed;
+                    if (const uint64_t bytes = installed ? 0 : packDownloadBytes(list, {e.id})) m.size = mvr::packs::sizeText(bytes);
+                    // The pack's own title for a one-style pack ("Creeper's NSMBU"); a core pack's style by its name
+                    // (MarioCore -> "Super Mario Bros.", not "Mario Core (shared sounds...)").
+                    m.title = styles.size() == 1 && e.kind == "style" && !e.name.empty() ? e.name : mvr::StyleCatalog::displayName(st);
+                    std::error_code ec;
+                    if (const fs::path ic = icons / (e.id + "-" + e.version + ".png"); fs::is_regular_file(ic, ec)) m.iconPath = ic.string();
+                    out.push_back(std::move(m));
                 }
             }
-            std::sort(out.begin(), out.end(), [](const mvr::Editor::MissingStyle& a, const mvr::Editor::MissingStyle& b) {
-                return mvr::StyleCatalog::displayName(a.style) < mvr::StyleCatalog::displayName(b.style);
-            });
+            std::sort(out.begin(), out.end(), [](const mvr::Editor::MissingStyle& a, const mvr::Editor::MissingStyle& b) { return a.title < b.title; });
             return out;
         },
         [this](const std::string& packId) {  // the player pressed Download: the pack and its requires (PackFetch order)
-            if (packFetch.start({packId})) editor->showMessage("Downloading... a message says when it is ready.");
+            if (packFetch.start({packId})) {
+                editor->showMessage("Downloading... a message says when it is ready.");
+                return true;
+            }
+            editor->showMessage("Another download is running. Try again when it is done.");
+            return false;
         });
     editor->setUploadHook([this, saveDir = saveDir](const std::string& levelKey, const std::string& code) {
         const std::string path = (fs::path(saveDir) / levelKey).string();
