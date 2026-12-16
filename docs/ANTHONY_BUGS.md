@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 59** (target 0) · open 16 · needs-repro 23 · fixed-unshipped 20 · proof-owed 0 · proven 72 (not counted) · updated 2026-12-16
+**Open: 58** (target 0) · open 16 · needs-repro 22 · fixed-unshipped 20 · proof-owed 0 · proven 73 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -79,7 +79,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | needs-repro | ui | 12-16 proof pass: no Talking Flower picture ships (searched built-in levels + resources); a picture NPC whose picture is missing shows neoarc's sprite; needs the online level |
 | A-61 | Music block sound bad in SMB1 (d8031587) | Anthony | needs-repro | play | 2 approaches (theme with no music; subtracting Overworld.ogg) could not isolate the SMB notes from the stage music: E:/mvr_tmp/b65/proof_b6/proof/A-61_note_match.txt (best SMB<->SMW note match 0.2-0.45). Needs a stage with no music (a silent BGM option) or a Demo 2.1 recording of the same notes to compare the sound font |
 | A-86 | Crash: json type_error.306 loading themes (63dae741) | Anthony | needs-repro | ui | 2 approaches: a test style folder with no ThemeSettings (E:/mvr_tmp/b65/proof_b6/xroot) played, edited, F5 and the theme picker opened, no crash (E:/mvr_tmp/b65/proof_b6/proof/A-86_picker_no_crash_nosettings_folder.png), but Beta 6 skips such folders (level falls back to SMB, picker does not list it), so the crash line is never reached from data. Needs the theme Anthony had in build 7 |
-| A-91 | SMB1 hill backdrops smear vertical lines up from the hilltops on some stages | Anthony | needs-repro | draw | E:/mvr_tmp/b65/proof_b6/proof/A-91_notes.txt + A-91_no_smear_4_themes.png: two approaches clean (tall SMB stages at 4x: Overworld/Athletic/Snow; then the only SMB layers the sky top-row stretch could smear: Autumn/Desert/PipeLand). Needs the stage he saw it on |
 | GH-32 | Level lists: hovering during the start transition launches the wrong level: input dropped while fx blocks input (d07dca03) | GitHub, Anthony | fixed-unshipped | ui | no shot possible (transition) |
 | GH-39 | Skewer: draw order + stops at tiles: crate box 1c65673c, stops at solid / breaks bricks 07a35c75 + 0a72386f (hidden blocks pass, 2.1) | GitHub | fixed-unshipped | draw, play | P65/play/skewer_crate.png, P65/draw/proof (39) |
 | D-1 | Android: in-game bug report button does nothing (AabanM): zip copied to Download/MultiverseRevival (1cc00512, ReportBridge) | Discord | fixed-unshipped | ui | needs an APK build + shot |
@@ -172,6 +171,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | G-22 | Blurry cards, green lines on cards | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-22_cards_numbers.txt + G-22_cards_zoom_SMW.png / G-22_cards_SMW.png / G-22_cards_SMB3.png: real 4x window, stage intro with 14 ability cards: hard pixel edges (57-63 colours in the card row), 0 columns/rows of green line (installed Beta 6, build 2318) |
 | G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-24_challenge_game_over.txt + G-24_challenge_game_over.png: a real Challenge run from the title to its game over: GAME OVER with Continue / Back to Challenge / Main menu (installed Beta 6, build 2318) |
 | A-135 | Hitbox overlay not smooth at 120/144 Hz (use the sprite's interpolated position) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-135_box_vs_sprite.txt + A-135_box_on_sprite_frames.png: fix 2d9590a8 is in Beta 6; uncapped frame rate, every presented frame dumped while walking: hurt box sits 4 screen px from the sprite-placed box in all 63 frames, frame-to-frame steps 1/5/11/13 px (in-between-tick positions) (installed Beta 6, build 2318) |
+| A-91 | SMB1 hill backdrops smear vertical lines up from the hilltops on some stages | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-91_notes.txt + A-91_no_smear_4_themes.png: fixed by 534e8e23 (backdrop top-row stretch only for a one-colour sky, in Beta 6); tall SMB stages at 4x in 7 themes, including the 3 hill layers the old stretch smeared (Autumn/Desert/PipeLand): clean sky above every hill (installed Beta 6, build 2318) |
 
 ## Not counted: features, 1.x, decisions, not bugs
 
