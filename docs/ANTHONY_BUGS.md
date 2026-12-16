@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 101** (target 0) · open 16 · needs-repro 22 · fixed-unshipped 20 · proof-owed 43 · proven 29 (not counted) · updated 2026-12-16
+**Open: 99** (target 0) · open 16 · needs-repro 20 · fixed-unshipped 20 · proof-owed 43 · proven 31 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -32,6 +32,10 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 - P65 = E:/mvr_tmp/b65 (play/, draw/, ui/ shots).
 - NOTES = side-session-notes/local_d7af378e-d8c9-4f88-8f0d-c572ef21fd6b.
 - Owners: play / draw / ui = the Beta 6.5 workers; coord = bugfix coordinator; Anthony = waiting on him.
+
+**Asks for Anthony (from the proof pass)**
+- G-16 Thwomp Caves camera: on the installed Beta 6 the camera follows through the first area and into the pipe cave. Where does it freeze for you (which area, or a screenshot), and with which character?
+- A-96 Talking Flower plate: which level has the Talking Flower (name or Discord link)? No Talking Flower picture ships with the game, so it can't be tested without that level.
 
 | ID | Bug | Source | Status | Owner | Proof |
 |---|---|---|---|---|---|
@@ -70,8 +74,6 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-100 | Kamek spawns where another enemy should be (title-screen attract; note the stage name next time) | Anthony | needs-repro | Anthony | — |
 | A-149 | SMB1 Reimagined: Luigi drawn inside the lower ledge mid-jump | Anthony | needs-repro | play | E:/mvr_tmp/treevalley/anthony.png (his shot) |
 | G-16 | Camera froze in Thwomp Caves | Anthony | needs-repro | play | 12-16 proof pass: camera followed Mario through the first area and into the pipe cave on the installed build (E:/mvr_tmp/b65/proof_b6/proof/G-16_thwomp_caves_camera_follows.png); no freeze seen; where did it freeze? |
-| A-75 | Two Galoombas where one should be, Pebble Path (50e76891) | Anthony | needs-repro | play | 12-16 proof pass: online level "Pebble Path" is not on disk (searched E: + install); earlier file check found no duplicate Galoombas; needs his file or steps |
-| A-81 | "1-1 but you are actually a turtle!" plays wrong (48d4fc24 JumpStyle 7) | Anthony | needs-repro | play | 12-16 proof pass: his online "1-1 but you are actually a turtle!" is not on disk; the built-in "turtle (auto don't move)" demo is a different level; needs his file |
 | A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | needs-repro | ui | 12-16 proof pass: no Talking Flower picture ships (searched built-in levels + resources); a picture NPC whose picture is missing shows neoarc's sprite; needs the online level |
 | GH-32 | Level lists: hovering during the start transition launches the wrong level: input dropped while fx blocks input (d07dca03) | GitHub, Anthony | fixed-unshipped | ui | no shot possible (transition) |
 | GH-39 | Skewer: draw order + stops at tiles: crate box 1c65673c, stops at solid / breaks bricks 07a35c75 + 0a72386f (hidden blocks pass, 2.1) | GitHub | fixed-unshipped | draw, play | P65/play/skewer_crate.png, P65/draw/proof (39) |
@@ -165,6 +167,8 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
 | A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
 | A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| A-75 | Two Galoombas where one should be, Pebble Path (50e76891) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-75_pebble_path_no_duplicates.png + A-75_runtime_enemy_count.txt (level copy from E:/mvr_tmp/parity/levels/discord: 24 Galoombas in the file = 24 at run time; the only pair is the author's own stack at x 7984) (installed Beta 6, build 2318) |
+| A-81 | "1-1 but you are actually a turtle!" plays wrong (48d4fc24 JumpStyle 7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-81_turtle_level_plays.png (Discord archive copy: the Koopa follows the hidden Mario, hops when he jumps, drops its wings; 2.1 side-by-side not done) (installed Beta 6, build 2318) |
 
 ## Not counted: features, 1.x, decisions, not bugs
 
