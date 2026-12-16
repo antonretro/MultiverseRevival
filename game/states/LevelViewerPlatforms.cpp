@@ -21,26 +21,30 @@ bool LevelViewer::isPlatformObject(const std::string& group, int type) {
 }
 
 // The cells of one 1021 / 1016 / 1027 / 1019 / 1013 object (no side effects; buildStructures' pipe pre-pass reads them too).
-std::vector<PlatformCell> LevelViewer::platformCellsOf(const nlohmann::json& o) const {
+std::vector<PlatformCell> LevelViewer::platformCellsOf(const nlohmann::json& o, bool blankGrid) const {
     const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0);
-    auto tileAt = [this](int tx, int ty) { return tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ? 0 : static_cast<int>(level_.tileAt(tx, ty)); };
+    auto tileAt = [this, blankGrid](int tx, int ty) {
+        if (blankGrid) return 0;  // icon: the same cells whatever level is open
+        return tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ? 0 : static_cast<int>(level_.tileAt(tx, ty));
+    };
+    const int stageH = blankGrid ? 16 : level_.heightTiles;
     auto num = [&o](const char* key, int def) {
         auto f = o.find(key);
         return f != o.end() && f->is_number() ? static_cast<int>(f->get<double>()) : def;
     };
     std::vector<PlatformCell> cells;
-    if (type == 1021) cells = semiSolidCells(x, y, num("Width", 3), num("Height", 0), num("SubType", kSemiDefaultSubType), o.value("IsBodyPartOnly", false), level_.heightTiles, tileAt);
+    if (type == 1021) cells = semiSolidCells(x, y, num("Width", 3), num("Height", 0), num("SubType", kSemiDefaultSubType), o.value("IsBodyPartOnly", false), stageH, tileAt);
     else if (type == 1016) cells = riverBridgeCells(x, y, num("Width", -1), tileAt);
     else if (type == 1027) cells = solidCells(x, y, num("Width", 3), num("Height", 3), num("SubType", 0), tileAt);
-    else if (type == 1019) cells = mushroomIslandCells(x, y, num("Width", 3), num("SubType", 0), level_.heightTiles, tileAt, num("Height", 0));
-    else if (type == 1013) cells = islandCells(x, y, num("Width", 3), level_.heightTiles, tileAt, num("Height", 0));
+    else if (type == 1019) cells = mushroomIslandCells(x, y, num("Width", 3), num("SubType", 0), stageH, tileAt, num("Height", 0));
+    else if (type == 1013) cells = islandCells(x, y, num("Width", 3), stageH, tileAt, num("Height", 0));
     return cells;
 }
 
 std::vector<PlatformCell> LevelViewer::platformIconCells(int type) const {
     if (!isPlatformObject("MapObject", type)) return {};
     const nlohmann::json o = {{"Type", type}, {"X", 0}, {"Y", 0}, {"Width", 3}, {"Height", 2}};
-    return platformCellsOf(o);
+    return platformCellsOf(o, true);  // a blank grid: this level's tiles at (0,0) must not change the icon
 }
 
 // Writes the tiles of one 1021 / 1016 / 1027 / 1019 / 1013 object: drawn like the pipes; Solid cells block, Semi cells are one-way floors.

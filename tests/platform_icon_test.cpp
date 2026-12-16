@@ -2,7 +2,8 @@
 // editor palette; the icon is the correct art). For each style and each platform type of the palette's Platforms group
 // (1027 Solid, 1021 Semi Solid, 1013 Island, 1019 Mushroom Island, 6003 Lift, 6010 Sky Lift, 1016 River Bridge, 6005 Boss
 // Bridge) the object is placed alone in a blank stage, played for a few ticks and rendered; the pixels it adds to the
-// frame are the art the game draws. They are checked against the DesignPalette icon the editor shows for that type:
+// frame are the art the game draws. They are checked against the icon the editor shows for that type (the DesignPalette
+// cell; for Island / Mushroom Island the platform's own tiles, cellIcon below):
 //   - colours: most of the drawn pixels have a colour the icon has, and most of the icon's pixels a colour that was drawn
 //     (a wrong texture, e.g. brick for a tree top, fails this)
 //   - shape: each 8x8 piece of the icon that is fully opaque is found, pixel for pixel, in the drawn art (the icons are
@@ -32,6 +33,7 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/Vfs.h"
 #include "engine/render/TexturePrefetch.h"
+#include "game/objects/Platforms.h"
 #include "game/states/LevelViewer.h"
 
 namespace fs = std::filesystem;
@@ -147,6 +149,40 @@ bool frameIcon(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, int type, I
     SDL_SetRenderTarget(r, nullptr);
     return true;
 }
+// Island 1013 / Mushroom Island 1019 (Beta 6.5 row 154): the editor's icon is the platform's own tiles from the level's
+// sheet (EditorDock.cpp: LevelViewer::platformIconCells, a 3 x 2 sample on a blank grid), not the DesignPalette cell.
+// Drawn here the same way at 1x and read back; false when the style gives no cells (the palette cell is the fallback).
+bool cellIcon(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, int type, Img& out) {
+    const std::vector<PlatformCell> cells = v.platformIconCells(type);
+    if (cells.empty()) return false;
+    int x0 = cells[0].tx, x1 = x0, y0 = cells[0].ty, y1 = y0;
+    for (const PlatformCell& c : cells) {
+        x0 = std::min(x0, c.tx); x1 = std::max(x1, c.tx);
+        y0 = std::min(y0, c.ty); y1 = std::max(y1, c.ty);
+    }
+    const int w = (x1 - x0 + 1) * 16, h = (y1 - y0 + 1) * 16;
+    if (w > kW || h > kH) return false;
+    SDL_SetRenderTarget(r, target);
+    SDL_RenderSetViewport(r, nullptr);
+    SDL_RenderSetClipRect(r, nullptr);
+    SDL_RenderSetScale(r, 1.0f, 1.0f);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+    SDL_RenderClear(r);
+    bool any = false;
+    for (const PlatformCell& c : cells)
+        if (c.tile > 0) any = v.drawTile(static_cast<uint16_t>(c.tile), (c.tx - x0) * 16, (c.ty - y0) * 16) || any;
+    if (any) {
+        const SDL_Rect box{0, 0, w, h};
+        out.w = w;
+        out.h = h;
+        out.px.resize(static_cast<size_t>(w) * h);
+        SDL_RenderReadPixels(r, &box, SDL_PIXELFORMAT_ARGB8888, out.px.data(), w * 4);
+    }
+    SDL_SetRenderTarget(r, nullptr);
+    return any;
+}
+
 const Kind kKinds[] = {
     {1027, "Solid", 195, "MapObject"},      {1021, "Semi Solid", 27, "MapObject"},  {1013, "Island", 19, "MapObject"},
     {1019, "Mushroom Island", 25, "MapObject"}, {6003, "Lift", 89, "EventObject"},  {6010, "Sky Lift", 90, "EventObject"},
@@ -448,6 +484,7 @@ int main(int argc, char** argv) {
     std::string outDir, stylesArg = "SMB,SMB3,SMW,NSMB", levelPart;
     std::vector<std::string> files;  // --file: level files shot like --level (Anthony's challenge level)
     bool wornShots = false;
+    bool hudOutlines = false;  // --hud-outlines: print every style's HUD word outline colour (row 160 proof) and stop
     std::set<int> shotTypes;  // --worn: the Pumpkin / Buzzy / Spiny helmet worn by small and big Mario (with --out)
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -460,6 +497,7 @@ int main(int argc, char** argv) {
             for (std::string t; std::getline(ss, t, ',');) shotTypes.insert(std::atoi(t.c_str()));
         }
         else if (a == "--worn") wornShots = true;
+        else if (a == "--hud-outlines") hudOutlines = true;
         else dirs.push_back(a);
     }
     std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -526,10 +564,24 @@ int main(int argc, char** argv) {
             }
     }
     std::vector<std::string> styles;
-    if (stylesArg == "all") styles = v.catalog().styles();
+    if (stylesArg == "all" || hudOutlines) styles = v.catalog().styles();
     else {
         std::stringstream ss(stylesArg);
         for (std::string s; std::getline(ss, s, ',');) styles.push_back(s);
+    }
+    if (hudOutlines) {  // row 160: only a style whose baked HUD digits have a coloured edge changes from black
+        int coloured = 0;
+        for (const std::string& style : styles) {
+            v.newLevel("HUD outline");
+            v.levelData()["GameTheme"] = style;
+            v.applySettings();
+            const unsigned o = v.hudLetterOutlineForTests();
+            const bool black = (o & 0xFFFFFFu) == 0;
+            coloured += !black;
+            std::printf("%-24s outline %08X%s\n", style.c_str(), o, black ? "" : "  <- coloured");
+        }
+        std::printf("\n%zu styles, %d with a coloured word outline\n", styles.size(), coloured);
+        styles.clear();
     }
     int checked = 0, failed = 0, skipped = 0;
     for (const std::string& style : styles) {
@@ -549,7 +601,9 @@ int main(int argc, char** argv) {
         const std::set<int> hidden = v.noArtTypes();
         for (const Kind& k : kKinds) {
             Img icon;
-            bool haveIcon = (k.icon < 0 ? frameIcon(r, target, v, k.type, icon) : paletteIcon(v, k.icon, icon)) && std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
+            const bool tileIcon = (k.type == 1013 || k.type == 1019) && cellIcon(r, target, v, k.type, icon);  // as the editor
+            bool haveIcon = (tileIcon || (k.icon < 0 ? frameIcon(r, target, v, k.type, icon) : paletteIcon(v, k.icon, icon))) &&
+                            std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
             if (hidden.count(k.type)) { std::printf("%-10s %-16s hidden in this style (no art)\n", style.c_str(), k.name); ++skipped; continue; }
             // A gizmo with a blank palette cell in this style is hidden from the palette (Mario Maker rule) and draws nothing.
             if (isGizmo(k.type) && !haveIcon) { std::printf("%-10s %-16s no palette icon in this style (hidden)\n", style.c_str(), k.name); ++skipped; continue; }
@@ -670,10 +724,10 @@ int main(int argc, char** argv) {
             // (8x8 blocks) or drawn at 2x (every 2nd pixel, 4x4 blocks).
             int blocks = 0, found = 0;
             for (int scale = 1; scale <= 2; ++scale) {
-                const int n = 8 / scale, size = 32 / scale;
+                const int n = 8 / scale, sizeX = icon.w / scale, sizeY = icon.h / scale;  // 32 x 32 cells; tile icons any size
                 int bl = 0, fo = 0;
-                for (int by = 0; by + n <= size; by += 2)
-                    for (int bx = 0; bx + n <= size; bx += 2) {
+                for (int by = 0; by + n <= sizeY; by += 2)
+                    for (int bx = 0; bx + n <= sizeX; bx += 2) {
                         bool opaque = true;
                         for (int y = 0; y < n && opaque; ++y)
                             for (int x = 0; x < n && opaque; ++x) opaque = A(icon.at((bx + x) * scale, (by + y) * scale)) == 255;

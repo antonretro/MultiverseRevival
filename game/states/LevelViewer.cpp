@@ -1792,7 +1792,10 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
         if (it.type() > 0 && !costume::isCostumeItem(it.type()) && fi0 >= 0) {
             if (const ESheet* is = itemSheet(it.type())) {
                 if (const SpriteAnimation* a = is->sheet.animation("Idle"); a && !a->frames.empty()) {
-                    const bool coin = it.kind() == Item::Kind::Coin || it.kind() == Item::Kind::BigCoin;
+                    // Stage clock + P-timer hold: StaticCoin 2001 (FUN_004ba690) and the Big Coins 2037-2039 (FUN_004c2c30)
+                    // only. The KeyCoin 2024 is a Kind::Coin too, but its FUN_004be6d0 never reads the P timer and runs on
+                    // its own +0xe8 with delay 4 [C] (#15 review).
+                    const bool coin = it.type() == 2001 || (it.type() >= 2037 && it.type() <= 2039);
                     const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : it.type() == 2001 ? 8 : 4;
                     const uint64_t n = a->frames.size();
                     const uint64_t clock = coin ? tick_ : static_cast<uint64_t>(std::max(0, it.age()));
@@ -4813,12 +4816,16 @@ const LevelViewer::ESheet* LevelViewer::itemSheet(int type) {
         {2049, "I_RottenMushroom"}, {2050, "I_MagicOrb"}, {2051, "I_3UP"}, {2052, "I_BubbleFlower"},
         {2800, "I_MysteryMushroom"},
     };
-    const char* key = nullptr;
-    for (const Name& n : kNames) if (n.type == type) { key = n.key; break; }
-    if (!key) return nullptr;
-    const std::string slot = std::string("#item:") + key;  // its own slot in sharedSheets_ (cleared on a style change)
+    // Its own slot in sharedSheets_ (cleared on a style change), keyed by type id: "#item:2001" stays inside std::string's
+    // small buffer, so the per-item, per-frame lookup allocates nothing (3DS); the name table is read only on a miss.
+    char slotBuf[16];
+    std::snprintf(slotBuf, sizeof slotBuf, "#item:%d", type);
+    const std::string slot(slotBuf);
     auto it = sharedSheets_.find(slot);
     if (it == sharedSheets_.end()) {
+        const char* key = nullptr;
+        for (const Name& n : kNames) if (n.type == type) { key = n.key; break; }
+        if (!key) return nullptr;
         ESheet es;
         for (const std::string& dir : itemSpriteDirs_) {
             if (!vfs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;

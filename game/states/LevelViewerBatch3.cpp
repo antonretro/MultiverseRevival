@@ -2282,6 +2282,8 @@ void LevelViewer::updateBatch3() {
         // are hit first (a brick / ? block / weak custom block breaks or gives its contents, as a shell's side hit: attack 7
         // there), and a solid tile left in the way stops the pillar against it with the slam (sound + pause). Only tiles past
         // the face's rest line count, so the wall it is mounted in never stops it. The tile kinds it may break are ours [I].
+    // Hidden blocks (id 3) are passed through on purpose: FUN_004975c0 switches on FUN_00599e90(tile), which puts 3 in the
+    // "return 0" group with empty space, so 2.1's skewer never reveals them [C] (#39 review).
         const bool thrusting = sk.state() == Skewer::State::Thrust;
         const int sdir = sk.direction();
         const float sgn = sdir == 0 || sdir == 3 ? 1.0f : -1.0f;  // Down / Right grow the face's coordinate
@@ -2309,8 +2311,10 @@ void LevelViewer::updateBatch3() {
         if (thrusting) {
             float along = 0, a0 = 0, a1 = 0;
             face(along, a0, a1);
-            const float next = along + sgn * (Skewer::kThrustStep - 0.01f);
-            if (beyondRest(next))
+            // The step this tick really takes: the last one is clamped at the full length, so probe no further than that.
+            const float step = std::min(Skewer::kThrustStep, sk.maxExtension() - sk.extension());
+            const float next = along + sgn * std::max(0.0f, step - 0.01f);
+            if (step > 0.0f && beyondRest(next))  // at full length there is nothing ahead to hit
                 for (float s = a0; s <= a1 + 0.01f; s += std::min(static_cast<float>(T), std::max(1.0f, a1 - s))) {
                     int tx = 0, ty = 0;
                     cellAt(next, s, tx, ty);

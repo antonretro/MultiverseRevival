@@ -394,6 +394,7 @@ public:
     void openStyleSample(const std::string& style, const std::string& theme = "") { loadPreviewStage(style, theme.empty() ? previewThemes(style).front() : theme); }  // theme: dev shots (MVR_SHOT_THEME)
     void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
     bool styleHasBanner(Hud::Banner b) const { return styleHud_.hasOwnBanner(b); }  // else ResultBanner draws letters
+    unsigned hudLetterOutlineForTests() const { return styleHud_.letterOutline(); }  // row 160: the words' outline colour
     // The HUD's bottom status bar height (HUD units) while renderHud draws one (SMB3 / SMA4 per-game look), else 0. The app
     // puts it in ScreenLayout::bottomBarUnits before each world pass, so the view ends above the bar (bug #114).
     int hudBottomBarUnits() const {
@@ -1704,7 +1705,8 @@ private:
     PlatformState plat_;
     static bool isPlatformObject(const std::string& group, int type);
     void addPlatformCells(const nlohmann::json& o);
-    std::vector<struct PlatformCell> platformCellsOf(const nlohmann::json& o) const;  // game/objects/Platforms.h, no side effects
+    // game/objects/Platforms.h, no side effects. blankGrid: against an empty 16-tall stage, not this level's tiles (icons).
+    std::vector<struct PlatformCell> platformCellsOf(const nlohmann::json& o, bool blankGrid = false) const;
     void spawnPlatforms();
     void updatePlatforms();  // after Mario's tick: lifts move, carry him and catch him from above
     void drawPlatforms(int cx, int cy);

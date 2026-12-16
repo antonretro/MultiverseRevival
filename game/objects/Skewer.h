@@ -27,6 +27,7 @@ public:
     float y() const { return y_; }
     int direction() const { return dir_; }
     float extension() const { return extension_; }
+    float maxExtension() const { return maxExtension_; }
     State state() const { return state_; }
 
     // The picture (Demo 2.1 vf55 FUN_00495bc0 @0x00495bc0 [C]): MapObject.sprite (the object-sheet slot "+0x4a4" shared with

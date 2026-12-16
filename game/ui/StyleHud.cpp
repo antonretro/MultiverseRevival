@@ -380,7 +380,7 @@ int StyleHud::pieceW(int frame) const {
 }
 
 void StyleHud::nums(SDL_Renderer* r, std::string_view s, int x, int y, int tick, unsigned argb) const {
-    hud().text(r, tex(), s, x, y, tick, mul(argb, tint_), pitch_);
+    hud().text(r, tex(), s, x, y, tick, mul(argb, tint_), pitch_, letterOutline_);  // same outline as label()
 }
 
 void StyleHud::label(SDL_Renderer* r, std::string_view s, int x, int y) const {
