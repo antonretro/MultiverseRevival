@@ -308,6 +308,17 @@ bool GamePad::handleEvent(const SDL_Event& e, std::vector<PadEvent>& out) {
         }
         case SDL_CONTROLLERDEVICEREMAPPED:
             return true;
+        case SDL_JOYDEVICEADDED: {
+            // N-16 (TV box): every joystick SDL sees, with whether it has a controller mapping. One without a mapping never
+            // becomes a pad here (no SDL_CONTROLLERDEVICEADDED), so its buttons do nothing: this line shows that case in logcat
+            // (Android, tag SDL/APP) and in the bug report's log ring.
+            char guid[33] = {};
+            SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(e.jdevice.which), guid, sizeof guid);
+            const char* name = SDL_JoystickNameForIndex(e.jdevice.which);
+            SDL_Log("GamePad: joystick added: %s, GUID %s, controller mapping: %s", name ? name : "?", guid,
+                    SDL_IsGameController(e.jdevice.which) ? "yes" : "NO (its buttons are not read)");
+            return false;  // not consumed: the controller event for it (if mapped) follows
+        }
         default:
             return false;
     }
