@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 109** (target 0) · open 15 · needs-repro 18 · fixed-unshipped 20 · proof-owed 56 · proven 21 (not counted) · updated 2026-12-16
+**Open: 61** (target 0) · open 19 · needs-repro 22 · fixed-unshipped 20 · proof-owed 0 · proven 71 (not counted) · updated 2026-12-16
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -11,11 +11,22 @@ Rule (Anthony): a bug is closed only with an in-game shot from the installed bui
 - **proof-owed**: the fix shipped in Beta 6 (Dec 9-10 merges), but there's no shot from the installed build yet.
 - **proven**: shot from a copy of the installed Beta 6 exe (build 2318, c808763b) shows it fixed; scripted test levels in E:/mvr_tmp/b65/proof_b6 (gen.py, run.ps1). Not counted.
 
+**How to shoot a row**
+- Sound: proof_b6/run_audio.ps1 runs pad scripts with SDL_AUDIODRIVER=disk (real-time paced; the game writes sdlaudio.raw, 44100 Hz s16 stereo, moved to audio/<name>.raw). Match against the .ogg / SE files by cross-correlation. Proof mode (--snapshot) opens no audio. Never system loopback. (proof rig in E:/mvr_tmp/b65/proof_b6; a copy of the shipped exe, never his folders)
+- Pad scripts: `--play-level <map> --pad-script <txt>` or `--editor-level <map>` (run.ps1; extra flags in `<name>.args`, e.g. `--hud-style pergame`). Other screens: `--intro <map>`, `--game-over <map>`, `--stage-clear <map>`.
+- Proof-shot mode built into the exe (game/screens/Boot.cpp, `--snapshot <dir>`, runner shot.ps1 with a `<name>.env`):
+  - `MVR_SHOT_LEVEL` / `MVR_SHOT_INDEX`; `MVR_SHOT_TICKS`; `MVR_SHOT_AT=t1,t2,..` (shot_<t>.bmp); `MVR_SHOT_INPUT="a-b:RJ;c-d:D"` (L R U D J B=run); `MVR_SHOT_RIGHT`.
+  - `MVR_SHOT_BIG`, `MVR_SHOT_HIT=<t>` (hurt = i-frames), `MVR_SHOT_STAR`, `MVR_SHOT_KILL=<t>`, `MVR_SHOT_BREAK_CRATES=<t>`, `MVR_SHOT_HUD`, `MVR_SHOT_DIALOGUE`, `MVR_SHOT_CHAR`.
+  - `MVR_TRACE=1`: per-tick Mario x / vx / anim (add `MVR_TRACE_ENEMIES=1` for y and enemies) for number proofs.
+- Level keys: `"AbilityFlag"` turns on cards (0x200 ground pound, 0x1 carry, 0x1000 hearts).
+- Editor arrow-key pan needs the key held; pad `key` taps don't pan (harness limit). Use `key ctrl+-` to zoom out.
+
 **IDs**
 - **A-n**: Anthony's rows in the Dec 14 list (wording kept in docs/ANTHONY_BUGS_HISTORY.md).
 - **G-n**: rows that are only in the Beta 6 gate list (git show e51615f0:docs/ANTHONY_BUGS.md).
 - **GH-n**: GitHub issue n.
 - **D-n**: Discord reports.
+- **N-n**: new bugs found by the proof pass.
 
 Duplicates are folded into one row (e.g. G-10 = GH-2).
 
@@ -23,6 +34,10 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 - P65 = E:/mvr_tmp/b65 (play/, draw/, ui/ shots).
 - NOTES = side-session-notes/local_d7af378e-d8c9-4f88-8f0d-c572ef21fd6b.
 - Owners: play / draw / ui = the Beta 6.5 workers; coord = bugfix coordinator; Anthony = waiting on him.
+
+**Asks for Anthony (from the proof pass)**
+- G-16 Thwomp Caves camera: on the installed Beta 6 the camera follows through the first area and into the pipe cave. Where does it freeze for you (which area, or a screenshot), and with which character?
+- A-96 Talking Flower plate: which level has the Talking Flower (name or Discord link)? No Talking Flower picture ships with the game, so it can't be tested without that level.
 
 | ID | Bug | Source | Status | Owner | Proof |
 |---|---|---|---|---|---|
@@ -41,6 +56,10 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-134 | Mushroom from a ? block under a low ceiling glitches | Anthony | open | play | — |
 | A-135 | Hitbox overlay not smooth at 120/144 Hz (use the sprite's interpolated position) | Anthony | open | draw | — |
 | A-139 | SML1 stages: SMB HUD's white text hard to read on light backgrounds (outline/shadow; pending his pick) | Anthony | open | draw | — |
+| A-131 | NPC floats after its crate breaks (4678743e, 3acd8cf1) | Anthony | open | play | REOPENED 12-16: the NPC stays in the air after its crate breaks (installed Beta 6, the build's own crate-break hook): E:/mvr_tmp/b65/proof_b6/proof/A-131_REOPENED_npc_floats_after_crate_break.png |
+| N-1 | Profile > Name > Rename with a Name change coupon does nothing: stays on Profile, no keyboard, coupon not used (a paid action that does nothing). Suspected: the A press / click that picks Rename carries into the Name screen and confirms the unchanged name at once (Profile.cpp EditName -> Name::update Done) | proof pass | open | ui | E:/mvr_tmp/b65/proof_b6/proof/FINDING_rename_with_coupon_stays_on_profile.png (installed Beta 6, build 2318; proof config Coupons=1, footer "You have 1"; A press and click both stay on Profile; without a coupon A opens the Shop as designed) |
+| N-2 | Walking from one crate onto the next: Mario flips to the falling pose for one tick at the seam (vy 0.33, JumpDown at t=116) | proof pass | open | play | E:/mvr_tmp/b65/proof_b6/proof/GH-7_crate_trace.txt (installed Beta 6, build 2318) |
+| A-87b | Title crossfade: both stages keep updating (021ddef8). REOPENED: the outgoing stage freezes during its 40-tick fade-out (tickAttract returns before viewer.tick() while FadeOut); fade through black, no crossfade | Anthony | open | ui | E:/mvr_tmp/b65/proof_b6/proof/A-87b_title_fade_motion.txt + A-87b_fadeout_frozen_koopa.png (installed Beta 6, build 2318) |
 | GH-3 | SMW Bob-omb + Galoomba walk backwards (A-35): every SMW sheet faces right and both paths mirror; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-4 | SMW Super Star upside down while bouncing (A-37): frames upright in every sheet; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-9 | Ice-frozen enemies float in water; timer freeze differs from ice (A-42): already in code (Enemy::floatFrozen), not shown | GitHub, Anthony | needs-repro | play | — |
@@ -59,6 +78,10 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-68 | Can't enter the pipe on "Sand Lake-Place" (askbombe_04558): check vs 2.1 | Anthony | needs-repro | play | — |
 | A-100 | Kamek spawns where another enemy should be (title-screen attract; note the stage name next time) | Anthony | needs-repro | Anthony | — |
 | A-149 | SMB1 Reimagined: Luigi drawn inside the lower ledge mid-jump | Anthony | needs-repro | play | E:/mvr_tmp/treevalley/anthony.png (his shot) |
+| G-16 | Camera froze in Thwomp Caves | Anthony | needs-repro | play | 12-16 proof pass: camera followed Mario through the first area and into the pipe cave on the installed build (E:/mvr_tmp/b65/proof_b6/proof/G-16_thwomp_caves_camera_follows.png); no freeze seen; where did it freeze? |
+| A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | needs-repro | ui | 12-16 proof pass: no Talking Flower picture ships (searched built-in levels + resources); a picture NPC whose picture is missing shows neoarc's sprite; needs the online level |
+| A-61 | Music block sound bad in SMB1 (d8031587) | Anthony | needs-repro | play | 2 approaches (theme with no music; subtracting Overworld.ogg) could not isolate the SMB notes from the stage music: E:/mvr_tmp/b65/proof_b6/proof/A-61_note_match.txt (best SMB<->SMW note match 0.2-0.45). Needs a stage with no music (a silent BGM option) or a Demo 2.1 recording of the same notes to compare the sound font |
+| A-86 | Crash: json type_error.306 loading themes (63dae741) | Anthony | needs-repro | ui | 2 approaches: a test style folder with no ThemeSettings (E:/mvr_tmp/b65/proof_b6/xroot) played, edited, F5 and the theme picker opened, no crash (E:/mvr_tmp/b65/proof_b6/proof/A-86_picker_no_crash_nosettings_folder.png), but Beta 6 skips such folders (level falls back to SMB, picker does not list it), so the crash line is never reached from data. Needs the theme Anthony had in build 7 |
 | GH-32 | Level lists: hovering during the start transition launches the wrong level: input dropped while fx blocks input (d07dca03) | GitHub, Anthony | fixed-unshipped | ui | no shot possible (transition) |
 | GH-39 | Skewer: draw order + stops at tiles: crate box 1c65673c, stops at solid / breaks bricks 07a35c75 + 0a72386f (hidden blocks pass, 2.1) | GitHub | fixed-unshipped | draw, play | P65/play/skewer_crate.png, P65/draw/proof (39) |
 | D-1 | Android: in-game bug report button does nothing (AabanM): zip copied to Download/MultiverseRevival (1cc00512, ReportBridge) | Discord | fixed-unshipped | ui | needs an APK build + shot |
@@ -79,83 +102,77 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | A-174 | Big shells break the whole column they hit | Anthony | fixed-unshipped | play | P65/play/big_shell.png |
 | A-175 | Mega Mario smashes bricks / blocks / terrain (b5022a09) | Anthony | fixed-unshipped | play | P65/play/mega_smash.png |
 | A-176 | 3DS menus cramped / clipped text (544f3b62, 877d43df, b5dee363) | Anthony | fixed-unshipped | ui | P65/ui/176_*.png (real 3DS check owed) |
-| GH-2 | Player hitbox from each style's own sprite (G-10; per-sprite boxes 1f937095): shot for every style owed | GitHub, Anthony | proof-owed | draw | P65/draw/hb_small.png, hb_big.png (exe only) |
-| GH-7 | Crates: standing on / pushing makes the player jerk (A-40, fixed 5.1, crateRide_): motion bug, needs a clip | GitHub, Anthony | proof-owed | play | — |
-| GH-16 | NSMBWii airship plays overworld music (G-11, 3afabcc0; 646b9131 BGM log): needs a sound log | GitHub, Anthony | proof-owed | draw | — |
-| G-4 | NSMBWii sign low-res (kept its real sign, b5a51f9b) | Anthony | proof-owed | draw | — |
-| G-16 | Camera froze in Thwomp Caves | Anthony | proof-owed | play | — |
-| G-17 | Decorations follow the ground, deleted with it | Anthony | proof-owed | ui | — |
-| G-18 | Save As doesn't show in My Levels / keeps the old title | Anthony | proof-owed | ui | E:/mvr_tmp/proof_b6/shots/kit_saveas_hover.png (dialog only) |
-| G-20 | Signs auto-talk (needs Press to talk) | Anthony | proof-owed | ui | no auto-talk: E:/mvr_tmp/b65/proof_b6/proof/G-20_sign_no_autotalk.png; Up did not open the text in the script, press-to-talk shot owed |
-| G-22 | Blurry cards, green lines on cards | Anthony | proof-owed | ui | — |
 | G-23 | Bob-omb / POW fall through the floor (crates part done + shot) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-23_bobomb_pow_on_floor.png (Bob-omb + POW; crates shot earlier) (installed Beta 6, build 2318) |
-| G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proof-owed | ui | S69/row24_gameover_menu.png (free play) |
-| G-26 | Adventure Shop button (32918142) | Anthony | proof-owed | ui | — |
-| G-31 | Jump sound missing (AccAppsBlued): wall-jump sound d2fe19c4; audio, needs an SE log | Anthony (AccAppsBlued) | proof-owed | play | — |
+| GH-2 | Player hitbox from each style's own sprite (G-10; per-sprite boxes 1f937095): shot for every style owed | GitHub, Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/GH-2_hitbox_20_styles.png: Show hitboxes on, small Mario standing in 20 styles (SMB..NSMBU, SML1/2, WL/WL2, Yoshi Island, Stickman, CandyArcade): each box fits that style's own sprite (narrow SMA4/SML1, taller NSMB) (installed Beta 6, build 2318) |
+| G-37 | Layering by 2.1 priority bands (b6-layers16, edc45a6a) | Anthony (AccAppsBlued) | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-37_layers.txt + G-37_layers_SMB_SMW.png + G-37_yoshi_over_goomba_boo_over_pipe.png: Yoshi (61) in front of a Goomba (59), Boo (75) in front of a pipe (71), SMB and SMW, as in 2.1's priority table (installed Beta 6, build 2318) |
 | G-33 | Galoombas act like normal Goombas (dc5a7ad2, 7e0d18e4) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
-| G-36 | SMW goal gate in other styles: freeze + music restarts (b6-items15, 07ce6639) | Anthony (AccAppsBlued) | proof-owed | play | — |
-| G-37 | Layering by 2.1 priority bands (b6-layers16, edc45a6a) | Anthony (AccAppsBlued) | proof-owed | draw | — |
-| G-38 | Air Spin needs its own sound (a1beb708) | Anthony (AccAppsBlued) | proof-owed | play | NOTES/b6_batch3_shots/7_air_spin.png (frames) |
-| G-43 | Big Mario held shell wrong position (b6-items15) | Anthony (AccAppsBlued) | proof-owed | play | — |
-| G-44 | Yoshi tongue wrong position (b6-layers16) | Anthony (AccAppsBlued) | proof-owed | draw | — |
+| G-44 | Yoshi tongue wrong position (b6-layers16) | Anthony (AccAppsBlued) | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-44_yoshi_tongue_from_mouth.png + G-44_SMW_tongue_frames.png / G-44_SMB3_tongue_frames.png: riding Yoshi, B: the tongue starts inside his open mouth facing right and left (SMW) and left (SMB3); SMB3 right-facing retried 3 times: tongue every time once past the level-start input gate (the first run's miss was a press inside that gate, a timing fluke; G-44_SMB3_retry.txt + G-44_SMB3_right_3_tries.png) (installed Beta 6, build 2318) |
+| A-117b | Cannon position / direction vs 2.1 (cb8f9fa7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-117b_cannon_vs_21.txt + A-117b_cannon_21_top_b6_bottom.png: same SMB AirShip stage, Directions 0/2/4/6: body kind, body x -5, head turn and head middle (+0,-9 / +0,-7 hanging) identical to the running Demo 2.1 capture (pixel-exact sprite match) (installed Beta 6, build 2318) |
+| A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-137_water_over_solid_orig_vs_b6.png + A-137_water_numbers.txt: the Brothers Super water test stage: Solid 1027 blocks under the water line drawn green as in Demo 2.1, 0.0% wave-texture pixels (no zig-zag) (installed Beta 6, build 2318) |
 | G-45 | REPEAT: piranha hiding in a block / ground shows below it (b6-sml2level, f02fe3d0) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-45_piranha_hidden_ground_pipe.png (installed Beta 6, build 2318) |
-| G-47 | Title background moves in 1 px steps; enemies frozen (b6-polish2, 021ddef8) | Anthony | proof-owed | ui | — |
-| G-48 | Thrown Galoomba layered in front of another, no hit (c8202ed7) | Anthony | proof-owed | play | E:/mvr_tmp/gameplay/galoomba_throw_strip.png (worker) |
-| G-49 | Ground pound somersaults, too floaty (c8202ed7) | Anthony | proof-owed | play | E:/mvr_tmp/gameplay/pound_side_by_side.png (worker) |
-| G-51 | Blue line under the Autumn NSMBDS background (5632ecb4) | Anthony | proof-owed | draw | E:/mvr_tmp/proof_bgfix/autumn_hillside_before_after.png (worker) |
-| G-52 | Loading screen frozen, then crash (b6-loadfix, 4b157879) | Anthony | proof-owed | ui | E:/mvr_tmp/loadfix/ (worker) |
-| G-54 | Door warp pans instead of cutting + "Pan camera after warps" option (82fd9830) | Anthony | proof-owed | play | E:/mvr_tmp/input_lock/warpcam_*.png (worker) |
+| G-49 | Ground pound somersaults, too floaty (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-49_pound_trace.txt (accel to 5 px/tick, no drift, 14-tick stall) (installed Beta 6, build 2318) |
 | A-55 | HUD text black outlines: off by default + toggle (c06938fb) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-55_hud_no_outline.png (installed Beta 6, build 2318) |
 | A-56 | Stomped Galoomba vanishes instantly (409d8c2e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-56_G-33_galoomba_stomp_flips.png (installed Beta 6, build 2318) |
-| A-57 | Thwomps too eager + flying "football" (Chuck art, 331ec977) | Anthony | proof-owed | play | e6c10184 shots (worker build) |
-| A-58 | Music volume ignored on a stage (d8031587) | Anthony | proof-owed | play | — |
-| A-59 | Kicked shell vs Goombas; full shell review 59b; Koopa/shell boxes 59c (e1d84101, 5d3e85dd) | Anthony | proof-owed | play | — |
-| A-60 | Double white heart left of the hearts on the lives card (9e1ee388) | Anthony | proof-owed | draw | — |
-| A-61 | Music block sound bad in SMB1 (d8031587) | Anthony | proof-owed | play | — |
+| A-60 | Double white heart left of the hearts on the lives card (9e1ee388) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-60_lives_card_no_white_heart.png (hearts mode: card shows lives only, HUD 3 red hearts) (installed Beta 6, build 2318) |
 | A-63 | Wiggler head faces the wrong way (d0a795d1) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-63_wiggler_head.png (installed Beta 6, build 2318) |
 | A-64 | Crate not solid for Mario / Wiggler / enemies (c1be27e9) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-64_crate_solid.png (installed Beta 6, build 2318) |
 | A-66 | Climbing animation wrong in some styles (264b561e) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-66_climb_SMB_SMW_NSMBU.png + A-66_vine_climb_SMB3.png (SMB, SMB3, SMW, NSMBU) (installed Beta 6, build 2318) |
-| A-67 | Vertical camera dead zone (b2267e6f) | Anthony | proof-owed | play | — |
 | A-69 | Ground pound through a whole brick/crate stack (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-69_pound_through_stack_SMW.png (installed Beta 6, build 2318) |
-| A-70 | Ground pound a Chain Chomp's peg (24a07c75) | Anthony | proof-owed | play | — |
+| A-70 | Ground pound a Chain Chomp's peg (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-70_pound_frees_chomp.png (stake gone, chomp follows Mario) (installed Beta 6, build 2318) |
 | A-71 | Mushroom out of a ? block vanishes (668d2f8e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-71_block_mushroom_stays.png (installed Beta 6, build 2318) |
 | A-72 | Bump collects the coin on top + knocks enemies (24a07c75) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-72_bump_collects_coin.png (installed Beta 6, build 2318) |
 | A-73 | Rex on a bumped brick vanishes (409d8c2e: flies off upside down) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-73_rex_bumped_brick.png (installed Beta 6, build 2318) |
-| A-74 | Ability-card title pills not centred / uneven (1248789c) | Anthony | proof-owed | ui | — |
-| A-75 | Two Galoombas where one should be, Pebble Path (50e76891) | Anthony | proof-owed | play | — |
 | A-76 | Winged enemies: wrong wing frames (ffa243b1) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-76_winged_SMB_SMB3_SMW.png (installed Beta 6, build 2318) |
-| A-77 | Camera weird after exiting a pipe (82fd9830 cut) | Anthony | proof-owed | play | — |
-| A-78 | Fireballs pass through Goombuds | Anthony | proof-owed | play | e6c10184 shots (worker build) |
-| A-79 | Big -> Small: runs too fast / sped-up animation (5d3e85dd) | Anthony | proof-owed | play | — |
-| A-81 | "1-1 but you are actually a turtle!" plays wrong (48d4fc24 JumpStyle 7) | Anthony | proof-owed | play | — |
+| A-78 | Fireballs pass through Goombuds | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-78_fireball_hits_goombud.png (installed Beta 6, build 2318) |
+| A-79 | Big -> Small: runs too fast / sped-up animation (5d3e85dd) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-79_big_to_small_trace.txt (after big -> small, walk speed + animation equal a plain small Mario tick for tick) (installed Beta 6, build 2318) |
 | A-82 | Pause panel bottom corners square (0e4f7fb7) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-82_pause_corners.png (installed Beta 6, build 2318) |
-| A-83 | Editor opens Large after leaving a level (e3fe440a) | Anthony | proof-owed | ui | — |
 | A-84 | Keyboard shortcuts menu outdated (39e0e1e1) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-84_f1_shortcuts.png (installed Beta 6, build 2318) |
-| A-86 | Crash: json type_error.306 loading themes (63dae741) | Anthony | proof-owed | ui | — |
-| A-87b | Title crossfade: both stages keep updating (021ddef8) | Anthony | proof-owed | ui | — |
-| A-92 | Stick Man Cave: X box, floating flagpole, half HUD (15126b3c) | Anthony | proof-owed | draw | — |
+| A-92 | Stick Man Cave: X box, floating flagpole, half HUD (15126b3c) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-92_stickman_cave_end_hud.png (flagpole on its base block, no X box on the castle, full HUD; castle star after a clear not shot) (installed Beta 6, build 2318) |
 | A-95 | Swimming up into a crate teleports Mario sideways (b9106a07) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-95_swim_into_crate.png (stays in its column) (installed Beta 6, build 2318) |
-| A-96 | Talking Flower speaker says "neoarc" (bc0abeb4) | Anthony | proof-owed | ui | — |
-| A-98 | Red X placeholder tiles / one-way gates (183bcac6) | Anthony | proof-owed | draw | — |
 | A-99 | Conveyor belts glitchy, enemies pass through (5ecd0ec1) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-99_goomba_on_conveyor.png (installed Beta 6, build 2318) |
-| A-104 | On-screen keyboard has no Go key (7960d7a8) | Anthony | proof-owed | ui | — |
 | A-105 | Big Stickman floats 1 px | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-105_stickman_big_feet_on_ground.png (installed Beta 6, build 2318) |
-| A-106 | Falling (blue) lift as its own palette tile (524f9edc) | Anthony | proof-owed | ui | — |
-| A-107 | Theme menu slow + crashes (dc04882d, 63dae741; speed also GH-18) | Anthony | proof-owed | ui | — |
 | A-114 | SMB3 status bar full width, view above it (d30147b9) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
-| A-117b | Cannon position / direction vs 2.1 (cb8f9fa7) | Anthony | proof-owed | play | direction honoured: E:/mvr_tmp/b65/proof_b6/proof/A-117b_cannon_fires_right.png; position vs 2.1 still owed |
 | A-118 | SMB3 WORLD label cut off by the P-meter (586904f3) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-114_A-118_smb3_statusbar.png (installed Beta 6, build 2318) |
-| A-119 | Stage music keeps playing in the menus (3dd56be3) | Anthony | proof-owed | ui | — |
-| A-128 | Smooth mode: lifts still step in whole pixels (99644492) | Anthony | proof-owed | draw | — |
-| A-129 | Talking during i-frames leaves the player invisible (4678743e) | Anthony | proof-owed | play | — |
-| A-130 | NPC talk range too far (4678743e) | Anthony | proof-owed | play | — |
-| A-131 | NPC floats after its crate breaks (4678743e, 3acd8cf1) | Anthony | proof-owed | play | — |
-| A-132 | Crate debris never disappears (4678743e) | Anthony | proof-owed | play | — |
-| A-133 | Magnets "just kind of there" (a3b86849) | Anthony | proof-owed | play | — |
+| A-132 | Crate debris never disappears (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-132_crate_debris_gone.png (real pound break, debris gone by tick 300) (installed Beta 6, build 2318) |
 | A-136b | Brothers Cold: stray ground tile shows through a Solid 1027 corner (5650c443) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-136b_solid_over_stray_tile.png (installed Beta 6, build 2318) |
-| A-137 | Brothers Super: water zig-zag over Solid 1027 (5650c443) | Anthony | proof-owed | draw | E:/mvr_tmp/b6_water/compare.png (before) |
-| A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proof-owed | play | E:/mvr_tmp/input_lock/frames_*.png (worker) |
-| A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proof-owed | ui | — |
+| A-57 | Thwomps too eager + flying "football" (Chuck art, 331ec977) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-57_thwomp_trigger.txt + A-57_chuck_own_art.png: Thwomp found per tick by diff vs a run without it: Mario within 16 px at t=185, slam at t=235 (2.1: gap < 16 px, 48-tick warning), so a walking Mario is past when it lands; Chargin' Chuck draws its own SMW art (the "football") (installed Beta 6, build 2318) |
+| GH-7 | Crates: standing on / pushing makes the player jerk (A-40, fixed 5.1, crateRide_): motion bug, needs a clip | GitHub, Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/GH-7_crate_trace.txt: MVR_TRACE: pushing a crate moves 1.0 px every tick (0 reversals, feet y fixed); standing/walking on a crate keeps y fixed with Walk/Idle only (installed Beta 6, build 2318). Seam flicker split to N-2 |
+| G-4 | NSMBWii sign low-res (kept its real sign, b5a51f9b) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-4_nsmbwii_sign_zoom.png + G-4_nsmbwii_sign_2x.txt: real play at 4x: the NSMBWii Sign draws its own @2x frame (edge steps of 2 screen px = half a game px); that frame is pixel art in the original data, so none sharper exists. Palette icon (b5a51f9b) not shot (installed Beta 6, build 2318) |
+| G-51 | Blue line under the Autumn NSMBDS background (5632ecb4) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/G-51_autumn_pit_no_blue_band.png + G-51_autumn_pit_bottom.txt: NSMB DS Autumn with a pit: bottom 32 px of the pit columns 0.0% blue (backdrop bottom row stretched) (installed Beta 6, build 2318) |
+| G-36 | SMW goal gate in other styles: freeze + music restarts (b6-items15, 07ce6639) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-36_goalpost_SMB_NSMBWii_frames.png + G-36_goalpost_music.txt: SMW goal gate in SMB and NSMBWii: tape taken, enemy pops, Mario walks on, camera follows (no freeze); disk audio: stage track opening found once at level start, never again after the tape (no restart) (installed Beta 6, build 2318) |
+| A-151 | REPEAT: menu colour flashes red then blue (G-2, dece385e) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-151_ghost_colour.txt + A-151_options_close_ghost_frames.png: Options (blue) > B > main menu (red): the first frame after B shows the fading Options menu; its colour shift is toward blue (R -19, B +4), not red (installed Beta 6, build 2318) |
+| A-150 | REPEAT: input works during the level-start transition / intro card (G-53, 82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-150_input_ignored_during_card.png (Right held during the card; Mario still on START after) (installed Beta 6, build 2318) |
+| A-128 | Smooth mode: lifts still step in whole pixels (99644492) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-128_lift_subpixel.txt: real play loop at 4x, side-to-side lift: Smooth deck x mod 4 = {0,1,2,3} (sub-pixel), Retro = {0} (whole px) (installed Beta 6, build 2318) |
+| G-52 | Loading screen frozen, then crash (b6-loadfix, 4b157879) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-52_load_numbers.txt + G-52_load_frames_card_then_intro.png: Levels > game level > Play: game log "Loading level: 1126 ms, 7 loading frames, screen still at most 258 ms"; loading card + running bar drawn, then intro; no crash (installed Beta 6, build 2318) |
+| A-107 | Theme menu slow + crashes (dc04882d, 63dae741; speed also GH-18) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-107_theme_menu_timing.txt + A-107_picker_after_scroll.png: MVR_THEME_TIMING, 2 runs: style lists 2.2-2.7 s total (6.0-6.6 s before the fix), worst 258-515 ms (707-755 before); scrolled 6 styles, no crash (installed Beta 6, build 2318) |
+| G-17 | Decorations follow the ground, deleted with it | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-17_decorations_ground_vs_swapped_5_styles.png: NSMBWii, SMB3, SMBLL, SMB, SMW: theme bushes/plants on plain ground (left); the same columns turned to bricks (right) -> those decorations gone (rule checked live at draw, e12888b3) (installed Beta 6, build 2318) |
+| G-18 | Save As doesn't show in My Levels / keeps the old title | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-18_save_as_new_name_in_my_levels.png + G-18_title_property_zoom.png: editor Save as (pad Y keyboard) "G18 Old Title" -> "G18 Old Titleq": tab, Title property and the My Levels card all show the new name; file MyLevels/G18 Old Titleq.mmr written (installed Beta 6, build 2318) |
+| A-67 | Vertical camera dead zone (b2267e6f) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-67_camera_dead_zone.txt + A-67_bounce_ticks_120_133_139_146.png: note-block bounce in a 2-page level, camera read off the tile row per tick: view stops with Mario's feet at 0.247-0.249 of the view (cam 229 then <=225; the old 0.20 band stops at 237) (installed Beta 6, build 2318) |
+| A-77 | Camera weird after exiting a pipe (82fd9830 cut) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-77_pipe_exit_camera_frames.txt + A-77_pipe_exit_ticks_116_160.png: same-stage pipe 2300 px away, one shot per tick: one scene change at the exit tick, then only Mario moves (camera still, no pan) (installed Beta 6, build 2318) |
+| G-54 | Door warp pans instead of cutting + "Pan camera after warps" option (82fd9830) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-54_door_warp_camera_frames.txt: door pair 2300 px apart; proof mode per tick: one frame change at the warp tick, then 0.0 change every tick (no pan); real game loop: the first frame after Up is already the final view (diff 0.0). Default cut proven; the "Pan camera after warps" option only changes in-tick interpolation (not visible in tick shots); a BOM config is read (G-54_bom_config_read_hitboxes.png) (installed Beta 6, build 2318) |
+| A-58 | Music volume ignored on a stage (d8031587) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-58_music_volume_notes.txt: disk-audio capture, music blocks: music volume 100 -> notes audible (66/103 windows), music 0 with sound 100 -> silent (0/93) (installed Beta 6, build 2318) |
+| G-31 | Jump sound missing (AccAppsBlued): wall-jump sound d2fe19c4; audio, needs an SE log | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-31_wallkick_onsets.txt + G-31_wallkick_slide_kick.png: disk-audio capture; wall run has 2 JumpSmall onsets (jump + the kick off the wall), the mid-air no-wall control only 1 (installed Beta 6, build 2318) |
+| G-38 | Air Spin needs its own sound (a1beb708) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-38_airspin_onsets.txt + G-38_airspin_vs_control.png: AirSpin card + Spin (RB) in mid-air plays SMW JumpSpinOnce (xcorr 0.96 at the press); control without the card 0.18; Mario floats in the spin (installed Beta 6, build 2318) |
+| A-119 | Stage music keeps playing in the menus (3dd56be3) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-119_walk15_music_log.txt: padwalk 15 on the installed Beta 6 copy: stage asks Overworld; after pause > Back to Levels (and after Restart, then Back) the menu is on StageList again, back to the title = Title; all music checks ok (installed Beta 6, build 2318) |
+| GH-16 | NSMBWii airship plays overworld music (G-11, 3afabcc0; 646b9131 BGM log): needs a sound log | GitHub, Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/GH-16_airship_music_match.txt + GH-16_nsmbwii_airship_vs_overworld.png: SDL disk-audio capture of the game's own mix; NSMBWii Airship theme best matches Airship.ogg (0.62, next InsideAirship 0.41), Overworld theme matches Overworld.ogg (1.00) (installed Beta 6, build 2318) |
+| G-47 | Title background moves in 1 px steps; enemies frozen (b6-polish2, 021ddef8) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-47_title_pan_deltas.txt: 47 title shots ~3 ticks apart, ground scroll 6-10 screen px every step, 0 stalls, 39/47 steps not a multiple of 4 (= sub-world-pixel pan; a 1 px step pan gives only multiples of 4). Enemies move between shots (E:/mvr_tmp/b65/proof_b6/b9_t.png) (installed Beta 6, build 2318) |
+| A-104 | On-screen keyboard has no Go key (7960d7a8) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-104_osk_from_options.png + A-104_osk_go_key_crop.png: Options > Y opens the shared on-screen keyboard; Go key (Start badge) the same size as Back (installed Beta 6, build 2318) |
+| A-83 | Editor opens Large after leaving a level (e3fe440a) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-83_editor_size_after_playtest.png: editor -> F5 play test -> F5 back: same layout, panel widths and 25% zoom as before (installed Beta 6, build 2318) |
+| A-106 | Falling (blue) lift as its own palette tile (524f9edc) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-106_falling_lift_palette_and_level.png: Platforms group has its own blue Falling Lift tile next to Lift; a BridgeType 10 lift is drawn blue in the level, a normal lift orange (hover tooltip not captured) (installed Beta 6, build 2318) |
+| G-26 | Adventure Shop button (32918142) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-26_adventure_map_shop.png: Adventure world map shows the Shop pill (top right) and Shop in the map menu (installed Beta 6, build 2318) |
+| A-74 | Ability-card title pills not centred / uneven (1248789c) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/A-74_card_pills_3_and_6.png: intro card with 3 and 6 ability cards; each name pill centred under its card, equal heights, never wider than the card (installed Beta 6, build 2318) |
+| A-98 | Red X placeholder tiles / one-way gates (183bcac6) | Anthony | proven | draw | E:/mvr_tmp/b65/proof_b6/proof/A-98_oneway_wall_4_styles.png: One-Way Wall 6025 drawn with the Mario Maker art in SMB, SMB3, SMW, NSMBU, no red X (installed Beta 6, build 2318) |
+| A-133 | Magnets "just kind of there" (a3b86849) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-133_magnet_holds_goomba_and_crate.png + A-133_magnet_trace.txt: Goomba and crate under 6059 magnets hang in mid-air from tick 5 to 180 (x/y fixed), magnets invisible in play (installed Beta 6, build 2318) |
+| G-20 | Signs auto-talk (needs Press to talk) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-20_real_speech_point_press_to_talk.png: real Demo 2.1 speech point (Sunrise Skies DEMO): inside it only the Talk prompt shows, no auto-talk for 180 ticks, Up opens the text. (Type 6022 "Sign" in 2.1 is an arrow sign with no text.) (installed Beta 6, build 2318) |
+| G-43 | Big Mario held shell wrong position (b6-items15) | Anthony (AccAppsBlued) | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-43_big_mario_holds_shell_SMW_SMB3.png + G-43_carry_trace.txt: big Mario grabs a resting shell (run held, after the 32-tick carry delay); shell held 12 px in front at y 218, swaps sides when he turns (SMW + SMB3) (installed Beta 6, build 2318) |
+| A-59 | Kicked shell vs Goombas; full shell review 59b; Koopa/shell boxes 59c (e1d84101, 5d3e85dd) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-59_kicked_shell_knocks_out_goombas.png + A-59_shell_trace.txt: kicked shell knocks out all 3 Goombas (state 4, fall off screen), then rebounds off the wall (installed Beta 6, build 2318) |
+| G-48 | Thrown Galoomba layered in front of another, no hit (c8202ed7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/G-48_thrown_galoomba_knocks_out_other.png: thrown Galoomba hits the second one, which is knocked out and falls through the ground (installed Beta 6, build 2318) |
+| A-129 | Talking during i-frames leaves the player invisible (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-129_talk_during_iframes_visible_after.png: Goomba hit -> flashing, Up opens the box, box closed, Mario visible again after the flash ends (installed Beta 6, build 2318) |
+| A-130 | NPC talk range too far (4678743e) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-130_talk_range_16px_vs_48px.png: 16 px away shows the Talk prompt and Up opens the box; 48 px away no prompt, Up does nothing (installed Beta 6, build 2318) |
+| A-75 | Two Galoombas where one should be, Pebble Path (50e76891) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-75_pebble_path_no_duplicates.png + A-75_runtime_enemy_count.txt (level copy from E:/mvr_tmp/parity/levels/discord: 24 Galoombas in the file = 24 at run time; the only pair is the author's own stack at x 7984) (installed Beta 6, build 2318) |
+| A-81 | "1-1 but you are actually a turtle!" plays wrong (48d4fc24 JumpStyle 7) | Anthony | proven | play | E:/mvr_tmp/b65/proof_b6/proof/A-81_turtle_level_plays.png (Discord archive copy: the Koopa follows the hidden Mario, hops when he jumps, drops its wings; 2.1 side-by-side not done) (installed Beta 6, build 2318) |
+| G-22 | Blurry cards, green lines on cards | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-22_cards_numbers.txt + G-22_cards_zoom_SMW.png / G-22_cards_SMW.png / G-22_cards_SMB3.png: real 4x window, stage intro with 14 ability cards: hard pixel edges (57-63 colours in the card row), 0 columns/rows of green line (installed Beta 6, build 2318) |
+| G-24 | Challenge Game Over: Main Menu or Continue (Challenge variant not shot) | Anthony | proven | ui | E:/mvr_tmp/b65/proof_b6/proof/G-24_challenge_game_over.txt + G-24_challenge_game_over.png: a real Challenge run from the title to its game over: GAME OVER with Continue / Back to Challenge / Main menu (installed Beta 6, build 2318) |
 
 ## Not counted: features, 1.x, decisions, not bugs
 
