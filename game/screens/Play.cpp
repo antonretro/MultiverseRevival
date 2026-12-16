@@ -52,6 +52,10 @@ bool Play::pad(const PadEvent& p) {
     if (action == mvr::GameConfig::kPause) {
         if (p.down) a.openPause();
     } else if (action >= 0) {
+        // Two buttons on one action (Run = X or B): letting go of one while the other is still down keeps the action held.
+        if (!p.down)
+            for (int other : a.config.pad[action])
+                if (other >= 0 && other != p.button && a.pads.held(other)) return true;
         SDL_Event k = a.keyEvent(a.defaultKeys[action], p.down);
         a.viewer.handleEvent(k);
     }
