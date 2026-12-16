@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
 #ifdef __ANDROID__
     // N-14 "Restart now": the activity starts the app again shortly; end this process after the clean quit, so the new
     // activity gets fresh native state instead of this run's statics (engine/platform/Relaunch.cpp).
-    if (mvr::relaunch::exitAfterQuit()) std::exit(0);
+    if (mvr::relaunch::exitAfterQuit()) std::_Exit(0);  // after the clean quit (saved): no static destructors on a dying VM (review)
 #endif
     return 0;
 }

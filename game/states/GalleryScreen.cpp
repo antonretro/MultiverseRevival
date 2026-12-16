@@ -253,7 +253,9 @@ void GalleryScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
 
     if (shots_.empty()) {
         kit::icon(r, Icon::Gallery, body.cx(), body.cy() - 14, 20, L.textDim);
-        kit::textMid(r, kit::fit("No screenshots yet. Press F12 in the game to take one.", kBody, body.w - 20), body.cx(), body.cy() + 2, 12, kBody, L.textDim,
+        // N-8 (review): a pad / remote has no F12; the pause menu's Screenshot is its way.
+        kit::textMid(r, kit::fit(PadPrompts::active ? "No screenshots yet. Pause the game and pick Screenshot to take one."
+                                                    : "No screenshots yet. Press F12 in the game to take one.", kBody, body.w - 20), body.cx(), body.cy() + 2, 12, kBody, L.textDim,
                      kit::Align::Center);
     } else if (!viewing_) {
         const float avail = body.w - 12;
