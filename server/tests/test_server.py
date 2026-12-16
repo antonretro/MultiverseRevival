@@ -131,6 +131,22 @@ class CodeTests(unittest.TestCase):
             with self.assertRaises(levelcode.LevelCodeError, msg=str(bad)[:40]):
                 levelcode.parse(bad)
 
+    def test_old_forms_the_game_reads(self):
+        # v7.8 / 2019 levels as the game's loader reads them (engine/assets/Level.cpp), one per kind the import refused:
+        one_page = 16 * 16
+        rle = "%dx0,%dx121" % (one_page - 16, 16)                       # 2019 run-length tiles
+        v1 = base64.b64encode(zlib.compress(bytes([6] * one_page))).decode()  # Map v1.x: one byte per tile
+        for over in (dict(SubStage=[level(TileData=rle)]),               # "tile data in sub-stage N not valid"
+                     dict(SubStage=[level(MaxVerticalPage=None, MaxPage=1)]),  # page count missing: the game's default
+                     dict(SubStage=[level(MaxPage=None, MaxVerticalPage=1, TileData=bytes(2 * 16 * one_page))]),
+                     dict(SubStage=[level(TileData=v1)]),                 # "tile grid does not match the level size"
+                     dict(Theme=3)):                                      # "Level field Theme is not text"
+            levelcode.parse(make_code(**over))
+        self.assertEqual(levelcode.parse(make_code(Theme=3)).theme, "Underwater")
+        self.assertEqual(levelcode.parse(make_code(Theme=0, ThemeSet=5)).theme, "GhostHouse")
+        with self.assertRaises(levelcode.LevelCodeError):  # still checked: the count must fill the level
+            levelcode.parse(make_code(SubStage=[level(TileData="5x0,3x121")]))
+
     def test_substage_ok(self):
         self.assertEqual(levelcode.parse(make_code(SubStage=[level(Title="inner")])).title, "Test Level")
 
