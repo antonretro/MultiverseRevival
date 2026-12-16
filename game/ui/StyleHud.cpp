@@ -3,6 +3,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 #include <SDL.h>
 #include <SDL_image.h>
 #include "engine/assets/StyleCatalog.h"
@@ -52,6 +55,39 @@ bool iequalsPrefix(const std::string& name, std::string_view prefix) {
     for (size_t i = 0; i < prefix.size(); ++i)
         if (std::tolower(static_cast<unsigned char>(name[i])) != std::tolower(static_cast<unsigned char>(prefix[i]))) return false;
     return true;
+}
+
+// The ink the stage itself is drawn in (A-139, ours): of the theme's Tile<suffix>.png (the first suffix the style has),
+// the darker of its two most-used opaque colours. SML1 Overworld: the pale ground (207,154,159) and its dark maroon
+// edge (93,42,54) -> maroon, where gameBoyInk's first-found picture (FarBackgroundAirShip) gave navy. 0 = none found.
+unsigned themeInk(const std::string& dir, const std::vector<std::string>& tileSuffixes) {
+    for (const std::string& suffix : tileSuffixes) {
+        if (suffix.empty()) continue;
+        const fs::path p = fs::path(dir) / ("Tile" + suffix + ".png");
+        if (!vfs::exists(p)) continue;
+        SDL_Surface* raw = IMG_Load(p.string().c_str());
+        if (!raw) continue;
+        SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0);
+        SDL_FreeSurface(raw);
+        if (!s) continue;
+        std::unordered_map<unsigned, int> count;
+        SDL_LockSurface(s);
+        for (int y = 0; y < s->h; ++y) {
+            const auto* row = reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(s->pixels) + y * s->pitch);
+            for (int x = 0; x < s->w; ++x)
+                if ((row[x] >> 24) >= 0x80) ++count[row[x] & 0xFFFFFF];
+        }
+        SDL_UnlockSurface(s);
+        SDL_FreeSurface(s);
+        if (count.size() < 2) return 0;
+        std::vector<std::pair<int, unsigned>> byUse;
+        for (const auto& [c, n] : count) byUse.emplace_back(n, c);
+        std::partial_sort(byUse.begin(), byUse.begin() + 2, byUse.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        auto lum = [](unsigned c) { return ((c >> 16) & 0xFF) * 3 + ((c >> 8) & 0xFF) * 6 + (c & 0xFF); };
+        const unsigned a = byUse[0].second, b = byUse[1].second;
+        return 0xFF000000u | (lum(a) <= lum(b) ? a : b);
+    }
+    return 0;
 }
 
 // Darkest colour of a 2-4 colour (Game Boy) picture in `dir`, or 0 when the style's art is not that kind.
@@ -239,7 +275,7 @@ void StyleHud::forgetTextures() {
 }
 
 void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style,
-                         const std::vector<std::string>& hudSuffixes) {
+                         const std::vector<std::string>& hudSuffixes, const std::vector<std::string>& tileSuffixes) {
     own_.reset();
     ownTex_.reset();
     baked_ = false;
@@ -340,7 +376,10 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
     if (!firstStyleDir.empty())
         if (const unsigned ink = gameBoyInk(firstStyleDir)) {
             gameBoy_ = own_ && style.rfind("Gameboy", 0) == 0;  // a Game Boy pack's own dark sheet
-            if (!own_) tint_ = ink;  // the shared white HUD in the style's ink; a pack's own sheet keeps its colours
+            if (!own_) {  // the shared white HUD in the style's ink; a pack's own sheet keeps its colours
+                const unsigned stage = themeInk(firstStyleDir, tileSuffixes);  // the ink this theme's stage is drawn in
+                tint_ = stage ? stage : ink;
+            }
         }
 }
 

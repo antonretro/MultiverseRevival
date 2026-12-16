@@ -39,9 +39,10 @@ public:
     // SDL_RENDER_DEVICE_RESET: the style's own HUD pictures are freed and load again when drawn.
     void forgetTextures();
     // Picks the art for a style. `roots` are the game data folders (newest first); `hudSuffixes` is the theme's "Hud"
-    // inheritance list (ResolvedTheme::suffixes("Hud")): Hud<suffix>.png is used when the style has it.
+    // inheritance list (ResolvedTheme::suffixes("Hud")): Hud<suffix>.png is used when the style has it. `tileSuffixes`
+    // (suffixes("Tile")) picks the Game Boy ink the stage is drawn in (A-139); empty = the style-wide ink.
     void configure(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style,
-                   const std::vector<std::string>& hudSuffixes = {});
+                   const std::vector<std::string>& hudSuffixes = {}, const std::vector<std::string>& tileSuffixes = {});
 
     // GameConfig "TextOutline": 0 Auto (the style's own treatment), 1 On (outline for every element), 2 Off (none).
     void setOutlineMode(int mode) { outlineMode_ = mode; }

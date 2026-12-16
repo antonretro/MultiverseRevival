@@ -690,7 +690,7 @@ void LevelViewer::setupLevel() {
     // style's HUDTextWidth pitch; Options > Display > HUD style picks the original arrangement or the real game's.
     if (hudLoaded_) {
         styleHud_.setShared(&hud_, hudTextures_.get());
-        styleHud_.configure(renderer_, roots, style, theme_.suffixes("Hud"));
+        styleHud_.configure(renderer_, roots, style, theme_.suffixes("Hud"), theme_.suffixes("Tile"));
     }
     // Music library (ours): the style picks the SoundFont a MIDI song plays through; the stage's own song, if any.
     laps.lap("hud");
