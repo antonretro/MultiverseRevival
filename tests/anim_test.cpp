@@ -298,6 +298,7 @@ int main() {
             kit::end(r);
             CHECK(cafe > caf + 0.5f, "the smooth font draws e-acute (Cafe wider than Caf)");
             CHECK(ns > kit::textW("Seor ber  ", 6) + 4, "n-tilde, U-umlaut, (c) and (tm) have width in the smooth font");
+            kit::shutdown();  // the fonts' textures belong to this renderer: free them first, as the game does at exit (N-3)
             SDL_DestroyRenderer(r);
         }
         if (surf) SDL_FreeSurface(surf);
