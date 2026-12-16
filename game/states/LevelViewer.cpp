@@ -2781,15 +2781,28 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
                 if (ty < topRow) return true;
             return false;
         };
+        // Beta 6.5 row 170 (Anthony: pipes drew behind jump-through platforms): a pipe that comes out below the platform into
+        // open air passes THROUGH it (a pipe from the ground up through a floating Semi Solid) and stays in front, as 2.1
+        // draws every pipe (45 over the platform's 14 / 15). Only a pipe planted into terrain (platform cells, ground or
+        // slopes all the way down to its end) is hidden by it.
+        const auto passesThrough = [&](const PipeTile& pt) {
+            for (int ty = pt.ty + 1; ty < level_.heightTiles && pipeCells.count({pt.tx, ty}); ++ty) {
+                const size_t c = static_cast<size_t>(ty) * level_.widthTiles + pt.tx;
+                const uint16_t d = c < display_.size() ? static_cast<uint16_t>(display_[c]) : 0;
+                if (!platformAt.count(c) && !GroundAutoTile::isGround(d) && !isSlopeTile(d)) return true;
+            }
+            return false;
+        };
         for (const PipeTile& pt : pipeTiles_) {
             if (pt.front != front || pt.overGround || pt.tx < 0 || pt.ty < 0 || pt.tx >= level_.widthTiles || pt.ty >= level_.heightTiles) continue;
             const size_t cell = static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx;
             const int x = pt.tx * T - cx, y = pt.ty * T - cy;
             if (x + T < 0 || x > screenLayout().worldW || y + T < 0 || y > screenLayout().worldH) continue;
-            if (auto it = platformAt.find(cell); it != platformAt.end())
+            if (auto it = platformAt.find(cell); it != platformAt.end()) {
+                const bool through = passesThrough(pt);  // Solid 1027 is ground-like: it hides the pipe either way
                 for (int priority : {14, 15, kSolidDrawPriority})
                     for (const PipeTile* bt : it->second) {
-                        if (bt->priority != priority || (priority != kSolidDrawPriority && !sinksInto(pt, bt->order))) continue;
+                        if (bt->priority != priority || (priority != kSolidDrawPriority && (through || !sinksInto(pt, bt->order)))) continue;
                         int art = priority == kSolidDrawPriority ? platformDrawArt(bt->tileId, bt->tx, bt->ty, bt->order) : bt->tileId;
                         if (art < 0) continue;
                         if (cell < structureSolid_.size() && structureSolid_[cell] == 2 && (art = semiArtTile(bt->tileId)) < 0) continue;
@@ -2797,6 +2810,7 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
                         const SDL_Rect dst{x, y, T, T};
                         drawTexture(renderer_, tiles, &src, &dst);
                     }
+            }
             if (cell >= display_.size()) continue;
             const uint16_t id = static_cast<uint16_t>(display_[cell]);
             if (id == 0 || !(GroundAutoTile::isGround(id) || isSlopeTile(id))) continue;

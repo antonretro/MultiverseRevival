@@ -393,14 +393,14 @@ int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, cons
 // body 14); one coming from above the top row sinks into the platform. Returns failures.
 int pipeStemCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& style, const std::string& theme,
                   const std::string& outDir) {
-    auto stage = [&](int pipeDy) {  // pipeDy: the pipe's top row from the platform's top row; -100 = no pipe
+    auto stage = [&](int pipeDy, int length = 5) {  // pipeDy: the pipe's top row from the platform's top row; -100 = no pipe
         v.newLevel("Pipe stem test");
         v.levelData()["GameTheme"] = style;
         v.levelData()["Theme"] = theme;
         v.applySettings();
         const int top = v.level().heightTiles - 9;
         v.levelData()["MapObject"].push_back({{"Type", 1021}, {"X", 9}, {"Y", top}, {"Width", 4}, {"Height", 4}});
-        if (pipeDy != -100) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", top + pipeDy}, {"Length", 5}});
+        if (pipeDy != -100) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", top + pipeDy}, {"Length", length}});
         v.objectsChanged();
         v.setCamera(0, 1e9);
         v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, false);
@@ -413,7 +413,8 @@ int pipeStemCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const st
         return img;
     };
     stage(-100);  // warm-up
-    const Img alone = stage(-100), hang = stage(1), sunk = stage(-2);
+    // through (row 170): from above the cap down past the body's bottom into open air: in front, like 2.1 (pipe 45 over 14 / 15)
+    const Img alone = stage(-100), hang = stage(1), sunk = stage(-2), through = stage(-2, 8);
     const int top = v.level().heightTiles - 9;
     auto changed = [&](const Img& img) {  // the pipe columns, platform rows below the top one
         int n = 0;
@@ -422,12 +423,18 @@ int pipeStemCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const st
                 if (dist(alone.at(x, y), img.at(x, y)) > 6) ++n;
         return n;
     };
-    const int shown = changed(hang), covered = changed(sunk);
+    const int shown = changed(hang), covered = changed(sunk), crossing = changed(through);
     const bool ok = shown > 400 && covered < shown / 2;
-    if (!outDir.empty()) savePng(hang, fs::path(outDir) / ("stem_" + style + ".png"));
+    const bool throughOk = crossing > 400;
+    if (!outDir.empty()) {
+        savePng(hang, fs::path(outDir) / ("stem_" + style + ".png"));
+        savePng(through, fs::path(outDir) / ("through_" + style + ".png"));
+    }
     std::printf("%-10s %-18s %s  %d px of the hanging pipe shown, %d px of the sunk one\n", style.c_str(), "pipe under cap",
                 ok ? "ok  " : "FAIL", shown, covered);
-    return ok ? 0 : 1;
+    std::printf("%-10s %-18s %s  %d px of a pipe passing through the platform shown (row 170)\n", style.c_str(), "pipe through",
+                throughOk ? "ok  " : "FAIL", crossing);
+    return (ok ? 0 : 1) + (throughOk ? 0 : 1);
 }
 
 // A sideways pipe in front of the ground on a wall's edge column (Anthony, NSMBWii 1-1 Goomba Plains): the wall column
@@ -631,7 +638,7 @@ int main(int argc, char** argv) {
         ++checked;
         failed += behindGroundCheck(r, target, v, style, theme, outDir);
         failed += pipeStemCheck(r, target, v, style, theme, outDir);
-        checked += 6;
+        checked += 7;  // was 6; +1 for pipeStemCheck's row 170 pipe-through case
         const std::set<int> hidden = v.noArtTypes();
         for (const Kind& k : kKinds) {
             Img icon;
