@@ -22,14 +22,19 @@ int main() {
     }
     {
         double acc = 0;
-        CHECK(GameLoop::stepsFor(acc, 3.5) == 0 && acc == 0.0, "a 3.5 s stall after a load runs 0 extra ticks");
+        CHECK(GameLoop::stepsFor(acc, 3.5) == 1 && acc == 0.0,
+              "a 3.5 s stall runs 1 tick, not 210 (after a load discardBacklog() makes it 0: the frame time is zeroed)");
         int ticks = 0;
         for (int f = 0; f < 10; ++f) ticks += GameLoop::stepsFor(acc, t);
         CHECK(ticks >= 9 && ticks <= 10, "after the stall the game goes on at its normal speed");
     }
     {
         double acc = 0.01;
-        CHECK(GameLoop::stepsFor(acc, 0.26) == 0 && acc == 0.0, "a frame just over 250 ms is a stall: dropped, backlog too");
+        CHECK(GameLoop::stepsFor(acc, 0.26) == 1 && acc == 0.0, "a frame just over 250 ms is a stall: 1 tick, backlog dropped");
+        acc = 0;
+        int slow = 0;
+        for (int f = 0; f < 20; ++f) slow += GameLoop::stepsFor(acc, 0.3);
+        CHECK(slow == 20, "300 ms frames in a row (a device under 4 fps): 1 tick each, never frozen");
         acc = 0;
         CHECK(GameLoop::stepsFor(acc, 0.2) == GameLoop::kMaxTicksPerFrame && acc == 0.0,
               "a 200 ms frame (slow device) still catches up, capped at kMaxTicksPerFrame");

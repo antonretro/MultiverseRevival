@@ -34,11 +34,9 @@ std::string fromTitle(const std::string& title) {
 
 int packPosition(const StagePackInfo& pack, const std::string& file, const std::function<std::string(const std::string&)>& nextNameOf) {
     namespace fs = std::filesystem;
-    std::error_code ec;
-    auto same = [&](const std::string& a) {
-        if (a == file) return true;
-        return fs::equivalent(fs::path(a), fs::path(file), ec);
-    };
+    // Lexical only: fs::equivalent asks the OS, which knows nothing of the 3DS .pak VFS (review).
+    const std::string key = fs::path(file).lexically_normal().generic_string();
+    auto same = [&](const std::string& a) { return a == file || fs::path(a).lexically_normal().generic_string() == key; };
     std::string cur = firstStage(pack);
     for (int n = 1; !cur.empty() && n <= static_cast<int>(pack.stages.size()); ++n) {
         if (same(cur)) return n;

@@ -327,6 +327,8 @@ int main(int, char**) {
         CHECK(GamePad::isTvRemote("aml_keypad", 0) && GamePad::isTvRemote("cec_input", 6) && GamePad::isTvRemote("Bluetooth Remote", 2) &&
                   GamePad::isTvRemote("Some Keypad", 4), "remotes by name: aml_keypad, cec_input, ...Remote, ...Keypad");
         CHECK(GamePad::isTvRemote("Generic D-pad", 0), "no analog axis at all -> remote");
+        CHECK(!GamePad::isTvRemote("Nintendo Wii Remote", 0) && !GamePad::isTvRemote("Nintendo Wii Remote Pro Controller", 4),
+              "a Wii Remote is a pad, not the box remote");
         CHECK(!GamePad::isTvRemote("Xbox Wireless Controller", 6) && !GamePad::isTvRemote("MVR test pad", 6), "real pads are not remotes");
         CHECK(pad.realPadCount() == pad.count(), "the virtual pad (6 axes) counts as a real pad");
         {

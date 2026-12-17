@@ -2,6 +2,7 @@
 #include "engine/platform/Vfs.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 
@@ -242,6 +243,7 @@ void GamePad::init(const std::string& mappingFile) {
 bool GamePad::isTvRemote(const std::string& name, int axes) {
     std::string n = name;
     std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (n.find("wii remote") != std::string::npos || n.find("wiimote") != std::string::npos) return false;  // a real pad (review nit)
     for (const char* w : {"keypad", "remote", "cec_input", "cec input", "hdmi_cec", "infrared", "ir_receiver", "ir-receiver"})
         if (n.find(w) != std::string::npos) return true;
     return axes == 0;

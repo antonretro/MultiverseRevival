@@ -7,9 +7,11 @@
 namespace mvr {
 
 int GameLoop::stepsFor(double& accumulator, double frameSeconds) {
-    if (frameSeconds > kStallSeconds) {  // N-32: a stall (load, hitch): drop it, never play ticks that were not shown
+    // N-32: a stall (load, hitch): drop its time, never play ticks that were not shown. Still ONE tick, so a device where
+    // every frame is slow (3DS, a box under 4 fps) runs slowly instead of freezing. discardBacklog() (after a load) gives 0.
+    if (frameSeconds > kStallSeconds) {
         accumulator = 0.0;
-        return 0;
+        return 1;
     }
     accumulator += frameSeconds;
     int steps = 0;

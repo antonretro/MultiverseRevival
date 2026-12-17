@@ -465,6 +465,8 @@ public:
     bool peachAvailable = true;
     bool yellowToadAvailable = true;  // the pause menu in a style without real Yellow Toad art hides him (b65 review)
     bool toadAvailable = true;        // no Toad sheet for the style (pause) / in any installed style (title): both Toads hidden (Beta 7 base)
+    bool alwaysRunLocked = false;     // N-28: a clear check is running: its replay keeps the Always run it started with
+
     std::vector<int> characterChoices() const;  // the row's heroes as indices into character::kNames
     int tab() const { return tab_; }
     void setTab(int t);
