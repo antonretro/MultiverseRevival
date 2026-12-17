@@ -455,6 +455,14 @@ void LevelViewer::setupLevel() {
     laps.lap("real");
     const std::string style = real.style;
     const std::vector<std::string>& roots = dataDirs_;
+    // Resolve a style's folders once per load, including misses. A longer-lived cache
+    // would hide packs installed or replaced between two levels.
+    std::map<std::string, std::vector<fs::path>> foldersByStyle;
+    const auto foldersFor = [&](const std::string& key) -> const std::vector<fs::path>& {
+        auto [it, first] = foldersByStyle.try_emplace(key);
+        if (first) it->second = StyleCatalog::styleFolders(roots, key);
+        return it->second;
+    };
     ThemeSettings settings = catalog_.settings(style);
     laps.lap("styleSettings");
     // Gameplay follows the level's SAVED GameTheme (b6-styledupe: a level plays exactly as before the style merge): a level
@@ -522,13 +530,13 @@ void LevelViewer::setupLevel() {
                 if (*b.from == '\0')
                     for (const auto& root : roots) lift.heroDirs.push_back((fs::path(root) / "Resources" / "Sprite").string());
                 else
-                    for (const fs::path& f : StyleCatalog::styleFolders(roots, b.from)) lift.heroDirs.push_back((f / "Sprite").string());
+                    for (const fs::path& f : foldersFor(b.from)) lift.heroDirs.push_back((f / "Sprite").string());
             }
             // The folders asked below, listed once: the style's and its BaseTheme's own, then the borrowed ones.
             std::vector<std::string> ownDirs;
             for (const std::string& st : {style, base})
                 if (!st.empty())
-                    for (const fs::path& f : StyleCatalog::styleFolders(roots, st)) ownDirs.push_back((f / "Sprite").string());
+                    for (const fs::path& f : foldersFor(st)) ownDirs.push_back((f / "Sprite").string());
             const auto present = [](std::vector<std::string>& v) {
                 v.erase(std::remove_if(v.begin(), v.end(), [](const std::string& d) { return !vfs::exists(d); }), v.end());
             };
@@ -634,7 +642,7 @@ void LevelViewer::setupLevel() {
     sharedSheets_.clear();
     for (const std::string& st : {style, base})
         if (!st.empty())
-            for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
+            for (const fs::path& f : foldersFor(st))
                 if (vfs::exists(f / "Sprite")) styleSpriteDirs_.push_back((f / "Sprite").string());
     // I_ item sheets (itemSheet): only the version each of style / BaseTheme takes its settings (ItemSpriteVersion) from,
     // so the v7.25 copies (SMB clones) never lend SMB3 / NSMB an I_Coin their Demo-era pack does not have (#17 review).
@@ -650,7 +658,7 @@ void LevelViewer::setupLevel() {
     for (const std::string& st : {style, base, std::string("SMB")}) {
         if (st.empty()) continue;
         const int t = st == style ? 0 : st == base ? 1 : 2;
-        for (const fs::path& f : StyleCatalog::styleFolders(roots, st)) {
+        for (const fs::path& f : foldersFor(st)) {
             spriteDirs_.push_back((f / "Sprite").string());
             tierOf.emplace((f / "Sprite").string(), t);
         }
@@ -709,10 +717,10 @@ void LevelViewer::setupLevel() {
         refreshStageMusic();
     }
     laps.lap("music");
+    const auto bgmDirs = SoundLibrary::styleDirs(roots, style, base, "BGM");
     // Sounds and music: same order as the sprites (style, BaseTheme, SMB, then shared), per data folder.
     if (!reuseStyle) {
-    if (!previewOnly_) Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
-                               SoundLibrary::styleDirs(roots, style, base, "BGM"));
+    if (!previewOnly_) Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"), bgmDirs);
     objectSheets_.clear();
     hdSheetPicks_.clear();  // the style's own sheets / sibling folders, looked up again (sheetWithFrame hdOnly)
     themedImages_.clear();
@@ -724,7 +732,7 @@ void LevelViewer::setupLevel() {
     // A theme with no track in any data folder gets the closest one (SoundLibrary::resolveBgm): never silence (ours).
     {
         SoundLibrary lib;
-        const std::string bgm = lib.resolveBgm(theme_.bgm, SoundLibrary::styleDirs(roots, style, base, "BGM"));
+        const std::string bgm = lib.resolveBgm(theme_.bgm, bgmDirs);
         if (!bgm.empty() && bgm != theme_.bgm) {
             SDL_Log("BGM: %s/%s has no \"%s\" track, playing \"%s\"", style.c_str(), theme_.name.c_str(), theme_.bgm.c_str(), bgm.c_str());
             theme_.bgm = bgm;
@@ -740,6 +748,7 @@ void LevelViewer::setupLevel() {
     else theme_.backgroundClass = -1;
     // ours: the stage can turn the theme's decorations off or hide single ones (Stage settings, the editor's eraser).
     backdrop_.setShowFn([this](int tx, int ty) { return decorationShown(tx, ty); });
+    std::map<std::string, std::vector<std::string>> layerDirs;
     backdrop_.load(settings.definitions(), theme_, level_.widthTiles, level_.heightTiles,
                    [this](int tx, int ty) {
                        if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return -1;
@@ -751,14 +760,15 @@ void LevelViewer::setupLevel() {
                        // Style folder, then BaseTheme folder; the SMB style's art is the shared Resources/Sprite.
                        for (const std::string& st : {style, base, std::string(theme_.smbLayers ? "SMB" : "")}) {
                            if (st.empty()) continue;
-                           std::vector<std::string> dirs;
-                           if (st == "SMB") {
+                           auto [it, first] = layerDirs.try_emplace(st);
+                           auto& dirs = it->second;
+                           if (first && st == "SMB") {
                                for (const auto& root : roots) {
                                    const fs::path d = fs::path(root) / "Resources" / "Sprite";
                                    if (vfs::exists(d)) dirs.push_back(d.string());
                                }
-                           } else {
-                               for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
+                           } else if (first) {
+                               for (const fs::path& f : foldersFor(st))
                                    if (vfs::exists(f / "Sprite")) dirs.push_back((f / "Sprite").string());
                            }
                            for (const auto& d : dirs)
@@ -1264,7 +1274,7 @@ int LevelViewer::collectCoinsOnBlock(int tx, int ty) {
     int n = 0;
     for (Item& it : items_) {
         if (it.state() != Item::State::Active || it.kind() != Item::Kind::Coin || !it.isPlaced()) continue;
-        if (std::fabs(it.x() - bcx) >= T * 0.75f || it.y() > top + 1.0f || it.y() < top - T - 2.0f) continue;
+        if (std::fabs(it.x() - bcx) >= T * 0.75f || it.y() > top + 1.0f || it.y() < top - 2.0f) continue;  // feet on the block's top only
         // A KeyCoin (2024) is taken the way a touch takes it: it pops up and counts toward the key (review: it used to vanish
         // uncounted, so the key never came and the door stayed shut).
         if (it.type() == 2024) {
@@ -2550,14 +2560,10 @@ int LevelViewer::platformDrawArt(int tileId, int tx, int ty, int order) {
 
 // solidLayer: the Solid 1027 pieces (kSolidDrawPriority, 2.1 depth 0x22), drawn by the caller right after the tile layer.
 // The Mid / Front passes (an object's Layer box) draw every priority, Solid last.
-void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass, bool solidLayer) {
+void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass, int priority) {
     SDL_Texture* tiles = textures_->get(theme_.tileImage);
     if (!tiles) return;
-    std::vector<int> priorities;
-    if (pass != DrawPass::Back) priorities = {14, 15, kSolidDrawPriority};
-    else if (solidLayer) priorities = {kSolidDrawPriority};
-    else priorities = {14, 15};
-    for (int priority : priorities) for (const PipeTile& pt : backTiles_) {
+    for (const PipeTile& pt : backTiles_) {
         if (pt.priority != priority || passFor(pt.layer, DrawPass::Back) != pass) continue;
         if (pt.tileId == 82 || pt.tileId == 83 || pt.tileId == 85 || pt.tileId == 98 || pt.tileId == 99 || pt.tileId == 101) continue;
         int art = pt.priority == kSolidDrawPriority ? platformDrawArt(pt.tileId, pt.tx, pt.ty, pt.order) : pt.tileId;
@@ -5467,7 +5473,8 @@ void LevelViewer::tick() {
         // air, 2 either.
         const bool airSpinPress = (airSpinKeyType_ != 1 && input_.spin && !prevSpinHeld_) ||
                                   (airSpinKeyType_ >= 1 && input_.jump && !prevJumpHeld_);
-        if (!player_.onGround() && !wasOnGround && airSpinPress && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
+        // GH-54: Demo 2.1's air-spin gate (FUN_005e7c80) excludes the spin-jump state (0x1b).
+        if (!player_.onGround() && !wasOnGround && !player_.spinJump() && airSpinPress && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
             !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !pounding_ && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
             form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
@@ -5866,8 +5873,7 @@ void LevelViewer::render(double alpha) {
     if (missingPack_.empty() && showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_, envLook.objects); }
     // The main tile layer in two passes. Stage::vfunction14 @0049add0 [C] draws a main-layer tile whose id is in the
     // decoration set (FUN_004930d0 @004930d0 [C]: 0x20-0x22, 0x36, 0x46-0x4f, 0x52, 0x53, 0x55, 0x57-0x5f, 0x62, 0x63, 0x65,
-    // 0x67-0x6f) at priority 7 instead of 15: behind back pixel art, vines, Semi Solid bodies and water (14), so those cover
-    // it. The rest of the layer (ground, blocks: 15) comes after them, as before.
+    // 0x67-0x6f) behind back pixel art and vines. Main tiles (ground, blocks) come after them.
     const bool solidsShown = !hideTiles_ && showSceneLayer(SceneLayer::Platforms);  // the Solid 1027 layer below draws
     auto tilePass = [&](bool decorationSet) {
         SDL_Texture* sheet = (hideTiles_ || !showSceneLayer(SceneLayer::Tiles)) ? nullptr : textures_->get(theme_.tileImage);
@@ -5885,7 +5891,9 @@ void LevelViewer::render(double alpha) {
             for (int tx = cx / T; tx <= (cx + screenLayout().worldW) / T; ++tx) {
                 if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
                 const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
-                if (isDecorationTile(id) != decorationSet) continue;
+                // Demo 2.1 draws vertical guide lines at 23, before vines (32). Tower and Fall
+                // has both in the same column. A line still uses its original tile and collision.
+                if ((isDecorationTile(id) || id == 145) != decorationSet) continue;
                 // A Solid 1027's cell holds its piece in 2.1 (FUN_0051f430 overwrites the cell, ground and water included; the
                 // 2.1 draw dump of Fertilzed Fields: piece 248 at a 0x79 ground cell, one tile draw): the tile under it is not
                 // drawn, the piece is (drawBackStructures' Solid layer, right after this pass). Editor with the Platforms layer
@@ -5937,18 +5945,16 @@ void LevelViewer::render(double alpha) {
     // Pipe roots in the ground (tile layer 2, priority 20): before the decoration tiles (22) and the main layer (33).
     tintOn();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawPipeRoots(cx, cy);
+    // Demo 2.1 draw captures: platform bodies (18/19) precede guide lines (23), then
+    // pixel art and vines (32), then platform tops. Keep explicit editor layer overrides.
+    if (solidsShown) drawBackStructures(cx, cy, DrawPass::Back, 14);
     tintOff();  // the tile passes put the same tint on their sheet themselves
     { MVR_PROF(11, "tiles7"); tilePass(true); }
     tintOn();
-    // Background pixel art (6040 / 6044 / 6063 without IsFront): layer 0xE, the Semi Solid body's layer, behind the tiles
-    // (PixelArt.h; confirmed layer numbers, relative order inferred). It used to be drawn after the tiles and could
-    // cover the ground (tests/layer_order_audit.cpp).
     if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, DrawPass::Back); drawGizmoArt(cx, cy, DrawPass::Back); }
-    // Vines: priority 14 like the map objects below, but Stage::vfunction9 @00499de0 submits the event list (6000s, Vine) before the
-    // map objects, and equal priorities keep call order, so Semi Solid bodies / Wall / Water (14) cover the vines (docs/layer_order.md).
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawBatch3Back(cx, cy);  // Rocky Wrench in its hole: priority 14
-    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, DrawPass::Back); }  // water / one-way platforms sit behind the tile layer
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawBatch3Back(cx, cy);
+    if (solidsShown) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, DrawPass::Back, 15); }
     // Options > Object shadow (Demo 2.1 ObjectShadow, RenderManager FUN_005a6590 [C]): the shadows go in at priority 16, over
     // the backdrop and the 14 layer above, under every tile. From here to the effects the level draws into a layer and the
     // pictures inside a ShadowScope are noted; endShadowLayer (after the effects) draws their shadows here, then the layer
@@ -5991,10 +5997,11 @@ void LevelViewer::render(double alpha) {
     tintOn();
     // Solid 1027 (2.1 FUN_0051f5b0: every piece at depth 0x22, just over the tile layer at 33): a ground tile under the
     // block is covered, as in 2.1 (BeginnerBrothers 2 Sub1 corner, Platforms.h).
-    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Back, true);
+    if (solidsShown) drawBackStructures(cx, cy, DrawPass::Back, kSolidDrawPriority);
     // Objects whose Layer box says "In front of the ground" (ours).
     if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, DrawPass::Mid); drawGizmoArt(cx, cy, DrawPass::Mid); }
-    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Mid);
+    if (solidsShown)
+        for (int priority : {14, 15, kSolidDrawPriority}) drawBackStructures(cx, cy, DrawPass::Mid, priority);
 
     if (!hideObjects_) {
         if (showSceneLayer(SceneLayer::Objects)) {
@@ -6070,7 +6077,8 @@ void LevelViewer::render(double alpha) {
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
     }
     // Objects whose Layer box says "Over Mario" (ours); front pixel art comes after the pipes (76, drawBatch2Front).
-    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Front);
+    if (solidsShown)
+        for (int priority : {14, 15, kSolidDrawPriority}) drawBackStructures(cx, cy, DrawPass::Front, priority);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { const ShadowScope s(shadows); drawEnemies(cx, cy, DrawPass::Front); }
     objectBand(ObjBand::High);  // Shoe / Clown Car / helmets 69, projectiles 70
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) { const SpriteFlicker flicker(true); const ShadowScope s(shadows); drawYoshiTongues(cx, cy); }  // 70: over Yoshi and his rider

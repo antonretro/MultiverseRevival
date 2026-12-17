@@ -781,7 +781,7 @@ std::vector<int> ThemePacksScreen::shown() const {
     for (size_t i = 0; i < rows_.size(); ++i) {
         const ThemePackRow& r = rows_[i];
         if (!inTab(r.kind, kind)) continue;
-        if ((filter_ == 1 && !r.installed) || (filter_ == 2 && r.installed)) continue;
+        if ((filter_ == 1 && !r.present()) || (filter_ == 2 && r.present())) continue;
         out.push_back(static_cast<int>(i));
     }
     return out;
@@ -792,7 +792,7 @@ int ThemePacksScreen::installedIn(const std::string& kind, int* total) const {
     for (const ThemePackRow& r : rows_)
         if (inTab(r.kind, kind)) {
             ++t;
-            if (r.installed) ++n;
+            if (r.present()) ++n;
         }
     if (total) *total = t;
     return n;

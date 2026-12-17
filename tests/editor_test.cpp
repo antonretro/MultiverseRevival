@@ -106,7 +106,39 @@ static int homeButtonX(const UiSkin& skin, const char* label) {
     return -1;
 }
 static SDL_Renderer* gDragShotR = nullptr;  // set (with the folder) when MVR_EDITOR_SHOTS is: the drag-painted coin row is saved as a picture
-static std::string gDragShotDir;
+static SDL_Renderer* gPipeShotR = nullptr;  // the test's renderer, for the pipe-handle proof shot
+static void modernShot(Editor& ed, SDL_Renderer* r, const std::string& name) {
+    const char* dir = std::getenv("MVR_EDITOR_SHOTS");
+    if (!r || !dir) return;
+    constexpr int W = 1280, H = 720;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) return;
+    SDL_Texture* previous = SDL_GetRenderTarget(r);
+    const ScreenLayout saved = screenLayout();
+    const bool wasClassic = ed.classicLayout();
+    if (wasClassic) ed.setClassicLayout(false);
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    for (int i = 0; i < 3; ++i) ed.tick();
+    const ScreenLayout& l = screenLayout();
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+    SDL_RenderClear(r);
+    SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
+    ed.renderWorld(1.0);
+    SDL_RenderSetScale(r, l.uiScale, l.uiScale);
+    ed.renderUi();
+    SDL_RenderSetScale(r, 1, 1);
+    if (SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888)) {
+        if (SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0)
+            IMG_SavePNG(shot, (fs::path(dir) / name).string().c_str());
+        SDL_FreeSurface(shot);
+    }
+    SDL_SetRenderTarget(r, previous);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+    if (wasClassic) ed.setClassicLayout(true);
+    ed.tick();
+}
 // The D7 layout (Demo 2.1's MapEditor modernized): title bar menus, the ribbon (Home, General, palette tabs with
 // search), the Properties grid and the dock (Palette, Layers, Objects... panels), UI scale, the classic switch.
 static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir) {
@@ -924,6 +956,21 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(viewer.levelData()["Enemy"].size() == enemiesBefore + 1, "A Goomba dropped on empty air is placed as before");
             viewer.levelData()["Enemy"].erase(viewer.levelData()["Enemy"].size() - 1);
             viewer.objectsChanged();
+            // a Goomba dropped into solid ground (two used blocks, not containers) stands on top of it
+            viewer.editTile(gx, by, 5);
+            viewer.editTile(gx, by - 1, 5);
+            ed.findButton("pal:3001", x, y);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(gx * 16 + 8), sy(by * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(gx * 16 + 8), sy(by * 16 + 8)));
+            CHECK(viewer.levelData()["Enemy"].size() == enemiesBefore + 1 &&
+                      viewer.levelData()["Enemy"].back().value("Y", 0.0) == (by - 1) * 16,
+                  "A Goomba dropped on solid ground stands on top of it, not buried");
+            modernShot(ed, gDragShotR, "enemy_snap.png");
+            viewer.levelData()["Enemy"].erase(viewer.levelData()["Enemy"].size() - 1);
+            viewer.objectsChanged();
+            viewer.editTile(gx, by - 1, 0);
             viewer.editTile(gx, by, 0);
         } else {
             CHECK(false, "the palette has the Goomba (pal:3001)");
@@ -1016,33 +1063,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(painted == 6 && coins() == coins0 + 6 && !coinAt(lx + 6), "Dragging with a coin paints a row of 6 coins, one per tile");
             CHECK(ed.placeSounds() - sounds0 == 1, "...one note for the whole stroke");
             CHECK(viewer.itemAt(lx + 6, row) == 2002, "...and a drag over a tile holding another item leaves that item alone");
-            if (gDragShotR) {
-                constexpr int W = 1280, H = 720;
-                SDL_Renderer* r = gDragShotR;
-                SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
-                if (target) {
-                    const ScreenLayout saved = screenLayout();
-                    SDL_SetRenderTarget(r, target);
-                    screenLayout().update(W, H);
-                    for (int i = 0; i < 3; ++i) ed.tick();
-                    const ScreenLayout& l = screenLayout();
-                    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-                    SDL_RenderClear(r);
-                    SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
-                    ed.renderWorld(1.0);
-                    SDL_RenderSetScale(r, l.uiScale, l.uiScale);
-                    ed.renderUi();
-                    SDL_RenderSetScale(r, 1, 1);
-                    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
-                    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
-                    IMG_SavePNG(shot, (gDragShotDir + "/drag_items.png").c_str());
-                    SDL_FreeSurface(shot);
-                    SDL_SetRenderTarget(r, nullptr);
-                    SDL_DestroyTexture(target);
-                    screenLayout() = saved;
-                    std::printf("  shot %s/drag_items.png\n", gDragShotDir.c_str());
-                }
-            }
+            modernShot(ed, gDragShotR, "drag_items.png");
             key(ed, SDLK_z, KMOD_LCTRL);
             CHECK(coins() == coins0, "...one undo takes the whole row away");
             press("search");  // the Brick is the brush again for the rectangle checks below
@@ -2601,9 +2622,40 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
         click(ed, sxOf(viewer, 4 * 16 + 4), syOf(viewer, 6 * 16 + 4));            // select it
         drag(ed, sxOf(viewer, 5 * 16), syOf(viewer, 7 * 16 + 15), sxOf(viewer, 5 * 16), syOf(viewer, 10 * 16 + 8));
         CHECK(mo[p].value("Length", 0) == 5, "Dragging a pipe's handle down sets Length 5");
+        // At tile 6 both handles are clear of the modern ribbon.
+        modernShot(ed, gPipeShotR, "pipe_top_handle.png");
+        // Top handle: Y follows the drag, the far (bottom) edge stays at tile 10
+        drag(ed, sxOf(viewer, 5 * 16), syOf(viewer, 6 * 16 + 1), sxOf(viewer, 5 * 16), syOf(viewer, 4 * 16 + 8));
+        CHECK(mo[p].value("Y", 0) == 4 && mo[p].value("Length", 0) == 7, "Dragging a pipe's top handle up: Y 4, Length 7");
+        CHECK(mo[p].value("Y", 0) + mo[p].value("Length", 0) - 1 == 10 && mo[p].value("X", 0) == 4 && mo[p].value("Direction", 0) == 1,
+              "Top-handle resize keeps the far edge, X and Direction");
+        drag(ed, sxOf(viewer, 5 * 16), syOf(viewer, 4 * 16 + 1), sxOf(viewer, 5 * 16), syOf(viewer, 12 * 16 + 8));
+        CHECK(mo[p].value("Y", 0) == 10 && mo[p].value("Length", 0) == 1, "Dragging the top handle past the far end clamps to Length 1");
+        drag(ed, sxOf(viewer, 5 * 16), syOf(viewer, 10 * 16 + 1), sxOf(viewer, 5 * 16), syOf(viewer, 4 * 16 + 8));
+        CHECK(mo[p].value("Y", 0) == 4 && mo[p].value("Length", 0) == 7, "Top handle re-dragged from Length 1 up to tile 4: Y 4, Length 7");
         key(ed, SDLK_ESCAPE);
     }
-
+    // Left handle of a horizontal pipe (mouth left, runs right); an upside-down pipe (mouth at its Y, body above)
+    viewer.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 12}, {"Y", 7}, {"Length", 3}, {"Direction", 2}});
+    viewer.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 8}, {"Y", 12}, {"Length", 3}, {"Direction", 4}});
+    viewer.objectsChanged();
+    {
+        auto& mo = viewer.levelData()["MapObject"];
+        const size_t h = mo.size() - 2, u = mo.size() - 1;
+        click(ed, sxOf(viewer, 12 * 16 + 8), syOf(viewer, 7 * 16 + 4));
+        drag(ed, sxOf(viewer, 12 * 16 + 1), syOf(viewer, 8 * 16), sxOf(viewer, 9 * 16 + 8), syOf(viewer, 8 * 16));
+        CHECK(mo[h].value("X", 0) == 9 && mo[h].value("Length", 0) == 6 && mo[h].value("Y", 0) == 7, "Left handle of a horizontal pipe: X 9, Length 6, far edge tile 14");
+        drag(ed, sxOf(viewer, 9 * 16 + 1), syOf(viewer, 8 * 16), sxOf(viewer, 14 * 16 + 8), syOf(viewer, 8 * 16));
+        CHECK(mo[h].value("X", 0) == 14 && mo[h].value("Length", 0) == 1, "Left handle dragged past the far end: Length 1");
+        key(ed, SDLK_ESCAPE);
+        // upside-down pipe: tiles y 10..12, mouth (anchor) at y 12
+        click(ed, sxOf(viewer, 9 * 16), syOf(viewer, 11 * 16));
+        drag(ed, sxOf(viewer, 9 * 16), syOf(viewer, 10 * 16 + 1), sxOf(viewer, 9 * 16), syOf(viewer, 8 * 16 + 8));
+        CHECK(mo[u].value("Y", 0) == 12 && mo[u].value("Length", 0) == 5, "Upside-down pipe, top handle: mouth Y stays 12, Length 5");
+        drag(ed, sxOf(viewer, 9 * 16), syOf(viewer, 12 * 16 + 15), sxOf(viewer, 9 * 16), syOf(viewer, 14 * 16 + 8));
+        CHECK(mo[u].value("Y", 0) == 14 && mo[u].value("Length", 0) == 7, "Upside-down pipe, bottom handle: mouth moves to Y 14, top edge stays");
+        key(ed, SDLK_ESCAPE);
+    }
     // --- F2 live text edit on a Text object ---
     viewer.addObject("EventObject", 6009, 6 * 16 + 8, 8 * 16 + 8);
     viewer.objectsChanged();
@@ -3390,6 +3442,7 @@ int main(int argc, char** argv) {
     mvr::levelBotUiOn() = true;  // #85: bot buttons are hidden unless Options > Experimental: Level Bot is on; these checks drive them
     SDL_Window* win = SDL_CreateWindow("editor test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    gPipeShotR = r;
     SDL_RenderSetLogicalSize(r, 416, 240);
     std::vector<std::string> dirs(argv + 1, argv + argc);
     const fs::path saveDir = fs::temp_directory_path() / "mvr_editor_test";
@@ -3629,7 +3682,7 @@ int main(int argc, char** argv) {
             CHECK(enemiesBack == 1, "Saved level keeps the Goomba");
         }
         if (!std::getenv("MVR_SKIP_NEWFEATURE")) newFeatureChecks(ed, viewer, skin, saveDir);  // (low-RAM machines: the theme-menu previews run out of memory)
-        if (const char* sd = std::getenv("MVR_EDITOR_SHOTS")) { gDragShotR = r; gDragShotDir = sd; }
+        if (std::getenv("MVR_EDITOR_SHOTS")) gDragShotR = r;
         modernChecks(ed, viewer, saveDir);
         gDragShotR = nullptr;
         {  // review of Beta 6.5 #1: an editor_ui.json from before the percent keeps its old size once (Scale 3 -> 120%)

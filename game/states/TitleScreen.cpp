@@ -96,7 +96,7 @@ bool TitleScreen::adventureAvailable() { return gAdventure; }
 
 const char* TitleScreen::hint(int item) {
     switch (item) {  // ours
-    case kNewGame: return gAdventure ? "Classic Adventure: 1-1 to 8-4, 3 save slots" : "Co-op multiplayer: coming soon";
+    case kNewGame: return gAdventure ? "Classic Adventure: choose a save slot" : "Co-op multiplayer: coming soon";
     case kContinue: return "Carry on with a saved game";
     case kStageSelect: return "Your levels, game levels, online";
     case kStagePack: return "Play a pack of stages";

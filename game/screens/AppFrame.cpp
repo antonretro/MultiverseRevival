@@ -3,6 +3,7 @@
 #include <SDL_image.h>
 #include <SDL_mixer.h>
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -439,12 +440,12 @@ void AppContext::render(double alpha) {
             });
         }
     }
-    {  // the UI motion clock (engine/ui/Anim.h): once per drawn frame, frame-rate independent
-        static uint64_t lastCount = SDL_GetPerformanceCounter();
-        const uint64_t count = SDL_GetPerformanceCounter();
-        mvr::anim::tick(static_cast<float>(static_cast<double>(count - lastCount) / SDL_GetPerformanceFrequency()));
-        lastCount = count;
-    }
+    // One clock sample drives UI motion and the optional frame-time graph.
+    static uint64_t lastCount = SDL_GetPerformanceCounter();
+    const uint64_t count = SDL_GetPerformanceCounter();
+    const double frameSeconds = static_cast<double>(count - lastCount) / SDL_GetPerformanceFrequency();
+    lastCount = count;
+    mvr::anim::tick(static_cast<float>(frameSeconds));
 #ifdef __3DS__
     mvr::n3ds::mark(0);
 #endif
@@ -582,24 +583,37 @@ void AppContext::render(double alpha) {
     if (const std::string hop = viewer.takeHopNotice(); !hop.empty()) gameToasts.push(hop, true);  // a skipped stage hop (b6-polish3)
     for (const std::string& name : mvr::vfs::takeRecovered())  // save safety: a damaged file was opened from its .bak
         gameToasts.push("Recovered " + name + " from its backup (the last save was damaged)", true);
-    {  // Options > FPS overlay (Beta 5.5): frames a second and the smoothed frame time, top-left, over everything
-        static Uint64 last = 0;
+    {  // A-87: preserve spikes that the smoothed FPS reading hides. Only draw when requested.
+        static std::array<float, 90> samples{};
+        static size_t next = 0;
         static double avgMs = 16.7;
-        const Uint64 now = SDL_GetPerformanceCounter();
-        if (last) {
-            const double ms = static_cast<double>(now - last) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
-            avgMs += (std::min(ms, 250.0) - avgMs) * 0.05;
-        }
-        last = now;
         if (config.showFps) {
-            char buf[48];
-            std::snprintf(buf, sizeof buf, "%.0f FPS  %.1f ms", 1000.0 / std::max(0.1, avgMs), avgMs);
+            const double ms = frameSeconds * 1000.0;
+            avgMs += (std::min(ms, 250.0) - avgMs) * 0.05;
+            samples[next] = static_cast<float>(ms);
+            next = (next + 1) % samples.size();
+            char buf[72];
+            std::snprintf(buf, sizeof buf, "%.0f FPS  %.1f ms  Peak %.0f ms", 1000.0 / std::max(0.1, avgMs), avgMs,
+                          *std::max_element(samples.begin(), samples.end()));
             mvr::kit::loadFonts(r);
             const mvr::kit::Canvas cv = mvr::kit::begin(r);
-            mvr::kit::fill(r, {3.0f, 3.0f, mvr::kit::textW(buf, 9.0f, mvr::kit::Weight::Bold) + 6.0f, 13.0f}, mvr::kit::argb(0x000000, 160));
+            const float width = std::max(90.0f, mvr::kit::textW(buf, 9.0f, mvr::kit::Weight::Bold));
+            mvr::kit::fill(r, {3.0f, 3.0f, width + 6.0f, 32.0f}, mvr::kit::argb(0x000000, 180));
+            // Each pixel is one frame. At 60 FPS a bar is five pixels, at 30 FPS ten.
+            for (size_t j = 0; j < samples.size(); ++j) {
+                const float t = samples[(next + j) % samples.size()];
+                if (t <= 0) continue;
+                const float h = std::clamp(std::round(t * 0.3f), 1.0f, 16.0f);
+                mvr::kit::fill(r, {6.0f + static_cast<float>(j), 32.0f - h, 1.0f, h},
+                               mvr::kit::argb(t > 34 ? 0xFF786B : t > 18 ? 0xFFD166 : 0x62E3AE));
+            }
             mvr::kit::text(r, buf, 6.0f, 4.5f, 9.0f, mvr::kit::argb(0xFFFFFF), mvr::kit::Align::Left, mvr::kit::Weight::Bold);
             mvr::kit::end(r);
             (void)cv;
+        } else if (avgMs != 16.7 || next != 0) {
+            samples.fill(0);
+            next = 0;
+            avgMs = 16.7;
         }
     }
 #ifdef __3DS__

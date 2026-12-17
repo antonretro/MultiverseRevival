@@ -337,10 +337,14 @@ int main(int argc, char** argv) {
             viewer.setCharacter("Peach");
             CHECK(viewer.characterAvailable("Peach") == (viewer.character() == "Peach"),
                   "Peach plays only when the style has a real Peach sheet, else Mario");
-            CHECK(viewer.characterAvailable("YellowToad") && viewer.characterAvailable("Toad"), "Blue and Yellow Toad are always on the roster");
+            // Beta 7 hides Yellow Toad if this style has no yellow sheet. Demo 2.1 and
+            // v5.22 ship the blue sheet only. An old saved yellow pick must still play.
+            CHECK(viewer.characterAvailable("Toad"), "Blue Toad is available in the test data");
+            const bool yellow = viewer.characterAvailable("YellowToad");
             viewer.setCharacter("YellowToad");
-            CHECK(viewer.character() == "YellowToad", "Yellow Toad can be chosen");
-            CHECK(viewer.playerBoxHeight() > 0, "Yellow Toad has a hitbox like Toad");
+            CHECK(viewer.character() == (yellow ? "YellowToad" : "Toad"), "Yellow Toad plays when available, else Blue Toad");
+            CHECK(yellow || viewer.smallPlayerSheet().image == "ToadSmall", "Missing yellow art uses the blue sheet");
+            CHECK(viewer.playerBoxHeight() > 0, "A saved Yellow Toad pick has a valid hitbox");
             viewer.setCharacter("Toad");
             CHECK(viewer.character() == "Toad" && viewer.smallPlayerSheet().image == "ToadSmall",
                   "Toad plays with ToadSmall (v5.22 data has it)");

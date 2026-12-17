@@ -685,7 +685,27 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             }
         }
 
-        // 17. Air spin (card AirSpin 0x400): a fresh Jump in mid-air gives a small hop (vy -0.5), once per air time.
+        // GH-54: the two cards share a button. A second press cannot interrupt a spin jump.
+        {
+            v.newLevel("spin jump with air spin");
+            v.levelData()["AbilityFlag"] = 0x402;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            v.setTestInput({}); v.tick();
+            PlayerInput spin;
+            spin.spin = true;
+            v.setTestInput(spin); v.tick();
+            v.setTestInput({});
+            for (int i = 0; i < 5; ++i) v.tick();
+            CHECK(v.playerForTests().spinJump() && !v.playerForTests().onGround(), "spin jump with both cards is airborne");
+            v.setTestInput(spin); v.tick();
+            CHECK(v.playerForTests().spinJump() && !v.playerForTests().airSpinning(),
+                  "a second Spin press during a spin jump cannot start an air spin");
+            shot(r, target, v, shots, "spin_jump_second_press");
+            v.setTestInput({});
+        }
+
+        // 17. Air spin (card AirSpin 0x400): a fresh Spin in mid-air gives a small hop (vy -0.5), once per air time.
         {
             v.newLevel("air spin");
             v.levelData()["AbilityFlag"] = 0x400;
@@ -795,6 +815,19 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             const int c0 = v.coins();
             v.hitBlockForTests(10, 11);
             CHECK(v.coins() == c0 + 1, "bump: a coin resting on the block is collected (#72)");
+        }
+        // 18d. A coin one empty tile above the brick is not touching it: the bump leaves it.
+        {
+            v.newLevel("bump coin gap");
+            v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
+            v.setTileForTests(10, 11, 1);
+            v.addPlacedCoinForTests(10, 9);
+            shot(r, target, v, shots, "coin_gap_before");
+            const int c0 = v.coins();
+            v.hitBlockForTests(10, 11);
+            CHECK(v.coins() == c0, "bump: a coin one empty tile above the block is not collected");
+            shot(r, target, v, shots, "coin_gap_after");
         }
 
         // 19. Item box (card ItemBox 0x20): a Fire Flower taken by big Mario stores a Mushroom; a second Mushroom does not replace

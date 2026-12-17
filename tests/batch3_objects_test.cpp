@@ -442,6 +442,15 @@ static void expandedBatch3() {
         boxes.clear();
         for (int i = 0; i < 100; ++i) onCrate.tickFall(c, 0.33f, &boxes);
         CHECK(onCrate.y() == 320.0f, "NPC fall: crate broken -> lands on the floor under it");
+        // A-131 reopened: feet inside a 3-tall crate (placed one tile above the floor, crate over it): held, then falls
+        std::vector<SolidBox> tall{{84.0f, 256.0f, 132.0f, 304.0f}};
+        auto floorOnly = [&](int, int ty) { return ty == 20 ? TileCollision::Solid : TileCollision::None; };
+        NonPlayerCharacter inCrate(108, 288, 1, NonPlayerCharacter::Trigger::Touch, "HI");
+        for (int i = 0; i < 10; ++i) inCrate.tickFall(floorOnly, 0.33f, &tall);
+        CHECK(inCrate.y() == 288.0f, "NPC fall: feet inside a crate -> held while the crate stands");
+        tall.clear();
+        for (int i = 0; i < 100; ++i) inCrate.tickFall(floorOnly, 0.33f, &tall);
+        CHECK(inCrate.y() == 320.0f, "NPC fall (A-131): its crate broken -> falls to the floor, never floats");
         // Placed in mid-air by its author: stays (only an NPC that stood on something falls)
         NonPlayerCharacter floating(100, 100, 2, NonPlayerCharacter::Trigger::Touch, "SIGN");
         for (int i = 0; i < 30; ++i) floating.tickFall(c, 0.33f, nullptr);

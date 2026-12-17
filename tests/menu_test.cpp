@@ -117,6 +117,18 @@ int main(int, char**) {
                   tp.toInstall() == std::vector<std::string>{"C"},
               "Theme Packs: Right on the tabs opens Costumes; Install all there installs its pack");
     }
+    {  // An older core still works and belongs under Installed, but can be selected for update.
+        ThemePacksScreen tp;
+        tp.open();
+        tp.setList({{"MarioCore", "core", "Core", "", 1, false, true},
+                    {"SMB Expanded Themes", "style", "Expanded", "", 1, true}},
+                   {{"style", "Styles"}}, "");
+        tp.update(press(&UiInput::right));
+        tp.update(press(&UiInput::confirm));
+        tp.pressInstall();
+        CHECK(tp.update({}) == ThemePacksScreen::Action::Install && tp.toInstall() == std::vector<std::string>{"MarioCore"},
+              "Theme Packs: an installed older core is selectable for update under Installed");
+    }
     {  // The menu tour on PC (review of beb6b703: keep the old keys): Right = next page, Left = back a step, Down reaches Skip
         TitleScreen t;
         t.startTour();

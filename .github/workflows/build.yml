@@ -7,6 +7,9 @@
 # if anything is found. Android is debug-signed only: the release key never goes to GitHub (no secrets).
 name: Build
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: ['**']
@@ -51,6 +54,8 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install -q numpy pillow
+          python -I tools/ci/test_release_audit.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\noplay" | Out-Null
           python -I tools/check_base_release.py --play "$env:RUNNER_TEMP\noplay" build/MultiverseRevival.exe build/mvr_vfs_check.exe
           if ($LASTEXITCODE) { exit 1 }

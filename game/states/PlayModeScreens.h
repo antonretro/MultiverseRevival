@@ -111,6 +111,7 @@ struct ThemePackRow {
     bool installed = false;  // in use and current
     bool outdated = false;   // in use, but the list has a newer version: shown "Update", installs like a new pack
     bool fromFile = false;   // installed from a .mvrpack file, not the signed list: shown "Installed from file"
+    bool present() const { return installed || outdated; }
 };
 class ThemePacksScreen : public MenuScreenBase {
 public:

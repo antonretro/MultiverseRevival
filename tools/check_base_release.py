@@ -123,6 +123,18 @@ def path_problem(rel):
 
 # ---------------------------------------------------------------------------------------------------------------- hashes
 
+def archive_problem(rel):
+    """Check game data below platform wrappers without treating APK resources or app binaries as data."""
+    parts = rel.replace('\\', '/').split('/')
+    for i, part in enumerate(parts[:-1]):
+        key = part.lower()
+        if key in ('base', 'ours', 'data'):
+            return path_problem('/'.join(parts[i:]))
+        if key in ('gamethemes', 'styles', 'styles.disabled', 'map'):
+            return path_problem('Base/' + '/'.join(parts[i:]))
+    return path_problem(parts[-1])
+
+
 def _image(data):
     try:
         from PIL import Image
@@ -419,7 +431,7 @@ class Check:
                 return
         self.problems.append('%s: %s' % (label, why))
 
-    def blob(self, name, blob, depth=0):
+    def blob(self, name, blob, depth=0, member=None):
         pack = read_pack(blob)
         if pack is not None:
             for path, b in pack:
@@ -429,19 +441,25 @@ class Check:
                 if b is not None:
                     self.media(name + ' :: ' + path, path, b)
             return
-        if depth < 2 and blob[:4] == b'PK\x03\x04':
+        if blob[:4] == b'PK\x03\x04':
+            if depth >= 4:
+                self.problems.append(name + ': archive nesting too deep to audit')
+                return
             try:
                 z = zipfile.ZipFile(io.BytesIO(blob))
             except zipfile.BadZipFile:
+                self.problems.append(name + ': unreadable archive')
                 return
             for info in z.infolist():
                 if info.is_dir():
                     continue
-                if info.filename.lower().endswith(NINTENDO_EXT):
-                    self.row(name + ' :: ' + info.filename, info.filename, path_problem(info.filename))
-                self.blob(name + ' :: ' + info.filename, z.read(info), depth + 1)
+                label = name + ' :: ' + info.filename
+                why = archive_problem(info.filename)
+                if why:
+                    self.row(label, info.filename, why)
+                self.blob(label, z.read(info), depth + 1, info.filename)
             return
-        self.media(name, name, blob)
+        self.media(name, member or name, blob)
 
     def folder(self, root):
         """A base play folder (what -Base unpacks to): every file by its path from the folder, packs inside read too."""
@@ -533,6 +551,9 @@ def main():
         if os.path.isdir(f):
             chk.folder(f)
         else:
+            why = archive_problem(os.path.basename(f))
+            if why:
+                chk.row(f, os.path.basename(f), why)
             chk.blob(os.path.basename(f), open(f, 'rb').read())
     if a.sums:
         with open(a.sums, 'w', encoding='utf-8', newline='\n') as fh:

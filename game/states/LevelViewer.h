@@ -1237,7 +1237,7 @@ private:
     // while not hit), right post + cap 0x47 (71, with the pipes, over Mario). part: 0 left post, 1 bar, 2 right post.
     void drawGoalPosts(int cx, int cy, int part);
     void drawYoshiTongues(int cx, int cy);  // 70: after Mario (Demo 2.1 FUN_00453eb0 [C])
-    void drawBackStructures(int cx, int cy, DrawPass pass, bool solidLayer = false);
+    void drawBackStructures(int cx, int cy, DrawPass pass, int priority);
     void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
     void drawPipePiece(const PipeTile& pt, int cx, int cy);
     void drawPipeRoots(int cx, int cy);  // vertical pipe bodies one cell into the ground, behind the tiles (Demo 2.1 layer 2)

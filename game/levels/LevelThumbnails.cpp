@@ -1,4 +1,5 @@
 #include "game/levels/LevelThumbnails.h"
+#include "app/Version.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -32,6 +33,9 @@ std::string LevelThumbnails::key(const LevelInfo& lv) {
     mix(&lv.mtime, sizeof lv.mtime);
     const int version = kCacheVersion * 1000 + kW;  // a new size / version: new files (the old small ones are not reused)
     mix(&version, sizeof version);
+    // A-97: an unchanged level can render differently after an engine update.
+    // Refresh only generated previews as their cards become visible, never the author's image.
+    mix(MVR_VERSION, sizeof(MVR_VERSION) - 1);
     char buf[24];
     SDL_snprintf(buf, sizeof buf, "%016llx", static_cast<unsigned long long>(h));
     return buf;

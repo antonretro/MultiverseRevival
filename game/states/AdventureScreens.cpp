@@ -798,8 +798,8 @@ void ChangelogScreen::open(Mode mode, const std::string& version, const std::vec
         title_ = "Welcome!";
         lines = {"Welcome to Multiverse Revival " + version + ".",
                  "",
-                 "ADVENTURE  1-1 to 8-4, with save files",
-                 "LEVELS  600+ levels, yours and online",
+                 "ADVENTURE  explore worlds and save your progress",
+                 "LEVELS  play built-in, saved and online levels",
                  "EDITOR  build and share your levels",
                  "OPTIONS  controls, profile, What's new",
                  "",
@@ -956,7 +956,7 @@ void ChangelogScreen::layout(float cw) const {
             b.kind = Block::Intro;
             b.lines = pane::wrap(s, 6.0f, cw, 3, kit::Weight::Heavy);
             b.h = static_cast<float>(b.lines.size()) * (kit::lineH(6.0f) + 2) + 4;
-        } else if (i < intro_) {  // "ADVENTURE  1-1 to 8-4, with save files"
+        } else if (i < intro_) {  // feature name and description separated by two spaces
             b.kind = Block::Feature;
             const size_t two = s.find("  ");
             b.lines = {two == std::string::npos ? std::string() : s.substr(0, two), two == std::string::npos ? s : s.substr(two + 2)};

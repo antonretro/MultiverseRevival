@@ -125,11 +125,16 @@ def main():
     wuhb = os.path.join(OUT, "MultiverseRevival.wuhb")
 
     print(f"Linking {len(objs)} objects -> MultiverseRevival.elf...")
+    # The object list goes in a response file: 292 objects under a long worktree path passed Windows' 32 K command-line
+    # limit (WinError 206 in the Beta 7 release build).
+    rsp = os.path.join(OUT, "objs.rsp")
+    with open(rsp, "w", encoding="utf-8") as fh:
+        fh.write("\n".join('"' + o.replace("\\", "/") + '"' for o in objs) + "\n")
     link_cmd = [
         GXX,
         f"-specs={os.path.join(WUT, 'share', 'wut.specs')}",
         "-Wl,--gc-sections"
-    ] + ARCH + objs + [
+    ] + ARCH + ["@" + rsp] + [
         "-L" + os.path.join(PORTLIBS, "lib"),
         "-L" + os.path.join(WUT, "lib"),
         "-lSDL2", "-lwut", "-lm",

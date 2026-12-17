@@ -1165,6 +1165,8 @@ void AppContext::setTitleBgm(std::string choice) {
 }
 
 void AppContext::openAttract() {
+    static const bool timing = std::getenv("MVR_TIMING") != nullptr;
+    const Uint64 started = timing ? SDL_GetPerformanceCounter() : 0;
     attractStale = false;
     size_t pick = kAttractLevel;
     if (args.attractStyle.empty()) {
@@ -1197,6 +1199,7 @@ void AppContext::openAttract() {
         }
     }
     viewer.setCleanLoadBackdrop(false);  // the title's attract rotation keeps its own look (its backdrop is the last picture)
+    const Uint64 picked = timing ? SDL_GetPerformanceCounter() : 0;
     {
         // A menu backdrop: fade to blank and back in on the new theme, no loading card or bar. A guard, so an exception in the
         // load can never leave the quiet flag on for the next real level load.
@@ -1212,6 +1215,7 @@ void AppContext::openAttract() {
         }
     }
     viewer.setCleanLoadBackdrop(true);
+    const Uint64 opened = timing ? SDL_GetPerformanceCounter() : 0;
     viewer.newGame();
     viewer.setPlaying(false);  // peaceful camera pan on the title screen (Mario does not auto-walk or die)
     viewer.setDemo(false);
@@ -1230,6 +1234,11 @@ void AppContext::openAttract() {
     viewer.setScenery(true);
     // No outline boxes for objects without art behind the title (the editor sets its own drawer on open).
     viewer.setPlaceholderDrawer([](const mvr::PlacedObject&, int, int) { return true; });
+    if (timing) {
+        const double ms = 1000.0 / SDL_GetPerformanceFrequency();
+        SDL_Log("attract: pick=%.1f open=%.1f scenery=%.1f ms", (picked - started) * ms, (opened - picked) * ms,
+                (SDL_GetPerformanceCounter() - opened) * ms);
+    }
 }
 
 void AppContext::tickAttract() {
