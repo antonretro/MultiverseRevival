@@ -432,19 +432,23 @@ LevelsHub::Action LevelsHub::finishJob() {
             }
             applyFilter();
             return Action::None;
-        case JobKind::Download:
+        case JobKind::Download: {
+            const bool requested = playWhenDownloaded_;
+            playWhenDownloaded_ = false;
             if (!job->ok) { showToast(job->error.empty() ? "Download failed" : job->error); return Action::None; }
             rescanMine();
-            if (!playWhenDownloaded_) {  // the player left the hub meanwhile: saved, not started (b6-exithang)
+            const auto* current = focusedStage();
+            if (!requested || !current || current->id != job->stageId ||
+                (popup_ != Popup::None && popup_ != Popup::Detail)) {
                 showToast("Downloaded: " + displayNameFor(fs::path(job->playPath).stem().string(), std::string()));  // no "[<id>]"
                 applyFilter();
                 return Action::None;
             }
-            playWhenDownloaded_ = false;
             closePopup();
             chosen_ = job->playPath;
             if (packOffer_ && askIfMissingTheme("Play stage", chosen_)) return Action::None;
             return Action::Play;
+        }
         case JobKind::Like:
             if (!job->ok) { showToast(job->error.empty() ? "Like failed" : job->error); return Action::None; }
             for (StageMeta& s : online_)
@@ -515,6 +519,7 @@ void LevelsHub::open() {
     zone_ = Zone::List;
     pending_ = Action::None;
     playWhenDownloaded_ = false;  // b6-exithang (see resume)
+    packWait_ = {};
     chosen_.clear();
     applyFilter();
     sound_.clear();
@@ -530,6 +535,7 @@ void LevelsHub::resume() {
     popup_ = Popup::None;
     pending_ = Action::None;
     playWhenDownloaded_ = false;  // b6-exithang: a download still running (or done meanwhile) does not start a stage now
+    packWait_ = {};  // the same rule applies to the subsequent style/costume transfer
     applyFilter();
     if (!keep.empty()) reselect(keep);
     sound_.clear();
@@ -549,6 +555,10 @@ void LevelsHub::openUploadPopup(const std::string& title, const std::string& msg
 }
 
 void LevelsHub::setTab(Tab t) {
+    if (tab_ != t) {
+        playWhenDownloaded_ = false;
+        packWait_ = {};
+    }
     const int old = static_cast<int>(tab_);
     focusOf_[old] = focus_;
     firstOf_[old] = first_;
@@ -991,7 +1001,10 @@ void LevelsHub::packDone(bool ok, bool needsRestart, bool onScreen) {
         return;
     }
     // Still on the same stage, nothing open on top: play it as the button said. Otherwise only say it is ready.
-    if (!onScreen || popup_ != Popup::None || static_cast<int>(tab_) != w.tab || focus_ != w.focus) {
+    const auto* stage = focusedStage();
+    const auto* level = focusedLevel();
+    const bool sameEntry = stage ? stage->id == w.actionPath : level && level->path == w.actionPath;
+    if (!onScreen || popup_ != Popup::None || static_cast<int>(tab_) != w.tab || focus_ != w.focus || !sameEntry) {
         showToast(w.packId == kCheckCatalog ? "Pack list updated. Open the stage to check its style."
                                             : w.title + " is ready. Open the stage to play it.");
         return;
@@ -1441,7 +1454,10 @@ LevelsHub::Action LevelsHub::playStage(const StageMeta& s) {
         showToast("Downloading...");
         playWhenDownloaded_ = true;
         const StageMeta stage = s;
-        startJob(JobKind::Download, [stage, dlDir](Job& j, IStageService& svc) { j.ok = svc.download(stage, dlDir, j.playPath, j.error); }, listService());
+        startJob(JobKind::Download, [stage, dlDir](Job& j, IStageService& svc) {
+            j.stageId = stage.id;
+            j.ok = svc.download(stage, dlDir, j.playPath, j.error);
+        }, listService());
         return Action::None;
     }
     if (!fs::exists(path)) {  // download once, play forever
@@ -1467,6 +1483,7 @@ void LevelsHub::setColumns(int moreThan) {
 }
 
 void LevelsHub::closePopup() {
+    if (popup_ == Popup::Detail && jobKind_ == JobKind::Download) playWhenDownloaded_ = false;
     if (popup_ == Popup::Text) SDL_StopTextInput();
     popup_ = Popup::None;
 }
@@ -1771,7 +1788,8 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
             return Action::None;
         }
         if (label == "Required only") skippedCostumes_.insert(contentPath_);
-        packWait_ = {offer_.packId, offer_.title, brokenPlay_, actionPath_, static_cast<int>(tab_), focus_};
+        const auto* stage = focusedStage();
+        packWait_ = {offer_.packId, offer_.title, brokenPlay_, stage ? stage->id : actionPath_, static_cast<int>(tab_), focus_};
         showToast(offer_.packId == kCheckCatalog ? "Checking available theme packs..."
                                                  : "Downloading " + offer_.title + "... the stage starts when it is ready.");
         return Action::None;

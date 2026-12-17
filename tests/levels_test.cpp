@@ -446,6 +446,14 @@ int main(int argc, char** argv) {
             hub.runAction(dl);
             hub.packDone(true, false, false);
             CHECK(!hub.waitingForPack() && !hub.popupOpen(), "Download done while LEVELS is not showing: nothing starts (a toast only)");
+            hub.update(press(&UiInput::confirm));
+            hub.runAction("Play");
+            hub.runAction(dl);
+            CHECK(hub.waitingForPack(), "Pack transfer started before leaving the hub");
+            hub.resume();
+            hub.packDone(true, false);
+            CHECK(!hub.popupOpen() && hub.update({}) == LevelsHub::Action::None,
+                  "Returning to the same row does not rearm a cancelled pack launch");
             hub.setPackHooks(nullptr, nullptr);
         }
         hub.filter() = {};
@@ -526,9 +534,20 @@ int main(int argc, char** argv) {
             using MockStageService::MockStageService;
             std::shared_ptr<std::atomic<bool>> go = std::make_shared<std::atomic<bool>>(false);
             bool isRemote() const override { return true; }
+            bool withExtras = false;
             bool download(const StageMeta& stage, const std::string& destDir, std::string& outPath, std::string& error) override {
                 for (int i = 0; i < 1000 && !go->load(); ++i) SDL_Delay(5);
-                return MockStageService::download(stage, destDir, outPath, error);
+                if (!MockStageService::download(stage, destDir, outPath, error)) return false;
+                if (withExtras) {
+                    using J = nlohmann::json;
+                    auto raw = loadLevel(outPath).raw;
+                    raw["GameTheme"] = "SMB";
+                    raw["SubStage"] = J::array({J{{"Name","Sub1"}, {"GameTheme","Construct SMB1"}, {"Theme","Boneyard"},
+                                                  {"Item",J::array({J{{"Type",2802}}})}}});
+                    const auto bytes = encodeBJson(raw);
+                    std::ofstream(outPath, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+                }
+                return true;
             }
         };
         const fs::path my2 = root / "MyLevelsRemote";
@@ -575,6 +594,70 @@ int main(int argc, char** argv) {
             LevelsHub::Action got = LevelsHub::Action::None;
             for (int i = 0; i < 400 && got != LevelsHub::Action::Play; ++i) { got = hub.update({}); SDL_Delay(5); }
             CHECK(got == LevelsHub::Action::Play && fs::exists(hub.chosenPath()), "Waiting in the hub: the download plays when done");
+            // A player can dismiss the detail panel or browse elsewhere while the transfer is pending.
+            // Complete it only after the change so these checks cannot pass by winning a timing race.
+            for (int scenario = 0; scenario < 3; ++scenario) {
+                const auto folder = root / ("Background" + std::to_string(scenario));
+                fs::create_directories(folder);
+                LevelsHub browsing(folder.string(), {data.string()}, svc2);
+                browsing.setVerifiedTable({});
+                browsing.open();
+                browsing.setTab(LevelsHub::Tab::Online);
+                for (int i = 0; i < 400 && !browsing.totalCount(); ++i) { browsing.update({}); SDL_Delay(5); }
+                browsing.setFocusRow(rows[0]);
+                go->store(false);
+                browsing.update(press(&UiInput::confirm));
+                browsing.runAction("Download & Play stage");
+                CHECK(browsing.onlineBusy(), "Background download is in flight");
+                if (scenario == 0) browsing.update(press(&UiInput::cancel));
+                if (scenario == 1) browsing.setFocusRow(rows[1]);
+                if (scenario == 2) browsing.setTab(LevelsHub::Tab::Mine);
+                go->store(true);
+                auto result = LevelsHub::Action::None;
+                for (int i = 0; i < 400 && browsing.onlineBusy(); ++i) {
+                    result = browsing.update({});
+                    SDL_Delay(5);
+                }
+                CHECK(!browsing.onlineBusy() && result == LevelsHub::Action::None && !browsing.myLevels().empty(),
+                      scenario == 0 ? "Back during download saves without playing" :
+                      scenario == 1 ? "A different stage never inherits the finished download" :
+                                      "Changing tabs cancels automatic playback");
+            }
+            // The online listing lacks the subarea's metadata. Inspect the actual downloaded file before starting play.
+            svc2->withExtras = true;
+            const auto folder = root / "OnlineExtras";
+            fs::create_directories(folder);
+            LevelsHub online(folder.string(), {data.string()}, svc2);
+            online.setVerifiedTable({});
+            online.open();
+            online.setTab(LevelsHub::Tab::Online);
+            for (int i = 0; i < 400 && !online.totalCount(); ++i) { online.update({}); SDL_Delay(5); }
+            online.setFocusRow(rows[0]);
+            int offers = 0;
+            std::vector<std::string> requested;
+            online.setPackHooks([&](const auto& styles, const auto& costumes) -> std::optional<LevelsHub::PackOffer> {
+                ++offers;
+                CHECK(std::find(styles.begin(), styles.end(), "Construct SMB1") != styles.end() &&
+                      std::find(costumes.begin(), costumes.end(), 1) != costumes.end(),
+                      "Online prompt reads Boneyard's style and costume after the file arrives");
+                LevelsHub::PackOffer o;
+                o.packId = "ConstructTest";
+                o.ids = {"ConstructTest"};
+                o.optionalIds = {"Costume001"};
+                o.names = {"Construct SMB1"};
+                o.costumeNames = {"Peach"};
+                return o;
+            }, [&](const auto& ids) { requested = ids; return true; });
+            online.update(press(&UiInput::confirm));
+            online.runAction("Download & Play stage");
+            CHECK(online.onlineBusy() && offers == 0, "Uncached online level downloads before requesting its packs");
+            for (int i = 0; i < 400 && online.onlineBusy(); ++i) { online.update({}); SDL_Delay(5); }
+            CHECK(offers == 1 && online.popupOpen() && requested.empty(), "Online level waits for one extra-content confirmation");
+            online.runAction("Download and play");
+            CHECK(requested == (std::vector<std::string>{"ConstructTest","Costume001"}), "Online confirmation includes area costume");
+            online.setFocusRow(rows[1]);
+            online.packDone(true, false);
+            CHECK(!online.popupOpen() && online.update({}) == LevelsHub::Action::None, "Late pack completion leaves new online selection alone");
         }
     }
 
