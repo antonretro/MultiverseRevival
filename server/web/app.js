@@ -3,7 +3,8 @@
 (function () {
   "use strict";
   var PAGE = 24;
-  var sort = "new", offset = 0, loading = false, source = "ours";
+  var sort = "new", offset = 0, loading = false, source = "packs", openPack = 0;
+  var packHead = document.getElementById("packhead");
   var grid = document.getElementById("grid");
   var statusEl = document.getElementById("status");
   var moreBtn = document.getElementById("more");
@@ -166,10 +167,89 @@
     return c;
   }
 
+  // A level pack: one card for the whole pack. Opening it lists its levels in play order (1..N).
+  function packCard(p) {
+    var c = el("article", "card pack");
+    c.style.setProperty("--card-accent", STYLE_COLORS[String(p.styles && p.styles[0] || "").toUpperCase()] || "#2e9e3e");
+    var wrap = el("div", "pic-wrap");
+    var img = el("img", "pic");
+    img.alt = "Preview of " + p.name;
+    img.loading = "lazy";
+    img.width = 416;
+    img.height = 240;
+    img.src = p.thumb_level ? "/api/levels/" + p.thumb_level + "/thumb.png" : "/static/placeholder.svg";
+    img.addEventListener("error", function () { img.src = "/static/placeholder.svg"; }, { once: true });
+    wrap.appendChild(img);
+    wrap.appendChild(el("span", "badge", p.levels + " levels"));
+    c.appendChild(wrap);
+    var b = el("div", "body-c");
+    b.appendChild(el("h3", "", p.name));
+    b.appendChild(el("div", "by", "by " + (p.creator || "unknown")));
+    if (p.styles && p.styles.length) b.appendChild(el("div", "tags", p.styles.join(" / ")));
+    if (p.description) b.appendChild(el("div", "desc", p.description));
+    var stats = el("div", "stats");
+    if (p.official) stats.appendChild(el("span", "", "From the original game"));
+    stats.appendChild(el("span", "stat-coin", p.downloads + " installs"));
+    stats.appendChild(el("span", "", dateText(p.created)));
+    b.appendChild(stats);
+    var actions = el("div", "actions");
+    var open = el("button", "btn small accent", "Open pack");
+    open.type = "button";
+    open.addEventListener("click", function () { showPack(p.id); });
+    actions.appendChild(open);
+    b.appendChild(actions);
+    c.appendChild(b);
+    return c;
+  }
+
+  function showPack(id) {
+    openPack = id;
+    if (location.hash !== "#pack=" + id) history.pushState(null, "", "#pack=" + id);
+    window.scrollTo(0, 0);
+    load(true);
+  }
+
+  function loadPack() {
+    var asked = openPack;
+    api("/api/stagepacks/" + openPack).then(function (p) {
+      if (asked !== openPack) return;
+      document.getElementById("packname").textContent = p.name;
+      document.getElementById("packinfo").textContent = "by " + (p.creator || "unknown") + " · " + p.levels +
+        " levels, play them in order from 1 to " + p.levels + ". Install the whole pack in the game from LEVELS > ONLINE > Packs.";
+      packHead.hidden = false;
+      countEl.textContent = p.levels + " levels";
+      (p.stages || []).forEach(function (l, i) {
+        var c = card(l);
+        var h = c.querySelector("h3");
+        if (h) h.textContent = (i + 1) + ". " + l.title;
+        grid.appendChild(c);
+      });
+      say(grid.children.length ? "" : "This pack has no levels yet.");
+    }).catch(function (e) { say("Could not load this pack: " + e.message, true); })
+      .then(function () { loading = false; });
+  }
+
   function load(reset) {
     if (loading) return;
     loading = true;
     if (reset) { offset = 0; grid.textContent = ""; moreBtn.hidden = true; say("Loading levels..."); }
+    packHead.hidden = true;
+    document.querySelector(".controls").hidden = source === "packs" && !!openPack;
+    if (source === "packs" && openPack) { loadPack(); return; }
+    if (source === "packs") {
+      var purl = "/api/stagepacks?sort=" + sort + "&limit=" + PAGE + "&offset=" + offset + "&q=" + encodeURIComponent(qEl.value.trim());
+      api(purl).then(function (j) {
+        if (source !== "packs" || openPack) return;
+        var packs = j.stagepacks || [];
+        packs.forEach(function (p) { grid.appendChild(packCard(p)); });
+        offset += packs.length;
+        moreBtn.hidden = packs.length < PAGE;
+        countEl.textContent = grid.children.length + (moreBtn.hidden ? "" : "+") + " packs";
+        say(grid.children.length ? "" : (qEl.value ? "No packs match your search." : "No level packs yet."));
+      }).catch(function (e) { say("Could not load packs: " + e.message, true); })
+        .then(function () { loading = false; });
+      return;
+    }
     var url = source === "discord"
       ? "/api/discord/stages?sort=" + sort + "&limit=" + PAGE + "&offset=" + offset + "&q=" + encodeURIComponent(qEl.value.trim())
       : "/api/levels?sort=" + sort + "&limit=" + PAGE + "&offset=" + offset +
@@ -180,9 +260,14 @@
       if (j.total !== undefined) countEl.textContent = j.total + " levels";
       if (source === "discord" && j.available === false) { say("The Discord level list is not reachable right now. Try again in a few minutes.", true); return; }
       var list = j.levels || [];
-      list.forEach(function (l) { grid.appendChild(card(l)); });
+      var full = list.length >= PAGE;
       offset += list.length;
-      moreBtn.hidden = list.length < PAGE;
+      // Levels that belong to a pack show under Level packs, as one entry for the whole pack.
+      if (source === "ours") list = list.filter(function (l) { return !l.collection; });
+      list.forEach(function (l) { grid.appendChild(card(l)); });
+      if (source === "ours") countEl.textContent = grid.children.length + (full ? "+" : "") + " single levels";
+      moreBtn.hidden = !full;
+      if (full && source === "ours" && grid.children.length < PAGE) { loading = false; load(false); return; }  // page was all pack levels
       if (!grid.children.length) say(qEl.value || styleEl.value ? "No levels match your search." : "No levels yet. Upload one from the game!");
       else say("");
     }).catch(function (e) {
@@ -211,20 +296,38 @@
   styleEl.addEventListener("change", function () { load(true); });
   moreBtn.addEventListener("click", function () { load(false); });
 
-  function pickSource(t) {
+  function pickSource(t, pack) {
       source = t.getAttribute("data-src");
       Array.prototype.forEach.call(document.querySelectorAll(".src"), function (x) { x.classList.toggle("on", x === t); });
       document.body.className = "s-" + source;
       srcNote.hidden = source !== "discord";
-      styleEl.hidden = source === "discord";
+      styleEl.hidden = source !== "ours";
       countEl.textContent = "";
+      openPack = pack || 0;
       loading = false;
       load(true);
   }
   Array.prototype.forEach.call(document.querySelectorAll(".src"), function (t) {
-    t.addEventListener("click", function () { pickSource(t); });
+    t.addEventListener("click", function () {
+      var want = { packs: "#packs", ours: "#levels", discord: "#discord" }[t.getAttribute("data-src")];
+      if (location.hash !== want) history.pushState(null, "", want);
+      pickSource(t);
+    });
+  });
+  document.getElementById("packback").addEventListener("click", function () {
+    history.pushState(null, "", "#packs");
+    openPack = 0;
+    load(true);
   });
 
+  // #pack=<id> opens one pack (shareable); #levels and #discord pick the other lists; anything else shows the packs.
+  function fromHash() {
+    var m = /^#pack=(\d+)$/.exec(location.hash);
+    var src = location.hash === "#discord" ? "discord" : (location.hash === "#levels" ? "ours" : "packs");
+    pickSource(document.getElementById("src-" + src), m ? +m[1] : 0);
+  }
+  window.addEventListener("popstate", fromHash);
+
   loadStyles();
-  if (location.hash === "#discord") pickSource(document.getElementById("src-discord")); else load(true);
+  fromHash();
 })();

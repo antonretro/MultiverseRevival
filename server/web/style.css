@@ -223,3 +223,10 @@ body {
   .head { animation: none; }
   .card, .card:hover, .btn:active { transform: none; transition: none; }
 }
+
+/* A pack opened from Level packs: back button + pack name above its numbered levels */
+.packhead { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; }
+.packhead h2 { margin: 0; font-size: 1.3rem; color: var(--white); }
+.packhead .note { margin: 2px 0 0; }
+.card.pack .badge { background: var(--accent); }
+.packhead[hidden], .controls[hidden] { display: none; }
