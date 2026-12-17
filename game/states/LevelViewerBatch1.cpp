@@ -28,6 +28,14 @@ bool LevelViewer::isBatch1Object(const std::string& group, int type) {
 
 void LevelViewer::spawnBatch1() {
     b1_ = Batch1State{};
+    // Rebuild after the batch reset so editor refreshes cannot duplicate a cloud.
+    const int width = level_.widthTiles;
+    for (const auto& item : looseItems_) {
+        const auto& [index, type, still, winged] = item;
+        if (type != 2020 || index < 0 || width <= 0 || index / width >= level_.heightTiles) continue;
+        b1_.clouds.emplace_back((index % width) * T + T / 2.0f, (index / width + 1) * T);
+        b1_.clouds.back().waitForRider();
+    }
     auto num = [](const nlohmann::json& o, const char* key, double def) {
         auto it = o.find(key);
         return it != o.end() && it->is_number() ? it->get<double>() : def;
@@ -847,7 +855,14 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
         sprite("Enemy", lk.frame(tick_), lk.x(), lk.y(), left, lk.knockedAway());
     }
     for (const LakituCloud& c : band(b.clouds, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.clouds, c);
-        sprite("Enemy", c.frame(tick_), c.x(), c.y());
+        const SpriteSheet* sh = nullptr;
+        SDL_Texture* tex = nullptr;
+        if (sheetWithFrame("Vehicle", c.frame(tick_), sh, tex))
+            blit(sh, tex, c.frame(tick_), c.x(), c.y(), false, false);
+        else if (const ESheet* les = enemySheet(3016)) {
+            if (const SpriteAnimation* ca = les->sheet.animation("Cloud"); ca && !ca->frames.empty())
+                enemyAnim(3016, "Cloud", c.x(), c.y(), false);
+        }
     }
     for (const AngrySun& sun : band(b.suns, ObjBand::Enemy))  // Enemy.sprite 196 / 197 [doc]; upside down while knocked out
         if (sun.awake()) sprite("Enemy", sun.frame(), sun.x(), sun.y(), false, sun.knockedAway());

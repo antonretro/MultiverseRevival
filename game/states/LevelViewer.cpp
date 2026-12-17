@@ -1101,6 +1101,7 @@ void LevelViewer::spawnLooseItems() {
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.isPlaced(); }), items_.end());
     const int w = std::max(1, level_.widthTiles);
     for (const auto& [index, type, still, winged] : looseItems_) {
+        if (type == 2020) continue;  // Cloud Item becomes a rideable cloud in spawnBatch1
         if (type == 2019 || type == 2017) continue;  // a Yoshi Egg / Vine needs a block to come out of
         items_.push_back(Item::placed(itemKindFor(type), index % w, index / w, type, still));
         items_.back().setWinged(type == 2049 || winged);
@@ -1411,6 +1412,14 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell, int hitterType) {
         if (itemType == 2017) { growVine(tx, ty); return; }  // Vine item: grows a climbable vine (GrowingVine.h)
         // Beta 5.2 (#53): Enemies, Kuribo's Shoe (8004), Vehicles, and Helmets placed inside ?/Brick blocks.
         const float cx = tx * T + T / 2.0f, topY = static_cast<float>(ty * T);
+        if (itemType == 2020) {
+            // CloudItem creates vehicle 8002 in both 2019 and 7.8. Use the
+            // same instant release as the other Revival vehicle blocks.
+            playSE("ItemPop");
+            spawnEffect(FxKind::Twinkle, cx, topY - 4.0f);
+            b1_.clouds.emplace_back(cx, topY);
+            return;
+        }
         Enemy::Kind ek;
         if (enemyKind(itemType, ek)) {
             playSE("ItemPop");
@@ -3263,9 +3272,10 @@ std::string LevelViewer::stageCharacter() const {
     // A stage that lists "Toad" lets either Toad play (Yellow Toad is a Toad).
     const std::string chosenAs = chosenCharacter_ == "YellowToad" ? std::string("Toad") : chosenCharacter_;
     if (listed.empty() || std::find(listed.begin(), listed.end(), chosenAs) != listed.end() ||
-        std::find(listed.begin(), listed.end(), chosenCharacter_) != listed.end())
+        std::find(listed.begin(), listed.end(), chosenCharacter_) != listed.end()) {
         if (playable(chosenCharacter_)) return chosenCharacter_;
-        else if (chosenCharacter_ == "YellowToad" && playable("Toad")) return "Toad";  // no real yellow art here: the Blue Toad
+        if (chosenCharacter_ == "YellowToad" && playable("Toad")) return "Toad";  // no real yellow art here: the Blue Toad
+    }
     for (const std::string& n : listed)
         if (playable(n)) return n;
     return "Mario";

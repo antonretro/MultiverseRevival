@@ -3722,9 +3722,14 @@ int main(int argc, char** argv) {
         viewer.addObject("Enemy", 3013, 144, 144);
         viewer.addObject("Enemy", 3014, 192, 144);
         viewer.addObject("EventObject", 6046, 240, 192);
+        viewer.setItemAt(5, 8, 2020);
         const auto restoredPath = (saveDir / "Restored palette.mmr").string();
         viewer.saveLevelAs(restoredPath);
         const auto restored = loadLevel(restoredPath);
+        bool cloudItem = false;
+        for (const auto& entry : restored.raw.at("Item"))
+            if (entry.value("Type", 0) == 2020 && entry.value("Index", -1) == 8 * restored.widthTiles + 5) cloudItem = true;
+        CHECK(paletteEntry(2020) && cloudItem, "Cloud Item keeps its original Item type and cell in MMR");
         for (int type : {1014, 3013, 3014, 6046}) {
             CHECK(paletteEntry(type) && objectStatus(type) == ObjectStatus::Done, "Restored object in the regular palette");
             bool found = false;

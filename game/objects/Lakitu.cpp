@@ -64,6 +64,8 @@ Lakitu::Output Lakitu::tick(float stageGravity, float marioX) {
 }
 
 void LakituCloud::tick(bool occupied, float moveX, float moveY) {
+    if (waitingForRider_ && !occupied) return;
+    waitingForRider_ = false;
     occupied_ = occupied;
     if (timeLeft_ > 0) --timeLeft_;
     if (occupied) {
@@ -74,8 +76,8 @@ void LakituCloud::tick(bool occupied, float moveX, float moveY) {
 
 int LakituCloud::frame(uint64_t tick) const {
     (void)tick;
-    // Enemy.sprite frame for empty Lakitu cloud or Vehicle icon
-    return 69;
+    // Vehicle.sprite 0 is empty. Enemy.sprite 69 includes the rider.
+    return 0;
 }
 
 }  // namespace mvr

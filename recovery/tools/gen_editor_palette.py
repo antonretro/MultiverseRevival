@@ -49,6 +49,7 @@ EXTRA = {
     "Helmets": [{"type": 9500, "name": "Pumpkin Head", "icon": 173},
                 {"type": 9501, "name": "Santa Hat", "icon": 173}],
     "Environments": [{"type": 6046, "name": "Snow", "icon": 102}],
+    "Object": [{"type": 2020, "name": "Cloud Item", "icon": 68}],
     "Decorations & etc": [{"type": 1014, "name": "River", "icon": 29}],
 }
 

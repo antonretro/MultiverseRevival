@@ -405,7 +405,7 @@ static void lakituAndCloud() {
     }
     CHECK(spinies >= 2, "Lakitu drops spinies");
     LakituCloud c(100, 100);
-    CHECK(c.frame(0) == 69, "Cloud frame 69");
+    CHECK(c.frame(0) == 0, "Rideable cloud uses the empty Vehicle frame");
     c.tick(true, 1.5f, -1.0f);
     CHECK(c.x() > 100 && c.y() < 100, "Cloud carries player");
 }
@@ -477,6 +477,30 @@ static void inGame(const std::vector<std::string>& dirs) {
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     {
         LevelViewer v(r, dirs);
+        v.newLevel("Cloud Item");
+        v.setItemAt(8, 10, 2020);
+        v.objectsChanged();
+        v.startPlaytest(48, 208);
+        CHECK(v.batch1().clouds.size() == 1 && v.batch1().clouds.front().x() == 136 &&
+              v.batch1().clouds.front().y() == 176 && v.firstFreeItemX(2020) < 0,
+              "Loose Cloud Item creates a single vehicle at the cell, without a fallback mushroom");
+        if (!v.batch1().clouds.empty()) {
+            auto cloud = v.batch1().clouds.front();
+            for (int i = 0; i < 650; ++i) cloud.tick(false, 0, 0);
+            CHECK(!cloud.expired(), "Loose cloud waits for the first rider");
+            cloud.tick(true, 1, -1);
+            CHECK(cloud.occupied() && cloud.x() == 137 && cloud.y() == 175 && cloud.timeLeft() == 599,
+                  "Mounting a loose cloud enables flight and starts its lifetime");
+        }
+        v.newLevel("Cloud block");
+        v.editTile(8, 10, 2);
+        v.setItemAt(8, 10, 2020);
+        v.startPlaytest(48, 208);
+        CHECK(v.batch1().clouds.empty(), "Cloud Item in a question block waits until hit");
+        v.hitBlockForTests(8, 10);
+        v.hitBlockForTests(8, 10);
+        CHECK(v.batch1().clouds.size() == 1 && v.batch1().clouds.front().y() == 160,
+              "Question block releases just one cloud above the tile");
         // Vine: stand next to it, hold Up, climb 1 px per tick on its centre line; let go with Jump.
         v.newLevel("batch1");
         v.addObject("EventObject", 6019, 120, 200);  // x 120, feet 208, Length 3: y 160 .. 208

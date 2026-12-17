@@ -60,6 +60,8 @@ public:
         : x_(x), y_(y), timeLeft_(lifetime) {}
 
     void tick(bool occupied, float moveX, float moveY);
+    // A loose Cloud Item must survive the trip to its part of the stage.
+    void waitForRider() { waitingForRider_ = true; }
 
     float x() const { return x_; }
     float y() const { return y_; }
@@ -75,6 +77,7 @@ private:
     float x_, y_;
     int timeLeft_ = 600;
     bool occupied_ = false;
+    bool waitingForRider_ = false;
 };
 
 }  // namespace mvr

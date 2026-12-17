@@ -105,6 +105,7 @@ std::vector<PaletteTab>& paletteTabsMutable() {
                 {{{80, "P Block", 192}, {81, "P Block (Inactive)", 193}}},
                 {{{6017, "Spring", 79}}},
                 {{{6041, "Light Block", 103}}},
+                {{{2020, "Cloud Item", 68}}},
             }},
             {"Harmful", {
                 {{{2047, "Poison shroom", 156}}},
