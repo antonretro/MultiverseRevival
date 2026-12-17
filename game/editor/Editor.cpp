@@ -3714,8 +3714,11 @@ void Editor::drawReplay(int cx, int cy) {
     const LevelViewer::PlayerPicture& p = replay_[i];
     if (p.valid && viewer_.textures()) {
         if (SDL_Texture* t = viewer_.textures()->get(p.image)) {
-            const SDL_FRect d{p.x - cx, p.y - cy, p.w, p.h};
-            SDL_RenderCopyExF(r_, t, &p.src, &d, 0.0, nullptr, p.flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+            // G-41: through drawTextureEx, so a sheet stored smaller than its file (Android GPU limit, the NSMBWii / NSMBU HD
+            // sheets) has its rect scaled; a raw copy took file-pixel rects into the shrunk picture.
+            const SDL_Rect d{static_cast<int>(std::lround(p.x - cx)), static_cast<int>(std::lround(p.y - cy)),
+                             static_cast<int>(std::lround(p.w)), static_cast<int>(std::lround(p.h))};
+            drawTextureEx(r_, t, &p.src, &d, 0.0, p.flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
         }
     }
 }
@@ -3875,7 +3878,7 @@ bool Editor::drawIcon(int icon, int x, int y, int size, uint8_t alpha) {
     SDL_Rect src{(icon % 16) * 32, (icon / 16) * 32, 32, 32};
     SDL_Rect dst{x, y, size, size};
     SDL_SetTextureAlphaMod(sheet, alpha);
-    SDL_RenderCopy(r_, sheet, &src, &dst);
+    drawUiPicture(r_, sheet, &src, &dst, false);  // G-41: scales the cell rect when the sheet is stored smaller (GPU limit)
     SDL_SetTextureAlphaMod(sheet, 255);
     return true;
 }
