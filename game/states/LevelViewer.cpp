@@ -5871,11 +5871,13 @@ void LevelViewer::render(double alpha) {
     // A GameTheme whose pack is not installed gets no fallback backdrop, only the stage's background colour, like 2.1 [I: draw check, 47 stages].
     if (missingPack_.empty() && showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_, envLook.layers); }
     if (missingPack_.empty() && showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_, envLook.objects); }
-    // The main tile layer in two passes. Stage::vfunction14 @0049add0 [C] draws a main-layer tile whose id is in the
+    // Stage::vfunction14 @0049add0 [C] draws a main-layer tile whose id is in the
     // decoration set (FUN_004930d0 @004930d0 [C]: 0x20-0x22, 0x36, 0x46-0x4f, 0x52, 0x53, 0x55, 0x57-0x5f, 0x62, 0x63, 0x65,
     // 0x67-0x6f) behind back pixel art and vines. Main tiles (ground, blocks) come after them.
     const bool solidsShown = !hideTiles_ && showSceneLayer(SceneLayer::Platforms);  // the Solid 1027 layer below draws
-    auto tilePass = [&](bool decorationSet) {
+    enum class TilePass { Decorations, Guides, Main };
+    bool guidesVisible = false;
+    auto tilePass = [&](TilePass pass) {
         SDL_Texture* sheet = (hideTiles_ || !showSceneLayer(SceneLayer::Tiles)) ? nullptr : textures_->get(theme_.tileImage);
         if (!sheet) return;
         int sheetW = 0, sheetH = 0;
@@ -5893,7 +5895,10 @@ void LevelViewer::render(double alpha) {
                 const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
                 // Demo 2.1 draws vertical guide lines at 23, before vines (32). Tower and Fall
                 // has both in the same column. A line still uses its original tile and collision.
-                if ((isDecorationTile(id) || id == 145) != decorationSet) continue;
+                if (id == 145) {
+                    guidesVisible = true;
+                    if (pass != TilePass::Guides) continue;
+                } else if (pass == TilePass::Guides || isDecorationTile(id) != (pass == TilePass::Decorations)) continue;
                 // A Solid 1027's cell holds its piece in 2.1 (FUN_0051f430 overwrites the cell, ground and water included; the
                 // 2.1 draw dump of Fertilzed Fields: piece 248 at a 0x79 ground cell, one tile draw): the tile under it is not
                 // drawn, the piece is (drawBackStructures' Solid layer, right after this pass). Editor with the Platforms layer
@@ -5947,10 +5952,15 @@ void LevelViewer::render(double alpha) {
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawPipeRoots(cx, cy);
     // Demo 2.1 draw captures: platform bodies (18/19) precede guide lines (23), then
     // pixel art and vines (32), then platform tops. Keep explicit editor layer overrides.
-    if (solidsShown) drawBackStructures(cx, cy, DrawPass::Back, 14);
     tintOff();  // the tile passes put the same tint on their sheet themselves
-    { MVR_PROF(11, "tiles7"); tilePass(true); }
+    { MVR_PROF(11, "tiles7"); tilePass(TilePass::Decorations); }
     tintOn();
+    if (solidsShown) drawBackStructures(cx, cy, DrawPass::Back, 14);
+    if (guidesVisible) {
+        tintOff();
+        tilePass(TilePass::Guides);
+        tintOn();
+    }
     if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, DrawPass::Back); drawGizmoArt(cx, cy, DrawPass::Back); }
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawBatch3Back(cx, cy);
@@ -5993,7 +6003,7 @@ void LevelViewer::render(double alpha) {
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); const ShadowScope s(shadows); drawEnemies(cx, cy, DrawPass::Back); drawVariantPiranhas(cx, cy); }
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 0);  // Goal Post left post: 32 (FUN_004ea2f0 [C]), tinted
     tintOff();
-    { MVR_PROF(11, "tiles"); tilePass(false); }
+    { MVR_PROF(11, "tiles"); tilePass(TilePass::Main); }
     tintOn();
     // Solid 1027 (2.1 FUN_0051f5b0: every piece at depth 0x22, just over the tile layer at 33): a ground tile under the
     // block is covered, as in 2.1 (BeginnerBrothers 2 Sub1 corner, Platforms.h).
