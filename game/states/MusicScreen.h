@@ -46,6 +46,11 @@ public:
     // Lists every BGM track by name only (no file is opened or decoded). The list is cached between visits: the same data folders
     // and style packs reuse it, so reopening the jukebox is instant. `force` rescans.
     void scan(const std::vector<std::string>& dataDirs, bool force = false);
+    // The style packs scan() lists (style, folder): StyleCatalog::packs() read on the calling thread. prewarm takes this copy on
+    // the main thread for its worker (review: a pack mounted meanwhile rebuilds that list, StyleCatalog::rescan).
+    using PackDirs = std::vector<std::pair<std::string, std::string>>;
+    static PackDirs packDirs();
+    void scanWith(const std::vector<std::string>& dataDirs, const PackDirs& packs, bool force = false);
     // Starts listing the tracks on a worker thread (the title calls it once it is up), so opening the jukebox finds the list ready.
     // scan() picks the finished list up (or waits for the rest of it). Harmless to call again.
     void prewarm(const std::vector<std::string>& dataDirs);

@@ -271,7 +271,23 @@ bool StyleCatalog::insideStyleFolder(const std::string& path) {
     return false;
 }
 
+void StyleCatalog::rescan() {
+    std::vector<std::string> dirs = given_.empty() ? dirs_ : given_;  // this catalog's own folders (review), pack folders included
+    gPackScan.done = false;  // the next setDataDirs scans the pack folders again (PackInfo pointers are only held locally)
+    settings_.clear();
+    own_.clear();
+    extras_.clear();
+    merged_.clear();
+    winners_.clear();
+    twins_.clear();
+    pictures_.clear();
+    smbDirs_.clear();
+    smbKnown_ = false;
+    setDataDirs(std::move(dirs));
+}
+
 void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
+    given_ = dirs;
     // The same folders as the last scan: no rescan (gPacks and its PackInfo addresses stay as they are); this catalog only
     // takes the scan's game folders (and drops its caches when they were different).
     if (gPackScan.done && gPackScan.dirs == dirs && gPackScan.extra == gExtraPackDirs && gPackScan.base == vfs::baseDir()) {

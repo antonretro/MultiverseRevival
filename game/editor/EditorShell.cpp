@@ -998,6 +998,7 @@ void Editor::drawHomeAsk() {
         const UiRect b = homeAskButton(k);
         kit::Interact st;
         st.hover = b.contains(mouseX_, mouseY_);
+        st.focused = k == ask_.focus;  // N-34: the focus ring shows which one Enter / A / OK picks
         kit::button(r_, 0x40AE0000u + static_cast<uint32_t>(k), F(b), ask_.labels[static_cast<size_t>(k)], k == 0, st, kit::Icon::None, kSmall);
     }
 }
@@ -1018,7 +1019,14 @@ bool Editor::handleHomeAsk(const SDL_Event& e) {
     }
     if (e.type == SDL_KEYDOWN) {
         switch (e.key.keysym.sym) {
-            case SDLK_RETURN: case SDLK_KP_ENTER: pick(0); break;  // pad A arrives as Enter: the first (Save / Restore)
+            // N-34 (TV box): Left / Right (a remote's D-pad, a pad's d-pad, Tab) move the focus; Enter / A / the remote's OK
+            // pick the focused button (the first, Save / Restore, until moved).
+            case SDLK_LEFT: if (n > 0) ask_.focus = (ask_.focus + n - 1) % n; break;
+            case SDLK_RIGHT: if (n > 0) ask_.focus = (ask_.focus + 1) % n; break;
+            case SDLK_TAB:  // Tab forward, Shift+Tab back (review)
+                if (n > 0) ask_.focus = (e.key.keysym.mod & KMOD_SHIFT) ? (ask_.focus + n - 1) % n : (ask_.focus + 1) % n;
+                break;
+            case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SELECT: pick(std::clamp(ask_.focus, 0, std::max(0, n - 1))); break;
             case SDLK_n: case SDLK_d: if (n == 3) pick(1); break;  // Don't save
             case SDLK_ESCAPE: pick(n - 1); break;                  // pad B arrives as Esc: the last (Cancel / Discard)
             default: break;

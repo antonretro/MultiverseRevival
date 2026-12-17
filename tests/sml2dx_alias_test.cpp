@@ -76,6 +76,16 @@ int main() {
     check(StyleCatalog::packFor("SML2DX") == pack, "setDataDirs with the same folders keeps the pack list (same PackInfo)");
     check(again.dataDirs() == cat.dataDirs(), "...and the new catalog still gets the game folders");
 
+    // N-33 (TV box): a pack that arrives while the game runs is listed after rescan() (the same folders, read again).
+    put(root / "Packs" / "LatePack" / "ThemeSettings.json", R"({"DefaultTheme":"Overworld"})");
+    put(root / "Packs" / "LatePack" / "pack.json", R"({"style":"LatePack","name":"Late Pack"})");
+    const bool notYet = !has(again.styles(), "LatePack");
+    again.rescan();
+    check(notYet && has(again.styles(), "LatePack") && StyleCatalog::packFor("LatePack") != nullptr,
+          "a pack mounted while running is listed after rescan() (N-33)");
+    check(again.dataDirs() == cat.dataDirs() && has(again.styles(), "SML2DX"), "...and the rest stays (game folders, other packs)");
+    pack = StyleCatalog::packFor("SML2DX");  // rescan() rebuilt the pack list: PackInfo pointers from before it are stale
+
     // The theme picker's fingerprint worker gets plain copies of each style's folders, worked out on this thread.
     {
         const std::vector<std::string> roots{(root / "Data").string()};

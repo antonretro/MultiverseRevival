@@ -34,11 +34,19 @@ bool isMusicFile(const fs::path& p) {
 }
 }  // namespace
 
-void MusicScreen::scan(const std::vector<std::string>& dataDirs, bool force) {
+MusicScreen::PackDirs MusicScreen::packDirs() {
+    PackDirs out;
+    for (const auto& pack : StyleCatalog::packs()) out.emplace_back(pack.style, pack.folder);
+    return out;
+}
+
+void MusicScreen::scan(const std::vector<std::string>& dataDirs, bool force) { scanWith(dataDirs, packDirs(), force); }
+
+void MusicScreen::scanWith(const std::vector<std::string>& dataDirs, const PackDirs& packs, bool force) {
     const Uint64 t0 = SDL_GetPerformanceCounter();
     std::string key;
     for (const std::string& d : dataDirs) key += d + "|";
-    for (const auto& pack : StyleCatalog::packs()) key += pack.folder + "|";
+    for (const auto& pack : packs) key += pack.second + "|";
     if (!force && !groups_.empty() && key == scanKey_) {  // the cached list: nothing to read
         SDL_Log("music: list cached (%d groups)", static_cast<int>(groups_.size()));
         return;
@@ -84,10 +92,10 @@ void MusicScreen::scan(const std::vector<std::string>& dataDirs, bool force) {
             addTracks(g, seenStyle[style], e.path() / "BGM");
         }
     }
-    for (const auto& pack : StyleCatalog::packs()) {
-        Group& group = styles[pack.style];
-        group.title = pack.style;
-        addTracks(group, seenStyle[pack.style], fs::path(pack.folder) / "BGM");
+    for (const auto& [style, folder] : packs) {
+        Group& group = styles[style];
+        group.title = style;
+        addTracks(group, seenStyle[style], fs::path(folder) / "BGM");
     }
     auto byTitle = [](const Track& a, const Track& b) { return lower(a.title) < lower(b.title); };
     std::sort(general.tracks.begin(), general.tracks.end(), byTitle);  // sorted across the data folders, not per folder
@@ -108,9 +116,11 @@ void MusicScreen::prewarm(const std::vector<std::string>& dataDirs) {
     (void)dataDirs;  // the consoles list on demand (no worker threads here)
 #else
     if (job_.valid() || !groups_.empty()) return;
-    job_ = std::async(std::launch::async, [dataDirs] {
+    // The pack list is copied here, on the main thread: the worker never reads StyleCatalog's global list (a pack mounted
+    // meanwhile rebuilds it, StyleCatalog::rescan; review).
+    job_ = std::async(std::launch::async, [dataDirs, packs = packDirs()] {
         auto m = std::make_unique<MusicScreen>();
-        m->scan(dataDirs);
+        m->scanWith(dataDirs, packs);
         return m;
     });
 #endif
