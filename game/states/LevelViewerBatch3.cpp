@@ -565,13 +565,10 @@ void LevelViewer::spawnBatch3() {
                 }
                 case 6004: {
                     EnemyGenerator::Params p;
-                    p.enemyType = 31;
-                    p.interval = num(o, "Interval", 4);
-                    p.chance = 100;
-                    p.maxCount = 2;
-                    p.range = 1;
-                    p.position = 2;
-                    b3_.generators.emplace_back(x, y, p);
+                    // BowserFireShooter tries every 120 ticks, with a one-in-four roll.
+                    p.interval = num(o, "Interval", 5);
+                    p.chance = 24;  // tick accepts 0..24 inclusive
+                    b3_.generators.emplace_back(x, y, p, EnemyGenerator::Source::Fire);
                     break;
                 }
                 case 6014:
@@ -1525,6 +1522,31 @@ void LevelViewer::updateBatch3() {
 
     // Enemy & Object Generators (6012, 6035, 6004).
     for (EnemyGenerator& g : b3_.generators) {
+        if (g.fireShooter()) {
+            // Trigger once the marker enters the view, then follow the camera
+            // until the boss enters. The activation bounds are inferred.
+            if (g.finished() || (g.age() == 0 && (g.x() < camL || g.x() >= camR || g.y() < camT || g.y() > camB))) continue;
+            for (const Bowser& boss : b2_.bowsers)
+                if (!boss.gone() && boss.x() >= camL && boss.x() < camR && boss.y() >= camT && boss.y() <= camB) {
+                    g.finish();
+                    break;
+                }
+            if (g.finished() || !g.tick(static_cast<int>(objRand() % 100), 0)) continue;
+            // The original selects an open tile row and sends a left-moving
+            // flame from 30 pixels beyond the right edge. Avoid allocating a
+            // list every shot, and limit candidates to the visible stage.
+            int rows[16], count = 0;
+            const int col = std::min(level_.widthTiles - 1, static_cast<int>((camR - 1) / T));
+            const int first = std::max(0, static_cast<int>(std::ceil(camT / T)));
+            for (int row = first; row < first + 16 && row < level_.heightTiles && (row + 1) * T <= camB; ++row)
+                if (collisionAt(col, row) == TileCollision::None) rows[count++] = row;
+            if (count) {
+                const float y = static_cast<float>((rows[objRand() % count] + 1) * T);
+                b2_.flames.emplace_back(camR + 30.0f, y, -1, y);
+                playSE("BowserFire");
+            }
+            continue;
+        }
         const int id = g.spawnId();
         Enemy::Kind kind;
         // GenerateType items (table DAT_008773e0.. [C]): Mushroom / 1UP / Fire Flower / Star, Mega Mushroom 2018 and Blue Shell
@@ -1541,37 +1563,40 @@ void LevelViewer::updateBatch3() {
         else if (!isCoin && !isBatch && !enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
         const int pos = g.params().position;
         if ((pos == 0 || pos == 3) && g.params().range != 1 && (g.x() < camL - 256 || g.x() > camR + 256)) continue;
-        int alive = 0;
-        if (isItem || isCoin) {
-            for (const Item& it : items_)
-                if (it.type() == id && it.state() != Item::State::Gone) ++alive;
-        } else if (isBatch) {
-            switch (id) {
-                case 3007: alive = static_cast<int>(b1_.podoboos.size()); break;
-                case 3010: alive = static_cast<int>(b1_.bloopers.size()); break;
-                case 3011: case 3012: case 3013: case 3014:
-                    for (const auto& fish : b1_.cheepCheeps)
-                        if (fish.type() == id && !fish.gone()) ++alive;
-                    break;
-                case 3015: alive = static_cast<int>(b1_.hammerBros.size()); break;
-                case 3022: alive = static_cast<int>(b3_.bobombs.size()); break;
-                case 3023: alive = static_cast<int>(b1_.sledgeBros.size()); break;
-                case 3008: alive = static_cast<int>(b2_.bowsers.size()); break;
-                case 3021: alive = static_cast<int>(b2_.chomps.size()); break;
-                case 8002: alive = static_cast<int>(b1_.clouds.size()); break;
-                case 6020: alive = static_cast<int>(pSwitches_.size()); break;
-                default: alive = static_cast<int>(b1_.dryBones.size()); break;  // 3025
+        // Preserve the roll sequence and camera tracking on every tick. Only
+        // walk the live lists once interval and chance permit a spawn.
+        const auto countAlive = [&] {
+            int alive = 0;
+            if (isItem || isCoin) {
+                for (const Item& it : items_)
+                    if (it.type() == id && it.state() != Item::State::Gone) ++alive;
+            } else if (isBatch) {
+                switch (id) {
+                    case 3007: alive = static_cast<int>(b1_.podoboos.size()); break;
+                    case 3010: alive = static_cast<int>(b1_.bloopers.size()); break;
+                    case 3011: case 3012: case 3013: case 3014:
+                        for (const auto& fish : b1_.cheepCheeps)
+                            if (fish.type() == id && !fish.gone()) ++alive;
+                        break;
+                    case 3015: alive = static_cast<int>(b1_.hammerBros.size()); break;
+                    case 3022: alive = static_cast<int>(b3_.bobombs.size()); break;
+                    case 3023: alive = static_cast<int>(b1_.sledgeBros.size()); break;
+                    case 3008: alive = static_cast<int>(b2_.bowsers.size()); break;
+                    case 3021: alive = static_cast<int>(b2_.chomps.size()); break;
+                    case 8002: alive = static_cast<int>(b1_.clouds.size()); break;
+                    case 6020: alive = static_cast<int>(pSwitches_.size()); break;
+                    default: alive = static_cast<int>(b1_.dryBones.size()); break;  // 3025
+                }
+            } else {
+                for (const Enemy& e : enemies_)
+                    if (e.type() == id && e.state() != Enemy::State::Gone) ++alive;
             }
-        } else {
-            for (const Enemy& e : enemies_)
-                if (e.type() == id && e.state() != Enemy::State::Gone) ++alive;
-        }
+            return alive;
+        };
         const int rollA = static_cast<int>(objRand()), rollB = static_cast<int>(objRand());
-        if (!g.tick(static_cast<int>(objRand()), alive)) {
-            g.place(camL, camT, camR, camB, stageW, rollA, rollB);
-            continue;
-        }
+        const bool spawn = g.tickWithCount(static_cast<int>(objRand()), countAlive);
         g.place(camL, camT, camR, camB, stageW, rollA, rollB);
+        if (!spawn) continue;
         if (isItem) {
             items_.emplace_back(itemKind, static_cast<int>(g.spawnX() / 16.0f), static_cast<int>(g.spawnY() / 16.0f) + 1);  // [guess] emerges at the spot
             items_.back().setType(id);

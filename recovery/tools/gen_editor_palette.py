@@ -50,6 +50,7 @@ EXTRA = {
                 {"type": 9501, "name": "Santa Hat", "icon": 173}],
     "Environments": [{"type": 6046, "name": "Snow", "icon": 102}],
     "Object": [{"type": 2020, "name": "Cloud Item", "icon": 68}],
+    ("Events", "Etc"): [{"type": 6012, "name": "Enemy Generator", "icon": 91}],
     "Decorations & etc": [{"type": 1014, "name": "River", "icon": 29}],
 }
 
@@ -87,7 +88,7 @@ for cat in src["categories"]:
             for variants in split_button(button):
                 items = ", ".join(f"{{{v['type']}, {cstr(v['name'])}, {v['icon']}}}" for v in variants)
                 out.append(f"                {{{{{items}}}}},")
-        for v in EXTRA.get(panel["panel"], []):  # ours, not in the original palette JSON (kept across regenerations)
+        for v in EXTRA.get((cat["category"], panel["panel"]), EXTRA.get(panel["panel"], [])):
             out.append(f"                {{{{{{{v['type']}, {cstr(v['name'])}, {v['icon']}}}}}}},")
         out.append("            }},")
     out.append("        }},")

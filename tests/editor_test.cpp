@@ -3718,6 +3718,27 @@ int main(int argc, char** argv) {
             abilityCardsShot(ed, r, dir);
         }
         viewer.newLevel("Restored palette");
+        nlohmann::json enemyGen = {{"Type", 6012}, {"X", 72}, {"Y", 160}};
+        nlohmann::json objectGen = {{"Type", 6035}, {"X", 104}, {"Y", 160}};
+        ed.propertyForTests(enemyGen, "");
+        ed.propertyForTests(objectGen, "");
+        CHECK(paletteEntry(6012) && ed.propertyForTests(enemyGen, "EnemyType") == "Goomba" &&
+              ed.propertyForTests(objectGen, "GenerateType") == "Coin",
+              "Both generator brushes start with working spawn types");
+        CHECK(ed.propertyForTests(enemyGen, "EnemyType", 1) == "Green Koopa" &&
+              ed.propertyForTests(objectGen, "GenerateType", 1) == "Goomba" &&
+              ed.propertyForTests(objectGen, "Interval", 1) == "2" &&
+              ed.propertyForTests(objectGen, "MaxCount") == "3" &&
+              ed.propertyForTests(objectGen, "Chance") == "100",
+              "Generator controls use the runtime defaults and original type codes");
+        nlohmann::json imported = {{"Type", 6012}, {"EnemyType", -1}, {"GenerateType", 14}};
+        CHECK(ed.propertyForTests(imported, "GenerateType") == "Buzzy Beetle" &&
+              ed.propertyForTests(imported, "EnemyType").empty(), "Legacy generator exposes only its active selector");
+        nlohmann::json snow = {{"Type", 6046}};
+        CHECK(ed.propertyForTests(snow, "Width") == "10" && ed.propertyForTests(snow, "Height", 1) == "17",
+              "Snow controls edit the actual weather area dimensions");
+        viewer.levelData()["EventObject"].push_back(enemyGen);
+        viewer.levelData()["EventObject"].push_back(objectGen);
         viewer.addObject("MapObject", 1014, 64, 160);
         viewer.addObject("Enemy", 3013, 144, 144);
         viewer.addObject("Enemy", 3014, 192, 144);
@@ -3726,6 +3747,13 @@ int main(int argc, char** argv) {
         const auto restoredPath = (saveDir / "Restored palette.mmr").string();
         viewer.saveLevelAs(restoredPath);
         const auto restored = loadLevel(restoredPath);
+        const auto& events = restored.raw.at("EventObject");
+        bool keptEnemy = false, keptObject = false;
+        for (const auto& entry : events) {
+            if (entry.value("Type", 0) == 6012 && entry.value("EnemyType", 0) == 2) keptEnemy = true;
+            if (entry.value("Type", 0) == 6035 && entry.value("GenerateType", 0) == 10 && entry.value("Interval", 0) == 2) keptObject = true;
+        }
+        CHECK(keptEnemy && keptObject, "Both generator schemas survive an MMR round trip");
         bool cloudItem = false;
         for (const auto& entry : restored.raw.at("Item"))
             if (entry.value("Type", 0) == 2020 && entry.value("Index", -1) == 8 * restored.widthTiles + 5) cloudItem = true;

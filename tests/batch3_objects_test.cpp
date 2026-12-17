@@ -64,6 +64,19 @@ static void generator() {
     int spawns = 0;
     for (int i = 0; i < 100; ++i) spawns += g.tick(0, 0);
     CHECK(spawns == 5, "Generator: ticks 0, 24, 48, 72, 96 spawn (5 in 100)");
+    EnemyGenerator lazy(100, 200, p);
+    int scans = 0;
+    bool timing = true;
+    for (int i = 0; i < 240; ++i) {
+        const bool spawned = lazy.tickWithCount(0, [&] { ++scans; return 0; });
+        timing = timing && (spawned == (i % 24 == 0));
+    }
+    CHECK(timing && scans == 10 && lazy.age() == 240, "Generator checks live lists on 10 of 240 ticks without changing spawn timing");
+    auto rare = p;
+    rare.chance = 10;
+    EnemyGenerator chance(100, 200, rare);
+    CHECK(!chance.tickWithCount(99, [&] { ++scans; return 0; }) && scans == 10,
+          "Generator skips the live list after a failed chance roll");
     EnemyGenerator full(0, 0, p);
     CHECK(!full.tick(0, 3), "Generator: MaxCount 3 alive blocks the spawn");
     p.chance = 40;
@@ -1244,6 +1257,21 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (const Enemy& e : v.enemies()) bills += e.type() == 3019 && e.state() != Enemy::State::Gone;
         CHECK(v.batch3().generators.size() == 1, "Generator: read from the level");
         CHECK(bills >= 1 && bills <= 2, "Generator: Bullet Bills appear and stay within MaxCount 2");
+
+        v.newLevel("fire shooter");
+        put(v, "EventObject", {{"Type", 6004}, {"X", 200.0}, {"Y", 160.0}});
+        v.startPlaytest(60, 208);
+        for (int t = 0; t < 2400 && v.batch2().flames.empty(); ++t) v.tick();
+        CHECK(!v.batch2().flames.empty() && v.batch2().flames.front().dir() == -1 &&
+              v.batch2().flames.front().x() > v.cameraX() + 416,
+              "Fire generator shoots a real leftward flame from beyond the right edge");
+        v.newLevel("fire shooter behind boss");
+        put(v, "EventObject", {{"Type", 6004}, {"X", 200.0}, {"Y", 160.0}});
+        put(v, "Enemy", {{"Type", 3008}, {"X", 300.0}, {"Y", 208.0}});
+        v.startPlaytest(60, 208);
+        v.tick();
+        CHECK(!v.batch3().generators.empty() && v.batch3().generators.front().finished(),
+              "An on-screen boss retires the approach fire generator");
 
         // Loop maze: no flag -> back; flag first -> passes.
         v.newLevel("b3loop");

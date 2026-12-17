@@ -224,6 +224,7 @@ public:
     void selectItemCellForTests(int cell) { selItemCell_ = cell; selected_ = {}; }
     const std::vector<std::string>& themeStyleListForTests() const { return themeMain_; }  // the menu's Styles list, in its order
     void selectObjectForTests(const char* group, int index) { selItemCell_ = -1; selected_ = {group, index}; extraSel_.clear(); }
+    std::string propertyForTests(nlohmann::json& o, const std::string& key, int dir = 0);
     // Tests: the Color row of a pipe object: true when it is a value list (names + stored ints), filled in.
     bool pipeColourRowForTests(const nlohmann::json& pipe, std::vector<std::string>& names, std::vector<int>& values) const {
         for (const Field& f : objectFields(pipe))

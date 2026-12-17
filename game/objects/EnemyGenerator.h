@@ -30,16 +30,19 @@ public:
     struct Params {
         int enemyType = -1, generateType = -1, interval = 1, chance = 100, maxCount = 3, range = 0, position = 0;
     };
-    enum class Source { Enemy, Object };
+    enum class Source : unsigned char { Enemy, Object, Fire };
     EnemyGenerator(float x, float y, const Params& p, Source source = Source::Enemy)
-        : x_(x), y_(y), p_(p), object_(source == Source::Object) {}
+        : x_(x), y_(y), p_(p), source_(source) {}
+    bool fireShooter() const { return source_ == Source::Fire; }
+    void finish() { finished_ = true; }
 
     // The id it makes: 3000 + EnemyType, else the GenerateType table, else 0 (nothing).
     int spawnId() const {
+        if (fireShooter()) return 4002;
         if (p_.enemyType != -1) return 3000 + p_.enemyType;
         // Demo 2.1 Object Generator 6035 extends the older 6012 table.
         // Shell Whacker Demo generates Enemy frame 168 (Galoomba) at the type 50 marker.
-        if (object_ && p_.generateType == 50) return 3043;
+        if (source_ == Source::Object && p_.generateType == 50) return 3043;
         static constexpr int kTable[] = {-1,   2002, 2003, 2004, 2005, 2018, 2019, 8002, 2021, 2023, 3001, 3002, 3004, 0,
                                          3017, 3018, 3007, 3008, 3010, 3011, 3012, 3015, 3021, 3022, 3023, 3025, 6020};
         constexpr int n = static_cast<int>(sizeof(kTable) / sizeof(kTable[0]));
@@ -48,11 +51,13 @@ public:
     }
     int period() const { return std::max(p_.interval, 1) * 24; }
     // One step. roll: a random number; alive: how many of spawnId() exist now. True on the tick it spawns.
-    bool tick(int roll, int alive) {
+    bool tick(int roll, int alive) { return tickWithCount(roll, [alive] { return alive; }); }
+    template<class Count>
+    bool tickWithCount(int roll, Count countAlive) {
         const int age = age_++;
         if (finished_ || spawnId() == 0 || age % period() != 0) return false;
         if (roll % 100 > p_.chance) return false;
-        return alive < p_.maxCount;
+        return countAlive() < p_.maxCount;
     }
     bool finished() const { return finished_; }  // a Range 1 generator that reached the stage's end
     // Where it spawns (feet) given the camera box; also moves a Range 1 generator along with the camera.
@@ -69,7 +74,7 @@ public:
         // Fixed 6035 walker coordinates mark the top left, while Enemy takes feet.
         // Demo 2.1 first draws: turtle (88,448) -> (96,464), Shell Whacker
         // (352,320) -> (360,336) and (336,320) -> (344,336).
-        if (object_ && p_.position == 0 && p_.range == 0) {
+        if (source_ == Source::Object && p_.position == 0 && p_.range == 0) {
             const int id = spawnId();
             if (id == 3001 || id == 3002 || id == 3004 || id == 3017 || id == 3018 || id == 3043) {
                 sx_ += 8;
@@ -89,7 +94,7 @@ private:
     Params p_;
     int age_ = 0;
     bool finished_ = false;
-    bool object_ = false;
+    Source source_ = Source::Enemy;
 };
 
 }  // namespace mvr

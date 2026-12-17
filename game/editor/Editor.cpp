@@ -124,6 +124,8 @@ void lineColor(SDL_Renderer* r, uint32_t rgb, uint8_t a = 255) { SDL_SetRenderDr
 
 // Defaults for new objects that need settings to work. Placed by eye where the original's defaults are untraced.
 void defaultsFor(int type, json& o) {
+    if (type == 6012) o["EnemyType"] = 1;  // Goomba
+    if (type == 6035) o["GenerateType"] = 9;  // coin
     if (type == 1001) { o["Length"] = 2; o["Direction"] = 1; o["Color"] = 0; o["PipeType"] = 0; }
     if (type == 1010) o["Length"] = 2;
     if (type == 6003 || type == 6010) { o["Length"] = 3; o["BridgeType"] = 0; }
@@ -135,6 +137,14 @@ void defaultsFor(int type, json& o) {
 
 // Shown for keys a level/object doesn't have yet (MaxPage 16, MaxVerticalPage 1, Time 300, Gravity 0.33).
 json fieldDefault(const std::string& key, int type = 0) {
+    if (type == 6012 || type == 6035) {
+        if (key == "GenerateType" || key == "EnemyType") return -1;
+        if (key == "MaxCount") return 3;
+        if (key == "Chance") return 100;
+        if (key == "Interval") return 1;
+    }
+    if (type == 6046 && key == "Width") return 10;
+    if (type == 6046 && key == "Height") return 16;
     if (key == "MVRThemeDecorations") return true;  // the theme's decorations show unless a level turns them off (ours)
     if (key == "MaxPage") return 16;
     if (key == "MaxVerticalPage") return 1;
@@ -1769,6 +1779,19 @@ std::vector<std::string> Editor::stageNameChoices() const {
 
 bool enemyKind(int type, Enemy::Kind& kind);  // LevelViewer.cpp: the enemies the Enemy class draws
 
+std::string Editor::propertyForTests(json& o, const std::string& key, int dir) {
+    if (key.empty()) {
+        defaultsFor(o.at("Type").get<int>(), o);
+        return {};
+    }
+    for (const Field& f : objectFields(o)) {
+        if (f.key != key) continue;
+        if (dir) stepField(f, o, dir, false);
+        return fieldValue(f, o);
+    }
+    return {};
+}
+
 std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     const int type = o.value("Type", 0);
     std::vector<Field> f;
@@ -1855,6 +1878,39 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     } else if (type == 6009) {
         add({"Text", "", Field::Text});
         add({"Scale", "", Field::Float, {}, {}, 0.1, 0.1, 10});
+    } else if (type == 6046) {
+        add({"Width", "Snow width (tiles)", Field::Int, {}, {}, 1, 1, 256});
+        add({"Height", "Snow height (tiles)", Field::Int, {}, {}, 1, 1, 256});
+    } else if (type == 6012 || type == 6035) {
+        // Both generations of editors wrote both schemas. Keep the active
+        // key on imported maps and never rewrite unrecognized values on load.
+        const auto enemy = o.find("EnemyType");
+        const bool useEnemy = (enemy != o.end() && enemy->is_number() && enemy->get<int>() != -1) ||
+                              (type == 6012 && !o.contains("GenerateType"));
+        if (useEnemy) {
+            add({"EnemyType", "Spawn", Field::Enum,
+                 {"Goomba", "Green Koopa", "Red Koopa", "Lava Bubble", "Bowser", "Blooper", "Cheep Cheep",
+                  "Red Cheep Cheep", "Leaping fish", "Leaping red fish", "Hammer Bro", "Buzzy Beetle", "Spiny",
+                  "Bullet Bill", "Chain Chomp", "Bob-omb", "Sledge Bro", "Dry Bones", "Galoomba"},
+                 {1, 2, 4, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21, 22, 23, 25, 43}});
+        } else {
+            Field spawn{"GenerateType", "Spawn", Field::Enum,
+                        {"None", "Mushroom", "1-Up", "Fire Flower", "Star", "Mega Mushroom", "Cloud", "Blue Shell",
+                         "Coin", "Goomba", "Green Koopa", "Red Koopa", "Buzzy Beetle", "Spiny", "Lava Bubble",
+                         "Bowser", "Blooper", "Cheep Cheep", "Red Cheep Cheep", "Hammer Bro", "Chain Chomp",
+                         "Bob-omb", "Sledge Bro", "Dry Bones", "P-Switch"},
+                        {-1, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}};
+            if (type == 6035) {
+                spawn.options.push_back("Galoomba");
+                spawn.values.push_back(50);
+            }
+            add(std::move(spawn));
+        }
+        add({"Interval", "Interval (24 ticks)", Field::Int, {}, {}, 1, 1, 999});
+        add({"MaxCount", "Max active", Field::Int, {}, {}, 1, 0, 999});
+        add({"Chance", "Chance", Field::Int, {}, {}, 1, 0, 100});
+        add({"GeneratePosition", "Spawn position", Field::Enum, {"At marker", "Screen edge", "From right", "At marker (legacy)"}});
+        add({"Range", "Marker", Field::Enum, {"Fixed", "Follow camera"}});
     } else if (type == 6050) {
         add({"BGM", "", Field::Music});  // music picker: a library song ("Music/<id>") or a style track name
         add({"WholeStage", "", Field::Bool});
@@ -1880,6 +1936,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     // Every other key the object already has (levels made with the original editor carry many).
     for (auto it = o.begin(); it != o.end(); ++it) {
         if (it.key() == "Type" || it.key() == "X" || it.key() == "Y") continue;
+        if ((type == 6012 || type == 6035) && (it.key() == "EnemyType" || it.key() == "GenerateType")) continue;
         if (std::any_of(f.begin(), f.end(), [&](const Field& x) { return x.key == it.key(); })) continue;
         Field x{it.key(), it.key()};
         if (it->is_boolean()) x.kind = Field::Bool;

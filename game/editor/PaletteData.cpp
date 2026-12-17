@@ -249,6 +249,7 @@ std::vector<PaletteTab>& paletteTabsMutable() {
                 {{{6050, "BGM Area", 159}}},
                 {{{6016, "WarpZone Flag", 98}}},
                 {{{6056, "Boundary Warp", 183}}},
+                {{{6012, "Enemy Generator", 91}}},
             }},
         }},
         {"Etc", "Etc", {
