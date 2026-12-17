@@ -215,6 +215,15 @@ void StagePackScreen::open(const std::vector<StagePackInfo>& packs, int focus) {
     for (const StagePackInfo& p : packs)
         packs_.push_back({p.name, p.group, p.creator, p.stages,
                           p.source == LevelSource::Mine && p.serverId == 0 && p.hasPackFile ? p.dir : std::string()});
+    // Keep real indices stable, including on return from editing. This row has no editable directory.
+    if (TitleScreen::adventureAvailable()) {
+        packs_.push_back({"Classic Adventure", "Save slots", {}, {}, {}});
+        for (const auto& p : packs)
+            if (p.hasPackFile && std::filesystem::path(p.dir).filename() == "Classic") {
+                packs_.back().stages = p.stages;
+                break;
+            }
+    }
     online_ = loading_ = maker_ = false;
     editClicked_ = false;
     makerClicked_ = -1;
@@ -746,13 +755,25 @@ void ThemePacksScreen::setList(const std::vector<ThemePackRow>& rows, const std:
 }
 
 void ThemePacksScreen::markInstalled(const std::vector<std::string>& ids) {
-    for (size_t i = 0; i < rows_.size(); ++i)
-        if (std::find(ids.begin(), ids.end(), rows_[i].id) != ids.end()) {
+    if (ids.empty()) return;
+    int removedBefore = 0;
+    bool shrank = false;
+    int visible = 0;
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        const bool shownMissing = filter_ == 2 && !rows_[i].present() && inTab(rows_[i].kind, tabs_[tab_].kind);
+        if (!rows_[i].installed && std::find(ids.begin(), ids.end(), rows_[i].id) != ids.end()) {
+            if (shownMissing) {
+                shrank = true;
+                if (visible < focus_) ++removedBefore;
+            }
             rows_[i].installed = true;
             rows_[i].outdated = false;
             rows_[i].fromFile = false;  // downloaded from the signed list now
             checked_[i] = false;
         }
+        if (shownMissing) ++visible;
+    }
+    if (shrank) setFocus(focus_ - removedBefore);
 }
 
 SDL_Texture* ThemePacksScreen::iconFor(SDL_Renderer* r, const std::string& id) const {
@@ -883,7 +904,10 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
         if (back) sound_ = MenuSound::Confirm;
         return Action::Back;  // a download carries on in the background (the toast says when it is done)
     }
-    if (retry) { sound_ = MenuSound::Confirm; return Action::Retry; }
+    if (retry || (in.confirm && !loading_ && rows_.empty() && !error_.empty())) {
+        sound_ = MenuSound::Confirm;
+        return Action::Retry;
+    }
     if (loading_ || rows_.empty()) { sound_ = hover; return Action::None; }
     const std::vector<int> vis = shown();
     // D-pad zones (TV box test, N-12): a remote has no Y / L / R, so the tabs (above the list) and the footer's Install all /
@@ -891,6 +915,7 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
     if ((zone_ == 1 || zone_ == 2) && (in.prevTab || in.nextTab)) zone_ = 0;  // review: L / R still change the tab from any zone
     if (zone_ == 2) {  // the kind tabs
         const int nt = static_cast<int>(tabs_.size());
+        if (in.up) { zone_ = 1; btnFocus_ = 3; sound_ = MenuSound::Move; return Action::None; }
         if (in.left || in.right) {
             tab_ = (tab_ + (in.left ? nt - 1 : 1)) % nt;
             focus_ = 0;
@@ -902,6 +927,7 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
         if (tab < 0 && filt < 0 && toggle < 0 && !inst && !all && !sel) { sound_ = hover; return Action::None; }
         zone_ = 0;  // a click elsewhere: back to the list
     } else if (zone_ == 1) {  // the footer buttons
+        if (in.down) { zone_ = 2; sound_ = MenuSound::Move; return Action::None; }
         if (in.left || in.right) {
             const int nb = std::clamp(btnFocus_ + (in.left ? -1 : 1), 1, 3);
             if (nb != btnFocus_) { btnFocus_ = nb; sound_ = MenuSound::Move; }
@@ -918,6 +944,12 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
         }
         if (tab < 0 && filt < 0 && toggle < 0 && !inst && !all && !sel) { sound_ = hover; return Action::None; }
         zone_ = 0;
+    } else if (in.right && focus_ >= 0 && focus_ < static_cast<int>(vis.size()) && checked_[vis[focus_]]) {
+        // No Y button on a TV remote. Jump directly to Install, leaving the list position intact.
+        zone_ = 1;
+        btnFocus_ = 3;
+        sound_ = MenuSound::Move;
+        return Action::None;
     } else if (in.up && (vis.empty() || focus_ == 0)) {  // review: an empty filter list still reaches the tabs
         zone_ = 2;
         sound_ = MenuSound::Move;
@@ -997,6 +1029,7 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const int have = installedIn(kind, &total);
     const std::string tag = loading_ || rows_.empty() ? std::string() : std::to_string(have) + " / " + std::to_string(total) + " installed";
     const bool layered = paneBegin(r, layer_, openAt_, s.f, Icon::Import, "Theme Packs", tag, 28);
+    const auto vis = shown();
 
     if (loading_ || rows_.empty()) {
         const float cy = s.f.body.cy();
@@ -1019,7 +1052,6 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::textMid(r, kFilters[i], fr.cx(), fr.y, fr.h, kSmall, on ? lk.accentText : lk.textDim, kit::Align::Center, kit::Weight::Bold);
         }
         // ---- rows
-        const std::vector<int> vis = shown();
         const int n = static_cast<int>(vis.size());
         if (n == 0) {
             kit::text(r, filter_ == 1 ? "None installed yet: tick some and press Install." : "Everything here is installed!", s.list.cx(),
@@ -1118,13 +1150,22 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             selSt.focused = padOn(2);
             instSt.focused = padOn(3);
             kit::button(r, anim::id("tp.all"), s.all, "Install all", false, allSt, Icon::Import);
-            kit::button(r, anim::id("tp.select"), s.select, "Select all", false, selSt, Icon::Check);
+            const auto& visible = vis;
+            const bool clear = std::any_of(visible.begin(), visible.end(), [&](int i) { return checked_[i]; }) &&
+                               std::all_of(visible.begin(), visible.end(), [&](int i) { return rows_[i].installed || checked_[i]; });
+            kit::button(r, anim::id("tp.select"), s.select, clear ? "Clear" : "Select all", false, selSt, Icon::Check);
             kit::button(r, anim::id("tp.install"), s.install, "Install (" + std::to_string(nChecked) + ")", true, instSt, Icon::Import);
             const float right = s.all.x - 8;
-            const std::string tabsKey = PadPrompts::tvBox ? std::string("Up, then Left / Right:") : Prompt::tabs();  // N-12: no L / R on a remote
-            const std::string line = !busy_.empty() ? busy_
-                                                     : (cv.pixel ? Prompt::label(Prompt::Confirm) + " tick, " + tabsKey + " tabs"
-                                                                 : Prompt::label(Prompt::Confirm) + " to tick, " + tabsKey + " change tab");
+            const auto ok = Prompt::label(Prompt::Confirm);
+            const bool onChecked = focus_ >= 0 && focus_ < static_cast<int>(visible.size()) && checked_[visible[focus_]];
+            std::string line = ok + " select   " + (PadPrompts::tvBox ? "Up to tabs" : Prompt::tabs() + " tabs");
+            if (!idle) line = busy_;
+            else if (zone_ == 1) line = ok + " confirm   Up to list";
+            else if (zone_ == 2) line = "Left / Right tabs   Up to actions";
+            else if (nChecked > 0) {
+                if (PadPrompts::tvBox) line = onChecked ? "Right to Install" : ok + " select   Up to tabs";
+                else line = Prompt::label(Prompt::Alt2, "I") + " install" + (onChecked ? "   Right to Install" : "   " + ok + " select");
+            }
             kit::textMid(r, kit::fit(line, kSmall, right - left), left, s.f.foot.y, s.f.foot.h, kSmall, busy_.empty() ? lk.textDim : lk.accent,
                          kit::Align::Left, kit::Weight::Bold);
         }

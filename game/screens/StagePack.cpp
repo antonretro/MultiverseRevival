@@ -277,7 +277,15 @@ void StagePack::update(const UiInput& in) {
 
     switch (a.packScreen.update(in)) {
         case mvr::StagePackScreen::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
-        case mvr::StagePackScreen::Action::Play: a.startPack(static_cast<size_t>(a.packScreen.selected())); break;
+        case mvr::StagePackScreen::Action::Play: {
+            const auto index = static_cast<size_t>(a.packScreen.selected());
+            if (index == a.packs.size() && TitleScreen::adventureAvailable()) {
+                a.endRun();
+                a.fromHub = false;
+                a.irisThrough([this] { a.offerTutorial([this] { a.openSlots(); }); });
+            } else if (index < a.packs.size()) a.startPack(index);
+            break;
+        }
         case mvr::StagePackScreen::Action::Find:
             a.packScreen.openOnline();
             startList();

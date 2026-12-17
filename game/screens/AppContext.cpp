@@ -522,8 +522,7 @@ void AppContext::start() {
     // What's new (1.0 Beta 4, ours): a welcome screen on the first launch, "What's new in <version>" once after an update
     // (config "LastVersionSeen"; a config from before Beta 4 counts as Beta 3). Options > What's new shows it all.
     {
-        // Classic Adventure (Beta 7 review): on whenever the Classic pack's data is here (full Data, the Beta 6 data beside
-        // the game); the base-only game shows the "Multiplayer: coming soon" card. Two file checks per data folder, no scan.
+        // Classic data unlocks save slots in Stage Pack, never a different title card.
         bool classic = false;
         for (const std::string& d : args.dataDirs) {
             const std::filesystem::path p = std::filesystem::path(d) / "Resources" / "Map" / "Classic";

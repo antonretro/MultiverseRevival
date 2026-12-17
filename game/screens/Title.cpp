@@ -46,17 +46,8 @@ void Title::update(const UiInput& in) {
             }
             break;
         case mvr::TitleScreen::Action::NewGame:
-            // Classic Adventure (1.0 Beta 4): save slots over the Classic pack, whenever its data is here (full Data or the
-            // Beta 6 data beside the game: review, never take a working feature away). The base-only game has no Classic
-            // pack: there the card is co-op multiplayer, coming in a later update, and only tells you so (Anthony).
-            if (mvr::TitleScreen::adventureAvailable()) {
-                a.endRun();
-                a.fromHub = false;
-                a.irisThrough([&] { a.offerTutorial([&] { a.openSlots(); }); });
-            } else {
-                a.askYesNo("Co-op multiplayer is coming in a future update!", "OK", "", [&](bool) { a.screen = ScreenId::Title; },
-                           mvr::kit::Icon::Friends);
-            }
+            a.askYesNo("Online co-op is in development. Play a level with a friend in a future update.",
+                       "OK", "", [&](bool) { a.screen = ScreenId::Title; }, mvr::kit::Icon::Friends);
             break;
         case mvr::TitleScreen::Action::StagePack: a.endRun(); a.irisThrough([&] { a.openPackPicker(); }); break;
         case mvr::TitleScreen::Action::Challenge: a.endRun(); a.irisThrough([&] { a.openChallenge(); }); break;

@@ -36,8 +36,7 @@ bool gAdventure = false;  // TitleScreen::setAdventureAvailable
 
 const char* modeName(int item) {
     switch (item) {
-    // Beta 7 (Anthony): in the base-only game Adventure's card is co-op, "Coming soon"; with Classic's data it is Adventure.
-    case TitleScreen::kNewGame: return gAdventure ? "ADVENTURE" : "MULTIPLAYER";
+    case TitleScreen::kNewGame: return "MULTIPLAYER";
     case TitleScreen::kStageSelect: return "LEVELS";
     case TitleScreen::kStagePack: return "STAGE PACK";
     case TitleScreen::kChallenge: return "CHALLENGE";
@@ -96,10 +95,10 @@ bool TitleScreen::adventureAvailable() { return gAdventure; }
 
 const char* TitleScreen::hint(int item) {
     switch (item) {  // ours
-    case kNewGame: return gAdventure ? "Classic Adventure: choose a save slot" : "Co-op multiplayer: coming soon";
+    case kNewGame: return "Play a level with a friend (coming soon)";
     case kContinue: return "Carry on with a saved game";
     case kStageSelect: return "Your levels, game levels, online";
-    case kStagePack: return "Play a pack of stages";
+    case kStagePack: return gAdventure ? "Stage packs and Classic Adventure saves" : "Play a pack of stages";
     case kChallenge: return "Clear stages under special rules";
     case kEditor: return "Build and test your stages";
     case kOptions: return "Sound, window and controls";
@@ -203,7 +202,7 @@ void TitleScreen::reset() {
     frame_ = 0;
     leave_ = kLeaveFrames;
     slide_ = kMenuSlideFrames + 8;
-    menu_.setFocus(gAdventure ? kNewGame : kStageSelect);  // Beta 7: never the "coming soon" Multiplayer card first (N-7)
+    menu_.setFocus(kStageSelect);  // N-7: start on a playable mode
     zone_ = Zone::Row;
     top_ = lastTop_ = kTopGallery;
     sound_.clear();
@@ -430,7 +429,7 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
             pressStart_ = false;
             leave_ = slide_ = 0;
             frame_ = std::max(frame_, kLogoDropFrames + kLogoBounceFrames);  // a press skips the logo drop
-            menu_.setFocus(gAdventure ? kNewGame : kStageSelect);  // Beta 7: Multiplayer is "coming soon" (TV box test, N-7)
+            menu_.setFocus(kStageSelect);
             zone_ = Zone::Row;
             ptrX_ = ptrY_ = -1;
             sound_ = MenuSound::Confirm;
@@ -625,7 +624,7 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         const float q = art.h * 0.34f;
         kit::icon(r, ic, art.cx(), art.y + (gy - art.y) / 2, q, kit::mix(kit::argb(0x000000), kit::argb(0xFFFFFF), dim), true);
     }
-    if (item == kNewGame && !gAdventure) {  // Beta 7: the "Coming soon" ribbon across the top of the Multiplayer card (Anthony)
+    if (item == kNewGame) {
         const float bh = std::max(5.0f, std::round(art.h * 0.17f));
         const FRect band{art.x, art.y + std::round(art.h * 0.08f), art.w, bh};
         kit::fill(r, {band.x, band.b(), band.w, 1.0f}, kit::argb(0x000000, 0x60));

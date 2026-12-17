@@ -117,6 +117,39 @@ int main(int, char**) {
                   tp.toInstall() == std::vector<std::string>{"C"},
               "Theme Packs: Right on the tabs opens Costumes; Install all there installs its pack");
     }
+    {
+        using Action = ThemePacksScreen::Action;
+        ThemePacksScreen tp;
+        tp.open();
+        CHECK(tp.update(press(&UiInput::confirm)) == Action::None, "Packs: wait for a list before retrying");
+        tp.setList({}, {}, "Offline");
+        CHECK(tp.update(press(&UiInput::confirm)) == Action::Retry, "Packs: retry with OK on a remote");
+        tp.open();
+        std::vector<ThemePackRow> rows;
+        for (int i = 0; i < 164; ++i) rows.push_back({std::to_string(i), "costume", "Test", "", 1, false});
+        tp.setList(rows, {{"costume", "Costumes"}}, "");
+        tp.update(press(&UiInput::left));  // Not installed
+        for (int i = 0; i < 80; ++i) tp.update(press(&UiInput::down));
+        tp.update(press(&UiInput::confirm));
+        CHECK(tp.update(press(&UiInput::right)) == Action::None && tp.zone() == 1 && tp.buttonFocus() == 3,
+              "Packs: Right on a checked row focuses Install without downloading");
+        CHECK(tp.update(press(&UiInput::confirm)) == Action::Install && tp.toInstall() == std::vector<std::string>{"80"},
+              "Packs: OK installs only the checked item in a 164-row list");
+        tp.setBusy("Downloading");
+        CHECK(tp.update(press(&UiInput::confirm)) == Action::None, "Packs: no duplicate downloads");
+        tp.update(press(&UiInput::up));
+        tp.markInstalled({"1", "80"});
+        tp.setBusy("");
+        tp.update(press(&UiInput::confirm));
+        tp.pressInstall();
+        CHECK(tp.update({}) == Action::Install && tp.toInstall() == std::vector<std::string>{"81"},
+              "Packs: after installing, the next visible item is focused");
+        tp.update(press(&UiInput::right));
+        tp.update(press(&UiInput::down));
+        CHECK(tp.zone() == 2, "Packs: Down from the footer wraps to the tabs");
+        tp.update(press(&UiInput::up));
+        CHECK(tp.zone() == 1 && tp.buttonFocus() == 3, "Packs: Up from tabs reaches Install");
+    }
     {  // An older core still works and belongs under Installed, but can be selected for update.
         ThemePacksScreen tp;
         tp.open();
