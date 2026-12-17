@@ -108,7 +108,11 @@ def entries(play, ours, only=None):
     folders = [l.strip().replace("\\", "/") for l in lines if l.strip() and not l.strip().startswith("#")]
     if only:
         folders = [f for f in folders if f in only]
-    yield ("text", "# Game data folders, newest first (3DS: next to this file on the SD card).\n" + "\n".join(folders) + "\n"), APP + "/data_folders.txt"
+    # Beta 7 base game: keep make_base_data.py's "# packs-fill" marker, so make_pack.py and the game skip the Data folders
+    # that only arrive with Theme Packs (the 3DS release stopped on "missing data folder: Data/Demo 2.1" without it).
+    fill = [l.strip() for l in lines if l.strip().startswith("# packs-fill")]
+    yield ("text", "# Game data folders, newest first (3DS: next to this file on the SD card).\n" + "".join(x + "\n" for x in fill)
+           + "\n".join(folders) + "\n"), APP + "/data_folders.txt"
     for f in ("TitleLogo.png", "EditorCard.png", "gamecontrollerdb.txt"):
         if os.path.exists(os.path.join(play, f)):
             yield os.path.join(play, f), APP + "/" + f
