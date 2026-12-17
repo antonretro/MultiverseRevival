@@ -795,18 +795,19 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     // Bloober.c:372-395 "Swim" while it pushes up (our pulse, Enemy frame 60), else "Idle"; CheepCheep.c:494-505 "Idle";
     // Lakitu.c:552-570 "Hide" for ticks 1-16 of the throw count (our frame 70), else "Idle", and the "Cloud" animation
     // drawn first at the same spot while it rides (Lakitu.c:170-180); knocked away "Die" for all three. E_ art faces right
-    // (Enemy::flipX); the Enemy.sprite Cheep faces left, hence its opposite flag below.
+    // (Enemy::flipX). The legacy fish also face right (Demo 2.1 BonusUnderwater2 frame 61 is mirrored moving left).
     for (const Blooper& bl : band(b.bloopers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.bloopers, bl);
         if (bl.gone()) continue;
         const bool drawn = bl.knockedAway() ? enemyAnim(3010, "Die", bl.x(), bl.y(), false, true, bl.knockAge())
                                             : enemyAnim(3010, bl.isPulsing() ? "Swim" : "Idle", bl.x(), bl.y());
-        if (!drawn) sprite("Enemy", bl.frame(tick_), bl.x(), bl.y(), false, bl.knockedAway());
+        // Demo 2.1 Classic underwater captures mirror both legacy poses (59/60).
+        if (!drawn) sprite("Enemy", bl.frame(tick_), bl.x(), bl.y(), true, bl.knockedAway());
     }
     for (const CheepCheep& cc : band(b.cheepCheeps, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.cheepCheeps, cc);
         if (cc.gone()) continue;
         const bool drawn = cc.knockedAway() ? enemyAnim(3011, "Die", cc.x(), cc.y(), cc.facing() < 0, true, cc.knockAge())
                                             : enemyAnim(3011, "Idle", cc.x(), cc.y(), cc.facing() < 0);
-        if (!drawn) sprite("Enemy", cc.frame(tick_), cc.x(), cc.y(), cc.facing() > 0, cc.knockedAway());
+        if (!drawn) sprite("Enemy", cc.frame(tick_), cc.x(), cc.y(), cc.facing() < 0, cc.knockedAway());
     }
     for (const Lakitu& lk : band(b.lakitus, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.lakitus, lk);
         if (lk.gone()) continue;

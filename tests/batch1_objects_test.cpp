@@ -337,6 +337,29 @@ static void cheepCheep() {
     float minX = 1e9f, maxX = -1e9f;
     for (int i = 0; i < 2000; ++i) { wet.tick(floorAt13, 0.33f, pool); minX = std::min(minX, wet.x()); maxX = std::max(maxX, wet.x()); }
     CHECK(wet.swimming() && wet.y() == 160.0f && minX >= 64.0f && maxX < 160.0f, "B6 Cheep Cheep: in water it swims and turns at the water's edge");
+    // GH-30: the centre of the fish is in row 9, its bottom six pixels in row 10.
+    auto corner = [](int x, int y) { return x == 9 && y == 10 ? TileCollision::Solid : TileCollision::None; };
+    auto dryAir = [](float, float) { return false; };
+    for (int type : {3011, 3012}) {
+        CheepCheep low(168, 166, type);
+        low.tick(corner, 0.33f);
+        CHECK(low.x() >= 168 && low.facing() == 1, "GH-30: lower edge turns before entering a solid corner");
+        CheepCheep high(168, 185, type);
+        high.tick(corner, 0.33f);
+        CHECK(high.x() >= 168 && high.facing() == 1, "GH-30: upper edge turns before entering a solid corner");
+        CheepCheep flush(168, 160, type);
+        flush.tick(corner, 0.33f);
+        CHECK(flush.x() < 168, "GH-30: swimming exactly over a flat floor stays free");
+        CheepCheep falling(164, 159.95f, type);
+        falling.tick(corner, 0.33f, dryAir);
+        CHECK(falling.y() == 160 && falling.vy() == 0, "GH-30: an airborne fish lands on a ledge under either foot");
+        CheepCheep pocket(168, 160, type);
+        auto narrow = [](int x, int) { return x == 10 ? TileCollision::None : TileCollision::Solid; };
+        for (int i = 0; i < 31; ++i) pocket.tick(narrow, 0.33f);
+        CHECK(pocket.x() == 168 && pocket.facing() == -1, "GH-30: a one-tile pocket holds the fish without alternating its facing");
+        pocket.tick([](int, int) { return TileCollision::None; }, 0.33f);
+        CHECK(pocket.x() < 168, "GH-30: it moves again when a pocket opens");
+    }
 }
 
 static void lakituAndCloud() {

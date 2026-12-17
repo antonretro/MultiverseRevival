@@ -1585,7 +1585,14 @@ void LevelViewer::updateBatch3() {
             switch (id) {
                 case 3007: b1_.podoboos.emplace_back(sx, sy, player_.classicPack(), seed); break;
                 case 3010: b1_.bloopers.emplace_back(sx, sy); b1_.bloopers.back().setLevelBottom(stageH); break;
-                case 3011: case 3012: b1_.cheepCheeps.emplace_back(sx, sy, id); b1_.cheepCheeps.back().setLevelBottom(stageH); break;
+                case 3011: case 3012: {
+                    // Demo 2.1 EnemyGenerator positions 0/3 specify the top left of the box.
+                    // BonusUnderwater2: (128,80) draws there, with feet at (136,96).
+                    const bool atBox = g.params().position == 0 || g.params().position == 3;
+                    b1_.cheepCheeps.emplace_back(sx + (atBox ? 8 : 0), sy + (atBox ? 16 : 0), id);
+                    b1_.cheepCheeps.back().setLevelBottom(stageH);
+                    break;
+                }
                 case 3015: b1_.hammerBros.emplace_back(sx, sy, 3015 + seed); b1_.hammerBros.back().setLevelBottom(stageH); break;
                 case 3022: b3_.bobombs.emplace_back(sx, sy, false); break;
                 case 3023: b1_.sledgeBros.emplace_back(sx, sy, 3023 + seed); b1_.sledgeBros.back().setLevelBottom(stageH); break;

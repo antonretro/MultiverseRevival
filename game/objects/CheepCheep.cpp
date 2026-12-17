@@ -36,6 +36,15 @@ void CheepCheep::tick(const CollisionFn& c, float stageGravity, const WaterFn& w
     }
 
     const float midY = y_ - height() / 2.0f;
+    // The front can span two tile rows. Use half-open bounds so a floor touching
+    // the bottom of the fish does not act as a wall (GH-30).
+    auto wallAhead = [&](float dx) {
+        const int col = dx < 0 ? static_cast<int>(std::floor((x_ + dx - halfWidth()) / T))
+                               : static_cast<int>(std::ceil((x_ + dx + halfWidth()) / T)) - 1;
+        const int top = static_cast<int>(std::floor((y_ - height()) / T));
+        const int bottom = static_cast<int>(std::ceil(y_ / T)) - 1;
+        return c(col, top) == TileCollision::Solid || (bottom != top && c(col, bottom) == TileCollision::Solid);
+    };
     const bool wet = !water || water(x_, midY);
     if (!wet) {
         // State 9 [C]: it falls (0.5 x stage gravity, cap 4.0) and keeps its sideways speed until it lands; on the ground it
@@ -46,7 +55,17 @@ void CheepCheep::tick(const CollisionFn& c, float stageGravity, const WaterFn& w
         const float ny = y_ + vy_;
         const int row = static_cast<int>(std::floor(ny / T));
         const int col = static_cast<int>(std::floor(x_ / T));
-        const TileCollision k = c(col, row);
+        TileCollision k = c(col, row);
+        // On crossing the top of a ledge, either foot can land before the
+        // centre does. Preserve the centre sample for sloped surfaces.
+        if (y_ <= row * T && k != TileCollision::Solid && k != TileCollision::SemiSolid) {
+            const int left = static_cast<int>(std::floor((x_ - halfWidth()) / T));
+            const int right = static_cast<int>(std::ceil((x_ + halfWidth()) / T)) - 1;
+            if (left != right) {
+                const auto edge = c(col == left ? right : left, row);
+                if (edge == TileCollision::Solid || edge == TileCollision::SemiSolid) k = edge;
+            }
+        }
         const float slopeY = isSlope(k) ? slopeSurfaceY(k, col, row, x_) : 0.0f;
         if (vy_ >= 0.0f && isSlope(k) && ny >= slopeY) {  // lands on a slope's surface (review), not the solid row below
             y_ = slopeY;
@@ -60,8 +79,7 @@ void CheepCheep::tick(const CollisionFn& c, float stageGravity, const WaterFn& w
             y_ = ny;
         }
         if (vx_ != 0.0f) {
-            const int side = vx_ > 0 ? 1 : -1;
-            if (c(static_cast<int>(std::floor((x_ + vx_ + side * halfWidth()) / T)), static_cast<int>(std::floor((y_ - height() / 2.0f) / T))) == TileCollision::Solid)
+            if (wallAhead(vx_))
                 vx_ = 0.0f;
             else
                 x_ += vx_;
@@ -75,15 +93,15 @@ void CheepCheep::tick(const CollisionFn& c, float stageGravity, const WaterFn& w
         vx_ = swimSpeed_ * static_cast<float>(dir_);
     }
 
-    const float nx = x_ + vx_;
-    const int dir = vx_ > 0 ? 1 : -1;
-    const int checkX = static_cast<int>(std::floor((nx + dir * halfWidth()) / T));
-    const int ty = static_cast<int>(std::floor(midY / T));
     // CanSwimSafely [C]: a wall, or a step that would take its front out of the water, turns it round.
-    if (c(checkX, ty) == TileCollision::Solid || (water && !water(nx + dir * halfWidth(), midY))) {
-        vx_ = -vx_;
+    const auto blocked = [&](float dx) {
+        return wallAhead(dx) || (water && !water(x_ + dx + std::copysign(halfWidth(), dx), midY));
+    };
+    if (blocked(vx_)) {
+        // Stay still in a one-tile pocket. Retry both exits as the level changes.
+        if (!blocked(-vx_)) vx_ = -vx_;
     } else {
-        x_ = nx;
+        x_ += vx_;
     }
     dir_ = vx_ < 0 ? -1 : 1;
 }

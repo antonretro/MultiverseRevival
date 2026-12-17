@@ -371,6 +371,30 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(carried, "frozen custom enemy: Mario stands on its top every tick");
         }
 
+        // GH-30: only one edge of each swimmer overlaps the wall vertically. A
+        // centre-only check lets both swim through the corner of the tile.
+        {
+            v.newLevel("fish at corners");
+            v.levelData()["LiquidLayer"] = 2;
+            v.levelData()["LiquidLayerHeight"] = 8;
+            v.applySettings();
+            v.editTile(9, 10, 0x79);
+            v.editTile(16, 10, 0x79);
+            put(v, "Enemy", {{"Type", 3011}, {"X", 168.0}, {"Y", 166.0}});
+            put(v, "Enemy", {{"Type", 3012}, {"X", 280.0}, {"Y", 185.0}});
+            v.startPlaytest(40, 208);
+            shot(r, target, v, shots, "gh30_before");
+            bool clear = true;
+            for (int i = 0; i < 40; ++i) {
+                v.tick();
+                const auto& fish = v.batch1().cheepCheeps;
+                clear &= fish.size() == 2 && fish[0].x() >= 168 && fish[1].x() >= 280;
+            }
+            shot(r, target, v, shots, "gh30_after");
+            const auto& fish = v.batch1().cheepCheeps;
+            CHECK(clear && fish[0].x() > 180 && fish[1].x() > 295, "GH-30: both swimmers turn clear of tile corners in play");
+        }
+
         // GH-9: the same enemy in the same water must bob in ice but stay put under a Clock.
         for (bool ice : {true, false}) {
             v.newLevel(ice ? "ice in water" : "clock in water");
@@ -493,6 +517,16 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
 
         // 10. Object Generators of the shipped levels (GenerateType table DAT_008773e0 [C]) and the Yoshi egg hatch.
         {
+            for (int position : {0, 3}) {
+                v.newLevel("fish generator");
+                put(v, "EventObject", {{"Type", 6012}, {"X", 128.0}, {"Y", 80.0}, {"EnemyType", 11},
+                                       {"GeneratePosition", position}, {"MaxCount", 1}});
+                v.startPlaytest(40, 208);
+                v.tick();
+                const auto& fish = v.batch1().cheepCheeps;
+                CHECK(fish.size() == 1 && fish.front().x() == 136 && fish.front().y() == 96,
+                      "BonusUnderwater2: generated fish feet use the bottom centre of the 16x16 box");
+            }
             auto gen = [&](const char* name, int generateType) {
                 v.newLevel(name);
                 put(v, "EventObject", {{"Type", 6035}, {"X", 200.0}, {"Y", 208.0}, {"GenerateType", generateType}, {"Interval", 1},
