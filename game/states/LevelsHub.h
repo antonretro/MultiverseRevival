@@ -191,6 +191,8 @@ public:
         std::vector<std::string> names;  // every pack the download brings, short names ("Super Mario Bros. 3", "Mario Core")
     };
     static constexpr const char* kNeedsContentTitle = "This level needs extra content";
+    // Internal action, never a pack ID on disk. A fresh profile has no signed catalog yet.
+    static constexpr const char* kCheckCatalog = ":check-catalog";
     static constexpr const char* kNeedsContentBadge = "Needs extra content";
     static std::string offerLine(const PackOffer& o);
     void setPackHooks(std::function<std::optional<PackOffer>(const std::string& style)> offer, std::function<bool(const std::string& packId)> start) {

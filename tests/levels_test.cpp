@@ -302,6 +302,28 @@ int main(int argc, char** argv) {
         hub.update(press(&UiInput::confirm));
         CHECK(hub.popupOpen(), "Confirm opens the actions");
         CHECK(hub.update(press(&UiInput::confirm)) == LevelsHub::Action::Play && fs::exists(hub.chosenPath()), "Play gives the file");
+        {  // A local import on the first run needs the same style prompt as Game Levels.
+            hub.loadMetaNow();
+            std::string requested, started;
+            bool cached = false;
+            hub.setPackHooks([&](const std::string& style) -> std::optional<LevelsHub::PackOffer> {
+                requested = style;
+                return LevelsHub::PackOffer{cached ? "TestPack" : LevelsHub::kCheckCatalog, "Test style", "", false, {}};
+            }, [&](const std::string& id) { started = id; return true; });
+            hub.update(press(&UiInput::confirm));
+            hub.runAction("Play");
+            CHECK(hub.popupOpen() && !requested.empty() && started.empty(), "Local play asks about the missing style before starting any transfer");
+            hub.runAction("Check for pack");
+            CHECK(started == LevelsHub::kCheckCatalog && hub.waitingForPack(), "First run checks the catalog only");
+            cached = true;
+            hub.packDone(true, false);
+            CHECK(hub.popupOpen() && !hub.waitingForPack(), "The real download waits for confirmation after the catalog arrives");
+            hub.runAction("Download and play");
+            CHECK(started == "TestPack" && hub.waitingForPack(), "Local stage requests the selected style pack");
+            hub.packDone(false, false);
+            CHECK(!hub.waitingForPack() && !hub.popupOpen(), "A failed download leaves the player at the level list");
+            hub.setPackHooks(nullptr, nullptr);
+        }
         // Rename through the pop-up
         hub.update(press(&UiInput::confirm));
         hub.runAction("Rename");
@@ -389,6 +411,8 @@ int main(int argc, char** argv) {
         // (e647680d), so without it every SMB stage would be hidden here and the list would be empty.
         std::error_code styleEc;
         fs::create_directories(data / "Resources" / "GameThemes" / "SMB", styleEc);
+        CHECK(!styleEc, "Fake install creates the SMB folder");
+        hub.packsChanged();  // AppFrame invalidates the style catalog after mounting a new pack.
         hub.setShowMissingThemes(false);
         hub.setTab(LevelsHub::Tab::Online);
         CHECK(hub.totalCount() == 0, "ONLINE shows \"Loading stage list\" for a frame before fetching");

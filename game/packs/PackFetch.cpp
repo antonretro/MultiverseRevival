@@ -34,7 +34,9 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
         int got = 0;
         try {  // never let an exception out of a detached thread (Beta 7 review)
         ok = fetchPackList(url, dir / ".list", list, error);
-        if (ok) {
+        // An empty request refreshes just the signed catalog. Never install
+        // anything until the player has seen the required packs and size.
+        if (ok && !ids.empty()) {
             // "Have" (Beta 7 review): every pack in use whose version is current against the signed list, the ones it
             // needs (MarioCore) included, so a style never fetches MarioCore again. An older installed pack is fetched
             // (an update). A pack already waiting as .new (downloaded earlier, used at the next start) counts too.
@@ -89,6 +91,7 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
         st->ok = ok;
         // The caller (AppContext::tick) decides between "ready to use" and "restart to use"; this is the plain outcome.
         st->message = !ok ? "Download failed: " + (error.empty() ? std::string("no connection") : error)
+                    : ids.empty() ? std::string("Pack list updated.")
                     : got == 0 ? std::string("Already installed and up to date.")
                     : got == 1 ? std::string("Downloaded!") : "Downloaded " + std::to_string(got) + " packs!";
         st->finished = true;

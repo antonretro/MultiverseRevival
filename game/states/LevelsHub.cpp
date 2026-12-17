@@ -894,7 +894,20 @@ void LevelsHub::toggleShowMissing() {
 
 bool LevelsHub::askIfMissingTheme(const std::string& playLabel) {
     if (brokenOk_) return false;
-    const std::string name = focusedMissingTheme();
+    std::string name = focusedMissingTheme();
+    // My Levels must stay visible and editable even without a style. Ask on
+    // Play only, before the viewer replaces its original style with a fallback.
+    if (name.empty() && packOffer_ && tab_ != Tab::Online && playLabel == "Play") {
+        const int at = indexOfRow(focus_);
+        if (at >= 0 && static_cast<size_t>(at) < shown_.size()) {
+            const auto& level = list()[shown_[at]];
+            if (level.source == LevelSource::Mine && level.metaLoaded && !level.broken) {
+                if (styleMissing(level.style)) name = level.style;
+                else for (const auto& sub : level.subStyles)
+                    if (styleMissing(sub)) { name = sub; break; }
+            }
+        }
+    }
     if (name.empty()) return false;
     brokenPlay_ = playLabel;
     missingName_ = name;
@@ -932,7 +945,9 @@ bool LevelsHub::askIfMissingTheme(const std::string& playLabel) {
     return true;
 }
 
-std::string LevelsHub::downloadLabel(const PackOffer&) { return "Download and play"; }
+std::string LevelsHub::downloadLabel(const PackOffer& offer) {
+    return offer.packId == kCheckCatalog ? "Check for pack" : "Download and play";
+}
 
 // "Super Mario Bros. Lost Levels + Mario Core · 14 MB": every pack the download brings, and the real total.
 std::string LevelsHub::offerLine(const PackOffer& o) {
@@ -954,7 +969,8 @@ void LevelsHub::packDone(bool ok, bool needsRestart, bool onScreen) {
     }
     // Still on the same stage, nothing open on top: play it as the button said. Otherwise only say it is ready.
     if (!onScreen || popup_ != Popup::None || static_cast<int>(tab_) != w.tab || focus_ != w.focus) {
-        showToast(w.title + " is ready. Open the stage to play it.");
+        showToast(w.packId == kCheckCatalog ? "Pack list updated. Open the stage to check its style."
+                                            : w.title + " is ready. Open the stage to play it.");
         return;
     }
     actionPath_ = w.actionPath;
@@ -1725,7 +1741,8 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
             return Action::None;
         }
         packWait_ = {offer_.packId, offer_.title, brokenPlay_, actionPath_, static_cast<int>(tab_), focus_};
-        showToast("Downloading " + offer_.title + "... the stage starts when it is ready.");
+        showToast(offer_.packId == kCheckCatalog ? "Checking available theme packs..."
+                                                 : "Downloading " + offer_.title + "... the stage starts when it is ready.");
         return Action::None;
     }
     if (label == "Back" || label == "Back to stage list" || label == "No, keep it") { closePopup(); return Action::None; }

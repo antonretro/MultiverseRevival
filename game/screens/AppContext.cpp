@@ -361,7 +361,10 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     // #110's "Show stages with missing themes" switch is gone (TV box test): stages that need a missing style are always
     // listed, and Play offers the pack (config "ShowMissingThemes" is no longer read for the hub).
     levelsHub->setPackHooks([this](const std::string& style) { return packOfferFor(style); },
-                            [this](const std::string& packId) { return packFetch.start({packId}); });  // with its requires
+                            [this](const std::string& packId) {
+                                if (packId == mvr::LevelsHub::kCheckCatalog) return packFetch.start({});
+                                return packFetch.start({packId});
+                            });
     applyLogo();  // Options > Logo: title + credits
     options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
     mvr::relaunch::captureLaunch();  // Options > Wonder 3D backgrounds > Restart now: this exe, these arguments, this folder
@@ -1392,7 +1395,8 @@ void AppContext::startLevel(size_t index) {
     // Every area counts (N-23 follow-up: 5-3 [300] is SMB1E with an SMBLL sub-area; only the main style was asked about, so
     // the box played the sub-area in stand-in art). The style asked about: the first area style with no folder, else the
     // main one. A sub-stage without its own GameTheme uses the main stage's (LevelViewer::inheritMainSettings).
-    const std::string mainStyle = viewer.level().gameTheme.empty() ? std::string("SMB") : viewer.level().gameTheme;
+    std::string mainStyle = viewer.savedStyleName();
+    if (mainStyle.empty()) mainStyle = "SMB";
     const std::string style = [&] {
         std::vector<std::string> styles{mainStyle};
         if (auto subs = viewer.level().raw.find("SubStage"); subs != viewer.level().raw.end() && subs->is_array())
@@ -2040,7 +2044,13 @@ bool AppContext::useDataDirsNow(const std::vector<std::string>& arrived) {
 std::optional<mvr::LevelsHub::PackOffer> AppContext::packOfferFor(const std::string& style) const {
     const std::vector<fs::path> dirs = mvr::packs::themePacksDirs();
     mvr::packs::PackList list;
-    if (style.empty() || dirs.empty() || !mvr::packs::cachedPackList(dirs.front() / ".list", list)) return std::nullopt;
+    if (style.empty() || dirs.empty()) return std::nullopt;
+    if (!mvr::packs::cachedPackList(dirs.front() / ".list", list)) {
+        mvr::LevelsHub::PackOffer check;
+        check.packId = mvr::LevelsHub::kCheckCatalog;
+        check.title = "This level needs " + mvr::StyleCatalog::displayName(style) + ". Check online for its theme pack?";
+        return check;
+    }
     const mvr::packs::ListEntry* e = list.findStyle(style);
     if (!e) return std::nullopt;
     // A pack's short name: "Mario Core (shared sounds, music and SMB)" -> "Mario Core".
