@@ -392,6 +392,15 @@ bool loadMeta(LevelInfo& lv) {
         if (std::string c = creditedCreator(lv.path); !c.empty()) lv.creator = c;  // from the Discord server: credit its forum author
         lv.style = level.gameTheme.empty() ? "SMB" : level.gameTheme;  // the viewer's default style
         lv.theme = level.theme;
+        lv.subStyles.clear();
+        if (auto subs = level.raw.find("SubStage"); subs != level.raw.end() && subs->is_array())
+            for (const auto& s : *subs)
+                if (s.is_object())
+                    if (auto g = s.find("GameTheme"); g != s.end() && g->is_string()) {
+                        const std::string st = g->get<std::string>();
+                        if (!st.empty() && st != lv.style && std::find(lv.subStyles.begin(), lv.subStyles.end(), st) == lv.subStyles.end())
+                            lv.subStyles.push_back(st);
+                    }
         lv.pagesW = level.widthTiles / Level::kPageTiles;
         lv.pagesH = level.heightTiles / Level::kPageTiles;
         lv.broken = false;
@@ -423,6 +432,11 @@ void LevelMetaCache::load(const std::string& file) {
             en.pagesW = e.value("w", 0);
             en.pagesH = e.value("h", 0);
             en.broken = e.value("broken", false);
+            if (auto s = e.find("subs"); s != e.end() && s->is_array()) {
+                en.hasSubs = true;
+                for (const auto& v : *s)
+                    if (v.is_string()) en.subStyles.push_back(v.get<std::string>());
+            }
             entries_[path] = std::move(en);
         }
     } catch (const std::exception&) {
@@ -435,7 +449,7 @@ bool LevelMetaCache::save() const {
     json j = json::object();
     for (const auto& [path, e] : entries_)
         j[path] = {{"bytes", e.bytes}, {"mtime", e.mtime}, {"title", e.title}, {"creator", e.creator}, {"style", e.style},
-                   {"theme", e.theme}, {"w", e.pagesW}, {"h", e.pagesH}, {"broken", e.broken}};
+                   {"theme", e.theme}, {"w", e.pagesW}, {"h", e.pagesH}, {"broken", e.broken}, {"subs", e.subStyles}};
     std::error_code ec;
     fs::create_directories(fs::path(file_).parent_path(), ec);
     std::ofstream f(file_, std::ios::binary | std::ios::trunc);
@@ -448,8 +462,9 @@ bool LevelMetaCache::save() const {
 
 bool LevelMetaCache::fill(LevelInfo& lv) const {
     const auto it = entries_.find(lv.path);
-    if (it == entries_.end() || it->second.bytes != lv.bytes || it->second.mtime != lv.mtime) return false;
+    if (it == entries_.end() || it->second.bytes != lv.bytes || it->second.mtime != lv.mtime || !it->second.hasSubs) return false;
     const Entry& e = it->second;
+    lv.subStyles = e.subStyles;
     lv.title = e.title;
     lv.creator = e.creator;
     lv.style = e.style;
@@ -462,7 +477,7 @@ bool LevelMetaCache::fill(LevelInfo& lv) const {
 }
 
 void LevelMetaCache::store(const LevelInfo& lv) {
-    entries_[lv.path] = Entry{lv.bytes, lv.mtime, lv.title, lv.creator, lv.style, lv.theme, lv.pagesW, lv.pagesH, lv.broken};
+    entries_[lv.path] = Entry{lv.bytes, lv.mtime, lv.title, lv.creator, lv.style, lv.theme, lv.pagesW, lv.pagesH, lv.broken, lv.subStyles, true};
     dirty_ = true;
 }
 

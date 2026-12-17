@@ -827,7 +827,10 @@ std::string LevelsHub::missingThemeOfRow(size_t i) const {
     }
     const auto& l = list();
     if (i >= l.size() || l[i].source == LevelSource::Mine || !l[i].metaLoaded) return {};
-    return styleMissing(l[i].style) ? l[i].style : std::string();
+    if (styleMissing(l[i].style)) return l[i].style;
+    for (const std::string& s : l[i].subStyles)  // N-35: a sub-area's style counts too (5-3 [300]: SMB1E main, SMBLL areas)
+        if (styleMissing(s)) return s;
+    return {};
 }
 
 std::string LevelsHub::onlineStyleOf(const StageMeta& s) const {
