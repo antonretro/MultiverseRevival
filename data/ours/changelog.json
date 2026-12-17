@@ -2,6 +2,30 @@
 	"Comment": "The game's own changelog. Newest first, one sentence per change (the game and the README wrap them). The game shows it in Options > What's new and once after an update; tools/make_readme.py (called by tools/make_release.ps1) writes the release README's What's new and Changelog from it.",
 	"Versions": [
 		{
+			"Version": "1.0 Beta 7",
+			"Date": "2026-12-17",
+			"Title": "Modular themes: a small base game and Theme Packs",
+			"Changes": [
+				"The base game has no Nintendo files: it comes with our own Candy Arcade (the default) and Stickman looks.",
+				"Every Mario style is now a Theme Pack you install in the game, from themes.antonretro.com.",
+				"Theme Packs are checked before they are used, and update on their own when a new version is out.",
+				"Download one pack or all of them from the Theme Packs screen; coming from Beta 6, Welcome back offers the styles you had.",
+				"Opening a level whose style you don't have asks to download it, and the editor's style picker lists styles you can download.",
+				"Open a .mvrpack file with the game to install it.",
+				"Built-in levels are now stage packs on the levels server, and Adventure is one of them.",
+				"Android TV boxes are recognised as TVs: hints show remote buttons and every screen works with the remote.",
+				"Editor tabs are cleaner, dock windows move live, and Classic is an editor look with readable icons.",
+				"Editor size is a 50 to 200% setting, and full screen keeps your size.",
+				"Mega Mario smashes blocks, big shells break whole columns, and Buzzy Beetles and Dry Bones are fireproof.",
+				"Luigi and the Toads walk into the castle and slide down the flagpole in every style.",
+				"Key Coins, skewers, Light Blocks, vines, music blocks and crates work like Demo 2.1.",
+				"HD styles draw the Bros, Blooper, Cheep Cheep, Lakitu, Wiggler, Monty Mole, Rocky Wrench and Magikoopa with their real animations.",
+				"New Demo 2.1 options: Controller helper, Simple title text, Rough movement, Limit sprite count, Object shadow.",
+				"The title logo shadow and the 3DS menus are fixed.",
+				"Upgrading from Beta 6 keeps your settings, and levels with odd theme settings load instead of failing."
+			]
+		},
+		{
 			"Version": "1.0 Beta 6",
 			"Date": "2026-12-07",
 			"Title": "Stickman style, camera zoom and new enemies",
