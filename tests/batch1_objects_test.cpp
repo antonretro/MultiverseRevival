@@ -47,10 +47,19 @@ static void fireBar() {
     CHECK(nearf(f.balls()[0].x, 100) && nearf(f.balls()[0].y, 96), "Ball 0 sits on the pivot, 4 px above the placed point");
     CHECK(nearf(f.balls()[1].x, 100, 0.05f), "Default angle 45: the bar hangs straight down (cos 45 - sin 45 = 0)");
     CHECK(nearf(f.balls()[5].y - f.balls()[0].y, 5 * 6.5f * std::sqrt(2.0f), 0.1f), "Ball i is 6.5 * i * sqrt(2) from ball 0 (formula as decoded)");
-    for (int i = 0; i < 5; ++i) f.tick();
-    CHECK(nearf(f.angle(), 45), "No turn on ticks 0..4 (only every 6th tick)");
-    f.tick();
-    CHECK(nearf(f.angle(), 45 + 1.7307692f * 6, 0.01f), "Turns Speed * 6 on the 6th tick");
+    for (int i = 1; i <= 6; ++i) {
+        f.tick();
+        CHECK(nearf(f.angle(), 45 + 1.7307692f * i, 0.01f), "Fire Bar turns by Speed on every game tick");
+    }
+    FireBar castle54(376, 128, 12);
+    castle54.tick();
+    CHECK(nearf(castle54.balls()[1].x, 375.72238f, 0.001f) && nearf(castle54.balls()[1].y, 133.18819f, 0.001f),
+          "Classic 5-4: first rotating fireball matches the Demo 2.1 tick 1 draw");
+    FireBar castle34(312, 192, 6, -1.7307693f);
+    castle34.tick();
+    castle34.tick();
+    CHECK(nearf(castle34.balls()[1].x, 312.55502f, 0.001f) && nearf(castle34.balls()[1].y, 197.17563f, 0.001f),
+          "Classic 3-4: reverse rotation matches the Demo 2.1 tick 2 draw");
     for (int i = 0; i < 6 * 40; ++i) f.tick();
     CHECK(f.angle() >= 0 && f.angle() < 360, "Angle wraps to 0 at 360");
     FireBar big(0, 0, 500, 1, 0);

@@ -14,16 +14,17 @@ FireBar::FireBar(float x, float y, int length, float speed, float initialAngle)
 void FireBar::place() {
     balls_.resize(static_cast<size_t>(length_));
     const float a = angle_ * kDegToRad, c = std::cos(a), s = std::sin(a);
+    const float dx = 6.5f * (c - s), dy = 6.5f * (s + c);
     for (int i = 0; i < length_; ++i) {
-        const float d = 6.5f * static_cast<float>(i);
-        balls_[static_cast<size_t>(i)] = {x_ + d * c - d * s, (y_ - 4.0f) + d * s + d * c};
+        balls_[static_cast<size_t>(i)] = {x_ + i * dx, (y_ - 4.0f) + i * dy};
     }
 }
 
 void FireBar::tick() {
-    if (timer_ % 6 == 5) angle_ += speed_ * 6.0f;
+    if (speed_ == 0) return;
+    angle_ += speed_;
     if (angle_ >= 360.0f) angle_ = 0;
-    ++timer_;
+    if (angle_ <= -360.0f) angle_ = std::fmod(angle_, 360.0f);
     place();
 }
 

@@ -629,14 +629,14 @@ void LevelViewer::updateBatch1() {
 void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     const Batch1State& b = b1_;
     // Any sheet frame at a feet-anchored point, optionally mirrored.
-    auto blit = [&](const SpriteSheet* sh, SDL_Texture* tex, int fi, float x, float y, bool fx, bool fy) {
+    auto blit = [&](const SpriteSheet* sh, SDL_Texture* tex, int fi, float x, float y, bool fx, bool fy, double angle = 0.0) {
         if (!sh || !tex || fi < 0 || fi >= static_cast<int>(sh->frames.size())) return;
         const SpriteFrame& f = sh->frames[static_cast<size_t>(fi)];
         const float ox = fx ? f.w - f.ox : f.ox;
         SDL_Rect src{f.x, f.y, f.w, f.h};
         const WorldDst dst = worldDst(x - ox, y - f.oy, f.w, f.h, cx, cy);
         if (dst.ix + dst.iw < -32 || dst.ix > screenLayout().worldW + 32 || dst.iy > screenLayout().worldH + 32 || dst.iy + dst.ih < -32) return;
-        drawTextureEx(renderer_, tex, &src, dst, 0, (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0));
+        drawTextureEx(renderer_, tex, &src, dst, angle, (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0));
     };
     auto sprite = [&](const char* sheetName, int fi, float x, float y, bool fx = false, bool fy = false) {
         const SpriteSheet* sh = nullptr;
@@ -845,8 +845,11 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     // Fire Bar balls 75 (Demo 2.1 arm pieces, docs/layer_order.md); everything else here is a projectile, 70.
     if (const SpriteSheet* bullets = (inBand(ObjBand::High) || inBand(ObjBand::Top)) ? objectSheet("Bullet") : nullptr) {
         SDL_Texture* btex = textures_->get(bullets->image);
+        // Continuous bars rotate frame zero by 30 degrees per tick. Cycling
+        // through the other frames belongs to stepped mode (Demo FUN_0044fe40).
+        const double spin = static_cast<double>(tick_ % 12) * 30.0;
         for (const FireBar& fb : band(b.fireBars, ObjBand::Top))
-            for (const FireBar::Ball& ball : fb.balls()) blit(bullets, btex, fb.frame(tick_), ball.x, ball.y, false, false);
+            for (const FireBar::Ball& ball : fb.balls()) blit(bullets, btex, 0, ball.x, ball.y, false, false, spin);
         if (!inBand(ObjBand::High)) return;
         for (const HammerBro& h : b.hammerBros)
             if (const auto lerpHere = lerpScope(b.hammerBros, h); !h.gone() && h.holding()) blit(bullets, btex, 6, h.handX(), h.handY(), false, false);

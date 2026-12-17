@@ -371,6 +371,29 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(carried, "frozen custom enemy: Mario stands on its top every tick");
         }
 
+        // Both directions move on the first tick. The renderer and hazard test
+        // consume these same ball centres in LevelViewerBatch1.
+        {
+            v.newLevel("fire bar rotation");
+            put(v, "Enemy", {{"Type", 3006}, {"X", 128.0}, {"Y", 96.0}, {"Length", 12}, {"Speed", 1.7307693}});
+            put(v, "Enemy", {{"Type", 3006}, {"X", 272.0}, {"Y", 96.0}, {"Length", 12}, {"Speed", -1.7307693}});
+            v.startPlaytest(40, 208);
+            shot(r, target, v, shots, "firebar_start");
+            const auto& bars = v.batch1().fireBars;
+            bool moved = bars.size() == 2;
+            float left = 128, rightEdge = 272;
+            for (int i = 0; moved && i < 5; ++i) {
+                v.tick();
+                moved = bars.size() == 2 && bars[0].balls().back().x < left && bars[1].balls().back().x > rightEdge;
+                if (moved) {
+                    left = bars[0].balls().back().x;
+                    rightEdge = bars[1].balls().back().x;
+                }
+            }
+            CHECK(moved && left < 114 && rightEdge > 286, "Fire bars rotate in opposite directions before tick six");
+            shot(r, target, v, shots, "firebar_tick5");
+        }
+
         // GH-30: only one edge of each swimmer overlaps the wall vertically. A
         // centre-only check lets both swim through the corner of the tile.
         {

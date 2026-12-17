@@ -9,10 +9,8 @@ namespace mvr {
 // unless marked.
 //   properties   Length (int, default 6, clamped to 100), Speed (default 1.7307692 = 45 / 26),
 //                InitialAngle (deg, default 45)                                                          (confirmed)
-//   turning      every 6th tick of the object's life: angle += Speed * 6; the angle is set to 0 once it
-//                reaches 360. (The original has a second mode, Game+0xd4 == 1, that turns Speed per tick
-//                and spins the sprite; the stepped mode is used here.)                                   (confirmed; which mode is the
-//                                                                                                          default inferred)
+//   turning      Demo 2.1 FUN_0046e310 has continuous and six-tick modes. Classic 5-4 tick 1 and
+//                Classic 3-4 tick 2 both use Speed per tick, resetting to zero at 360 degrees.
 //   ball i       a = angle * 0.0174532887, d = 6.5 * i (i = 0 .. Length-1),
 //                x = X + d (cos a - sin a), y = (Y - 4) + d (sin a + cos a)                                (confirmed, as decoded: that is a
 //                                                                                                          bar at angle a + 45 deg, so the
@@ -36,7 +34,7 @@ public:
 private:
     void place();
     float x_, y_, speed_, angle_;
-    int length_, timer_ = 0;
+    int length_;
     std::vector<Ball> balls_;
 };
 
