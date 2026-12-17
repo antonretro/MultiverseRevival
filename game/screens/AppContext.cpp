@@ -471,6 +471,7 @@ void AppContext::start() {
         screen = ScreenId::Editor;
     }
     if (!args.playLevel.empty() && openLevelOrToast(viewer.addLevelFile(args.playLevel))) {  // --play-level <level>: that level playing at once (screenshots)
+        applyWorldPlace();  // N-29: the same WORLD as from the levels list
         viewer.startPlaytest();
         // Proof shots: MVR_SHOT_FORM=<n> starts in that power-up form (1 = Fire, powerup::Form), MVR_SHOT_BIG=1 just big.
         if (const char* f = std::getenv("MVR_SHOT_FORM")) viewer.setPowerState(true, std::atoi(f));
@@ -1339,6 +1340,23 @@ void AppContext::showIntro(bool afterDeath) {
     else fx.clear();
 }
 
+void AppContext::applyWorldPlace() {
+    if (run != Run::None) return;  // a run sets its own place (openRunStage)
+    std::string label;
+    const std::string file = viewer.currentFile();
+    const std::string key = fs::path(file).lexically_normal().generic_string();
+    ensurePacks();
+    for (const auto& p : packs)
+        if (std::any_of(p.stages.begin(), p.stages.end(), [&](const std::string& s) { return fs::path(s).lexically_normal().generic_string() == key; })) {
+            const int at = mvr::worldlabel::packPosition(p, file, [](const std::string& f) {
+                try { return mvr::loadLevel(f).raw.value("NextStageName", std::string()); } catch (...) { return std::string(); }
+            });
+            label = mvr::worldlabel::packLabel(fs::path(file).stem().string(), at);
+            break;
+        }
+    viewer.setHudWorldLabel(label.empty() ? std::string() : file, label);
+}
+
 void AppContext::startLevel(size_t index) {
     lastPlayed = index;
     stageFrames = 0;  // CLEAR TIME counts from here (a death keeps counting, as the run goes on)
@@ -1348,21 +1366,7 @@ void AppContext::startLevel(size_t index) {
     viewer.setPlaceholderDrawer(nullptr);
     if (!openLevelOrToast(index)) { backFromFailedLoad(); return; }  // missing / damaged file: a toast, back to the list
     loop.discardBacklog();  // N-32: the load time is not played as ticks (the clock / enemies never move unseen)
-    if (run == Run::None) {  // N-29: a stage of a pack / collection played on its own shows its place there ("1-3")
-        std::string label;
-        const std::string file = viewer.currentFile();
-        const std::string key = fs::path(file).lexically_normal().generic_string();
-        ensurePacks();
-        for (const auto& p : packs)
-            if (std::any_of(p.stages.begin(), p.stages.end(), [&](const std::string& s) { return fs::path(s).lexically_normal().generic_string() == key; })) {
-                const int at = mvr::worldlabel::packPosition(p, file, [](const std::string& f) {
-                    try { return mvr::loadLevel(f).raw.value("NextStageName", std::string()); } catch (...) { return std::string(); }
-                });
-                label = mvr::worldlabel::packLabel(fs::path(file).stem().string(), at);
-                break;
-            }
-        viewer.setHudWorldLabel(label.empty() ? std::string() : file, label);
-    }
+    applyWorldPlace();
     // Beta 7 missing-pack prompt (Anthony): each pack the level uses that is not installed, marked Needed (its style: the
     // level can't play without it) or Optional (a costume: looks only, the level plays without it, no costume shown).
     // Asked once per level file; Download fetches them from the server (PackFetch, mounted as each arrives).
