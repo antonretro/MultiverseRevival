@@ -941,7 +941,7 @@ void AppContext::applyLogo() {
 void AppContext::refreshAlwaysRun() {
     // Untouched (alwaysRun -1), Always run is on for a TV box with no pad: its remote has no Run button (N-25).
 #ifdef __ANDROID__
-    config.autoAlwaysRun = SDL_IsAndroidTV() == SDL_TRUE && pads.count() == 0;
+    config.autoAlwaysRun = SDL_IsAndroidTV() == SDL_TRUE && pads.realPadCount() == 0;  // the box remote is no pad
 #else
     config.autoAlwaysRun = false;
 #endif
