@@ -2,8 +2,8 @@
 (mvr_draw_dump.exe), level by level.
 
 Both sides are reduced to: picture hash (FNV-1a 64 over the source rect, RGBA, transparent or magenta pixels zeroed),
-world dest rect, flip, draw order. The original's dest rect is (x - anchor x, y - anchor y) * scale (anchor mirrored
-when flipped) [I]; Revival's is the screen rect plus the whole-pixel camera. Only what touches the original's camera
+world dest rect, flip, draw order. The original subtracts the scaled anchor from the position, mirroring only
+the horizontal anchor. Revival's is the screen rect plus the whole-pixel camera. Only what touches the original's camera
 view counts (the original culls tiles to the view, Revival may draw more off screen); backdrop layers and objects (priority <= 14: drawn in a parallax space, [C] docs/layer_order.md)
 and the HUD (priority >= 100, not drawn by mvr_draw_dump) are left out of the position check.
 
@@ -130,11 +130,12 @@ def orig_items(d):
         ax, ay = r["anchor"]
         sx, sy = r["scale"]
         fx = r["flip"] & 1
-        fy = (r["flip"] >> 1) & 1
         # queued positions are screen pixels (world - camera top-left): seen in every stage whose camera starts
         # below / right of 0, e.g. a camera y of 256 queues Mario at y 208 [I: runtime]. World = screen + camera.
         x0 = r["x"] - ((w - ax) if fx else ax) * sx + cx
-        y0 = r["y"] - ((h - ay) if fy else ay) * sy + cy
+        # Demo 2.1 FUN_00643c60 translates by (halfHeight - anchorY) * scaleY
+        # before the vertical flip. The falling lava ball stays above its feet.
+        y0 = r["y"] - ay * sy + cy
         png = sp.get("png")
         out.append({"order": order, "pri": r["pri"], "hash": fnv_rect(png, (l, t, w, h), d.get("map")) if png else None,
                     "rect": (x0, y0, w * sx, h * sy), "flip": r["flip"], "what": f"{sp.get('name')}#{r['frame']}",
@@ -173,15 +174,16 @@ def compare(o, r):
     rc = r.get("cam") or [0, 0]
     if abs(cam[0] - rc[0]) > 0.5 or abs(cam[1] - rc[1]) > 0.5:
         diffs.append({"cat": "camera", "what": f"orig {cam[0]:.1f},{cam[1]:.1f} ours {rc[0]:.1f},{rc[1]:.1f}"})
-    O = [x for x in orig_items(o) if x["pri"] > BACKDROP and in_view(x["rect"], cam)]
-    layers_o = collections.Counter(x["hash"] for x in orig_items(o) if x["pri"] <= BACKDROP)
+    original = orig_items(o)
+    O = [x for x in original if x["pri"] > BACKDROP and in_view(x["rect"], cam)]
+    layers_o = collections.Counter(x["hash"] for x in original if x["pri"] <= BACKDROP)
     R_all = ours_items(r)
     # Revival's backdrop layers: pictures whose hash is one of the original's layer pictures
     R = [x for x in R_all if x["hash"] not in layers_o and in_view(x["rect"], cam)]
     layers_r = collections.Counter(x["hash"] for x in R_all if x["hash"] in layers_o)
     # presence: the full-width layers (priority 2) only; the original queues every BgObject of the stage, Revival
     # only the visible ones, so a backdrop object off screen is not "missing"
-    for hsh in {x["hash"] for x in orig_items(o) if x["pri"] <= 2}:
+    for hsh in {x["hash"] for x in original if x["pri"] <= 2}:
         if layers_r.get(hsh, 0) == 0:
             diffs.append({"cat": "missing", "what": "backdrop layer", "hash": hsh})
     used = [False] * len(R)
@@ -228,7 +230,7 @@ def compare(o, r):
                     and not a["name"].startswith("Tile"))
             diffs.append({"cat": "anim" if anim else "art", "what": a["what"], "png": a["png"], "ours": b["what"],
                           "at": [round(a["rect"][0]), round(a["rect"][1])]})
-        if (a["flip"] & 1) != (b["flip"] & 1) and how != "same_place":
+        if (a["flip"] & 3) != (b["flip"] & 3) and how != "same_place":
             diffs.append({"cat": "flip", "what": a["what"], "at": [round(a["rect"][0]), round(a["rect"][1])]})
     for a in O:
         if not a.get("_m"):

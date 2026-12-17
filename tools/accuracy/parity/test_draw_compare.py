@@ -14,6 +14,20 @@ import draw_compare as dc
 
 
 class EmbeddedPictures(unittest.TestCase):
+    def test_flip_anchors_and_vertical_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            png = Path(temp) / "test.png"
+            Image.new("RGBA", (8, 16), (10, 20, 30, 255)).save(png)
+            draw = dict(pri=36, sprite="s", frame=77, x=100, y=208, flip=3,
+                        color=0xffffffff, src=[0, 0, 8, 16], anchor=[3, 16], scale=[2, 1])
+            orig = dict(sprites={"s": {"png": str(png)}}, draws=[draw])
+            item = dc.orig_items(orig)[0]
+            self.assertEqual(item["rect"], (90, 192, 16, 16))
+            other = dict(i=0, dst=item["rect"], src=draw["src"], hash=item["hash"], flip=3)
+            self.assertEqual(dc.compare(orig, {"draws": [other]}), [])
+            other["flip"] = 1
+            self.assertEqual([d["cat"] for d in dc.compare(orig, {"draws": [other]})], ["flip"])
+
     def test_bottom_up_rows_and_level_specific_hash(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
