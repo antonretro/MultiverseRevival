@@ -200,7 +200,11 @@ def main():
     elf = os.path.join(OUT, "MultiverseRevival.elf")
     libs = sdl_libs()
     print("Linking %d objects -> MultiverseRevival.elf (%s)" % (len(objs), " ".join(libs)))
-    link = [GXX] + ARCH + ["-Wl,--gc-sections", "-Wl,-Map," + os.path.join(OUT, "MultiverseRevival.map")] + objs + [
+    # The object list goes in a response file (Windows' 32 K command line; WinError 206 under a long worktree path).
+    rsp = os.path.join(OUT, "objs.rsp")
+    with open(rsp, "w", encoding="utf-8") as fh:
+        fh.write("\n".join('"' + o.replace("\\", "/") + '"' for o in objs) + "\n")
+    link = [GXX] + ARCH + ["-Wl,--gc-sections", "-Wl,-Map," + os.path.join(OUT, "MultiverseRevival.map")] + ["@" + rsp] + [
         "-L" + os.path.join(PORTLIBS, "lib"), "-L" + os.path.join(PORTLIBS_PPC, "lib"),
         "-L" + os.path.join(LIBOGC, "lib", "wii")] + libs + ["-o", elf]
     subprocess.run(link, check=True)
