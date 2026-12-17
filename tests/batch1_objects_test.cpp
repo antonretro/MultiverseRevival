@@ -518,6 +518,41 @@ static void inGame(const std::vector<std::string>& dirs) {
         std::printf("      vine through block: up test feet %.2f height %.2f\n", v.playerY(), v.playerHeight());
         CHECK(v.playerY() - v.playerHeight() >= 192 - 0.01f, "Vine through a block: Up stops with the head under the block");
 
+        for (int tile : {1, 2, 0x79, 0x3a}) {
+            v.startPlaytest(112, 208);
+            v.setTileForTests(7, 11, tile);
+            play(v, 2);
+            key(v, SDLK_UP, true);
+            play(v, 60);
+            key(v, SDLK_UP, false);
+            if (tile == 0x3a) {
+                CHECK(v.playerY() <= 176, "Vine climbs through a jump-through platform");
+            } else {
+                CHECK(v.playerY() - v.playerHeight() >= 191.99f && v.playerY() <= 208,
+                      "Holding Up cannot climb through a brick, question block or ground");
+            }
+        }
+        v.newLevel("vinePipe");
+        v.addObject("EventObject", 6019, 120, 200);
+        v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 7}, {"Y", 10}, {"Length", 2}, {"Direction", 1}});
+        v.objectsChanged();
+        v.startPlaytest(112, 208);
+        play(v, 2);
+        key(v, SDLK_UP, true);
+        play(v, 60);
+        key(v, SDLK_UP, false);
+        CHECK(v.beatCollision(7, 11) == TileCollision::Solid && v.playerY() - v.playerHeight() >= 191.99f,
+              "Vine cannot climb up through the body of a placed pipe");
+
+        v.newLevel("vineSideGrab");
+        v.addObject("EventObject", 6019, 128, 200);
+        v.startPlaytest(120, 208);
+        v.setTileForTests(8, 12, 2);
+        key(v, SDLK_UP, true);
+        play(v, 30);
+        key(v, SDLK_UP, false);
+        CHECK(v.playerX() <= 122 && v.playerY() >= 207, "A sideways vine grab cannot snap into an adjacent block");
+
         // Checkpoint: touch it, die, come back at the flag.
         v.newLevel("batch1b");
         v.addObject("EventObject", 6018, 200, 200);  // x 200, feet 208

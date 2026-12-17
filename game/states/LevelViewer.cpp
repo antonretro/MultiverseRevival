@@ -5896,7 +5896,8 @@ void LevelViewer::render(double alpha) {
     // decoration set (FUN_004930d0 @004930d0 [C]: 0x20-0x22, 0x36, 0x46-0x4f, 0x52, 0x53, 0x55, 0x57-0x5f, 0x62, 0x63, 0x65,
     // 0x67-0x6f) behind back pixel art and vines. Main tiles (ground, blocks) come after them.
     const bool solidsShown = !hideTiles_ && showSceneLayer(SceneLayer::Platforms);  // the Solid 1027 layer below draws
-    enum class TilePass { Decorations, Guides, Main };
+    const bool drawVines = !hideObjects_ && showSceneLayer(SceneLayer::Objects) && !b1_.vines.empty();
+    enum class TilePass { Decorations, Guides, Platforms, Main };
     bool guidesVisible = false;
     auto tilePass = [&](TilePass pass) {
         SDL_Texture* sheet = (hideTiles_ || !showSceneLayer(SceneLayer::Tiles)) ? nullptr : textures_->get(theme_.tileImage);
@@ -5920,6 +5921,8 @@ void LevelViewer::render(double alpha) {
                     guidesVisible = true;
                     if (pass != TilePass::Guides) continue;
                 } else if (pass == TilePass::Guides || isDecorationTile(id) != (pass == TilePass::Decorations)) continue;
+                if (drawVines && (pass == TilePass::Platforms || pass == TilePass::Main) &&
+                    (pass == TilePass::Platforms) != (tileCollision(static_cast<uint16_t>(id)) == TileCollision::SemiSolid)) continue;
                 // A Solid 1027's cell holds its piece in 2.1 (FUN_0051f430 overwrites the cell, ground and water included; the
                 // 2.1 draw dump of Fertilzed Fields: piece 248 at a 0x79 ground cell, one tile draw): the tile under it is not
                 // drawn, the piece is (drawBackStructures' Solid layer, right after this pass). Editor with the Platforms layer
@@ -5972,7 +5975,7 @@ void LevelViewer::render(double alpha) {
     tintOn();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawPipeRoots(cx, cy);
     // Demo 2.1 draw captures: platform bodies (18/19) precede guide lines (23), then
-    // pixel art and vines (32), then platform tops. Keep explicit editor layer overrides.
+    // pixel art, then platform tops. Vines stay visible over one-way surfaces.
     tintOff();  // the tile passes put the same tint on their sheet themselves
     { MVR_PROF(11, "tiles7"); tilePass(TilePass::Decorations); }
     tintOn();
@@ -5983,9 +5986,14 @@ void LevelViewer::render(double alpha) {
         tintOn();
     }
     if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, DrawPass::Back); drawGizmoArt(cx, cy, DrawPass::Back); }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawBatch3Back(cx, cy);
     if (solidsShown) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, DrawPass::Back, 15); }
+    if (drawVines) {
+        tintOff();
+        tilePass(TilePass::Platforms);
+        tintOn();
+        drawBatch1(cx, cy, true);  // before solid tiles, question blocks and pipe bodies
+    }
     // Options > Object shadow (Demo 2.1 ObjectShadow, RenderManager FUN_005a6590 [C]): the shadows go in at priority 16, over
     // the backdrop and the 14 layer above, under every tile. From here to the effects the level draws into a layer and the
     // pictures inside a ShadowScope are noted; endShadowLayer (after the effects) draws their shadows here, then the layer

@@ -156,7 +156,7 @@ bool LevelViewer::climbVine() {
         const int r0 = static_cast<int>(std::floor((feet - ph) / T)), r1 = static_cast<int>(std::floor((feet - 0.01f) / T));
         for (int r = r0; r <= r1; ++r)
             for (int c = c0; c <= c1; ++c)
-                if (collisionAt(c, r) == TileCollision::Solid) return true;
+                if (collisionFor(c, r, kMoverPlayer) == TileCollision::Solid) return true;
         return false;
     };
     if (b.vine < 0) {
@@ -190,7 +190,8 @@ bool LevelViewer::climbVine() {
     const float dy = static_cast<float>((input_.down ? 1 : 0) - (input_.up ? 1 : 0));
     float ny = py + dy * VineLadder::kClimbSpeed;
     // Sky stage: Up with the top of his box above y 32 and a SkyStageName -> GameStateEnterSky (SkyExit.h SkyStage) [C].
-    if (skyEnterTicks_ == 0 && skyIntroTicks_ < 0 &&
+    const bool blocked = dy != 0 && inSolid(v.x(), std::max(ny, v.top()));
+    if (!blocked && skyEnterTicks_ == 0 && skyIntroTicks_ < 0 &&
         SkyStage::shouldEnter(input_.up, std::max(ny, v.top()) - ph, !level_.raw.value("SkyStageName", std::string()).empty())) {
         skyEnterTicks_ = 1;
         skyVine_ = b.vine;
@@ -203,7 +204,7 @@ bool LevelViewer::climbVine() {
     ny = std::max(ny, v.top());
     // N-17: climbing never enters a solid tile. Down onto a block (the ? block the vine grew from, or one a vine passes):
     // he stops on its top and lets go there, standing on it. Up under a block: he stays where he is.
-    if (dy != 0 && inSolid(v.x(), ny)) {
+    if (blocked) {
         if (dy > 0) {
             const float onTop = std::floor(ny / T) * T;
             player_.spawn(v.x(), inSolid(v.x(), onTop) ? py : onTop);
@@ -223,7 +224,7 @@ bool LevelViewer::climbVine() {
         return false;
     }
     player_.spawn(v.x(), ny);
-    b.climbMoving = dy != 0;
+    b.climbMoving = ny != py;
     prevJumpHeld_ = input_.jump;
     return true;
 }
