@@ -18,6 +18,7 @@
 #include "engine/platform/Screen.h"
 #include "engine/ui/Lang.h"
 #include "game/editor/Editor.h"
+#include "game/editor/EditorLook.h"
 #include "game/player/Costume.h"
 #include "game/render/PipeArt.h"
 
@@ -365,6 +366,31 @@ int Editor::ribbonVisiblePaletteCells() const {
 
 void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float s, bool on) {
     const std::string id = baseId(rawId);
+    // Classic colour theme: neoarc's own ribbon icons (MarioMapEditor.exe RT_BITMAP 383 = 32 px, 384 = 16 px, 31 icons
+    // each, extracted by tools/extract_mapeditor_icons.py). Some show Mario / a Goomba, so the sheets ship in Mario Core
+    // (Data/Demo 2.1 Resources/Sprite), never in the base game; without them the Phosphor icons below stay.
+    if (edlook::index() == edlook::Classic) {
+        static const std::map<std::string, int> kOriginal = {
+            {"new", 0}, {"open", 1}, {"save", 2}, {"saveas", 3}, {"objects", 6}, {"settings", 7}, {"import", 8},
+            {"exportclassic", 9}, {"uploadcode", 9}, {"teststart", 10}, {"test", 11}, {"inputs", 13}, {"trail", 14},
+            {"ingame", 15}, {"undo", 16}, {"redo", 17}, {"manage", 18}, {"select", 19}, {"erase", 20}, {"theme", 21},
+            {"prefs", 22}, {"about", 23}, {"boundary", 27}};
+        const auto it = kOriginal.find(id);
+        TextureCache* tc = viewer_.textures();
+        const bool big = s >= 10.0f;
+        if (it != kOriginal.end() && tc) {
+            if (SDL_Texture* sheet = tc->get(big ? "MapEditorIcons32" : "MapEditorIcons16")) {
+                const int px = big ? 32 : 16;
+                const SDL_Rect src{it->second * px, 0, px, px};
+                const float d = s * 1.2f;  // the Phosphor icons' size
+                const SDL_Rect dst{static_cast<int>(std::lround(cx - d / 2.0f)), static_cast<int>(std::lround(cy - d / 2.0f)),
+                                   static_cast<int>(std::lround(d)), static_cast<int>(std::lround(d))};
+                SDL_SetTextureAlphaMod(sheet, 255);
+                drawUiPicture(r_, sheet, &src, &dst, false);  // review: GPU-limit aware like every other sheet draw
+                return;
+            }
+        }
+    }
     const kit::Argb ink = on ? K().accentText : K().icon, acc = on ? K().accentText : K().accent;
     if (id.rfind("lock", 0) == 0) { kit::icon(r_, kit::Icon::Lock, cx, cy, s * 1.15f, on ? ink : K().iconOff, on); return; }
     // Phosphor when its font is there; without it (a damaged / partial install) our own drawings below, never a blank button.
@@ -448,18 +474,53 @@ void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float 
 
 void Editor::drawRibbonBar() {
     const int top = kTitleH + kTabsH;
-    kit::fill(r_, {0, static_cast<float>(kTitleH), static_cast<float>(uiW()), static_cast<float>(kTabsH + kBodyH)}, K().panel);
-    kit::fill(r_, {0, static_cast<float>(top), static_cast<float>(uiW()), static_cast<float>(kBodyH)}, K().panelAlt);
-    kit::fill(r_, {0, static_cast<float>(top + kBodyH) - 0.5f, static_cast<float>(uiW()), 0.5f}, K().border);
+    const float uw = static_cast<float>(uiW());
+    // Classic colour theme: the MapEditor's ribbon (measured from neoarc's MarioMapEditor.exe): a pale blue tab strip,
+    // the open tab a raised white box joined to the F0F0F0 body, A0A0A0 edges, each group's name on a BFCDDB bar.
+    const bool classic = edlook::index() == edlook::Classic;
+    if (classic) {
+        kit::fill(r_, {0, static_cast<float>(kTitleH), uw, static_cast<float>(kTabsH)}, kit::argb(0xECEEFC));
+        kit::fill(r_, {0, static_cast<float>(top), uw, static_cast<float>(kBodyH)}, kit::argb(0xF0F0F0));
+        kit::fill(r_, {0, static_cast<float>(top) - 0.5f, uw, 0.5f}, kit::argb(0xA0A0A0));
+        kit::fill(r_, {0, static_cast<float>(top + kBodyH) - 0.5f, uw, 0.5f}, kit::argb(0xA4A4A4));
+    } else {
+        kit::fill(r_, {0, static_cast<float>(kTitleH), uw, static_cast<float>(kTabsH + kBodyH)}, K().panel);
+        kit::fill(r_, {0, static_cast<float>(top), uw, static_cast<float>(kBodyH)}, K().panelAlt);
+        kit::fill(r_, {0, static_cast<float>(top + kBodyH) - 0.5f, uw, 0.5f}, K().border);
+    }
     const auto hits = ribbonHits();
     const std::vector<RibbonGroup> groups = ribbonGroups(tab_);  // once a frame: the button labels below (review: 3DS)
     const int curTab = tab_;
-    // the accent underline glides under the open tab
+    // the accent underline glides under the open tab (Classic: the open tab is a box instead)
     for (const DockHit& h : hits)
-        if (h.cmd == "rtab:" + std::to_string(curTab)) {
+        if (!classic && h.cmd == "rtab:" + std::to_string(curTab)) {
             const float x = anim::ease(anim::id("ribbonTabX"), static_cast<float>(h.rc.x + 5), anim::kSnappy);
             const float w = anim::ease(anim::id("ribbonTabW"), static_cast<float>(h.rc.w - 10), anim::kSnappy);
             kit::roundFill(r_, {x, kTitleH + kTabsH - 2.0f, w, 1.5f}, 0.75f, K().accent);
+        }
+    // Classic: the MapEditor group boxes first, so the palette cells and their drop-down marks sit on top of the bars.
+    if (classic)
+        for (const DockHit& h : hits) {
+            const std::string& c = h.cmd;
+            if (c.rfind("rgroup:", 0) != 0) continue;
+            const kit::FRect box{h.rc.x - 3.0f, static_cast<float>(top) + 1.5f, h.rc.w + 6.0f, kBodyH - 3.0f};
+            // Review: the name bar starts below the group's lowest button / palette cell, never under the cells.
+            float barTop = static_cast<float>(h.rc.y);
+            for (const DockHit& o : hits) {
+                if (o.cmd.rfind("rgroup:", 0) == 0 || o.cmd.rfind("rtab:", 0) == 0 || o.cmd.rfind("rscroll:", 0) == 0 || o.rc.y < top ||
+                    o.rc.x < h.rc.x || o.rc.x >= h.rc.x + h.rc.w)
+                    continue;
+                barTop = std::max(barTop, static_cast<float>(o.rc.y + o.rc.h) + 0.5f);
+            }
+            barTop = std::min(barTop, box.y + box.h - 5.0f);  // review: at least 4 px of bar, always inside the group box
+            const float barH = box.y + box.h - 1.0f - barTop;
+            kit::fill(r_, {box.x, box.y, box.w, 0.5f}, kit::argb(0xFFFFFF));
+            kit::fill(r_, {box.x, box.y, 0.5f, box.h}, kit::argb(0xFFFFFF));
+            kit::fill(r_, {box.x + box.w - 0.5f, box.y, 0.5f, box.h}, kit::argb(0xC5CAD1));
+            kit::fill(r_, {box.x, box.y + box.h - 0.5f, box.w, 0.5f}, kit::argb(0xC5CAD1));
+            kit::fill(r_, {box.x + 0.5f, barTop, box.w - 1.0f, barH}, kit::argb(0xBFCDDB));
+            kit::textMid(r_, kit::fit(c.substr(7), kTiny, h.rc.w - 2.0f), h.rc.x + h.rc.w / 2.0f, barTop, barH, kTiny,
+                         kit::argb(0x000000), kit::Align::Center);
         }
     std::vector<PaletteEntry> dropVariants;
     UiRect dropFrom{};
@@ -471,6 +532,20 @@ void Editor::drawRibbonBar() {
             const int t = std::stoi(c.substr(5));
             const std::string name = ribbonTabName(t);
             const bool on = t == curTab;
+            if (classic) {  // MapEditor tabs: plain black names, the open one in a box that opens into the body
+                const kit::FRect b{static_cast<float>(h.rc.x), static_cast<float>(h.rc.y) + 2.0f, static_cast<float>(h.rc.w),
+                                   static_cast<float>(top - h.rc.y) - 1.5f};
+                if (on) {
+                    kit::fill(r_, {b.x, b.y, b.w, b.h + 1.0f}, kit::argb(0xF0F0F0));
+                    kit::fill(r_, {b.x, b.y, b.w, 0.5f}, kit::argb(0xA0A0A0));
+                    kit::fill(r_, {b.x, b.y, 0.5f, b.h + 0.5f}, kit::argb(0xA0A0A0));
+                    kit::fill(r_, {b.x + b.w - 0.5f, b.y, 0.5f, b.h + 0.5f}, kit::argb(0xA0A0A0));
+                } else if (hover) {
+                    kit::fill(r_, b, kit::argb(0xFFFFFF, 0xB0));
+                }
+                kit::textMid(r_, name, h.rc.x + h.rc.w / 2.0f, h.rc.y + 1.0f, h.rc.h - 1.0f, kTxt, kit::argb(0x000000), kit::Align::Center);
+                continue;
+            }
             if (hover && !on) kit::roundFill(r_, F(h.rc).inset(1, 1), kit::rSmall, K().hover);
             kit::textMid(r_, name, h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h - 1.0f, kTxt, on ? K().textBright : K().textDim, kit::Align::Center,
                          on ? kit::Weight::Bold : kit::Weight::Regular);
@@ -493,9 +568,16 @@ void Editor::drawRibbonBar() {
             const bool pressed = hover && (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK);
             const float lift = anim::ease(anim::id(c.c_str()), hover ? 1.0f : 0.0f, anim::kSnappy);
             kit::FRect r = F(h.rc);
-            if (on) kit::roundFill(r_, r, kit::rSmall, kit::mix(K().panelAlt, K().accent, 0.28f));
-            if (lift > 0.01f) kit::roundFill(r_, r, kit::rSmall, kit::withAlpha(K().hover, lift));
-            if (on) kit::roundFrame(r_, r, kit::rSmall, 0.5f, kit::withAlpha(K().accent, 0.8f));
+            if (classic && (on || lift > 0.01f)) {  // Windows button highlight: light blue box, blue edge
+                kit::fill(r_, r, on ? kit::argb(0xC4E0FA) : kit::argb(0xE5F1FB, static_cast<uint8_t>(255 * lift)));
+                const kit::Argb edge = kit::argb(on ? 0x3399FF : 0x7EB4EA, static_cast<uint8_t>(255 * (on ? 1.0f : lift)));
+                kit::fill(r_, {r.x, r.y, r.w, 0.5f}, edge);
+                kit::fill(r_, {r.x, r.y + r.h - 0.5f, r.w, 0.5f}, edge);
+                kit::fill(r_, {r.x, r.y, 0.5f, r.h}, edge);
+                kit::fill(r_, {r.x + r.w - 0.5f, r.y, 0.5f, r.h}, edge);
+            } else if (on) kit::roundFill(r_, r, kit::rSmall, kit::mix(K().panelAlt, K().accent, 0.28f));
+            if (!classic && lift > 0.01f) kit::roundFill(r_, r, kit::rSmall, kit::withAlpha(K().hover, lift));
+            if (!classic && on) kit::roundFrame(r_, r, kit::rSmall, 0.5f, kit::withAlpha(K().accent, 0.8f));
             if (pressed) r = r.moved(0, 0.5f);
             std::string label;
             for (const RibbonGroup& g : groups)
@@ -518,6 +600,7 @@ void Editor::drawRibbonBar() {
                 if (base == "erase") key = "E";
                 hoverName_ = label + (key.empty() ? std::string() : "  [" + key + "]");
             }
+        } else if (c.rfind("rgroup:", 0) == 0 && classic) {  // drawn before the cells (above)
         } else if (c.rfind("rgroup:", 0) == 0) {
             kit::textMid(r_, kit::fit(c.substr(7), kTiny, h.rc.w - 2.0f), h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h, kTiny, K().textDim, kit::Align::Center);
             kit::fill(r_, {h.rc.x + h.rc.w + 3.0f, static_cast<float>(top + 4), 0.5f, kBodyH - 8.0f}, K().border);

@@ -899,7 +899,10 @@ kit::Look kitLookFor(int id) {
     l.textDim = a(e.textDim);
     l.textSoft = a(e.textDim);
     l.icon = kit::mix(a(e.text), a(e.textDim), 0.3f);
-    l.iconOff = kit::mix(a(e.textDim), a(e.panel), 0.5f);
+    // Review (contrast): light looks mix less panel in, so a disabled icon stays readable: Classic 2.4:1 at 0.5, 4.7:1 at
+    // 0.2 (Light 4.1:1). The mix is with the panel here (the menus' applyToKit mixes with bg, hence 0.3 there).
+    const bool light = 0.2126 * ((e.panel >> 16) & 255) + 0.7152 * ((e.panel >> 8) & 255) + 0.0722 * (e.panel & 255) > 0.4 * 255;
+    l.iconOff = kit::mix(a(e.textDim), a(e.panel), light ? 0.2f : 0.5f);
     l.focus = a(e.focus);
     l.danger = a(e.danger);
     return l;
@@ -918,9 +921,17 @@ int kitAccentFor(int id) {
 void Editor::syncKitLook() {
     const int id = edlook::index();
     const std::string style = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
-    if (id == kitLook_ && style == kitStyle_) return;
+    // Review: something else may have set the kit since (the menus' theme while Theme Packs was open over the editor:
+    // AppFrame's applyToKit): then the editor's look is set again, keeping the game's look saved at the first sync.
+    const kit::Look& now = kit::theme();
+    const bool kitChanged = kitLook_ >= 0 && (now.button != kitSet_.button || now.window != kitSet_.window || now.iconOff != kitSet_.iconOff ||
+                                              now.panel != kitSet_.panel || now.text != kitSet_.text);
+    if (id == kitLook_ && style == kitStyle_ && !kitChanged) return;
     if (kitLook_ < 0) savedKitBase_ = kit::theme();  // the game's look, given back by restoreKitLook
-    if (id != kitLook_) kit::setTheme(kitLookFor(id));
+    if (id != kitLook_ || kitChanged) {
+        kitSet_ = kitLookFor(id);
+        kit::setTheme(kitSet_);
+    }
     kit::setStyle(style, 0, kitAccentFor(id));
     kitLook_ = id;
     kitStyle_ = style;
