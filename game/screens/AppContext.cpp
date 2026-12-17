@@ -1349,7 +1349,22 @@ void AppContext::startLevel(size_t index) {
     // Asked once per level file; Download fetches them from the server (PackFetch, mounted as each arrives).
     // No GameTheme key (most Discord levels: only GameThemeUUID "SMB-IS-SFMB-DEFAULT-THEME") = SMB, as everywhere else
     // (LevelViewer setupLevel / saveLevelAs): before, those never asked and played blank in the base game.
-    const std::string style = viewer.level().gameTheme.empty() ? std::string("SMB") : viewer.level().gameTheme;
+    // Every area counts (N-23 follow-up: 5-3 [300] is SMB1E with an SMBLL sub-area; only the main style was asked about, so
+    // the box played the sub-area in stand-in art). The style asked about: the first area style with no folder, else the
+    // main one. A sub-stage without its own GameTheme uses the main stage's (LevelViewer::inheritMainSettings).
+    const std::string mainStyle = viewer.level().gameTheme.empty() ? std::string("SMB") : viewer.level().gameTheme;
+    const std::string style = [&] {
+        std::vector<std::string> styles{mainStyle};
+        if (auto subs = viewer.level().raw.find("SubStage"); subs != viewer.level().raw.end() && subs->is_array())
+            for (const auto& s : *subs)
+                if (s.is_object())
+                    if (auto g = s.find("GameTheme"); g != s.end() && g->is_string() && !g->get<std::string>().empty())
+                        styles.push_back(g->get<std::string>());
+        // Missing = no folder AND not drawn by an installed base (SMB1E rides on SMB, StyleCatalog::missing).
+        for (const std::string& s : styles)
+            if (mvr::StyleCatalog::styleFolders(args.dataDirs, s).empty() && viewer.catalog().missing(s)) return s;
+        return mainStyle;
+    }();
     // Truly absent only (Beta 7 review): no folder for it AND the server's signed list (the last one cached) offers it as a
     // pack. A built-in style, or a name that played before through a fallback, never asks.
     bool styleMissing = false;
