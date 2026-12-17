@@ -1349,7 +1349,7 @@ void Editor::drawThemeKit() {
     // --- header: title, search, Grid / List, close ---
     kit::icon(r_, kit::Icon::Gallery, l.win.x + 11.0f, l.win.y + 11.0f, 8, K.accent, true);
     kit::textMid(r_, "Style and theme", l.win.x + 19.0f, l.win.y + 4.0f, 14, 7, K.text, kit::Align::Left, kit::Weight::Bold);
-    kit::searchField(r_, 0x7E5E0001u, FR(hd.search), themeQuery_, "Search themes (Ctrl+F)", themeSearch_,
+    kit::searchField(r_, 0x7E5E0001u, FR(hd.search), themeQuery_, PadPrompts::active ? "Search themes" : "Search themes (Ctrl+F)", themeSearch_,
                      hd.search.contains(mouseX_, mouseY_));
     for (int k = 0; k < 2; ++k) {  // the Grid / List switch: two joined pills
         const UiRect rc = k == 0 ? hd.grid : hd.list;

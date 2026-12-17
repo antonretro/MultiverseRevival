@@ -457,7 +457,7 @@ void Editor::drawCostumeKit() {
         kit::textMid(r_, t == 0 ? "Pick one" : "Random pool", rc.x + rc.w / 2.0f, static_cast<float>(rc.y), static_cast<float>(rc.h), kTiny,
                      on ? K.accentText : K.text, kit::Align::Center, kit::Weight::Bold);
     }
-    kit::searchField(r_, 0xC057A001u, FC(l.search), costumeQuery_, "Name or number (Ctrl+F)", costumeSearch_, l.search.contains(mouseX_, mouseY_));
+    kit::searchField(r_, 0xC057A001u, FC(l.search), costumeQuery_, PadPrompts::active ? "Name or number" : "Name or number (Ctrl+F)", costumeSearch_, l.search.contains(mouseX_, mouseY_));
     {
         const bool hot = l.close.contains(mouseX_, mouseY_);
         if (hot) kit::roundFill(r_, FC(l.close), kit::rSmall, K.hover);

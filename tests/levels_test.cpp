@@ -232,6 +232,36 @@ int main(int argc, char** argv) {
         hub.setShowMissingThemes(true);
         hub.open();
         CHECK(hub.tab() == LevelsHub::Tab::Mine && hub.shownCount() == 3, "Hub opens on MY LEVELS with the files");
+        {  // N-13 (TV box test): a remote reaches MY / GAME / ONLINE with Up from the first line, then Left / Right
+            hub.update(press(&UiInput::up));
+            CHECK(hub.inTabsZone(), "N-13: Up on the first line focuses the tabs");
+            hub.update(press(&UiInput::right));
+            CHECK(hub.tab() == LevelsHub::Tab::Game && hub.inTabsZone(), "N-13: Right on the tabs opens GAME LEVELS, focus stays on the tabs");
+            hub.update(press(&UiInput::left));
+            CHECK(hub.tab() == LevelsHub::Tab::Mine && hub.inTabsZone(), "N-13: Left goes back to MY LEVELS");
+            hub.update(press(&UiInput::down));
+            CHECK(!hub.inTabsZone() && hub.focusRow() == 0, "N-13: Down returns to the list");
+        }
+        {  // N-20 (TV box test: "Surprise me goes back"): Down from the last line reaches the bottom row's first button
+            // (Surprise me), Left from it never walks to the top-left Back, and Up from the tabs reaches Search.
+            hub.layoutForTests(416, 240);
+            for (int k = 0; k < 10 && hub.barFocusForTests() < 0; ++k) hub.update(press(&UiInput::down));
+            CHECK(hub.barFocusForTests() == LevelsHub::kBarRandomForTests, "N-20: Down from the last line focuses Surprise me");
+            hub.update(press(&UiInput::left));
+            CHECK(hub.barFocusForTests() == LevelsHub::kBarRandomForTests, "N-20: Left from Surprise me stays (no jump to Back)");
+            hub.update(press(&UiInput::right));
+            CHECK(hub.barFocusForTests() != LevelsHub::kBarBackForTests && hub.barFocusForTests() != LevelsHub::kBarSearchForTests,
+                  "N-20: Right stays on the bottom row");
+            hub.update(press(&UiInput::up));
+            CHECK(hub.barFocusForTests() < 0 && !hub.inTabsZone(), "N-20: Up from the bottom row returns to the list");
+            for (int k = 0; k < 10 && !hub.inTabsZone(); ++k) hub.update(press(&UiInput::up));
+            hub.update(press(&UiInput::up));
+            CHECK(hub.barFocusForTests() == LevelsHub::kBarSearchForTests, "N-20: Up from the tabs reaches Search");
+            hub.update(press(&UiInput::down));
+            CHECK(hub.inTabsZone(), "N-20: Down from the header returns to the tabs");
+            hub.update(press(&UiInput::down));
+            for (int k = 0; k < 10 && hub.focusRow() > 0; ++k) hub.update(press(&UiInput::up));
+        }
         CHECK(hub.focusRow() == 0 && hub.update(press(&UiInput::confirm)) == LevelsHub::Action::NewLevel, "Row 0 is New level");
         CHECK(hub.newLevelName() == "New level 1", "New level name");
         hub.update(press(&UiInput::down));
@@ -280,9 +310,38 @@ int main(int argc, char** argv) {
         hub.filter().style = "SMB3";
         hub.applyFilter();
         CHECK(hub.shownCount() == 2, "Style filter on GAME LEVELS");
-        hub.setShowMissingThemes(false);  // the default: SMB3 is not installed in the fake data, so its stages are hidden
-        CHECK(hub.shownCount() == 0, "#110: stages with a missing game style are hidden by default");
+        hub.setShowMissingThemes(false);  // the old #110 default (now tests only): SMB3 is not installed in the fake data, so its stages hide
+        CHECK(hub.shownCount() == 0, "#110: stages with a missing game style are hidden when the (tests-only) switch is off");
         hub.setShowMissingThemes(true);
+        CHECK(hub.shownCount() == 2 && !hub.themesButtonShown(), "TV box test: missing-style stages are listed and the switch is gone");
+        {  // TV box test: Play on a missing-style stage offers ONE "Download <Title> (size) and play" button
+            std::string started;
+            hub.setPackHooks([](const std::string& style) -> std::optional<LevelsHub::PackOffer> {
+                                 if (style != "SMB3") return std::nullopt;
+                                 return LevelsHub::PackOffer{"SuperMarioBros3", "Super Mario Bros. 3", "12.0 MB", false};
+                             },
+                             [&](const std::string& id) { started = id; return true; });
+            hub.setFocusRow(0);
+            hub.update(press(&UiInput::confirm));
+            hub.runAction("Play");
+            const LevelsHub::PackOffer offer{"SuperMarioBros3", "Super Mario Bros. 3", "26.5 MB", false, {"Super Mario Bros. 3", "Mario Core"}};
+            const std::string dl = LevelsHub::downloadLabel(offer);
+            CHECK(hub.popupOpen() && dl == "Download and play", "The extra-content question offers Download and play");
+            CHECK(LevelsHub::offerLine(offer) == "Super Mario Bros. 3 + Mario Core \xC2\xB7 26.5 MB", "It names every pack and the real total");
+            CHECK(std::string(LevelsHub::kNeedsContentTitle) == "This level needs extra content", "Title wording (Anthony's TV test)");
+            hub.runAction(dl);
+            CHECK(started == "SuperMarioBros3" && hub.waitingForPack() && !hub.popupOpen(), "The button starts that pack's download");
+            hub.packDone(true, false);
+            CHECK(!hub.waitingForPack() && hub.popupOpen(), "When it is done the stage plays (here the fake style is still missing, so it asks again)");
+            hub.runAction("Back");
+            // Review: a download that ends while another screen shows never starts the stage behind it.
+            hub.update(press(&UiInput::confirm));
+            hub.runAction("Play");
+            hub.runAction(dl);
+            hub.packDone(true, false, false);
+            CHECK(!hub.waitingForPack() && !hub.popupOpen(), "Download done while LEVELS is not showing: nothing starts (a toast only)");
+            hub.setPackHooks(nullptr, nullptr);
+        }
         hub.filter() = {};
         hub.applyFilter();
         hub.setFocusRow(0);
@@ -293,6 +352,10 @@ int main(int argc, char** argv) {
         CHECK(fs::exists(orig), "The game level stays");
 
         // ONLINE (with the #110 default: missing-style stages hidden, as before this toggle existed in the test)
+        // SMB "installed" in the fake data before the list loads: since the TV box test SMB counts as missing like any style
+        // (e647680d), so without it every SMB stage would be hidden here and the list would be empty.
+        std::error_code styleEc;
+        fs::create_directories(data / "Resources" / "GameThemes" / "SMB", styleEc);
         hub.setShowMissingThemes(false);
         hub.setTab(LevelsHub::Tab::Online);
         CHECK(hub.totalCount() == 0, "ONLINE shows \"Loading stage list\" for a frame before fetching");
@@ -306,15 +369,15 @@ int main(int argc, char** argv) {
         hub.applyFilter();
         // A stage whose game style is installed in the test's data folder: one that is not is locked ("You need '<style>'
         // game theme", objects batch 1) and is never downloaded.
-        std::error_code styleEc;
-        fs::create_directories(data / "Resources" / "GameThemes" / "SMB", styleEc);  // SMB "installed" in the fake data
-        int playable = 0;
+        int playable = 0;  // (SMB was "installed" in the fake data above, before the list loaded)
         for (int row = 0; row < static_cast<int>(hub.shownCount()); ++row) {
             hub.setFocusRow(row);
             const std::string style = hub.focusedStage() ? hub.focusedStage()->style : std::string();
             if (style.empty() || !StyleCatalog::styleFolders({data.string()}, style).empty()) { playable = row; break; }
         }
         hub.setFocusRow(playable);
+        CHECK(hub.focusedStage() != nullptr, "ONLINE: a stage is focused (an empty list fails here instead of crashing)");
+        if (!hub.focusedStage()) { std::printf("%d failure(s)\n", failures); return 1; }
         const std::string title = hub.focusedStage()->title;
         hub.update(press(&UiInput::confirm));
         CHECK(hub.popupOpen(), "Confirm opens the stage detail");

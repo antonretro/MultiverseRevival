@@ -175,6 +175,7 @@ private:
     void drawTour(SDL_Renderer* r) const;
     int tour_ = -1;  // the step shown, -1 = no tour
     bool tourNext_ = false, tourSkip_ = false;
+    bool tourOnSkip_ = false;  // the tour's focused button (D-pad Left / Right): Skip or Next (TV box test, N-6)
     mutable kit::FRect tourNextRect_{}, tourSkipRect_{};
     bool isMode(int item) const;
     int sheetFrame(int item) const;  // Etc frame holding a mode's picture, or -1
@@ -183,6 +184,15 @@ private:
     void drawTile(SDL_Renderer* r, int item, kit::FRect rc, float lit) const;
     void drawChip(SDL_Renderer* r, kit::FRect rc, float lit, float alpha) const;
     void drawLogo(SDL_Renderer* r, float cw, float top, float bottom, float dy) const;
+    mutable float logoBottom_ = 0;  // where drawLogo's picture ended (UI units): PRESS ANY KEY stays below it (N-9)
+
+public:
+    // The footer's legal line from the installed packs (Mario Core's Nintendo notice); "" in the base game (no line).
+    void setPackNotice(std::string notice) { packNotice_ = std::move(notice); }
+    const std::string& packNotice() const { return packNotice_; }
+
+private:
+    std::string packNotice_;
     UiMenu menu_;
     Zone zone_ = Zone::Row;
     int top_ = kTopGallery, lastTop_ = kTopGallery;
@@ -599,6 +609,8 @@ public:
     // Options > Logo: the logo picture the hero shows instead of the "MULTIVERSE REVIVAL" text ("" = the text).
     void setLogo(const std::string& png);
     const std::string& logo() const { return logoPng_; }
+    // The installed packs' legal notice (Mario Core: the Nintendo trademark line), "" = none (the base game).
+    void setPackNotice(const std::string& notice);
 
     enum class Kind { Heading, Label, Name, Note, Gap };
     struct Line {
@@ -608,7 +620,9 @@ public:
     const std::vector<Line>& lines() const { return lines_; }
 
 private:
+    void build();
     std::vector<Line> lines_;
+    std::string notice_;
     std::string logoPng_;
     mutable std::shared_ptr<SDL_Texture> logoTex_;  // loaded on first draw (needs the renderer)
     mutable bool logoTried_ = false;

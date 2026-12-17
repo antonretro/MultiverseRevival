@@ -2,6 +2,7 @@
 // D1b: was the `Update` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "engine/platform/OpenLink.h"
 
 namespace mvr::screens {
 
@@ -21,7 +22,7 @@ bool Update::event(SDL_Event& e) {
 void Update::update(const UiInput& in) {
     switch (a.updateScreen.update(in)) {
         case mvr::UpdateScreen::Action::OpenLink:
-            if (mvr::update::allowedUrl(a.updateScreen.link())) SDL_OpenURL(a.updateScreen.link().c_str());  // https, allow-listed hosts only
+            if (mvr::update::allowedUrl(a.updateScreen.link())) mvr::links::open(a.updateScreen.link());  // https, allow-listed hosts only; no browser: link + QR (N-21)
             break;
         case mvr::UpdateScreen::Action::TurnOff:
             a.config.checkUpdates = false;

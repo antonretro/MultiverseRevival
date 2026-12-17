@@ -20,6 +20,7 @@
 #include "engine/assets/StyleCatalog.h"
 #include "engine/platform/FileDialog.h"
 #include "engine/platform/GamePad.h"
+#include "engine/platform/OpenLink.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "game/levels/LevelThumbnails.h"
@@ -190,6 +191,17 @@ const std::vector<LevelInfo>& LevelsHub::list() const { return tab_ == Tab::Game
 void LevelsHub::rescanMine() {
     mine_ = scanMyLevels(myDir_);
     for (LevelInfo& lv : mine_) meta_.fill(lv);
+}
+
+void LevelsHub::setDataDirs(std::vector<std::string> dirs) {
+    if (dirs.empty() || dirs == dataDirs_) return;
+    dataDirs_ = std::move(dirs);
+    themeCat_.reset();  // styleMissing builds it again from the new folders
+    gameScanned_ = false;
+    if (tab_ == Tab::Game) {
+        ensureGame();
+        applyFilter();
+    }
 }
 
 void LevelsHub::ensureGame() {
@@ -873,7 +885,7 @@ void LevelsHub::setShowMissingThemes(bool on) {
 void LevelsHub::toggleShowMissing() {
     showMissing_ = !showMissing_;
     applyFilter();
-    showToast(showMissing_ ? "Stages with missing themes are listed (greyed out)" : "Stages with missing themes are hidden");
+    showToast(showMissing_ ? "Levels that need extra content are listed" : "Levels that need extra content are hidden");  // tests only now
     if (onShowMissing_) onShowMissing_(showMissing_);
 }
 
@@ -882,20 +894,68 @@ bool LevelsHub::askIfMissingTheme(const std::string& playLabel) {
     const std::string name = focusedMissingTheme();
     if (name.empty()) return false;
     brokenPlay_ = playLabel;
-    popTitle_ = "This stage needs the " + name + " theme";
+    missingName_ = name;
+    // TV box test (Anthony: "No one can get any levels then"): a style the signed pack list offers gets ONE button that
+    // downloads the pack (and what it needs, e.g. Mario Core) and then plays the stage (packDone).
+    if (packOffer_) {
+        if (const std::optional<PackOffer> o = packOffer_(name)) {
+            offer_ = *o;
+            popTitle_ = kNeedsContentTitle;
+            uploadMsg_ = o->restart ? o->title + " is installed. Restart the game to use it." : offerLine(*o);
+            popMenu_ = UiMenu{};
+            popMenu_.columns = 2;
+            if (!o->restart) popMenu_.add(downloadLabel(*o));
+            popMenu_.add("Back");
+            popMenu_.setFocus(0);  // the one thing to do here (Anthony's TV test)
+            popup_ = Popup::Confirm;
+            sound_ = MenuSound::Confirm;
+            return true;
+        }
+    }
+    // No pack on the content server brings it (or no pack list yet): the level never starts with stand-in art (Anthony: "the
+    // most messed up Mario theme"); the old "Play anyway" for a missing style is gone.
+    offer_ = {};
+    popTitle_ = kNeedsContentTitle;
     const std::string link = themeThreadLink(name);
-    uploadMsg_ = link.empty() ? "That theme pack is not installed, so it would be drawn with the nearest style."
-                              : "Get the pack from its Discord thread, or play with the nearest style.";
+    uploadMsg_ = link.empty() ? "It needs " + StyleCatalog::displayName(name) + ", which is not on the content server yet."
+                              : "It needs " + StyleCatalog::displayName(name) + ". Get it from its Discord thread.";
     popMenu_ = UiMenu{};
     popMenu_.columns = 2;
-    popMenu_.add("Back");
     if (!link.empty()) popMenu_.add("Open Discord thread");
-    popMenu_.add("Play anyway");
-    popMenu_.setFocus(0);  // the safe answer
-    missingName_ = name;
+    popMenu_.add("Back");
+    popMenu_.setFocus(0);
     popup_ = Popup::Confirm;
     sound_ = MenuSound::Confirm;
     return true;
+}
+
+std::string LevelsHub::downloadLabel(const PackOffer&) { return "Download and play"; }
+
+// "Super Mario Bros. Lost Levels + Mario Core · 14 MB": every pack the download brings, and the real total.
+std::string LevelsHub::offerLine(const PackOffer& o) {
+    std::string s;
+    for (const std::string& n : o.names) s += (s.empty() ? "" : " + ") + n;
+    if (s.empty()) s = o.title;
+    if (!o.size.empty()) s += " \xC2\xB7 " + o.size;
+    return s;
+}
+
+void LevelsHub::packDone(bool ok, bool needsRestart, bool onScreen) {
+    if (packWait_.packId.empty()) return;
+    const PackWait w = packWait_;
+    packWait_ = {};
+    if (!ok) return;  // the app's toast says why
+    if (needsRestart) {
+        showToast(w.title + " is installed. Restart the game to play this stage.");
+        return;
+    }
+    // Still on the same stage, nothing open on top: play it as the button said. Otherwise only say it is ready.
+    if (!onScreen || popup_ != Popup::None || static_cast<int>(tab_) != w.tab || focus_ != w.focus) {
+        showToast(w.title + " is ready. Open the stage to play it.");
+        return;
+    }
+    actionPath_ = w.actionPath;
+    pending_ = runAction(w.playLabel);  // the style is installed now, so no question; a still-missing one asks again
 }
 
 bool LevelsHub::askIfBroken(const std::string& playLabel) {
@@ -986,9 +1046,10 @@ void LevelsHub::applyFilter() {
     if (filtersVerified()) {  // verified levels: Looks right first; Broken hidden (a search still finds it); ready-only toggle
         markLists();
         auto markAt = [&](size_t i) { return tab_ == Tab::Online ? (online_[i].mine ? VerifyMark::Listed : onlineMark(i)) : gameMark(i); };
-        const bool searching = !f.title.empty();
+        // TV box test (Anthony: "how are we supposed to check every level that's uploaded?"): no level is hidden by its verdict
+        // any more; the "Only show ready levels" switch is gone (onlyReady_ stays for tests). Built-in stages get fixed by the
+        // all-stages check instead of being hidden. Looks right still sorts first.
         if (onlyReady_) std::erase_if(shown_, [&](size_t i) { return !verified::shownWhenReadyOnly(markAt(i)); });
-        else if (!searching) std::erase_if(shown_, [&](size_t i) { return !verified::shownByDefault(markAt(i)); });
         std::stable_sort(shown_.begin(), shown_.end(), [&](size_t a, size_t b) {
             return verified::sortRank(markAt(a)) < verified::sortRank(markAt(b));
         });
@@ -1145,23 +1206,56 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
     }
     if (popup_ != Popup::None) return updatePopup(in);
     if (zone_ == Zone::Bar) {
-        auto step = [&](int d) {  // skip buttons not shown right now (the Server switch outside ONLINE)
-            for (int n = 0; n < kBarCount; ++n) {
-                barFocus_ = (barFocus_ + d + kBarCount) % kBarCount;
-                if (barRects_[barFocus_].w > 0) break;
+        // N-20: Left / Right go to the nearest shown button on the same row ON SCREEN (the code order put Back next to
+        // Surprise me, so a TV remote walked from the bottom row to the top-left Back). Up / Down leave the row for the list.
+        auto step = [&](int d) {
+            const FRect& cur = barRects_[barFocus_];
+            int best = -1;
+            float bestDx = 0;
+            for (int b = 0; b < kBarCount; ++b) {
+                const FRect& o = barRects_[b];
+                if (b == barFocus_ || o.w <= 0 || std::fabs(o.cy() - cur.cy()) > std::max(cur.h, o.h)) continue;
+                const float dx = (o.cx() - cur.cx()) * static_cast<float>(d);
+                if (dx > 0 && (best < 0 || dx < bestDx)) { best = b; bestDx = dx; }
             }
-            sound_ = MenuSound::Move;
+            if (best >= 0) { barFocus_ = best; sound_ = MenuSound::Move; }
         };
         if (in.left) step(-1);
         if (in.right) step(1);
-        if (in.up) { zone_ = Zone::List; sound_ = MenuSound::Move; }
+        const bool top = barRects_[barFocus_].cy() < listR_.y;  // Back / Search / Filter in the header
+        if ((top && in.down) || (!top && in.up)) { zone_ = top ? Zone::Tabs : Zone::List; sound_ = MenuSound::Move; }
         if (in.confirm) { sound_ = MenuSound::Confirm; return activateBar(barFocus_); }
         if (in.cancel) return Action::Back;
         return Action::None;
     }
-    if (in.up) moveFocus(-cols_);
+    if (zone_ == Zone::Tabs) {  // N-13: Left / Right change tab, Down / OK go back to the list
+        if (in.left || in.right) {
+            setTab(static_cast<Tab>((static_cast<int>(tab_) + (in.left ? kTabCount - 1 : 1)) % kTabCount));
+            zone_ = Zone::Tabs;  // setTab sends the focus to the list
+            sound_ = MenuSound::Move;
+        }
+        if (in.down || in.confirm) { zone_ = Zone::List; sound_ = MenuSound::Move; }
+        if (in.up && barRects_[kBarSearch].w > 0) {  // N-20: the header buttons (Search, Filter, Back) by pad
+            zone_ = Zone::Bar;
+            barFocus_ = kBarSearch;
+            sound_ = MenuSound::Move;
+        }
+        if (in.cancel) return Action::Back;
+        return Action::None;
+    }
+    if (in.up) {
+        if (focus_ / std::max(1, cols_) == 0) { zone_ = Zone::Tabs; sound_ = MenuSound::Move; }
+        else moveFocus(-cols_);
+    }
     if (in.down) {
-        if (focus_ / cols_ >= lineCount() - 1) { zone_ = Zone::Bar; sound_ = MenuSound::Move; }
+        if (focus_ / cols_ >= lineCount() - 1) {  // N-20: the bottom row's first button (Surprise me), not the top-right Search
+            zone_ = Zone::Bar;
+            sound_ = MenuSound::Move;
+            int first = -1;
+            for (int b = 0; b < kBarCount; ++b)
+                if (barRects_[b].w > 0 && barRects_[b].y > listR_.cy() && (first < 0 || barRects_[b].x < barRects_[first].x)) first = b;
+            if (first >= 0) barFocus_ = first;
+        }
         else moveFocus(cols_);
     }
     if (cols_ > 1) {  // grid: left / right move along the line
@@ -1260,8 +1354,21 @@ LevelsHub::Action LevelsHub::detailButton(int k) {
 }
 
 LevelsHub::Action LevelsHub::pickRandom() {
+    static_assert(kBarRandomForTests == kBarRandom && kBarBackForTests == kBarBack && kBarSearchForTests == kBarSearch,
+                  "the tests' bar numbers follow BarItem");
     if (shown_.empty()) { showToast("No results"); return Action::None; }
-    const int i = std::rand() % static_cast<int>(shown_.size());
+    // N-20 (TV box test: "Surprise me goes back"): pick among the levels that play right now (style installed, not Broken),
+    // so the surprise opens a level instead of a question whose safe answer is Back. Only when none can, any listed level.
+    std::vector<int> ready;
+    for (int k = 0; k < static_cast<int>(shown_.size()); ++k) {
+        const size_t si = shown_[static_cast<size_t>(k)];
+        if (!missingThemeOfRow(si).empty()) continue;
+        if (filtersVerified() && tab_ == Tab::Online && !online_[si].mine && onlineMark(si) == VerifyMark::Broken) continue;
+        if (tab_ == Tab::Game && !verified_.empty() && gameMark(si) == VerifyMark::Broken) continue;  // review: filtersVerified() is ONLINE only
+        ready.push_back(k);
+    }
+    const int i = ready.empty() ? std::rand() % static_cast<int>(shown_.size())
+                                : ready[static_cast<size_t>(std::rand() % static_cast<int>(ready.size()))];
     focus_ = i + (tab_ == Tab::Mine ? 1 : 0);
     clampView();
     if (tab_ == Tab::Online) return askIfBroken("Play stage") ? Action::None : playStage(online_[shown_[i]]);
@@ -1604,9 +1711,18 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     if (runShareAction(label, shareResult)) return shareResult;
     if (label == "Open Discord thread") {  // the missing-theme modal stays open
         if (const std::string link = themeThreadLink(missingName_); !link.empty()) {
-            SDL_OpenURL(link.c_str());
-            showToast("Opened the " + missingName_ + " thread in your browser");
+            if (links::open(link)) showToast("Opened the " + missingName_ + " thread in your browser");  // else link + QR (N-21)
         }
+        return Action::None;
+    }
+    if (!offer_.packId.empty() && label == downloadLabel(offer_)) {  // "Download <Style> (xx MB) and play"
+        closePopup();
+        if (!packStart_ || !packStart_(offer_.packId)) {
+            showToast("Another download is running. Try again when it is done.");
+            return Action::None;
+        }
+        packWait_ = {offer_.packId, offer_.title, brokenPlay_, actionPath_, static_cast<int>(tab_), focus_};
+        showToast("Downloading " + offer_.title + "... the stage starts when it is ready.");
         return Action::None;
     }
     if (label == "Back" || label == "Back to stage list" || label == "No, keep it") { closePopup(); return Action::None; }
@@ -2110,11 +2226,6 @@ bool LevelsHub::padButton(int button) {
         case PadButton::RightShoulder: setTab(static_cast<Tab>((static_cast<int>(tab_) + 1) % kTabCount)); sound_ = MenuSound::Move; return true;
         case PadButton::X: openSearch(); return true;
         case PadButton::Y: openFilter(); return true;
-        case PadButton::RightStick:  // "Only show ready levels" (its badge shows this button)
-            if (!filtersVerified()) return false;
-            toggleOnlyReady();
-            sound_ = MenuSound::Confirm;
-            return true;
         case PadButton::LeftTrigger: zone_ = Zone::List; moveFocus(-std::max(1, visRows_) * cols_); return true;   // a page up
         case PadButton::RightTrigger: zone_ = Zone::List; moveFocus(std::max(1, visRows_) * cols_); return true;   // a page down
         case PadButton::Back:  // reload the Online list (F5)
@@ -2350,7 +2461,6 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
         return true;
     }
     if (k == SDLK_F3) { openFilter(); return true; }
-    if (k == SDLK_v && !ctrl && filtersVerified()) { toggleOnlyReady(); sound_ = MenuSound::Confirm; return true; }  // the button's badge key
     if (k == SDLK_PAGEUP) { moveFocus(-visRows_ * cols_); return true; }
     if (k == SDLK_PAGEDOWN) { moveFocus(visRows_ * cols_); return true; }
     if (k == SDLK_HOME) { moveFocus(-rowCount()); return true; }
@@ -2477,8 +2587,7 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     };
     footIcons_ = compact_;
     if (!footIcons_) {
-        float need = kit::textW(kShowMissingLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12 + 4;
-        if (filtersVerified()) need += kit::textW(kReadyLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12 + 4;
+        float need = 0;  // the two switch buttons (ready levels, missing themes) are gone (TV box test)
         for (int i = 0; i < (source ? 4 : 3); ++i) need += labelW(i) + 4;
         footIcons_ = need > right - left - 60;  // 60 u: room for the position / summary line on the left
     }
@@ -2488,22 +2597,11 @@ void LevelsHub::layout(float W, float H, bool pixel) {
         barRects_[order[i]] = footIcons_ ? FRect{x, fcy - ib / 2, w, ib} : FRect{x, fcy - bh / 2, w, bh};
         x -= 4;
     }
-    // "Only show ready levels" (verified levels): left of the others, GAME / ONLINE only, when a verdict file loaded. A kit
-    // button with the label and an on/off switch; its key (V / R3) is a small badge on its corner, never the only way in.
+    // "Only show ready levels" switch: gone (TV box test). Its key (V / R3) still toggles it for tests only.
     barRects_[kBarReady] = {};
-    if (filtersVerified()) {
-        const float w = footIcons_ ? ib : kit::textW(kReadyLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
-        x -= w;
-        barRects_[kBarReady] = footIcons_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
-        x -= 4;
-    }
-    // #110 "Show stages with missing themes": the same kind of switch button, left of the others, on every tab.
+    // #110 "Show stages with missing themes" switch: gone (TV box test, Anthony: "No one can get any levels then"). Stages that
+    // need a missing style are always listed with a "Needs <Style> pack" chip; Play offers to download the pack.
     barRects_[kBarThemes] = {};
-    {
-        const float w = footIcons_ ? ib : kit::textW(kShowMissingLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
-        x -= w;
-        barRects_[kBarThemes] = footIcons_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
-    }
 }
 
 void LevelsHub::drawBackground(SDL_Renderer*, const UiSkin&, int, int) const {}
@@ -2711,7 +2809,7 @@ void LevelsHub::drawMissingBadge(SDL_Renderer* r, FRect rc, int row) {
     const kit::Look& L = kit::look();
     kit::roundFill(r, rc, 3.0f, kit::withAlpha(L.bg, 0.62f));
     const float ts = kSmall - 0.3f;
-    const std::string tag = kit::fit("Needs theme: " + name, ts, rc.w - 12, kit::Weight::Bold);
+    const std::string tag = kit::fit(kNeedsContentBadge, ts, rc.w - 12, kit::Weight::Bold);  // TV box test: listed, never hidden
     const float w = chipW(tag, true, ts);
     kit::chip(r, rc.x + (rc.w - w) / 2, rc.b() - 14.0f, tag, kit::argb(0xE0A020), ts);
 }
@@ -2925,7 +3023,7 @@ void LevelsHub::drawList(SDL_Renderer* r) {
     } else if (shown_.empty() && tab_ != Tab::Mine) {
         kit::icon(r, Icon::Search, listR_.cx(), listR_.cy() - 18, 20, L.textDim);
         kit::textMid(r, "No results", listR_.cx(), listR_.cy() - 4, 12, 7.0f, L.text, kit::Align::Center, kit::Weight::Heavy);
-        kit::textMid(r, onlyReady_ && filtersVerified() ? kit::fit("To see all levels, turn off \"Only show ready levels\" below", kBody, listR_.w - 12) : std::string("Sadly!"),
+        kit::textMid(r, std::string("Sadly!"),
                      listR_.cx(), listR_.cy() + 8, 9, kBody, L.textDim, kit::Align::Center);
     }
 }
@@ -3144,7 +3242,9 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
     const float tw = std::min(avail, kit::tabsWidth(items, kBody, iconsOnly));
     const float tabsH = pixel_ ? 14.0f : 15.0f;
     std::vector<FRect> rects;
-    kit::tabs(r, anim::id("lv.tabs"), {x, cy - tabsH / 2, tw, tabsH}, items, static_cast<int>(tab_), hoverTab_, &rects, kBody, iconsOnly);
+    // N-13: pad focus on the strip = the kit's lighter selected pill (a rim in the accent green vanished on the green header)
+    kit::tabs(r, anim::id("lv.tabs"), {x, cy - tabsH / 2, tw, tabsH}, items, static_cast<int>(tab_), hoverTab_, &rects, kBody, iconsOnly,
+              popup_ == Popup::None && zone_ == Zone::Tabs);
     for (int t = 0; t < kTabCount; ++t) tabRects_[t] = t < static_cast<int>(rects.size()) ? rects[static_cast<size_t>(t)] : FRect{};
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     std::string q = f.title;
@@ -3215,47 +3315,6 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     }
     const float left = safe_.l + (pixel_ ? 6.0f : 10.0f);
     float leftBtn = barRects_[kBarSource].w > 0 ? std::min(barRects_[kBarSource].x, barRects_[kBarRandom].x) : barRects_[kBarRandom].x;
-    if (const FRect b = barRects_[kBarReady]; b.w > 0) {  // "Only show ready levels": label + on/off switch
-        leftBtn = std::min(leftBtn, b.x);
-        const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
-        const bool pr = pressDown_ && pressBar_ == kBarReady && h;
-        const uint32_t id = anim::id("lv.foot", 9);
-        if (footIcons_) kit::iconButton(r, id, b, onlyReady_ ? Icon::Check : Icon::List, {h, pr, false, false}, onlyReady_);
-        else {
-            kit::button(r, id, b, "", false, {h, pr, false, false}, Icon::None, kBody);  // the pill (hover / press look)
-            kit::textMid(r, kReadyLabel, b.x + 6, b.y, b.h, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
-            kit::toggle(r, anim::id("lv.foot", 10), b.r() - 6 - kit::kSwitchW, b.cy() - kit::kSwitchH / 2, onlyReady_);
-        }
-        {  // the shortcut (V on a keyboard, R3 / the right stick click on a pad), as a badge only
-            const std::string key = PadPrompts::active ? std::string(padButtonLabel(PadButton::RightStick, PadPrompts::style)) : std::string("V");
-            const float kw = std::max(6.0f, kit::textW(key, 11.0f / 3, kit::Weight::Heavy) + 3.0f);
-            const FRect kb{b.r() - kw + 1.5f, b.y - 2.5f, kw, 5.5f};
-            kit::badge(r, kb, key, kit::withAlpha(L.panelAlt, 0.95f), L.textSoft);
-        }
-        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarReady) || h);
-        kit::tooltip(r, anim::id("lv.tipf", 9), b,
-                     onlyReady_ ? "On: only Approved levels in the online lists"
-                                : "Off: every level, each marked (Looks right / Differs from 2.1 / Not checked yet)",
-                     true, show);
-    }
-    if (const FRect b = barRects_[kBarThemes]; b.w > 0) {  // #110: label + on/off switch, like the ready button
-        leftBtn = std::min(leftBtn, b.x);
-        const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
-        const bool pr = pressDown_ && pressBar_ == kBarThemes && h;
-        const uint32_t id = anim::id("lv.foot", 11);
-        if (footIcons_) kit::iconButton(r, id, b, showMissing_ ? Icon::Check : Icon::List, {h, pr, false, false}, showMissing_);
-        else {
-            kit::button(r, id, b, "", false, {h, pr, false, false}, Icon::None, kBody);
-            kit::textMid(r, kShowMissingLabel, b.x + 6, b.y, b.h, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
-            kit::toggle(r, anim::id("lv.foot", 12), b.r() - 6 - kit::kSwitchW, b.cy() - kit::kSwitchH / 2, showMissing_);
-        }
-        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarThemes) || h);
-        kit::tooltip(r, anim::id("lv.tipf", 11), b,
-                     showMissing_ ? "On: stages that need a theme you do not have are listed greyed out"
-                                  : hiddenByTheme_ ? ("Off: " + std::to_string(hiddenByTheme_) + " stages that need a missing theme are hidden").c_str()
-                                                   : "Off: stages that need a missing theme are hidden",
-                     true, show);
-    }
     const float maxW = leftBtn - 6 - left;
     const int shown = static_cast<int>(shown_.size()), at = indexOfRow(focus_);
     // "12 / 384" only on a stage row (not on "New level" or an empty list: was "- / 0"; pad-parity-2).
@@ -3274,7 +3333,8 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         std::string hint = PadPrompts::active  // device-aware glyphs (pad parity 3/6)
                                ? Prompt::label(Prompt::Confirm) + " open   " + Prompt::label(Prompt::Alt) + " search   " + Prompt::label(Prompt::Alt2) +
                                      " filter   " + (tab_ == Tab::Online ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " reload   " : std::string()) +
-                                     Prompt::tabs() + " tabs   " + Prompt::label(Prompt::Back) + " back"
+                                     (PadPrompts::tvBox ? std::string("Up, then Left / Right:") : Prompt::tabs()) + " tabs   " +  // N-13: a remote has no L / R
+                                     Prompt::label(Prompt::Back) + " back"
                                : std::string("Enter open   / search   F3 filter   Q/E tabs   Esc back");
         if (tab_ == Tab::Online && !PadPrompts::active) hint = "Enter open   / search   F3 filter   F5 reload   Q/E tabs";
         if (!compact_) kit::textMid(r, kit::fit(hint, 3.8f, maxW, kit::Weight::Bold), left, fcy, lh, 3.8f, L.textDim, kit::Align::Left, kit::Weight::Bold);

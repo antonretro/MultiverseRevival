@@ -138,6 +138,10 @@ int main() {
     fs::create_directories(my);
     fs::create_directories(data / "Resources" / "GameThemes" / "SMB");  // SMB "installed" (Download & Play needs the style)
     fs::create_directories(data / "Resources" / "GameThemes" / "SMW");
+    {  // SMW "installed" too (settings file): a missing style no longer has "Play anyway" (TV box test)
+        std::ofstream ts(data / "Resources" / "GameThemes" / "SMW" / "ThemeSettings.json");
+        ts << "{\"GameThemeName\":\"SMW\"}";
+    }
     struct Lv { const char* src; const char* file; };
     const Lv lvs[] = {{"Goomba Gardens", "Verified.sfmb_map"}, {"Pipe Maze Mini", "LoadOnly.sfmb_map"}, {"Brick Bridge Dash", "LoadFail.sfmb_map"},
                       {"Koopa Keep", "Unknown.sfmb_map"}, {"Snowy Steps", "RevivalOnly.sfmb_map"}, {"Night Run", "Crashes.sfmb_map"}};
@@ -165,8 +169,8 @@ int main() {
         hub.setOnlyReadyHook([&](bool on) { saved = true; savedValue = on; });
         hub.open();
         hub.setTab(LevelsHub::Tab::Game);
-        CHECK(hub.onlyReady(), "Only show ready levels is On by default");
-        CHECK(hub.totalCount() == 6 && hub.shownCount() == 6, "GAME tab lists all six levels with the switch On");
+        CHECK(!hub.onlyReady() && !hub.readyButtonShown(), "TV box test: no ready-only filter and no switch");
+        CHECK(hub.totalCount() == 6 && hub.shownCount() == 6, "GAME tab lists all six levels");
         CHECK(hub.hashReads() == 0, "GAME tab reads no files for hashes");
         hub.update({});
         hub.update({});
@@ -176,23 +180,18 @@ int main() {
         CHECK(!saved || hub.shownCount() == 6, "GAME tab stays unfiltered");
     }
 
-    // --- ONLINE: on by default, lists only the ready stages ---
+    // --- ONLINE: every uploaded level is listed (TV box test: the ready-only switch is gone) ---
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_shared<MockStageService>(mock.string()));
         hub.setVerifiedTable(table());
-        bool saved = false, savedValue = false;
-        hub.setOnlyReadyHook([&](bool on) { saved = true; savedValue = on; });
         hub.open();
         hub.setTab(LevelsHub::Tab::Online);
         hub.update({});
         hub.update({});
-        CHECK(hub.onlyReady() && hub.shownCount() == 0, "ONLINE: On by default hides stages that are not Approved");
-        hub.pressReadyButton();
-        // Everything but the stages #110 (c4b43301) hides for a theme this fake data folder does not install.
-        CHECK(!hub.onlyReady() && saved && !savedValue && hub.shownCount() + hub.hiddenByTheme() == hub.totalCount(),
-              "The button turns it off: everything shows");
-        hub.pressReadyButton();
-        CHECK(hub.onlyReady() && savedValue, "and on again");
+        CHECK(!hub.onlyReady() && hub.shownCount() == hub.totalCount() && hub.hiddenByTheme() == 0,
+              "ONLINE: every stage is listed by default, Approved or not, extra content or not");
+        hub.setOnlyReady(true);  // tests only (no button)
+        CHECK(hub.shownCount() == 0, "the tests-only ready filter still works");
         verified::Table t2 = table();
         nlohmann::json ap = nlohmann::json::object();
         ap[std::string(40, 'a')] = {{"id", "discord__1234567890123456__Coin Heaven"}, {"name", "Coin Heaven"}};
@@ -216,7 +215,7 @@ int main() {
         hub.setOnlyReady(false);  // the default is On; these blocks test the full list
         hub.setOnlyReady(back.onlyReadyLevels);
         hub.open();
-        CHECK(hub.onlyReady(), "A hub given the saved setting uses it");
+        CHECK(hub.onlyReady(), "setOnlyReady still sets it (tests; the app no longer passes the saved value)");
     }
 
     // --- MY LEVELS: never filtered, never badged ---
@@ -261,9 +260,8 @@ int main() {
         }
         hub.setFocusRow(coin);
         hub.update(press(&UiInput::confirm));
-        // Coin Heaven is an SMW stage and the fake SMW folder has no settings: #110 (c4b43301) asks first, "Play anyway" plays.
-        LevelsHub::Action got = hub.runAction("Download & Play stage");
-        if (got == LevelsHub::Action::None && hub.popupOpen()) got = hub.runAction("Play anyway");
+        // Coin Heaven is an SMW stage; the fake SMW folder has a settings file, so it is installed and plays at once.
+        const LevelsHub::Action got = hub.runAction("Download & Play stage");
         CHECK(got == LevelsHub::Action::Play, "Download & Play a stage");
         hub.setOnlyReady(true);
         const std::vector<std::string> names = shownNames(hub);

@@ -9,7 +9,9 @@
 #include <thread>
 
 #include "engine/platform/GamePad.h"
+#include "engine/platform/Relaunch.h"
 #include "engine/platform/Vfs.h"
+#include "engine/ui/Lang.h"
 #include "game/packs/PackDownload.h"
 #include "game/packs/PackMount.h"
 
@@ -41,7 +43,15 @@ void ThemePacks::startList() {
         r.installed = r.fromFile = true;
         local.push_back(std::move(r));
     }
-    std::thread([st, installed, dirs, local] {
+    // An installed pack's "notice" (Mario Core: the Nintendo trademark notice) ends its info text, in the UI language.
+    std::vector<std::pair<std::string, std::string>> notices;
+    for (const packs::Installed& p : packs::lastMount().packs)
+        if (const std::string n = p.usable() ? packs::noticeFor(p.manifest, lang::current()) : std::string(); !n.empty())
+            notices.emplace_back(p.manifest.id, n);
+    for (ThemePackRow& r : local)
+        for (const auto& [id, n] : notices)
+            if (id == r.id) r.description += (r.description.empty() ? "" : " ") + n;
+    std::thread([st, installed, dirs, local, notices] {
         packs::PackList list;
         std::string error;
         const fs::path cache = (dirs.empty() ? fs::path(vfs::userDir()) / "ThemePacks" : dirs.front()) / ".list";
@@ -60,6 +70,8 @@ void ThemePacks::startList() {
                 r.kind = e.kind;
                 r.name = e.name.empty() ? e.id : e.name;
                 r.description = e.description;
+                for (const auto& [id, n] : notices)
+                    if (id == e.id && r.description.find(n) == std::string::npos) r.description += (r.description.empty() ? "" : " ") + n;
                 r.size = e.size;
                 r.installed = std::find(have.begin(), have.end(), e.id) != have.end();
                 r.outdated = packs::outdated(list, installed, e.id);
@@ -131,6 +143,24 @@ void ThemePacks::update(const UiInput& in) {
     a.themePacksScreen.setBusy(a.packFetch.progressText());
     switch (a.themePacksScreen.update(in)) {
         case ThemePacksScreen::Action::Back:
+            // N-14 (TV box test): a pack that brought a data folder missing at start is read only from the next start, so
+            // leaving Theme Packs offers "Restart now" (once a run) where the game can restart itself (desktop; Android
+            // 7-9, engine/platform/Relaunch.h). Later = as before (the toast / the editor's message says it).
+            // Review (beb6b703): never from the editor (a restart there would drop unsaved work; the editor keeps its
+            // "Restart the game to use..." message) and never while another pack is still downloading. Later says it again.
+            if (mvr::relaunch::offerRestart(a.packsNeedRestart, a.packsRestartAsked, mvr::relaunch::supported(),
+                                            a.packsReturn == ScreenId::Editor && a.editor, !a.packFetch.progressText().empty())) {
+                a.packsRestartAsked = true;
+                a.packsReturn = ScreenId::Title;
+                a.askYesNo("The packs you installed are ready after a restart. Restart the game now?", "Later", "Restart now",
+                           [this](bool yes) {
+                               if (yes && a.restartGame()) return;  // saves, starts the new copy, quits
+                               a.gameToasts.push("Restart the game to use the packs you installed.", false);
+                               a.title->showMenu();
+                               a.screen = ScreenId::Title;
+                           }, mvr::kit::Icon::Reset, true);
+                break;
+            }
             if (a.packsReturn == ScreenId::Editor && a.editor) {  // opened from the editor's style picker: back into the editor
                 a.packsReturn = ScreenId::Title;
                 a.screen = ScreenId::Editor;

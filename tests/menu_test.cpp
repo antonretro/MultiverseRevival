@@ -9,6 +9,7 @@
 #include "engine/audio/PauseMusic.h"
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
+#include "game/states/PlayModeScreens.h"
 #include "game/player/Character.h"
 #include "game/states/StageClearScreen.h"
 #include "game/levels/StageRecords.h"
@@ -19,6 +20,8 @@
 #include "engine/platform/Screen.h"
 #include "engine/platform/Relaunch.h"
 #include "engine/ui/ButtonGlyph.h"
+#include "engine/ui/FocusNav.h"
+#include "engine/platform/GamePad.h"
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -59,6 +62,90 @@ int main(int, char**) {
         CHECK(distinct > 60, "Close hop: sub-unit positions, not snapped to half units");
         CHECK(std::fabs(mvr::idleHop(1.0f / 60) - mvr::idleHop(0.0f)) < 0.05f, "Close hop: eases off the rest position (no hard bounce)");
     }
+    {  // #1 (TV box test): D-pad focus goes to the nearest item that way on screen (engine/ui/FocusNav.h)
+        using mvr::kit::FRect;
+        using mvr::kit::NavDir;
+        using mvr::kit::nearestInDirection;
+        // A header (Back left, Search + Filter right), a 3 x 2 grid, a footer of 2 buttons, one hidden item.
+        const std::vector<FRect> it = {
+            {4, 4, 20, 10},                                   // 0 Back
+            {300, 4, 60, 10},   {370, 4, 20, 10},             // 1 Search, 2 Filter
+            {20, 40, 100, 60},  {140, 40, 100, 60}, {260, 40, 100, 60},   // 3 4 5
+            {20, 110, 100, 60}, {140, 110, 100, 60}, {260, 110, 100, 60}, // 6 7 8
+            {20, 200, 60, 12},  {300, 200, 60, 12},           // 9 Surprise me, 10 Reset
+            {}};                                              // 11 hidden
+        CHECK(nearestInDirection(it, 3, NavDir::Right) == 4 && nearestInDirection(it, 4, NavDir::Down) == 7,
+              "FocusNav: grid moves along its row / column");
+        CHECK(nearestInDirection(it, 5, NavDir::Right) == -1, "FocusNav: nothing that way = -1 (no wrap to the next row)");
+        CHECK(nearestInDirection(it, 6, NavDir::Down) == 9 && nearestInDirection(it, 8, NavDir::Down) == 10,
+              "FocusNav: Down from the grid's last row reaches the footer button below it");
+        CHECK(nearestInDirection(it, 9, NavDir::Left) == -1 && nearestInDirection(it, 9, NavDir::Right) == 10,
+              "FocusNav: the footer row never jumps to the top-left Back");
+        CHECK(nearestInDirection(it, 5, NavDir::Up) == 1 && nearestInDirection(it, 3, NavDir::Up) == 0,
+              "FocusNav: Up from the grid reaches the header item above it");
+        CHECK(nearestInDirection(it, 11, NavDir::Up) == -1 && nearestInDirection(it, 0, NavDir::Down) == 3,
+              "FocusNav: hidden items are skipped and never a start");
+    }
+    {  // N-12 (TV box test): Theme Packs' tabs and footer buttons are reachable with a remote (no Y / L / R)
+        ThemePacksScreen tp;
+        tp.open();
+        tp.setList({{"A", "style", "Pack A", "", 1, false}, {"B", "style", "Pack B", "", 1, false}, {"C", "costume", "Pack C", "", 1, false}},
+                   {{"style", "Styles"}, {"costume", "Costumes"}}, "");
+        tp.update(press(&UiInput::up));
+        CHECK(tp.zone() == 2, "Theme Packs: Up from the first row reaches the tabs");
+        tp.update(press(&UiInput::down));
+        tp.update(press(&UiInput::down));
+        tp.update(press(&UiInput::down));
+        CHECK(tp.zone() == 1 && tp.buttonFocus() == 3, "Theme Packs: Down past the last row reaches Install");
+        tp.update(press(&UiInput::left));
+        CHECK(tp.buttonFocus() == 2, "Theme Packs: Left steps to Select all");
+        tp.update(press(&UiInput::confirm));
+        tp.update(press(&UiInput::right));
+        CHECK(tp.update(press(&UiInput::confirm)) == ThemePacksScreen::Action::Install && tp.toInstall().size() == 2,
+              "Theme Packs: OK on Select all, then on Install, installs both packs of the tab");
+        tp.update(press(&UiInput::up));
+        tp.update(press(&UiInput::up));
+        tp.update(press(&UiInput::up));
+        tp.update(press(&UiInput::right));
+        tp.update(press(&UiInput::down));
+        tp.update(press(&UiInput::down));
+        tp.update(press(&UiInput::left));
+        tp.update(press(&UiInput::left));
+        CHECK(tp.buttonFocus() == 1 && tp.update(press(&UiInput::confirm)) == ThemePacksScreen::Action::Install &&
+                  tp.toInstall() == std::vector<std::string>{"C"},
+              "Theme Packs: Right on the tabs opens Costumes; Install all there installs its pack");
+    }
+    {  // The menu tour on PC (review of beb6b703: keep the old keys): Right = next page, Left = back a step, Down reaches Skip
+        TitleScreen t;
+        t.startTour();
+        t.update(press(&UiInput::right));
+        CHECK(t.touring() && t.tourStep() == 1, "Tour (PC): Right turns the page");
+        t.update(press(&UiInput::left));
+        CHECK(t.touring() && t.tourStep() == 0, "Tour (PC): Left goes back a step");
+        t.update(press(&UiInput::left));
+        CHECK(t.touring() && t.tourStep() == 0, "Tour (PC): Left on the first step stays (never skips)");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::None && t.tourStep() == 1, "Tour (PC): Enter = Next");
+        t.update(press(&UiInput::down));
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::TourDone && !t.touring(), "Tour (PC): Down focuses Skip, Enter skips");
+        t.startTour();
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::None && t.tourStep() == 1,
+              "Tour: a new tour opens on Next, not on the last tour's Skip");
+        t.startTour();
+        CHECK(t.update(press(&UiInput::cancel)) == TitleScreen::Action::TourDone, "Tour: Back still ends it");
+    }
+    {  // N-6 (TV box test): on a TV box the remote's Left / Right move between Skip and Next
+        mvr::PadPrompts::tvBox = true;
+        TitleScreen t;
+        t.startTour();
+        t.update(press(&UiInput::right));
+        CHECK(t.touring() && t.tourStep() == 0, "Tour (TV): Right only focuses Next, it does not turn the page");
+        t.update(press(&UiInput::confirm));
+        CHECK(t.touring() && t.tourStep() == 1, "Tour (TV): OK on Next goes to the next step");
+        t.update(press(&UiInput::left));
+        CHECK(t.touring() && t.tourStep() == 1, "Tour (TV): Left focuses Skip");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::TourDone && !t.touring(), "Tour (TV): OK on Skip ends the tour");
+        mvr::PadPrompts::tvBox = false;
+    }
     {
         TitleScreen t;
         CHECK(t.pressStart(), "Title opens on PRESS ANY KEY TO START");
@@ -66,7 +153,11 @@ int main(int, char**) {
               "Only an any-key press (or confirm) leaves the press-start page");
         t.update(press(&UiInput::any));
         CHECK(!t.pressStart() && t.sound() == MenuSound::Confirm, "Any key opens the menu with MenuTak");
-        CHECK(t.menu().focus() == TitleScreen::kNewGame && t.zone() == TitleScreen::Zone::Row, "Home starts on the ADVENTURE tile");
+        // N-7 (TV box test): with Adventure not out yet the first tile is MULTIPLAYER, "coming soon", so Home starts on LEVELS.
+        CHECK(t.menu().focus() == TitleScreen::kStageSelect && t.zone() == TitleScreen::Zone::Row,
+              "Home starts on LEVELS while the first tile is the coming-soon Multiplayer");
+        t.update(press(&UiInput::left));
+        CHECK(t.menu().focus() == TitleScreen::kNewGame, "Left reaches the Multiplayer tile");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kStageSelect, "Right skips the disabled CONTINUE");
         // Design pass (coordinator, 2026-12-01): between the mode tiles only the coin the focused tile pops plays (draw()).
@@ -707,6 +798,13 @@ int main(int, char**) {
                   "Restart now: a failed save starts nothing (the game keeps running)");
             CHECK(!rl::restart([] { return true; }, p, [](const rl::Plan&) { return false; }),
                   "Restart now: a failed start reports false (the caller shows a toast and keeps running)");
+            // When leaving Theme Packs asks "Restart now?" (review of beb6b703).
+            CHECK(rl::offerRestart(true, false, true, false, false), "Restart offer: a pack needs it, first time, game can restart");
+            CHECK(!rl::offerRestart(true, false, true, true, false), "Restart offer: never from the editor (unsaved work)");
+            CHECK(!rl::offerRestart(true, false, true, false, true), "Restart offer: never while another pack downloads");
+            CHECK(!rl::offerRestart(true, true, true, false, false), "Restart offer: asked once a run");
+            CHECK(!rl::offerRestart(true, false, false, false, false), "Restart offer: not where the game cannot restart itself");
+            CHECK(!rl::offerRestart(false, false, true, false, false), "Restart offer: not when nothing needs it");
             const rl::Plan& me = rl::launchPlan();
             auto u8 = [](const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); };
             CHECK(!me.exe.empty() && fs::exists(u8(me.exe)) && fs::equivalent(u8(me.workDir), fs::current_path(), ec),
@@ -954,6 +1052,19 @@ int main(int, char**) {
         c.update(press(&UiInput::down));
         CHECK(c.scrollTarget() > 0, "Down scrolls the credits");
         CHECK(c.update(press(&UiInput::cancel)) == CreditsScreen::Action::Back, "Back leaves the credits");
+        // TV box test (Dec 16): no Nintendo line in the base game; Mario Core's pack notice adds it; neoarc always stays.
+        auto has = [&](const std::string& s) {
+            for (const auto& l : c.lines())
+                if (l.text.find(s) != std::string::npos) return true;
+            return false;
+        };
+        CHECK(!has("Nintendo") && has("neoarc"), "Base game credits: no Nintendo line, neoarc credited");
+        c.setPackNotice("Mario and related characters are trademarks of Nintendo.");
+        CHECK(has("trademarks of Nintendo") && has("neoarc"), "Mario Core installed: its notice is in the credits");
+        c.setPackNotice("");
+        CHECK(!has("Nintendo"), "and gone again without it");
+        TitleScreen t;
+        CHECK(t.packNotice().empty(), "Title footer: no Nintendo line by default");
     }
     {
         {  // the hero (Anthony: only the one being played): Left / Right switch only when the level allows more than one
