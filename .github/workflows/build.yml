@@ -1,19 +1,19 @@
 # Builds the game PROGRAMS for every platform. Code only: no game data (Nintendo / neoarc) ever enters CI.
 # Packaging with data happens on Anthony's PC: tools/package_from_ci.ps1 downloads these artifacts.
-#   push (code paths)        -> Windows + Linux
-#   tag v* / release-*, or Actions > Build > Run workflow -> all platforms (macOS, 3DS, Wii, Wii U, Android too)
+#   push to a feature branch (code paths)                    -> Windows + Linux only (saves minutes)
+#   push to main / claude/int51, pull requests, Actions > Build > Run workflow, tag v* / release-*
+#                                                            -> all platforms (macOS, 3DS, Wii, Wii U, Android too)
+# Every job runs the no-Nintendo-files audit (tools/ci/audit.sh -> tools/check_base_release.py) on its output and fails
+# if anything is found. Android is debug-signed only: the release key never goes to GitHub (no secrets).
 name: Build
 
 on:
   push:
     branches: ['**']
     tags: ['v*', 'release-*']
-    paths: ['app/**', 'engine/**', 'game/**', 'platform/**', 'CMakeLists.txt', 'tests/**', 'tools/ci/**', '.github/workflows/**']
+    paths: ['app/**', 'engine/**', 'game/**', 'platform/**', 'CMakeLists.txt', 'tests/**', 'tools/ci/**', 'tools/build_*.py', 'tools/check_base_release.py', 'tools/base_audit_allow.txt', '.github/workflows/**']
+  pull_request:
   workflow_dispatch:
-    inputs:
-      wii_ref:
-        description: 'Branch/commit for the Wii job. Empty = this commit, or claude/beta5-wii while tools/build_wii.py is not merged.'
-        default: ''
 
 concurrency:
   group: build-${{ github.ref }}-${{ github.event_name }}
@@ -47,13 +47,20 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
       - name: Build
         run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check && ccache -s
+      - name: No-Nintendo audit
+        shell: pwsh
+        run: |
+          python -m pip install -q numpy pillow
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\noplay" | Out-Null
+          python -I tools/check_base_release.py --play "$env:RUNNER_TEMP\noplay" build/MultiverseRevival.exe build/mvr_vfs_check.exe
+          if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: |
             build/MultiverseRevival.exe
             build/mvr_vfs_check.exe
-          retention-days: 14
+          retention-days: 7
 
   linux:
     runs-on: ubuntu-24.04
@@ -66,7 +73,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ninja-build ccache libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
             libxss-dev libxfixes-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev \
-            libgl1-mesa-dev libgles2-mesa-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
+            libgl1-mesa-dev libgles2-mesa-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev \
+            python3-numpy python3-pil   # the audit
       - uses: actions/cache@v4
         with:
           path: |
@@ -80,19 +88,22 @@ jobs:
         run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check && ccache -s
       - name: Archive
         run: tar -C build -czf MultiverseRevival-linux-x86_64.tar.gz MultiverseRevival mvr_vfs_check
+      - name: No-Nintendo audit
+        run: sh tools/ci/audit.sh build/MultiverseRevival build/mvr_vfs_check
       - uses: actions/upload-artifact@v4
-        with: { name: linux, path: MultiverseRevival-linux-x86_64.tar.gz, retention-days: 14 }
+        with: { name: linux, path: MultiverseRevival-linux-x86_64.tar.gz, retention-days: 7 }
 
-  # ---- release / manual only below ----
+  # ---- main / claude/int51 / pull requests / manual / tags only below ----
 
   macos:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
     runs-on: macos-latest
     env: { CCACHE_DIR: '${{ github.workspace }}/.ccache', CCACHE_BASEDIR: '${{ github.workspace }}' }
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - run: brew install ninja ccache
+      - run: python3 -m pip install -q --break-system-packages numpy pillow   # the audit
       - uses: actions/cache@v4
         with:
           path: |
@@ -110,15 +121,17 @@ jobs:
         run: |
           lipo -info build/MultiverseRevival.app/Contents/MacOS/MultiverseRevival
           ditto -c -k --keepParent build/MultiverseRevival.app MultiverseRevival-macOS.zip
+      - name: No-Nintendo audit
+        run: sh tools/ci/audit.sh MultiverseRevival-macOS.zip
       - uses: actions/upload-artifact@v4
-        with: { name: macos, path: 'MultiverseRevival-macOS.zip', retention-days: 14 }
+        with: { name: macos, path: 'MultiverseRevival-macOS.zip', retention-days: 7 }
 
   n3ds:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     container: devkitpro/devkitarm:latest
     steps:
-      - run: apt-get update -qq && apt-get install -y -qq git python3 python3-pil unzip curl
+      - run: apt-get update -qq && apt-get install -y -qq git python3 python3-pil python3-numpy unzip curl
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - name: Tools
@@ -128,6 +141,8 @@ jobs:
       - name: Build 3dsx + cia
         env: { DEVKITPRO_WIN: /opt/devkitpro, MVR_DEPS: '${{ github.workspace }}/build/_deps' }
         run: python3 tools/build_3ds.py --out out3ds -j "$(nproc)" --cia --play-folder /nonexistent
+      - name: No-Nintendo audit
+        run: sh tools/ci/audit.sh out3ds/MultiverseRevival.3dsx out3ds/MultiverseRevival.cia out3ds/MultiverseRevival.elf
       - uses: actions/upload-artifact@v4
         with:
           name: 3ds
@@ -135,45 +150,40 @@ jobs:
             out3ds/MultiverseRevival.3dsx
             out3ds/MultiverseRevival.cia
             out3ds/MultiverseRevival.elf
-          retention-days: 14
+          retention-days: 7
 
   wii:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     container: devkitpro/devkitppc:latest
     steps:
-      - run: apt-get update -qq && apt-get install -y -qq git python3 python3-pil unzip curl
+      - run: apt-get update -qq && apt-get install -y -qq git python3 python3-pil python3-numpy unzip curl
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      - name: Tools + Wii source
-        env: { WII_REF: '${{ inputs.wii_ref }}' }
+      - name: Tools
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          cp -r tools/ci "$RUNNER_TEMP/ci"   # helper scripts from this run's own commit
-          ref="$WII_REF"
-          if [ -z "$ref" ] && [ ! -f tools/build_wii.py ]; then ref=claude/beta5-wii; fi
-          if [ -n "$ref" ]; then git checkout -q "origin/$ref" 2>/dev/null || git checkout -q "$ref"; fi
-          git log -1 --oneline
           ls /opt/devkitpro/portlibs/wii/lib/libSDL2.a /opt/devkitpro/libogc/lib/wii/libogc.a   # in the image (pkg.devkitpro.org refuses CI)
-          sh "$RUNNER_TEMP/ci/devkitpro_shims.sh"
-          sh "$RUNNER_TEMP/ci/fetch_deps.sh" build/_deps
+          sh tools/ci/devkitpro_shims.sh
+          sh tools/ci/fetch_deps.sh build/_deps
       - name: Build boot.dol
         env: { DEVKITPRO_WIN: /opt/devkitpro }
         run: python3 tools/build_wii.py -j "$(nproc)" --play-folder /nonexistent
+      - name: No-Nintendo audit
+        run: sh tools/ci/audit.sh build/wii/apps/MultiverseRevival/* build/wii/MultiverseRevival.elf
       - uses: actions/upload-artifact@v4
         with:
           name: wii
           path: |
             build/wii/apps
             build/wii/MultiverseRevival.elf
-          retention-days: 14
+          retention-days: 7
 
   wiiu:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     container: devkitpro/devkitppc:latest
     steps:
-      - run: apt-get update -qq && apt-get install -y -qq git python3 unzip curl
+      - run: apt-get update -qq && apt-get install -y -qq git python3 python3-pil python3-numpy unzip curl
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - name: Tools
@@ -184,11 +194,13 @@ jobs:
       - name: Build wuhb
         env: { DEVKITPRO_WIN: /opt/devkitpro }
         run: python3 tools/build_wiiu.py
+      - name: No-Nintendo audit
+        run: sh tools/ci/audit.sh build/wiiu/MultiverseRevival.wuhb
       - uses: actions/upload-artifact@v4
-        with: { name: wiiu, path: build/wiiu/MultiverseRevival.wuhb, retention-days: 14 }
+        with: { name: wiiu, path: build/wiiu/MultiverseRevival.wuhb, retention-days: 7 }
 
   android:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     env: { CCACHE_DIR: '${{ github.workspace }}/.ccache', CCACHE_BASEDIR: '${{ github.workspace }}' }
     steps:
@@ -198,7 +210,7 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - run: sudo apt-get install -y -qq ninja-build ccache python3-pil
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache python3-pil python3-numpy
       - uses: actions/cache@v4
         with:
           path: |
@@ -220,28 +232,19 @@ jobs:
         run: |
           python3 -c "from PIL import Image, ImageDraw; im = Image.new('RGBA', (320, 120)); ImageDraw.Draw(im).text((10, 50), 'Multiverse Revival', fill=(255, 255, 255, 255)); im.save('stage/logo.png')"
           python3 -I tools/android_art.py --logo stage/logo.png --out stage/res
-      - name: APK (release key from secrets if set, else debug key)
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: APK (debug key only; the release key stays on Anthony's PC and never goes to GitHub)
         run: |
           count=$(git rev-list --count HEAD); hash=$(git rev-parse --short HEAD)
-          args="-PmvrStage=$PWD/stage -PmvrVersionCode=$count"
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/release.jks" \
-              "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > "$RUNNER_TEMP/keystore.properties"
-            args="$args -PmvrKeyProps=$RUNNER_TEMP/keystore.properties"
-          fi
           cd platform/android
-          gradle --no-daemon -q assembleRelease $args "-PmvrVersionName=0.1.$count ($hash)"
+          gradle --no-daemon -q assembleRelease "-PmvrStage=$GITHUB_WORKSPACE/stage" "-PmvrVersionCode=$count" \
+            "-PmvrVersionName=0.1.$count ($hash)"
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/MultiverseRevival-nodata.apk"
+      - name: No-Nintendo audit
+        run: sh tools/ci/audit.sh MultiverseRevival-nodata.apk stage/jniLibs/arm64-v8a/libmain.so
       - uses: actions/upload-artifact@v4
         with:
           name: android
           path: |
             MultiverseRevival-nodata.apk
             stage/jniLibs
-          retention-days: 14
+          retention-days: 7
