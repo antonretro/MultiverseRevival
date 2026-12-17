@@ -450,6 +450,7 @@ public:
     static bool classicForwardStyle(const std::string& style);
     std::vector<std::string> styleNames() const;  // shown styles (StyleCatalog: no v3 copies, E add-ons merged)
     const StyleCatalog& catalog() const { return catalog_; }
+    void packsChanged() { catalog_.rescan(); }  // N-33: a pack mounted while running (the editor's picker lists it at its next open)
     const StyleRules& styleRules() const { return styleRules_; }  // the open style's power-ups / unsupported types
     // "Mario only in this style" when the style's pack lists its own heroes (pack.json "Characters"), else "".
     const std::string& styleCharacterNote() const { return styleCharacterNote_; }
