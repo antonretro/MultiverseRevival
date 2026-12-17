@@ -800,10 +800,16 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     logoBottom_ = oy + by1 * s;
     // (The wide dark shade behind the logo is gone: Anthony does not want anything darkening the stage behind it. Only the small
     // contact shadow below stays.)
-    // A soft shadow under the whole logo so it reads over any stage.
-    if (kit::softShapes())
-        kit::soft(r, place(bx0 + 6, by0 + 10, bx1 - bx0 - 12, by1 - by0 - 6), 14, 10, kit::argb(0, 0x2A));
+    // A drop shadow in the logo's own shape so it reads over any stage (Anthony: the old soft rectangle under the whole logo
+    // darkened the blank corners around the letters too): the logo drawn in black, faint, a little lower, three times
+    // spread a pixel apart for a soft edge. Only the letters' pixels cast it.
     const Uint8 a = static_cast<Uint8>(255.0f * kit::opacity());
+    SDL_SetTextureColorMod(logoTex_, 0, 0, 0);
+    SDL_SetTextureAlphaMod(logoTex_, static_cast<Uint8>(a * 0.22f));
+    for (const auto& off : {std::pair<float, float>{0.0f, 3.0f}, {-1.0f, 2.0f}, {1.0f, 2.0f}})
+        for (const Piece& p : pieces)
+            copyF(r, logoTex_, p.src, place(p.x + off.first, p.y + off.second, static_cast<float>(p.w), static_cast<float>(p.h)));
+    SDL_SetTextureColorMod(logoTex_, 0xFF, 0xFF, 0xFF);
     SDL_SetTextureAlphaMod(logoTex_, a);
     for (const Piece& p : pieces) copyF(r, logoTex_, p.src, place(p.x, p.y, static_cast<float>(p.w), static_cast<float>(p.h)));
     // Shine (ours): a slanted light band sweeps across the logo every few seconds, drawn as the logo itself added on top,
