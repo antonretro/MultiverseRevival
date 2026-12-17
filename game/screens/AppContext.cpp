@@ -847,6 +847,10 @@ void AppContext::runLoop() {
 }
 
 void AppContext::shutdown() {
+    // A-87: a next-stage read still running (the player quit during the title's switch) is waited for here (one level
+    // file, milliseconds), before any teardown; never left to ~AppContext.
+    if (attractNextLoad.valid()) attractNextLoad.wait();
+    attractNextLoad = {};
     // A .mvrpack install still copying (review): stop it and wait for the worker, so it never runs into exit-time
     // teardown. It stops within one 1 MiB chunk; the cap only covers a stuck disk, and even then only its own dot-named
     // ".file.part" is left (never a half pack in place; the next start sweeps it).
@@ -1202,6 +1206,11 @@ void AppContext::prepareNextAttract() {
     if (!args.attractStyle.empty() || viewer.demo() || attractNext != static_cast<size_t>(-1)) return;
     attractNext = nextAttractPick();
     if (attractNext >= viewer.levelCount()) return;
+#if defined(__3DS__) || defined(__WII__)
+    // No warm-up here (review): the picture prefetch is off on 3DS (TexturePrefetch) and Wii gets no worker for std::async;
+    // the stage is only picked early, and the switch loads it on the main thread as before.
+    return;
+#endif
     attractNextLoad = std::async(std::launch::async, [path = viewer.levelPath(attractNext)]() -> std::pair<std::string, std::string> {
         try {
             const mvr::Level lv = mvr::loadLevel(path);  // vfs reads are thread-safe (the texture prefetch workers use them)
