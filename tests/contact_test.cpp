@@ -796,6 +796,17 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.hitBlockForTests(10, 11);
             CHECK(v.coins() == c0 + 1, "bump: a coin resting on the block is collected (#72)");
         }
+        // 18d. A coin one empty tile above the brick is not touching it: the bump leaves it.
+        {
+            v.newLevel("bump coin gap");
+            v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
+            v.setTileForTests(10, 11, 1);
+            v.addPlacedCoinForTests(10, 9);
+            const int c0 = v.coins();
+            v.hitBlockForTests(10, 11);
+            CHECK(v.coins() == c0, "bump: a coin one empty tile above the block is not collected");
+        }
 
         // 19. Item box (card ItemBox 0x20): a Fire Flower taken by big Mario stores a Mushroom; a second Mushroom does not replace
         // it; Item drops it from the top of the view and empties the box.

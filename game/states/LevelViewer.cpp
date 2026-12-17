@@ -1264,7 +1264,7 @@ int LevelViewer::collectCoinsOnBlock(int tx, int ty) {
     int n = 0;
     for (Item& it : items_) {
         if (it.state() != Item::State::Active || it.kind() != Item::Kind::Coin || !it.isPlaced()) continue;
-        if (std::fabs(it.x() - bcx) >= T * 0.75f || it.y() > top + 1.0f || it.y() < top - T - 2.0f) continue;
+        if (std::fabs(it.x() - bcx) >= T * 0.75f || it.y() > top + 1.0f || it.y() < top - 2.0f) continue;  // feet on the block's top only
         // A KeyCoin (2024) is taken the way a touch takes it: it pops up and counts toward the key (review: it used to vanish
         // uncounted, so the key never came and the door stayed shut).
         if (it.type() == 2024) {
