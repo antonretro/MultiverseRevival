@@ -77,6 +77,12 @@ struct GameConfig {
     // "RoughMovement" (Demo 2.1 config +0xc8, FUN_0058ee50 [C]): 0 off, 1 the style's own setting (default), 2 always. On, the
     // sprite lambda (FUN_0059caf0) cuts each sprite's draw spot to a whole pixel while playing. No shipped 2.1 style turns it on.
     int roughMovement = 1;
+    // "AlwaysRun" (ours, N-25): Mario moves as if Run were held. -1 = automatic (never touched: on for a TV box with no pad
+    // attached, whose remote has no Run button), 0 off, 1 on (set by hand in Options; saved and never overridden). A Run
+    // button still works either way (fireballs, carrying). autoAlwaysRun is not saved: AppContext sets it from the device.
+    int alwaysRun = -1;
+    bool autoAlwaysRun = false;
+    bool runsAlways() const { return alwaysRun < 0 ? autoAlwaysRun : alwaysRun != 0; }
     // "LimitSpriteCount" (Demo 2.1 +0xcc, same three values): 2 caps the frame at 196 sprites; over it hazards, gizmos, items,
     // enemies, projectiles and pipes flicker (FUN_0059caf0 [C]). No shipped 2.1 style asks for it.
     int limitSpriteCount = 1;

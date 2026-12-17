@@ -20,6 +20,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 #include "game/levels/ClearReplay.h"
@@ -185,10 +186,26 @@ struct Bot {
                 pit = edge < 9.0f + static_cast<float>(var.edgeBias);
             }
         }
-        if (var.jumpEnemies)
-            for (const Enemy& e : v.enemies())
-                if (e.state() == Enemy::State::Walk && e.x() > x && e.x() - x < 44.0f && std::fabs(e.y() - y) < 24.0f) enemy = true;
-        if (onGround && (wall || pit || enemy) && jumpLeft <= 0) jumpLeft = (wallH >= 3 || pit) ? var.holdFrames + 12 : var.holdFrames;
+        // Enemy on approach (b65): the trigger distance grows with the closing speed (a Goomba walking at him while he runs
+        // closes ~4 px a tick, so a fixed 44 px came too late), and one just behind his centre still counts.
+        if (var.jumpEnemies) {
+            const float pvx = v.playerVx();
+            for (const Enemy& e : v.enemies()) {
+                // Level with him, or below and ahead (walking off a ledge onto them: CandyNights 1-1's cave, two Goombas
+                // 48 px down; a jump there comes down on top of them instead of into their side).
+                const float dy = e.y() - y;
+                if (e.state() != Enemy::State::Walk || dy <= -24.0f || dy >= 80.0f) continue;
+                const float ahead = e.x() - x, closing = std::max(0.0f, pvx - e.vx());
+                if (ahead > -8.0f && ahead < 30.0f + 14.0f * closing) enemy = true;
+            }
+        }
+        // Low ceiling (b65): under a ledge a full jump bonks and drops him back onto the enemy; a short hop clears a Goomba.
+        int headroom = 0;
+        while (headroom < 4 && !solid(tx, fy - 1 - headroom)) ++headroom;
+        if (onGround && (wall || pit || enemy) && jumpLeft <= 0) {
+            jumpLeft = (wallH >= 3 || pit) ? var.holdFrames + 12 : var.holdFrames;
+            if (enemy && !wall && !pit && headroom < 4) jumpLeft = std::min(jumpLeft, 6);
+        }
         if (jumpLeft > 0) { in.jump = true; --jumpLeft; }
         // last-resort wiggle when stuck a long time and no target worked
         if (stuckTicks > 220) {
@@ -349,8 +366,85 @@ std::string causeAt(LevelViewer& v, const Result& r) {
 }
 }  // namespace
 
+// --script <file>: a hand-written replay. One segment per line, "<buttons> <ticks>": buttons joined by '+' from L R U D B (run)
+// J (jump) I (item), or '-' for nothing; '#' starts a comment. The segments play from a fresh start on the first --file / --only
+// level; the trace prints the player every `trace` ticks, the death cause, and a shot of the last frame. A clear is checked
+// with verifyReplay and saved as replays/<level>.replay (the inputs cut at the clearing tick).
+std::vector<uint8_t> readScript(const std::string& path) {
+    std::vector<uint8_t> out;
+    std::ifstream f(path);
+    std::string line;
+    while (std::getline(f, line)) {
+        if (const size_t h = line.find('#'); h != std::string::npos) line.resize(h);
+        std::istringstream in(line);
+        std::string b;
+        int n = 0;
+        if (!(in >> b >> n) || n <= 0) continue;
+        uint8_t m = 0;
+        for (char c : b) m |= c == 'L' ? 1 : c == 'R' ? 2 : c == 'U' ? 4 : c == 'D' ? 8 : c == 'B' ? 16 : c == 'J' ? 32 : c == 'I' ? 64 : 0;
+        out.insert(out.end(), static_cast<size_t>(n), m);
+    }
+    return out;
+}
+
+void saveShot(SDL_Renderer* rr, SDL_Texture* target, LevelViewer& v, const std::string& path) {
+    std::vector<uint32_t> px(416 * 240);
+    SDL_SetRenderTarget(rr, target);
+    v.render(1.0);
+    SDL_RenderReadPixels(rr, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), 416 * 4);
+    SDL_SetRenderTarget(rr, nullptr);
+    SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormatFrom(px.data(), 416, 240, 32, 416 * 4, SDL_PIXELFORMAT_ARGB8888);
+    IMG_SavePNG(sf, path.c_str());
+    SDL_FreeSurface(sf);
+}
+
+int playScript(LevelViewer& v, size_t index, const std::vector<uint8_t>& inputs, int trace, const fs::path& out, SDL_Renderer* rr, SDL_Texture* target) {
+    const std::string label = v.levelLabel(index);
+    v.setInputRecorder(nullptr);
+    v.newGame();
+    v.setStopAtGoal(true);
+    v.openLevel(index);
+    v.setPlaying(true);
+    v.releaseInput();
+    int prevLives = v.lives();
+    std::printf("script %s: %zu ticks, level %d tiles wide\n", label.c_str(), inputs.size(), v.level().widthTiles);
+    for (size_t t = 0; t < inputs.size(); ++t) {
+        const float x0 = v.playerX(), y0 = v.playerY();
+        v.setTestInput(inputFromMask(inputs[t]));
+        v.tick();
+        if (v.lives() < prevLives) {
+            std::printf("t %zu: DIED (%s) at x %.1f y %.1f stage %d\n", t + 1, deathCauseOf(v, x0, y0).c_str(), x0, y0, v.stage());
+            saveShot(rr, target, v, (out / "shots" / ("script_" + safe(label) + ".png")).string());
+            return 1;
+        }
+        prevLives = v.lives();
+        if (trace > 0 && (t + 1) % static_cast<size_t>(trace) == 0)
+            std::printf("t %zu: stage %d x %.1f (tile %d) y %.1f in 0x%02x\n", t + 1, v.stage(), v.playerX(), static_cast<int>(v.playerX()) / T, v.playerY(), inputs[t]);
+        const LevelViewer::Event e = v.takeEvent();
+        if (e == LevelViewer::Event::Cleared) {
+            std::vector<uint8_t> cut(inputs.begin(), inputs.begin() + static_cast<std::ptrdiff_t>(t + 1));
+            std::string why;
+            const bool ok = verifyReplay(v, index, cut, why);
+            std::printf("t %zu: CLEARED; verifyReplay %s%s\n", t + 1, ok ? "ok" : "FAILED: ", ok ? "" : why.c_str());
+            if (!ok) return 1;
+            const std::string rp = (out / "replays" / (safe(label) + ".replay")).string();
+            std::ofstream f(rp, std::ios::binary);
+            const std::string enc = encodeReplay(cut);
+            f.write(enc.data(), static_cast<std::streamsize>(enc.size()));
+            std::printf("replay: %s\n", rp.c_str());
+            return 0;
+        }
+        if (e != LevelViewer::Event::None) { std::printf("t %zu: level ended without a clear\n", t + 1); return 1; }
+    }
+    std::printf("end of script: stage %d x %.1f (tile %d) y %.1f, no clear\n", v.stage(), v.playerX(), static_cast<int>(v.playerX()) / T, v.playerY());
+    saveShot(rr, target, v, (out / "shots" / ("script_" + safe(label) + ".png")).string());
+    return 1;
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> pos, dirs, only, files;  // files: level files outside the data folders (tools/check_levels.ps1)
+    std::string script;
+    int trace = 30;
     int onlyRoot = -1, attempts = 6, maxTicks = 7200, repairSeconds = 40;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -358,6 +452,8 @@ int main(int argc, char** argv) {
         else if (a == "--attempts" && i + 1 < argc) attempts = std::clamp(std::atoi(argv[++i]), 1, 8);
         else if (a == "--ticks" && i + 1 < argc) maxTicks = std::atoi(argv[++i]);
         else if (a == "--file" && i + 1 < argc) files.push_back(argv[++i]);
+        else if (a == "--script" && i + 1 < argc) script = argv[++i];
+        else if (a == "--trace" && i + 1 < argc) trace = std::atoi(argv[++i]);
         else if (a == "--repair" && i + 1 < argc) repairSeconds = std::atoi(argv[++i]);  // seconds of death-repair search per level (0 = off)
         else if (a == "--only" && i + 1 < argc) {
             std::string s = argv[++i], cur;
@@ -377,6 +473,15 @@ int main(int argc, char** argv) {
     LevelViewer v(rr, dirs);
     std::set<size_t> fileIdx;
     for (const std::string& f : files) fileIdx.insert(v.addLevelFile(f));
+    if (!script.empty()) {  // hand replay: the first --file level, else the first level matching --only
+        for (size_t i = 0; i < v.levelCount(); ++i) {
+            const std::string label = v.levelLabel(i);
+            if (!fileIdx.empty() ? fileIdx.count(i) != 0 : (only.empty() || label.find(only[0]) != std::string::npos))
+                return playScript(v, i, readScript(script), trace, out, rr, target);
+        }
+        std::printf("script: no matching level\n");
+        return 2;
+    }
 
     struct Row { std::string folder, level, status, detail, replay, shot; int attempts = 0; int ticks = 0; int percent = 0; };
     std::vector<Row> rows;

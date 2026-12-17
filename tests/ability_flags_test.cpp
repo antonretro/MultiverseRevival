@@ -276,6 +276,28 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(std::fabs(noAccel - walk) < 0.5f, "NoAccel: holding run is only a walk");
         CHECK(std::fabs(autoAccel - run) < 0.5f, "AutoAccel: walking runs without the button");
         CHECK(std::fabs(both - walk) < 0.5f, "AutoAccel + NoAccel: NoAccel wins (checked last)");
+        // Options > Always run (N-25) is applied before the cards: NoAccel still wins over it.
+        v.setAlwaysRun(true);
+        const float alwaysNoAccel = dist(ability::NoAccel, false), alwaysPlain = dist(0, false);
+        std::printf("      Always run: plain %.1f, NoAccel %.1f\n", alwaysPlain, alwaysNoAccel);
+        CHECK(std::fabs(alwaysPlain - run) < 0.5f, "Always run: walking runs without the button");
+        CHECK(std::fabs(alwaysNoAccel - walk) < 0.5f, "Always run + NoAccel: NoAccel wins, only a walk");
+        // The clear-check replay records what the physics saw: Run (16) on every tick with Always run, none under NoAccel.
+        for (int flags : {0, static_cast<int>(ability::NoAccel)}) {
+            stage("ab_rec", flags);
+            v.startPlaytest(60, 208);
+            std::vector<uint8_t> rec;
+            v.setInputRecorder(&rec);
+            key(SDLK_RIGHT, true);
+            ticks(30);
+            key(SDLK_RIGHT, false);
+            v.setInputRecorder(nullptr);
+            size_t withRun = 0;
+            for (uint8_t m : rec) withRun += (m & 16) != 0;
+            if (flags == 0) CHECK(!rec.empty() && withRun == rec.size(), "Always run: the recorded replay has Run on every tick");
+            else CHECK(!rec.empty() && withRun == 0, "Always run + NoAccel: the recorded replay has no Run");
+        }
+        v.setAlwaysRun(false);
 
         // HP mode stays on bit 0x1000 (game/player/HealthPoint.h).
         stage("ab_hp", ability::HealthPoint);

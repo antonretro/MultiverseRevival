@@ -58,8 +58,16 @@ int Hud::frameFor(char c, int tick) {
 namespace {
 HudTreatment gTreatment = HudTreatment::Outline;
 HudTreatment gLetters = HudTreatment::Outline;
+unsigned gInk = 0xFFFFFFFFu;  // Hud::setInk
+unsigned inked(unsigned argb) {
+    if (gInk == 0xFFFFFFFFu) return argb;
+    auto ch = [&](int s) { return (((argb >> s) & 0xFFu) * ((gInk >> s) & 0xFFu) / 0xFFu) << s; };
+    return ch(24) | ch(16) | ch(8) | ch(0);
+}
 }  // namespace
 
+void Hud::setInk(unsigned argb) { gInk = argb; }
+unsigned Hud::ink() { return gInk; }
 void Hud::setTreatment(HudTreatment t) { gTreatment = t; gLetters = t; }
 void Hud::setLetterTreatment(HudTreatment t) { gLetters = t; }
 HudTreatment Hud::letterTreatment() { return gLetters; }
@@ -68,6 +76,7 @@ HudTreatment Hud::treatment() { return gTreatment; }
 void Hud::letters(SDL_Renderer* r, const BitmapFont& font, TextureCache& tex, std::string_view s, int x, int y, unsigned argb,
                   unsigned outlineArgb) {
     using S = BitmapFont::Style;
+    argb = inked(argb);
     switch (gLetters) {
     case HudTreatment::None: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Plain); break;
     case HudTreatment::Shadow: font.draw(r, tex, s, x, y, argb, BitmapFont::Align::Left, S::Shadow); break;
@@ -87,6 +96,7 @@ void Hud::frame(SDL_Renderer* r, TextureCache& tex, int index, int x, int y, uns
     if (index < 0 || index >= static_cast<int>(sheet_.frames.size())) return;
     SDL_Texture* t = tex.get(sheet_.image);
     if (!t) return;
+    argb = inked(argb);  // here, not before the fallback above (it would multiply twice)
     const SpriteFrame& f = sheet_.frames[index];
     SDL_Rect src{f.x, f.y, f.w, f.h};
     SDL_Rect dst{x - static_cast<int>(f.ox), y - static_cast<int>(f.oy), f.w, f.h};
@@ -193,7 +203,9 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
     // queues the head at depth 0x50 and the " *%03d" text at 0x51 (confirmed; Demo 2.1's lives row at 0x005b26ee: 0x6d / 0x6e),
     // the higher one in front (inferred: NSMB's head frame 25 carries a teal brush stroke made to run under the digits).
     // Drawn last, that stroke covered the top half of "x 003" (Anthony, NSMB BlueBeach, Multiverse HUD).
-    frame(r, tex, kHeadFrame[c], 20, 22 + dy);
+    // A-139 (12-16, the "most authentic" pick): in a Game Boy ink (SML1's dark look) there is no head, only " *003", like
+    // real SML1's HUD, which shows no face. The ink tinted the head to a flat silhouette anyway.
+    if (gInk == 0xFFFFFFFFu) frame(r, tex, kHeadFrame[c], 20, 22 + dy);
     text(r, tex, " *" + digits(v.lives, 3), 20, 14 + dy, tick);
 
     // Coins — FUN_00480600(16, 28).

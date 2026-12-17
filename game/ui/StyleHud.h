@@ -39,9 +39,10 @@ public:
     // SDL_RENDER_DEVICE_RESET: the style's own HUD pictures are freed and load again when drawn.
     void forgetTextures();
     // Picks the art for a style. `roots` are the game data folders (newest first); `hudSuffixes` is the theme's "Hud"
-    // inheritance list (ResolvedTheme::suffixes("Hud")): Hud<suffix>.png is used when the style has it.
+    // inheritance list (ResolvedTheme::suffixes("Hud")): Hud<suffix>.png is used when the style has it. `tileSuffixes`
+    // (suffixes("Tile")) picks the Game Boy ink the stage is drawn in (A-139); empty = the style-wide ink.
     void configure(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style,
-                   const std::vector<std::string>& hudSuffixes = {});
+                   const std::vector<std::string>& hudSuffixes = {}, const std::vector<std::string>& tileSuffixes = {});
 
     // GameConfig "TextOutline": 0 Auto (the style's own treatment), 1 On (outline for every element), 2 Off (none).
     void setOutlineMode(int mode) { outlineMode_ = mode; }
@@ -144,6 +145,12 @@ private:
     // art (draw: hud().draw), so there a tinted style's white HUD on a light sky still needs it (A-139: SML1's cream sky).
     bool needsOutline(bool multiverseMode = false) const {
         return lightSky_ && !gameBoy_ && (multiverseMode || tint_ == 0xFFFFFFFF) && styleOutline_ < 0;
+    }
+    // A-139 (Anthony picked "the most authentic", 12-16): on a light sky, a style with a Game Boy ink (SML1) draws the HUD in
+    // that ink with no outline, like real Super Mario Land. Light-sky styles with no ink keep the white + 1 px dark outline.
+    bool darkInk(bool multiverseMode) const { return needsOutline(multiverseMode) && tint_ != 0xFFFFFFFF; }
+    HudTreatment lightSkyTreatment(bool multiverseMode) const {
+        return darkInk(multiverseMode) ? HudTreatment::None : HudTreatment::Outline;
     }
     bool gameBoy_ = false;     // a four-colour style: its HUD is dark ink already, an outline makes blobs of it
     bool hd_ = false;          // see hd()

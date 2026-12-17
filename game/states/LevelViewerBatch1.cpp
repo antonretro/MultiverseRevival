@@ -146,11 +146,23 @@ bool LevelViewer::climbVine() {
     if (b.regrab > 0) --b.regrab;
     if (b.vines.empty() || dyingTicks_ > 0 || frozenTicks_ > 0) { b.vine = -1; b.climbMoving = false; return false; }
     const float px = player_.x(), py = player_.y(), ph = player_.height();
+    // N-17: the climb never puts Mario inside a solid tile (a ? block a vine grew out of, a block a placed vine runs through).
+    // Mario's box at feet (x, feet) against solid tiles (one-way, hidden and empty tiles do not count).
+    const auto inSolid = [&](float x, float feet) {
+        const float hw = player_.halfWidth();
+        const int c0 = static_cast<int>(std::floor((x - hw) / T)), c1 = static_cast<int>(std::floor((x + hw - 0.01f) / T));
+        const int r0 = static_cast<int>(std::floor((feet - ph) / T)), r1 = static_cast<int>(std::floor((feet - 0.01f) / T));
+        for (int r = r0; r <= r1; ++r)
+            for (int c = c0; c <= c1; ++c)
+                if (collisionAt(c, r) == TileCollision::Solid) return true;
+        return false;
+    };
     if (b.vine < 0) {
         b.climbMoving = false;
         if (!input_.up || b.regrab > 0) return false;
         for (size_t i = 0; i < b.vines.size(); ++i)
-            if (b.vines[i].touches(px - player_.halfWidth(), py - ph, px + player_.halfWidth(), py)) {
+            if (b.vines[i].touches(px - player_.halfWidth(), py - ph, px + player_.halfWidth(), py) &&
+                !inSolid(b.vines[i].x(), py)) {  // the grab snaps him onto the vine's line: not into a block beside it
                 b.vine = static_cast<int>(i);
                 // Facing is set once, on the grab: toward the vine (state 0x22 entry, ControllableObject.c:3881-3889 [C]: +0xc0 =
                 // "left" when the vine is at or left of him), and Left / Right do not turn him while he climbs [C: no other write].
@@ -187,6 +199,20 @@ bool LevelViewer::climbVine() {
     // Top: feet stop at the vine's top so he can step or hop onto a platform there (ours; the original's top-of-vine rule
     // was not found in the decomp, so this stays as it was).
     ny = std::max(ny, v.top());
+    // N-17: climbing never enters a solid tile. Down onto a block (the ? block the vine grew from, or one a vine passes):
+    // he stops on its top and lets go there, standing on it. Up under a block: he stays where he is.
+    if (dy != 0 && inSolid(v.x(), ny)) {
+        if (dy > 0) {
+            const float onTop = std::floor(ny / T) * T;
+            player_.spawn(v.x(), inSolid(v.x(), onTop) ? py : onTop);
+            b.vine = -1;
+            b.regrab = 12;
+            b.climbMoving = false;
+            prevJumpHeld_ = input_.jump;
+            return false;
+        }
+        ny = py;
+    }
     if (ny > v.y()) {  // slid off the bottom
         b.vine = -1;
         b.regrab = 12;

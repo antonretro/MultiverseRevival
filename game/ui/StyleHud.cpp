@@ -2,6 +2,9 @@
 #include <algorithm>
 #include <filesystem>
 #include <map>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 #include <SDL.h>
 #include <SDL_image.h>
 #include "engine/assets/StyleCatalog.h"
@@ -53,14 +56,47 @@ bool iequalsPrefix(const std::string& name, std::string_view prefix) {
     return true;
 }
 
+// The ink the stage itself is drawn in (A-139, ours): of the theme's Tile<suffix>.png (the first suffix the style has),
+// the darker of its two most-used opaque colours. SML1 Overworld: the pale ground (207,154,159) and its dark maroon
+// edge (93,42,54) -> maroon, where gameBoyInk's first-found picture (FarBackgroundAirShip) gave navy. 0 = none found.
+unsigned themeInkScan(const std::string& dir, const std::vector<std::string>& tileSuffixes) {
+    for (const std::string& suffix : tileSuffixes) {
+        if (suffix.empty()) continue;
+        const fs::path p = fs::path(dir) / ("Tile" + suffix + ".png");
+        if (!vfs::exists(p)) continue;
+        SDL_Surface* raw = vfs::loadSurface(p);  // through the pack: on 3DS the sheet is only in MultiverseRevival.pak
+        if (!raw) continue;
+        SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0);
+        SDL_FreeSurface(raw);
+        if (!s) continue;
+        std::unordered_map<unsigned, int> count;
+        SDL_LockSurface(s);
+        for (int y = 0; y < s->h; ++y) {
+            const auto* row = reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(s->pixels) + y * s->pitch);
+            for (int x = 0; x < s->w; ++x)
+                if ((row[x] >> 24) >= 0x80) ++count[row[x] & 0xFFFFFF];
+        }
+        SDL_UnlockSurface(s);
+        SDL_FreeSurface(s);
+        if (count.size() < 2) return 0;
+        std::vector<std::pair<int, unsigned>> byUse;
+        for (const auto& [c, n] : count) byUse.emplace_back(n, c);
+        std::partial_sort(byUse.begin(), byUse.begin() + 2, byUse.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        auto lum = [](unsigned c) { return ((c >> 16) & 0xFF) * 3 + ((c >> 8) & 0xFF) * 6 + (c & 0xFF); };
+        const unsigned a = byUse[0].second, b = byUse[1].second;
+        return 0xFF000000u | (lum(a) <= lum(b) ? a : b);
+    }
+    return 0;
+}
+
 // Darkest colour of a 2-4 colour (Game Boy) picture in `dir`, or 0 when the style's art is not that kind.
 // Looks at the style's tile and background pictures (ours).
-unsigned gameBoyInk(const std::string& dir) {
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(dir, ec)) {
+unsigned gameBoyInkScan(const std::string& dir) {
+    for (const vfs::Entry& e : vfs::list(dir)) {  // pack and disk (3DS: the pack only)
+        if (e.is_directory()) continue;
         const std::string n = e.path().filename().string();
         if (e.path().extension() != ".png" || !(iequalsPrefix(n, "Tile") || iequalsPrefix(n, "FarBackground"))) continue;
-        SDL_Surface* raw = IMG_Load(e.path().string().c_str());
+        SDL_Surface* raw = vfs::loadSurface(e.path());
         if (!raw) continue;
         SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0);
         SDL_FreeSurface(raw);
@@ -86,6 +122,22 @@ unsigned gameBoyInk(const std::string& dir) {
         return 0xFF000000u | *std::min_element(colours.begin(), colours.end(), [&](unsigned a, unsigned b) { return lum(a) < lum(b); });
     }
     return 0;
+}
+
+// Both scans read every pixel of a sheet: once per style folder (and suffix list) is enough, not on every stage load.
+unsigned gameBoyInk(const std::string& dir) {
+    static std::map<std::string, unsigned> cache;
+    const auto it = cache.find(dir);
+    if (it != cache.end()) return it->second;
+    return cache[dir] = gameBoyInkScan(dir);
+}
+unsigned themeInk(const std::string& dir, const std::vector<std::string>& tileSuffixes) {
+    static std::map<std::string, unsigned> cache;
+    std::string key = dir;
+    for (const std::string& s : tileSuffixes) key += '|' + s;
+    const auto it = cache.find(key);
+    if (it != cache.end()) return it->second;
+    return cache[key] = themeInkScan(dir, tileSuffixes);
 }
 
 // Switches the global outline to what this HUD wants for the length of one draw call, then puts it back.
@@ -182,7 +234,7 @@ bool StyleHud::sheetHasOutline(const std::string& pngPath, const SpriteSheet& sh
 
 HudTreatment StyleHud::treatmentFor(bool multiverseMode) const {
     if (outlineMode_ == 1) return HudTreatment::Outline;   // Options > Text outline: On
-    if (needsOutline(multiverseMode)) return HudTreatment::Outline;  // white art on a light sky (also with Text outline Off, the default)
+    if (needsOutline(multiverseMode)) return lightSkyTreatment(multiverseMode);  // white art on a light sky (also with Text outline Off, the default)
     if (outlineMode_ == 2) return HudTreatment::None;      // Off
     if (gameBoy_ && styleOutline_ < 0) return HudTreatment::None;  // Game Boy ink: no outline, no shadow
     if (styleOutline_ >= 0) return static_cast<HudTreatment>(styleOutline_);  // the style's own setting (MvrHudText)
@@ -195,7 +247,7 @@ HudTreatment StyleHud::treatmentFor(bool multiverseMode) const {
 // that is None, so they never sit bare on a white cloud (SMAS). An explicit choice (Options, MvrHudText) applies to both.
 HudTreatment StyleHud::letterTreatment(bool multiverseMode) const {
     const HudTreatment pictures = treatmentFor(multiverseMode);
-    if (needsOutline(multiverseMode)) return HudTreatment::Outline;
+    if (needsOutline(multiverseMode)) return lightSkyTreatment(multiverseMode);
     if (outlineMode_ != 0 || styleOutline_ >= 0 || !baked_) return pictures;
     if (colouredOutline()) return HudTreatment::Outline;  // words outlined in the digits' own colour (letterOutline_, row 160)
     const HudTreatment game = multiverseMode ? HudTreatment::Outline : treatmentFor(look_);
@@ -229,7 +281,7 @@ void StyleHud::forgetTextures() {
 }
 
 void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style,
-                         const std::vector<std::string>& hudSuffixes) {
+                         const std::vector<std::string>& hudSuffixes, const std::vector<std::string>& tileSuffixes) {
     own_.reset();
     ownTex_.reset();
     baked_ = false;
@@ -330,7 +382,10 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
     if (!firstStyleDir.empty())
         if (const unsigned ink = gameBoyInk(firstStyleDir)) {
             gameBoy_ = own_ && style.rfind("Gameboy", 0) == 0;  // a Game Boy pack's own dark sheet
-            if (!own_) tint_ = ink;  // the shared white HUD in the style's ink; a pack's own sheet keeps its colours
+            if (!own_) {  // the shared white HUD in the style's ink; a pack's own sheet keeps its colours
+                const unsigned stage = themeInk(firstStyleDir, tileSuffixes);  // the ink this theme's stage is drawn in
+                tint_ = stage ? stage : ink;
+            }
         }
 }
 
@@ -425,8 +480,12 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
     // Mode::Multiverse draws the original layout, so Auto keeps its outline there.
     const TreatmentScope outline(treatmentFor(mode == Mode::Multiverse), letterTreatment(mode == Mode::Multiverse));
     if (mode == Mode::Multiverse || look_ == HudLook::Multiverse) {
-        // The original arrangement, in the style's own art (what the original game draws).
+        // The original arrangement, in the style's own art (what the original game draws). A-139 dark look: in the style's
+        // Game Boy ink on a light sky.
+        const unsigned savedInk = Hud::ink();
+        if (darkInk(true)) Hud::setInk(tint_);
         hud().draw(r, tex(), v, tick, Hud::Layout::Modern, screenW);
+        Hud::setInk(savedInk);
         return;
     }
     // Same safe area as Hud::draw.
@@ -493,8 +552,8 @@ void StyleHud::drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const 
         return;
     }
     // A banner picture has no outline of its own even when the digits do (baked_ looks at the digits and head).
-    const TreatmentScope outline(needsOutline() ? HudTreatment::Outline : treatmentFor(false),
-                                 needsOutline() ? HudTreatment::Outline : letterTreatment(false));
+    const TreatmentScope outline(needsOutline() ? lightSkyTreatment(false) : treatmentFor(false),
+                                 needsOutline() ? lightSkyTreatment(false) : letterTreatment(false));
     hud().drawBanner(r, tex(), b, cx, cy);
 }
 

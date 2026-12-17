@@ -699,7 +699,7 @@ void LevelViewer::setupLevel() {
     // style's HUDTextWidth pitch; Options > Display > HUD style picks the original arrangement or the real game's.
     if (hudLoaded_) {
         styleHud_.setShared(&hud_, hudTextures_.get());
-        styleHud_.configure(renderer_, roots, style, theme_.suffixes("Hud"));
+        styleHud_.configure(renderer_, roots, style, theme_.suffixes("Hud"), theme_.suffixes("Tile"));
     }
     // Music library (ours): the style picks the SoundFont a MIDI song plays through; the stage's own song, if any.
     laps.lap("hud");
@@ -1371,13 +1371,13 @@ int LevelViewer::shellHitOtherEnemies(float l, float top, float r, float bottom,
     return attackEnemies(l, top, r, bottom, hit::Shell, fromX, AttackLists::NoMain);
 }
 
-void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
+void LevelViewer::hitBlock(int tx, int ty, bool byShell, int hitterType) {
     hitFlashTx_ = tx; hitFlashTy_ = ty; hitFlashTicks_ = 12;  // hitbox overlay flash (cheap, always recorded)
     // A Solid 1027 cell: 2.1 wrote the Solid's piece over the tile (FUN_0051f430 pass 0x14), so a ? / brick / note block
     // under it is gone: hit like plain ground (nothing happens).
     if (solidCovers(tx, ty)) return;
     const uint16_t id = level_.tileAt(tx, ty);
-    if (noteKind(id) != NoteKind::None) { noteHit(tx, ty, -1); return; }  // Note / Music / Marimba block (NoteBlock.h)
+    if (noteKind(id) != NoteKind::None) { noteHit(tx, ty, -1, hitterType); return; }  // Note / Music / Marimba block (NoteBlock.h)
     const int index = ty * level_.widthTiles + tx;
     auto content = blockContents_.find(index);
     const bool hasItem = content != blockContents_.end();
@@ -4157,6 +4157,7 @@ void LevelViewer::followCamera(bool snap) {
         c.catchV = revival_.catchV;
         c.lookDir = revival_.lookDir;
         c.anchorY = revival_.anchorY;
+        c.velY = revival_.velY;
         c.lead = revival_.lead;
         {  // SMB3 family: Mario 3's vertical scroll (StageCamera::smb3Vertical); other styles keep following each landing height
             const std::string& st = styleName();
@@ -4333,11 +4334,11 @@ void LevelViewer::updateEnemies() {
                         if (switched) continue;
                         switched = true;
                     }
-                    hitBlock(tx, by, true);
+                    hitBlock(tx, by, true, e.type());
                     ++hit;
                 }
             } else if (isBlock(tx, ty)) {
-                hitBlock(tx, ty, true);
+                hitBlock(tx, ty, true, e.type());  // a shell's music block plays its enemy's instrument (N-5)
                 ++hit;
             }
             if (hit == 0) playSE("HitBlock");
@@ -5189,7 +5190,9 @@ void LevelViewer::tick() {
     struct CrateFlush { LevelViewer* v; ~CrateFlush() { v->flushCrateReleases(); } } crateFlush{this};
     restoreEntranceInput();  // the CommonEntrance walk-in hands the player's keys back (LevelViewerStages.cpp)
     if (inputLock_) input_ = {};  // the input gate (setInputLock): a transition / the intro card is up, no input reaches the stage
-    if (recorder_) recorder_->push_back(inputMask(input_));
+    // The clear-check replay records what the physics saw: Always run (N-25) adds Run (16), so another device replays it
+    // without the option. Not under the input gate, where the physics gets no Always run either (withAlwaysRun).
+    if (recorder_) recorder_->push_back(static_cast<uint8_t>(inputMask(input_) | (!inputLock_ && alwaysRunActive() ? 16 : 0)));
     // Press to talk: a fresh Up this tick, or a click / tap on the play screen while a talk prompt shows (requestTalk).
     talkPress_ = (input_.up && !talkUpPrev_) || talkTap_;
     talkHeld_ = input_.up || talkTap_;
@@ -5333,7 +5336,8 @@ void LevelViewer::tick() {
         // Frozen by an ice ball: no control, the body still falls (inferred).
         if (!tickSky() && !climbVine()) { // EnterSky / SkyIntro or hanging on a vine replaces the physics tick.
             player_.setSlippery(onIce() || onSlipperyCustomBlock());  // Ice 120 / a Custom Block with Friction < 1 under the feet
-            PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : input_);
+            // Options > Always run (N-25): the physics only, not the Run button's press; before abilityInput so NoAccel still wins.
+            PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : withAlwaysRun(input_));
             if (swallowJump_) in.jump = false;  // the press that closed a message box
             // Ground pound states 0xe / 0xf / 0x10 read no direction, jump or run (FUN_005dbfa0 / 005dc4a0 / 005dc560 [C]): vx stays 0.
             if (pounding_ || poundLandAge_ >= 0) in = PlayerInput{};
@@ -5341,6 +5345,23 @@ void LevelViewer::tick() {
             if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
             // Mega Mushroom: the blocks in this tick's path break first, so the wall never stops him (row 175).
             megaSmash(player_.vx() + (in.right ? 1.0f : in.left ? -1.0f : 0.0f), std::min(player_.vy(), 0.0f));
+            // Boss Bridge top (N-16): Demo 2.1's bridge box is x - 8 .. x - 8 + 16 * Length, y - 15 .. y (FUN_004da490: top =
+            // y - 16 + 1.0, DAT_00c32638 [C]), one pixel lower than the solid tile row we mark for it. Feet up to 1 px below the
+            // tile top over a bridge would clear the box in the original, so they are lifted onto the tile top here, and the
+            // tile physics then carries him over and lands him (79.5 px, Demo 2.1's highest running jump, reaches a bridge
+            // 80 px up, as in CandyNights 1-1's stairs). Walking keeps the tile top (no 1 px lip where a bridge meets ground).
+            {
+                const float py = player_.y(), hw = player_.halfWidth(), vx = player_.vx();
+                const float l = player_.x() - hw + std::min(vx, 0.0f) - 1.0f, r = player_.x() + hw + std::max(vx, 0.0f) + 1.0f;
+                for (const BossBridge& br : b2_.bridges) {
+                    if (br.length() < 1) continue;
+                    const float top = static_cast<float>(br.tileY() * T);
+                    if (py > top && py <= top + 1.0f && l < br.right() && r > br.left()) {
+                        player_.shift(0.0f, top - py);
+                        break;
+                    }
+                }
+            }
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             // Skid dust: the cadence stays [I]. Demo 2.1 (checked Beta 6): entering the skid state 6 plays "RunBreak" once when
             // vx > 2.0 (FUN_005d2b50 case 6, DAT_00c326e0) [C] and spawns no Dust there; the only per-tick "RunBreak" + Dust loop
@@ -5586,7 +5607,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
         if (player_.swimming() && !player_.onGround()) return pick("CarrySwim", "Swim");
         if (!player_.onGround()) return pick("CarryJump", player_.vy() < 0 ? "Jump" : "JumpDown");
         if (player_.crouching()) return pick("CarryCrouch", "Crouch");
-        if (std::fabs(player_.vx()) > 0.05f) return pick("CarryRun", playeranim::groundAnim(player_.vx(), input_.run, marioMinRun_));
+        if (std::fabs(player_.vx()) > 0.05f) return pick("CarryRun", playeranim::groundAnim(player_.vx(), input_.run || alwaysRunActive(), marioMinRun_));
         if (input_.up) return pick("CarryLookUp", "Idle");
         return pick("CarryIdle", "Idle");
     }
@@ -5603,7 +5624,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (player_.slopeSliding()) return look.animation("Slide") ? "Slide" : "Crouch";
     if (player_.crouching()) return "Crouch";
     if (player_.skidding()) return "Skid";
-    if (std::fabs(player_.vx()) > 0.05f) return playeranim::groundAnim(player_.vx(), input_.run, marioMinRun_);
+    if (std::fabs(player_.vx()) > 0.05f) return playeranim::groundAnim(player_.vx(), input_.run || alwaysRunActive(), marioMinRun_);
     return "Idle";
 }
 

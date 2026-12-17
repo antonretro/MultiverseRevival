@@ -446,6 +446,29 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(v.playerY() < hold, "Vine: Jump lets go with a hop");
         key(v, SDLK_UP, false);
 
+        // N-17: a vine running through a solid block. Climbing down stops on the block's top and lets go (he stands on it);
+        // climbing up from under it stops with his head under the block. Never inside it.
+        v.newLevel("batch1vine2");
+        v.addObject("EventObject", 6019, 120, 200);  // x 120, Length 3: y 160 .. 208
+        v.startPlaytest(120, 170);                    // in the air above the block, on the vine
+        v.setTileForTests(7, 11, 0x0E);               // a solid block at y 176 .. 192, on the vine (after the start: it rebuilds the tiles)
+        key(v, SDLK_UP, true);
+        play(v, 2);
+        key(v, SDLK_UP, false);
+        key(v, SDLK_DOWN, true);
+        play(v, 40);
+        key(v, SDLK_DOWN, false);
+        play(v, 20);
+        CHECK(std::fabs(v.playerY() - 176) < 0.6f, "Vine through a block: Down stops on the block's top (feet 176), not inside it");
+        v.startPlaytest(112, 208);
+        v.setTileForTests(7, 11, 0x0E);
+        play(v, 2);
+        key(v, SDLK_UP, true);
+        play(v, 60);
+        key(v, SDLK_UP, false);
+        std::printf("      vine through block: up test feet %.2f height %.2f\n", v.playerY(), v.playerHeight());
+        CHECK(v.playerY() - v.playerHeight() >= 192 - 0.01f, "Vine through a block: Up stops with the head under the block");
+
         // Checkpoint: touch it, die, come back at the flag.
         v.newLevel("batch1b");
         v.addObject("EventObject", 6018, 200, 200);  // x 200, feet 208
