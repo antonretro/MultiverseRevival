@@ -3735,6 +3735,13 @@ int main(int argc, char** argv) {
         CHECK(ed.propertyForTests(imported, "GenerateType") == "Buzzy Beetle" &&
               ed.propertyForTests(imported, "EnemyType").empty(), "Legacy generator exposes only its active selector");
         nlohmann::json variant = {{"Type", 6035}, {"GenerateType", 12}};
+        nlohmann::json cycle = {{"Type", 6035}, {"GenerateType", -1}};
+        bool complete = true;
+        for (int choice = 1; choice <= 58; ++choice) {
+            const auto label = ed.propertyForTests(cycle, "GenerateType", 1);
+            if (label.empty() || cycle["GenerateType"] != choice) complete = false;
+        }
+        CHECK(complete && ed.propertyForTests(cycle, "GenerateType", 1) == "None", "All 58 Object Generator choices cycle in original order");
         CHECK(ed.propertyForTests(variant, "GenerateType", 1) == "Winged Koopa" && variant["GenerateType"] == 13,
               "Object Generator offers the winged variant after Red Koopa");
         variant["GenerateType"] = 26;

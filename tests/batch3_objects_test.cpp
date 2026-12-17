@@ -1258,6 +1258,50 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(v.batch3().generators.size() == 1, "Generator: read from the level");
         CHECK(bills >= 1 && bills <= 2, "Generator: Bullet Bills appear and stay within MaxCount 2");
 
+        const auto generate = [&](int choice) {
+            v.newLevel("generated object");
+            put(v, "EventObject", {{"Type", 6035}, {"X", 200.0}, {"Y", 160.0}, {"GenerateType", choice}, {"MaxCount", 1}});
+            v.startPlaytest(60, 208);
+            v.tick();
+        };
+        generate(6);
+        CHECK(v.finalObjects().eggs.size() == 1, "Generated egg appears at the marker");
+        for (int i = 0; i < 50; ++i) v.tick();
+        CHECK(v.finalObjects().eggs.empty() && v.batch3().yoshis.size() == 1, "Generated egg hatches and its mount counts toward MaxCount");
+        generate(28);
+        CHECK(v.batch3().lightBlocks.size() == 1, "Generated Light Block uses the normal light list");
+        const int generatedItems[] = {2022, 2026, 2027, 2029, 2030, 2031, 2032, 2033, 2034, 2042, 2047, 2048, 2049};
+        for (int choice = 29; choice <= 41; ++choice) {
+            generate(choice);
+            CHECK(v.items().size() == 1 && v.items()[0].type() == generatedItems[choice - 29] &&
+                  v.items()[0].winged() == (choice == 41), "Generated power-up preserves item ID and wings");
+        }
+        generate(42);
+        CHECK(v.enemies().size() == 1 && v.enemies()[0].type() == 3026, "Generated Fire Piranha Plant");
+        generate(43);
+        CHECK(v.enemies().size() == 1 && v.enemies()[0].type() == 3020, "Generated Muncher");
+        generate(44);
+        CHECK(v.batch1().boomerangBros.size() == 1, "Generated Boomerang Bro");
+        generate(45);
+        CHECK(v.batch1().fireBros.size() == 1, "Generated Fire Bro");
+        generate(46);
+        CHECK(v.batch3().boos.size() == 1, "Generated Boo");
+        generate(47);
+        CHECK(v.batch3().fishBones.size() == 1, "Generated Fish Bone");
+        generate(48);
+        CHECK(v.batch3().montyMoles.size() == 1, "Generated Monty Mole");
+        generate(49);
+        CHECK(v.batch3().magikoopas.size() == 1, "Generated Magikoopa");
+        generate(51);
+        CHECK(v.batch3().bobombs.size() == 1 && v.batch3().bobombs[0].state() == Bobomb::State::Ignited, "Generated Bob-omb starts ignited");
+        generate(52);
+        CHECK(v.iceBrosForTests().size() == 1, "Generated Ice Bro");
+        for (int choice : {53, 54}) {
+            generate(choice);
+            CHECK(v.batch3().variants.size() == 1 && v.batch3().variants[0].type == (choice == 53 ? 3060 : 3074),
+                  "Generated Goombrat and Goombud use different walkers");
+        }
+
         v.newLevel("generated wings");
         put(v, "EventObject", {{"Type", 6035}, {"X", 100.0}, {"Y", 144.0}, {"GenerateType", 11}, {"MaxCount", 1}});
         put(v, "EventObject", {{"Type", 6035}, {"X", 300.0}, {"Y", 144.0}, {"GenerateType", 13}, {"MaxCount", 1}});

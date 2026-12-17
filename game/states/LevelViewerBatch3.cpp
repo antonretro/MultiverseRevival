@@ -1549,18 +1549,15 @@ void LevelViewer::updateBatch3() {
         }
         const int id = g.spawnId();
         Enemy::Kind kind;
-        // GenerateType items (table DAT_008773e0.. [C]): Mushroom / 1UP / Fire Flower / Star, Mega Mushroom 2018 and Blue Shell
-        // 2021 come out as Items, the kind the block items use (itemKindFor).
-        Item::Kind itemKind = Item::Kind::Mushroom;
-        const bool isItem = (id >= 2002 && id <= 2005) || id == 2018 || id == 2021;
+        const bool isItem = (id >= 2002 && id <= 2005) || id == 2018 || id == 2021 || g.objectChoice(29, 41);
         // 2023: the generator's coin (the original swaps 2001 for 0x7e7 at spawn, vf49 [C]); a loose coin that falls and is
         // picked up by touch (Item::placed) [I: its class was not traced].
         const bool isCoin = id == 2023;
         // Enemies that live in the batch lists, made here the way the level loader makes them (LevelViewerBatch1 / 3).
         const bool isBatch = id == 3007 || (id >= 3010 && id <= 3015) || id == 3022 || id == 3023 || id == 3025 ||
-                             id == 3008 || id == 3021 || id == 8002 || id == 6017 || id == 6020;
-        if (isItem) itemKind = itemKindFor(id);
-        else if (!isCoin && !isBatch && !enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
+                             id == 3008 || id == 3021 || id == 8002 || id == 6017 || id == 6020 || id == 2019 ||
+                             g.objectChoice(28, 28) || g.objectChoice(44, 49) || g.objectChoice(52, 54);
+        if (!isItem && !isCoin && !isBatch && !enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
         const int pos = g.params().position;
         if ((pos == 0 || pos == 3) && g.params().range != 1 && (g.x() < camL - 256 || g.x() > camR + 256)) continue;
         // Preserve the roll sequence and camera tracking on every tick. Only
@@ -1571,7 +1568,23 @@ void LevelViewer::updateBatch3() {
                 for (const Item& it : items_)
                     if (it.type() == id && it.state() != Item::State::Gone) ++alive;
             } else if (isBatch) {
+                const auto live = [](const auto& list) {
+                    return static_cast<int>(std::count_if(list.begin(), list.end(), [](const auto& e) { return !e.gone(); }));
+                };
                 switch (id) {
+                    case 2019: alive = static_cast<int>(fin_.eggs.size()) + live(b3_.yoshis); break;
+                    case 6041: alive = static_cast<int>(b3_.lightBlocks.size()); break;
+                    case 3029: alive = live(b1_.boomerangBros); break;
+                    case 3030: alive = live(b1_.fireBros); break;
+                    case 3033: alive = static_cast<int>(b3_.boos.size()); break;
+                    case 3034: alive = live(b3_.fishBones); break;
+                    case 3035: alive = live(b3_.montyMoles); break;
+                    case 3041: alive = live(b3_.magikoopas); break;
+                    case 3054: alive = live(iceBros_); break;
+                    case 3060: case 3074:
+                        for (const auto& v : b3_.variants)
+                            if (v.type == id && !v.gone()) ++alive;
+                        break;
                     case 3007: alive = static_cast<int>(b1_.podoboos.size()); break;
                     case 3010: alive = static_cast<int>(b1_.bloopers.size()); break;
                     case 3011: case 3012: case 3013: case 3014:
@@ -1579,7 +1592,10 @@ void LevelViewer::updateBatch3() {
                             if (fish.type() == id && !fish.gone()) ++alive;
                         break;
                     case 3015: alive = static_cast<int>(b1_.hammerBros.size()); break;
-                    case 3022: alive = static_cast<int>(b3_.bobombs.size()); break;
+                    case 3022:
+                        for (const auto& bomb : b3_.bobombs)
+                            if (bomb.state() != Bobomb::State::Dead) ++alive;
+                        break;
                     case 3023: alive = static_cast<int>(b1_.sledgeBros.size()); break;
                     case 3008: alive = static_cast<int>(b2_.bowsers.size()); break;
                     case 3021: alive = static_cast<int>(b2_.chomps.size()); break;
@@ -1606,8 +1622,11 @@ void LevelViewer::updateBatch3() {
         g.place(camL, camT, camR, camB, stageW, rollA, rollB);
         if (!spawn) continue;
         if (isItem) {
+            // Evaluate style compatibility only when a spawn succeeds.
+            const Item::Kind itemKind = itemKindFor(id);
             items_.emplace_back(itemKind, static_cast<int>(g.spawnX() / 16.0f), static_cast<int>(g.spawnY() / 16.0f) + 1);  // [guess] emerges at the spot
             items_.back().setType(id);
+            items_.back().setWinged(id == 2049);
             playSE("ItemPop");
             continue;
         }
@@ -1619,6 +1638,16 @@ void LevelViewer::updateBatch3() {
             const float sx = g.spawnX(), sy = g.spawnY();
             const unsigned seed = static_cast<unsigned>(objRand());
             switch (id) {
+                case 2019: spawnYoshiEgg(static_cast<int>(std::floor(sx / T)), static_cast<int>(std::floor(sy / T)) + 1); break;
+                case 6041: b3_.lightBlocks.emplace_back(sx, sy); break;
+                case 3029: b1_.boomerangBros.emplace_back(sx, sy, 3029 + seed); b1_.boomerangBros.back().setLevelBottom(stageH); break;
+                case 3030: b1_.fireBros.emplace_back(sx, sy, 3030 + seed); b1_.fireBros.back().setLevelBottom(stageH); break;
+                case 3033: b3_.boos.emplace_back(sx, sy); break;
+                case 3034: b3_.fishBones.emplace_back(sx, sy); break;
+                case 3035: b3_.montyMoles.emplace_back(sx, sy, false); break;
+                case 3041: b3_.magikoopas.emplace_back(sx, sy); break;
+                case 3054: iceBros_.emplace_back(sx, sy, seed); iceBros_.back().setLevelBottom(stageH); break;
+                case 3060: case 3074: b3_.variants.emplace_back(id, sx, sy); break;
                 case 3007: b1_.podoboos.emplace_back(sx, sy, player_.classicPack(), seed); break;
                 case 3010: b1_.bloopers.emplace_back(sx, sy); b1_.bloopers.back().setLevelBottom(stageH); break;
                 case 3011: case 3012: case 3013: case 3014: {
@@ -1632,7 +1661,7 @@ void LevelViewer::updateBatch3() {
                     break;
                 }
                 case 3015: b1_.hammerBros.emplace_back(sx, sy, 3015 + seed); b1_.hammerBros.back().setLevelBottom(stageH); break;
-                case 3022: b3_.bobombs.emplace_back(sx, sy, false); break;
+                case 3022: b3_.bobombs.emplace_back(sx, sy, g.objectChoice(51, 51)); break;
                 case 3023: b1_.sledgeBros.emplace_back(sx, sy, 3023 + seed); b1_.sledgeBros.back().setLevelBottom(stageH); break;
                 case 3008:  // Bowser with the loader's defaults (no fire, no hammers, no power-up, RealType 8)
                     b2_.bowsers.emplace_back(sx, sy, false, false, false, 8, player_.classicPack(), seed);

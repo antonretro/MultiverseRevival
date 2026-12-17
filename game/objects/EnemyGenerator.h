@@ -3,7 +3,7 @@
 
 namespace mvr {
 
-// 6012 Enemy Generator: an invisible event that spawns an enemy every so often. It is not in either palette, but 38 levels
+// 6012 Enemy Generator: an invisible event that spawns an enemy every so often. At least 38 levels
 // (8 in the demo, 18 in v5.22 and more in v7.8) use it.
 // Original: EnemyGenerator (EventFactory 0x177c = 6012) ctor @ 0x00598a40, properties vf2 @ 0x00598b50, spawn step vf49
 // @ 0x00598e40, editor box vf40 @ 0x00599530 (v5.22). Status: confirmed unless marked.
@@ -49,14 +49,15 @@ public:
         // Demo 2.1 Object Generator 6035 extends the older 6012 table.
         // Original editor choices: docs/data/editor_enums.txt, table 0x896f28.
         if (source_ == Source::Object) {
-            switch (p_.generateType) {
-                case 13: case 55: return 3002;
-                case 27: return 6017;
-                case 50: return 3043;
-                case 56: return 3004;
-                case 57: return 3017;
-                case 58: return 3018;
-            }
+            // Match editor names to the same item and enemy IDs used by placed objects.
+            // 51 shares Bob-omb's ID and supplies the Ignited flag at spawn.
+            static constexpr int extended[] = {
+                6017, 6041, 2022, 2026, 2027, 2029, 2030, 2031, 2032, 2033, 2034, 2042, 2047, 2048, 2049,
+                3026, 3020, 3029, 3030, 3033, 3034, 3035, 3041, 3043, 3022, 3054, 3060, 3074, 3002, 3004, 3017, 3018
+            };
+            static_assert(sizeof(extended) / sizeof(*extended) == 58 - 27 + 1);
+            if (p_.generateType >= 27 && p_.generateType <= 58) return extended[p_.generateType - 27];
+            if (p_.generateType == 13) return 3002;
         }
         static constexpr int kTable[] = {-1,   2002, 2003, 2004, 2005, 2018, 2019, 8002, 2021, 2023, 3001, 3002, 3004, 0,
                                          3017, 3018, 3007, 3008, 3010, 3011, 3012, 3015, 3021, 3022, 3023, 3025, 6020};
