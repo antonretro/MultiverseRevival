@@ -219,11 +219,22 @@ void GamePad::init(const std::string& mappingFile) {
         else SDL_Log("GamePad: %d mappings from %s", n, mappingFile.c_str());
     }
     // Pads present at start-up also arrive as SDL_CONTROLLERDEVICEADDED; opening them here too is harmless.
+    // N-16: every joystick present at start-up goes into the log (their CONTROLLERDEVICEADDED comes after this and is
+    // skipped as already open), so a bug-report log / logcat shows whether a pad was seen, mapped and opened.
     for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-        if (!SDL_IsGameController(i)) continue;
+        const char* name = SDL_JoystickNameForIndex(i);
+        char guid[33] = {};
+        SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), guid, sizeof guid);
+        if (!SDL_IsGameController(i)) {
+            SDL_Log("GamePad: start-up joystick %d: %s, GUID %s, controller mapping: NO (its buttons are not read)", i, name ? name : "?", guid);
+            continue;
+        }
         const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
         if (std::any_of(pads_.begin(), pads_.end(), [&](const Pad& p) { return p.id == id; })) continue;
-        if (SDL_GameController* c = SDL_GameControllerOpen(i)) pads_.push_back({c, id});
+        SDL_GameController* c = SDL_GameControllerOpen(i);
+        SDL_Log("GamePad: start-up joystick %d: %s, GUID %s, controller mapping: yes, open: %s", i, name ? name : "?", guid,
+                c ? "ok" : SDL_GetError());
+        if (c) pads_.push_back({c, id});
     }
 }
 
@@ -308,6 +319,17 @@ bool GamePad::handleEvent(const SDL_Event& e, std::vector<PadEvent>& out) {
         }
         case SDL_CONTROLLERDEVICEREMAPPED:
             return true;
+        case SDL_JOYDEVICEADDED: {
+            // N-16 (TV box): every joystick SDL sees, with whether it has a controller mapping. One without a mapping never
+            // becomes a pad here (no SDL_CONTROLLERDEVICEADDED), so its buttons do nothing: this line shows that case in logcat
+            // (Android, tag SDL/APP) and in the bug report's log ring.
+            char guid[33] = {};
+            SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(e.jdevice.which), guid, sizeof guid);
+            const char* name = SDL_JoystickNameForIndex(e.jdevice.which);
+            SDL_Log("GamePad: joystick added: %s, GUID %s, controller mapping: %s", name ? name : "?", guid,
+                    SDL_IsGameController(e.jdevice.which) ? "yes" : "NO (its buttons are not read)");
+            return false;  // not consumed: the controller event for it (if mapped) follows
+        }
         default:
             return false;
     }

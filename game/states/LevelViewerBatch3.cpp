@@ -1714,9 +1714,24 @@ void LevelViewer::updateBatch3() {
     }
 
     // Light Blocks (6041).
-    for (LightBlock& lb : b3_.lightBlocks) {
-        lb.tick(stageGravity_, stageH);
-        lb.tickLight(static_cast<int64_t>(playClock_));  // 2.1's stage frame counter (+0x36c), from 0 each run
+    // N-15: they fall like crates (Demo 2.1 factory case 0x1799 gives them the Crate's physics flags [C]): they land on solid
+    // and one-way tiles and stack on each other and on crates (LightBlock::tick / settleOn).
+    {
+        const auto lbSolid = [&](int tx, int ty) {
+            const TileCollision c = collisionAt(tx, ty);
+            return c == TileCollision::Solid || c == TileCollision::SemiSolid;
+        };
+        auto& lbs = b3_.lightBlocks;
+        for (size_t i = 0; i < lbs.size(); ++i) {
+            LightBlock& lb = lbs[i];
+            const float prevY = lb.y();
+            lb.tick(stageGravity_, stageH, lbSolid);
+            for (size_t j = 0; j < lbs.size(); ++j)
+                if (j != i) lb.settleOn(prevY, lbs[j].x() - 8.0f, lbs[j].y() - 16.0f, lbs[j].x() + 8.0f, lbs[j].y());
+            for (const StageGizmo& g : b3_.gizmos)
+                if (StageGizmo::isCrate(g)) lb.settleOn(prevY, g.left(), g.top(), g.right(), g.bottom());
+            lb.tickLight(static_cast<int64_t>(playClock_));  // 2.1's stage frame counter (+0x36c), from 0 each run
+        }
     }
 
     // Cannons (6024) and Cannon Balls (3037).
@@ -1996,8 +2011,9 @@ void LevelViewer::updateBatch3() {
                 if (c.crateHp >= c.magnetHp) continue;
                 c.magnetHeld = false;
             }
+            const float prevY = c.y;
             c.tickCrate(stageGravity_, stageH, crateSolid, objectInWater(c.x + c.width() * 0.5f, c.y + c.height() * 0.5f), floatRand());
-            c.settleOnCrates(gz);
+            c.settleOnCrates(gz, prevY);
         }
         moveCrateContents();  // what a crate holds rides with it (no tick of its own)
         tickCrateWaits();
@@ -3131,8 +3147,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                 const int w = std::max(1, gz.wTiles), h = std::max(1, gz.hTiles);
                 for (int row = 0; row < h; ++row)
                     for (int col = 0; col < w; ++col) {
-                        const int rowPart = row == 0 ? 0 : row == h - 1 ? 32 : 16;
-                        const int colPart = col == 0 ? 0 : col == w - 1 ? 2 : 1;
+                        // The last row / column is tested first: a 1-tall crate is drawn with the bottom pieces and a 1-wide
+                        // one with the right pieces (Demo 2.1 draw-queue dumps, crate sweep 12-16: Switch_Gutter, wechicles,
+                        // Hoppos 1-tall -> src row 32; Zapzoo 1-wide -> src column 2) [T].
+                        const int rowPart = row == h - 1 ? 32 : row == 0 ? 0 : 16;
+                        const int colPart = col == w - 1 ? 2 : col == 0 ? 0 : 1;
                         piece(base + rowPart + colPart, gz.x + col * 16.0f, gz.y + row * 16.0f);
                     }
                 if (kind == 1)  // the stem: bottom-centre at (X, Y - 44) for a 3 x 3 crate, i.e. 4 px into the top row

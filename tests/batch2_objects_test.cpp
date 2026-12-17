@@ -444,6 +444,78 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 1000 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears 600 ticks later");
 
+        // N-16: Demo 2.1's bridge box top is y - 15 (FUN_004da490 [C]), a pixel lower than its tile row: feet half a pixel
+        // into the bridge's row still get onto it (CandyNights 1-1's stairs: a 79.5 px jump onto a bridge 80 px up). A plain
+        // tile at the same height stays a wall.
+        v.newLevel("b2bridgetop");
+        put(v, "EventObject", {{"Type", 6005}, {"X", 216.0}, {"Y", 144.0}, {"Length", 2}, {"Chain", false}});  // x 208 .. 240, top 128
+        v.startPlaytest(203, 128.5f);
+        key(v, SDLK_RIGHT, true);
+        play(v, 30);
+        key(v, SDLK_RIGHT, false);
+        std::printf("      bridge top: feet (%.2f, %.2f)\n", v.playerX(), v.playerY());
+        CHECK(std::fabs(v.playerY() - 128) < 0.01f && v.playerX() > 208, "Bridge: feet 0.5 px below its top still get onto it (box top y - 15)");
+        v.newLevel("b2tiletop");
+        v.startPlaytest(203, 128.5f);
+        v.setTileForTests(13, 8, 0x0E);  // after the start (it rebuilds the tiles)
+        v.setTileForTests(14, 8, 0x0E);
+        key(v, SDLK_RIGHT, true);
+        play(v, 12);
+        key(v, SDLK_RIGHT, false);
+        CHECK(v.playerY() > 129, "...a solid tile at the same height is still a wall");
+
+        // N-16, CandyNights 1-1's stairs: floor top y 208, a Boss Bridge foot 80 px up (top 128), as in the level. Full running
+        // jumps from the floor, the jump pressed at every pixel of a 160 px run-up window: the highest feet reached and whether
+        // any lands on the bridge. Apex above 128 (feet < 128) would land on the tile alone; the decomp box (top + 1) catches
+        // an apex in 128..129.
+        {
+            float bestApex = 1e9f;
+            int landed = 0, tries = 0;
+            for (int jumpAt = 0; jumpAt < 160; jumpAt += 2) {
+                v.newLevel("b2stairs");
+                put(v, "EventObject", {{"Type", 6005}, {"X", 488.0}, {"Y", 144.0}, {"Length", 2}, {"Chain", false}});  // x 480 .. 512
+                v.startPlaytest(40, 208);
+                for (int c = 0; c < 40; ++c) v.setTileForTests(c, 13, 0x0E);  // the floor, row 13 (top 208), after the start
+                key(v, SDLK_x, true);
+                key(v, SDLK_RIGHT, true);
+                bool jumped = false, onBridge = false;
+                float apex = 1e9f;
+                for (int t = 0; t < 400 && !onBridge; ++t) {
+                    if (!jumped && v.playerX() >= 260 + jumpAt) { key(v, SDLK_z, true); jumped = true; }
+                    play(v, 1);
+                    if (jumped) apex = std::min(apex, v.playerY());
+                    if (jumped && std::fabs(v.playerY() - 128) < 0.01f && v.playerX() > 480 && v.playerX() < 512) onBridge = true;
+                    if (jumped && v.playerY() >= 208 && v.playerX() > 300 + jumpAt) break;  // back on the floor
+                }
+                key(v, SDLK_z, false);
+                key(v, SDLK_RIGHT, false);
+                key(v, SDLK_x, false);
+                ++tries;
+                if (onBridge) ++landed;
+                bestApex = std::min(bestApex, apex);
+            }
+            std::printf("      stairs jump: best apex feet %.2f (floor 208 -> %.2f px up), %d of %d run-ups land on the 80 px bridge\n",
+                        bestApex, 208 - bestApex, landed, tries);
+            CHECK(landed > 0, "N-16: a full running jump lands on a Boss Bridge 80 px up (CandyNights 1-1 stairs)");
+        }
+
+        // N-25 Always run: holding only Right (a TV remote's d-pad), Mario reaches running speed; off, he stays at walking speed.
+        {
+            float top[2] = {0, 0};
+            for (int on = 0; on < 2; ++on) {
+                v.newLevel("b2alwaysrun");
+                v.setAlwaysRun(on == 1);
+                v.startPlaytest(40, 208);
+                for (int c = 0; c < 60; ++c) v.setTileForTests(c, 13, 0x0E);  // a long floor (row 13, top 208), after the start
+                key(v, SDLK_RIGHT, true);
+                for (int t = 0; t < 150; ++t) { play(v, 1); top[on] = std::max(top[on], v.playerVx()); }
+                key(v, SDLK_RIGHT, false);
+            }
+            v.setAlwaysRun(false);
+            std::printf("      always run: top speed off %.2f, on %.2f px/tick\n", top[0], top[1]);
+            CHECK(top[1] > top[0] + 0.5f, "N-25: Always run reaches running speed with only Right held");
+        }
+
         // Goal Post: the bar scores by height, then the remaining time turns into points (50 a unit, a unit a tick, decomp
         // GameStateHitGoalPost::vfunction4), then the stage ends.
         v.newLevel("b2post");

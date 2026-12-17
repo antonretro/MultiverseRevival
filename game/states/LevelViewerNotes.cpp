@@ -20,6 +20,8 @@ void LevelViewer::spawnNotes() {
         NoteTuner t;
         t.x = static_cast<float>(o.value("X", 0.0));
         t.y = static_cast<float>(o.value("Y", 0.0));
+        if (auto oc = o.find("Octave"); oc != o.end() && oc->is_string())  // 2.1's one Tuner property (NoteBlock.h) [C]
+            parseTunerOctaves(oc->get<std::string>(), notes_.octaves);
         for (const char* key : {"Instrument", "Name", "Program"}) {
             auto p = o.find(key);
             if (p == o.end()) continue;
@@ -32,17 +34,27 @@ void LevelViewer::spawnNotes() {
     }
 }
 
-// One hit on a note / music / marimba block. dir: -1 from below, 0 from the side, +1 landed on.
-void LevelViewer::noteHit(int tx, int ty, int dir) {
+// One hit on a note / music / marimba block. dir: -1 from below, 0 from the side, +1 landed on. hitterType: the map type of
+// what hit it (the player = 7001; a shell its enemy's type), which picks the instrument as in 2.1 (NoteBlock.h, N-5).
+void LevelViewer::noteHit(int tx, int ty, int dir, int hitterType) {
     const NoteKind kind = noteKind(level_.tileAt(tx, ty));
     if (kind == NoteKind::None) return;
     int program = 0, key = 0;
     if (kind == NoteKind::Note) {
         playSE("HitBlock");  // FUN_0058cc60: tile 4 plays only this (confirmed)
     } else {
-        program = kind == NoteKind::Marimba ? note::kMarimba : tunedProgram(notes_.tuners, tx * T + T / 2.0f);
-        key = noteKey(level_.heightTiles, ty, player_.big());
-        if (!scenery_) Audio::get().playNote(program, key, note::kLength * 1000 / 60, note::kVelocity);  // silent behind the title (setScenery; playNote ignores the SE mute)
+        // Instrument: ours first (Marimba Block, a Tuner "Instrument"), else the hitter's program (2.1) [C].
+        const int tuned = kind == NoteKind::Marimba ? note::kMarimba : tunedProgram(notes_.tuners, tx * T + T / 2.0f);
+        program = tuned >= 0 ? tuned : hitterProgram(hitterType);
+        // Octave: the stage's Tuner "Octave" entry for this program, else 4 small / 2 big (+0x7c of the hitter: only the
+        // player is ever big; a shell is "small") [C].
+        const bool big = hitterType == kPlayerHitterType && player_.big();
+        key = noteKeyAt(level_.heightTiles, ty, tunedOctave(notes_.octaves, program, big ? 2 : 4));
+        // A program 2.1 has no entry for (-1) sends to channel -1, which BASS refuses: no sound [I]. Velocity: 2.1 uses the
+        // music-block stream's byte (+0x50, value not found) and scales the font by the music volume; ours 100 and the
+        // MUSIC volume (playNote) [O / C].
+        if (!scenery_ && program >= 0)
+            Audio::get().playNote(program, key, note::kLength * 1000 / 60, note::kVelocity);  // silent behind the title (setScenery; playNote ignores the SE mute)
     }
     ++notes_.hits;
     if (notes_.log.size() < 256) notes_.log.push_back({kind, tx, ty, key, program, dir});

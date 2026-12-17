@@ -91,6 +91,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kSE, O::kTabAudio, "VOLUME"},
         {O::kPauseMusic, O::kTabAudio, "PAUSE"},
         {O::kControls, O::kTabControls, "INPUT"},
+        {O::kAlwaysRun, O::kTabControls, "INPUT"},  // N-25: a TV remote has no Run button
         {O::kSpinJumpKey, O::kTabControls, "CONTROLLER HELPER"},  // Demo 2.1 MarioConfig "Controller Helper" group
         {O::kAirSpinKey, O::kTabControls, "CONTROLLER HELPER"},
         {O::kShowInputs, O::kTabControls, "CONTROLLER HELPER"},
@@ -215,6 +216,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kObjectShadow] = "Object shadow";
     labels_[kPackFiles] = "Open .mvrpack files with Multiverse Revival";
     labels_[kPackFilesOff] = "Stop opening .mvrpack files";
+    labels_[kAlwaysRun] = "Always run";
 }
 
 OptionsScreen::Kind OptionsScreen::kind(int item) {
@@ -293,6 +295,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kFullscreen: return c.fullscreen ? "On" : "Off";
 #endif
     case kSkipIntro: return c.skipStageIntro ? "On" : "Off";
+    case kAlwaysRun: return c.runsAlways() ? "On" : "Off";
     case kHdTextures: return c.hdTextures ? "On" : "Off";
     case kReduceMotion: return c.reduceMotion ? "On" : "Off";
     case kHelper: return c.helperTips ? "On" : "Off";
@@ -493,6 +496,7 @@ void OptionsScreen::resetItem(int item) {
     case kFullscreen: config.fullscreen = d.fullscreen; break;
 #endif
     case kSkipIntro: config.skipStageIntro = d.skipStageIntro; break;
+    case kAlwaysRun: config.alwaysRun = d.alwaysRun; break;  // back to automatic (-1)
     case kHdTextures: config.hdTextures = d.hdTextures; break;
     case kReduceMotion: config.reduceMotion = d.reduceMotion; break;
     case kHelper: config.helperTips = d.helperTips; break;
@@ -570,6 +574,7 @@ std::string OptionsScreen::description(int item) const {
                                       : "Original: exactly 416x240, like the original game.";
 #endif
     case kSkipIntro: return "Starts stages straight away, without the title card (Demo 2.1 \"SkipStageIntro\").";
+    case kAlwaysRun: return "Mario runs without holding Run, so full running jumps work on a TV remote. On by itself on a TV box with no controller; your choice here is kept. The Run button still throws fireballs and carries.";
     case kHdTextures: return "Uses sharper @2x pictures where a style has them.";
     case kPanWarps: return "Off: after a door, pipe or warp the view is at the new spot at once. On: the view slides over from where you were.";
     case kShowHitboxes: return "Draws the collision boxes of Mario, enemies, items and objects, the blocks a head bump would hit and a flash on the block that was hit." + std::string(PadPrompts::active ? "" : " F3 toggles it in a stage.");
@@ -704,6 +709,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kFullscreen: config.fullscreen = !config.fullscreen; break;
 #endif
         case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
+        case kAlwaysRun: config.alwaysRun = config.runsAlways() ? 0 : 1; break;  // a hand choice: saved, never overridden
         case kHdTextures: config.hdTextures = !config.hdTextures; break;
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
         case kMenuAnim: config.menuAnimations = !config.menuAnimations; break;

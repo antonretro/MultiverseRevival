@@ -330,6 +330,13 @@ public:
     // 1 "Style default" reads the style's ThemeSettings "ForceRoughMovement" (theme +0x138, reader _global.c:336920 [C];
     // the 2.1 SMB file says false).
     void setRoughMovement(int mode) { roughMode_ = mode; }
+    // Options > Controls > Always run (ours, N-25): the movement physics sees Run held. Only the physics: the Run button's own
+    // jobs (fireballs on its press, carrying) still need the button.
+    void setAlwaysRun(bool on) { alwaysRun_ = on; }
+    bool alwaysRun() const { return alwaysRun_; }
+    // The input with Always run applied (Run reads held); abilityInput runs after it, so a NoAccel level still turns Run off.
+    PlayerInput withAlwaysRun(PlayerInput in) const { if (alwaysRun_ && !inputLock_) in.run = true; return in; }
+    bool alwaysRunActive() const;  // Always run reaches the physics (on, and the stage has no NoAccel card)
     bool roughMovement() const { return roughMode_ == 2 || (roughMode_ == 1 && themeSettings_.rawValue("ForceRoughMovement", false)); }
     // GameConfig "LimitSpriteCount" (Demo 2.1 +0xcc): 2 = at most 196 sprites (0xc4), over it hazards / gizmos / items /
     // enemies / projectiles / pipes flicker by chance while playing (engine/render/TextureCache.h beginSpriteFrame).
@@ -1160,6 +1167,7 @@ private:
     int spinJumpKeyType_ = 0, airSpinKeyType_ = 0;  // Options > Spin-jump key / Mid-air spin key (Demo 2.1)
     bool simpleTitle_ = true;                        // Options > Simple title text (Demo 2.1)
     int roughMode_ = 1;   // Options > Rough movement: 0 off, 1 style default, 2 on (Demo 2.1 RoughMovement)
+    bool alwaysRun_ = false;  // Options > Always run (N-25)
     int limitMode_ = 1;   // Options > Limit sprite count, the same three (Demo 2.1 LimitSpriteCount)
     int shadowMode_ = 1;  // Options > Object shadow, the same three (Demo 2.1 ObjectShadow)
     std::string fullTitle_;
@@ -1437,7 +1445,9 @@ private:
     void tickDeathGhosts();
     void drawDeathGhosts(int cx, int cy);
     void poundCrates(float l, float t, float r, float b);  // message 0x48 (ground pound) to the crates in this box
-    void hitBlock(int tx, int ty, bool byShell = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
+    // byShell: a sliding shell's side hit (breaks bricks at any Mario size). hitterType: the map type of what hit it (picks a
+    // Music Block's instrument, N-5; 7001 = the player, and the default where the caller does not know).
+    void hitBlock(int tx, int ty, bool byShell = false, int hitterType = 7001);
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
     bool pressOnOff();  // swaps every 178/179 and 182/183 tile when the switch is idle; false if busy
     void updateOnOff();  // busy timer and the 6062 button landing check
@@ -1740,7 +1750,7 @@ private:
     NoteState notes_;
     void spawnNotes();
     void updateNotes();                         // after updateBatch2: landing bounce and side bumps
-    void noteHit(int tx, int ty, int dir);
+    void noteHit(int tx, int ty, int dir, int hitterType = 7001);
     void bounceEnemies();  // enemies standing on a note block hop (LevelViewerNotes.cpp)      // dir: -1 from below, 0 side, +1 landed on
 public:
     const NoteState& notes() const { return notes_; }

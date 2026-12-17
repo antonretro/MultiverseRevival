@@ -938,6 +938,16 @@ void AppContext::applyLogo() {
     credits.setLogo(png);
 }
 
+void AppContext::refreshAlwaysRun() {
+    // Untouched (alwaysRun -1), Always run is on for a TV box with no pad: its remote has no Run button (N-25).
+#ifdef __ANDROID__
+    config.autoAlwaysRun = SDL_IsAndroidTV() == SDL_TRUE && pads.count() == 0;
+#else
+    config.autoAlwaysRun = false;
+#endif
+    viewer.setAlwaysRun(config.runsAlways());
+}
+
 void AppContext::applyWindow() {
     mvr::screenLayout().uiPercent = config.uiScalePercent;  // Options > UI size (%): HUD / pixel menus
     mvr::kit::setUiPercent(config.uiScalePercent);           // ...and the kit menus, live while the slider moves
@@ -980,6 +990,7 @@ void AppContext::applyWindow() {
     viewer.setShowInputs(config.showInputs, config.showInputsType, config.showInputsPosition);  // Options > Controls > Show inputs (Demo 2.1)
     viewer.setSpinKeyTypes(config.spinJumpKeyType, config.airSpinKeyType);  // Options > Controls > Spin-jump / Mid-air spin key (Demo 2.1)
     viewer.setRoughMovement(config.roughMovement);  // Options > Video > Rough movement (Demo 2.1)
+    refreshAlwaysRun();  // Options > Controls > Always run (N-25)
     viewer.setLimitSprites(config.limitSpriteCount);  // Options > Video > Limit sprite count (Demo 2.1)
     viewer.setObjectShadow(config.objectShadow);      // Options > Video > Object shadow (Demo 2.1)
     viewer.setWindowTitle(config.simpleTitleText, "Multiverse Revival " MVR_VERSION);  // Options > Video > Simple title text (Demo 2.1)

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mvr {
@@ -69,6 +70,17 @@ inline bool isRedNote(uint16_t tile) { return tile == 168 || (tile >= 169 && til
 
 // MIDI key of a hit (C): octave * 12 + (levelHeightTiles - ty - 3), octave 4 for small Mario, 2 for big (I).
 int noteKey(int levelHeightTiles, int ty, bool big);
+int noteKeyAt(int levelHeightTiles, int ty, int octave);  // same, with the octave given (a Tuner's "Octave" entry)
+
+// N-5 (12-16): the INSTRUMENT is the hitter's: FUN_0058cc60 @0058cd92 calls FUN_005578b0(hitter+0x34), the hitter's object
+// type, and plays that General MIDI program on the MIDI channel of the same number (BASS_MIDI_StreamEvent(chan = program,
+// MIDI_EVENT_PROGRAM, program); the stream has 128 channels, FUN_0060b7d0 BASS_MIDI_StreamCreate(0x80, ...)) [C]. Mario, Luigi,
+// the Toads and Peach (7001-7006, read from Demo 2.1's Mario object at run time) are 114, Steel Drums. -1 = a type the
+// table does not list: 2.1 sends its note to channel -1, which BASS refuses, so it is silent [C table, I silence].
+constexpr int kPlayerHitterType = 7001;
+int hitterProgram(int objectType);
+// A program whose channel is the 10th of its 16 (9, 25, 41, ...) is a GM drum channel in BASSMIDI: it plays the drum kit.
+inline bool drumChannel(int program) { return program >= 0 && program % 16 == 9; }
 
 // General MIDI programs by the Tuner's names (C list). -1 when the text is not one (case is ignored; a plain number
 // 0..127 is taken as the program).
@@ -77,10 +89,18 @@ const char* programName(int program);  // "" outside 0..127
 
 struct NoteTuner {
     float x = 0, y = 0;
-    int program = 0;
+    int program = -1;  // ours (MVR-only "Instrument" / "Name" / "Program"); -1 = none, the hitter's instrument plays
 };
 
-// The program a Music Block at world x uses: the nearest Tuner at or left of it (+ half a tile), else Piano 1 (O).
+// The program a Music Block at world x is forced to by OUR Tuner instrument: the nearest Tuner at or left of it (+ half
+// a tile) that has one, else -1 (the hitter's instrument, as in 2.1) (O; no archive level uses it).
 int tunedProgram(const std::vector<NoteTuner>& tuners, float blockX);
+
+// Demo 2.1's Tuner (MusicBlockTuner 0x17ad) has ONE property, "Octave" (FUN_004ffbf0), a string like "1|1,127|1": pairs
+// "program|octave" split at ',' then '|'; a pair of exactly two parts sets the stage's octave for that program
+// (FUN_004ffd60, map at the stage + 0x13c), for EVERY music block in the stage, wherever the Tuner stands. A hit looks the
+// hitter's program up there; not found or -1 -> 4 small / 2 big [C]. Later pairs and Tuners overwrite earlier ones [I].
+void parseTunerOctaves(const std::string& text, std::vector<std::pair<int, int>>& programOctave);
+int tunedOctave(const std::vector<std::pair<int, int>>& programOctave, int program, int fallback);
 
 }  // namespace mvr
