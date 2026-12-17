@@ -96,6 +96,22 @@ static void generator() {
     CHECK(idOf(9) == 2023 && idOf(10) == 3001 && idOf(19) == 3011 && idOf(20) == 3012 && idOf(25) == 3025 && idOf(26) == 6020,
           "Generator: GenerateType 9 coin 2023, 10 Goomba, 19 / 20 Cheep Cheeps, 25 Dry Bone, 26 P-Switch");
     CHECK(idOf(13) == 0 && idOf(27) == 0, "Generator: entry 13 (not an id) and past the table make nothing");
+    auto checkObject = [](int gt, int id, float x, float y) {
+        EnemyGenerator::Params p;
+        p.generateType = gt;
+        EnemyGenerator object(x, y, p, EnemyGenerator::Source::Object);
+        object.place(0, 256, 416, 496, 1024, 0, 0);
+        return object.spawnId() == id && object.tick(0, 0) && object.spawnX() == x + 8 && object.spawnY() == y + 16;
+    };
+    CHECK(checkObject(50, 3043, 336, 320) && checkObject(14, 3017, 352, 320),
+          "Shell Whacker Demo: both generated enemies appear at the original feet coordinates");
+    CHECK(checkObject(11, 3002, 88, 448), "Turtle demo: fixed Object Generator uses the unsnapped marker plus the feet offset");
+    EnemyGenerator::Params legacy;
+    legacy.generateType = 14;
+    EnemyGenerator beetle(352, 320, legacy);
+    beetle.place(0, 256, 416, 496, 1024, 0, 0);
+    CHECK(idOf(50) == 0 && beetle.spawnX() == 352 && beetle.spawnY() == 320,
+          "Legacy 6012 retains its own table and feet coordinates");
     r.position = 1;
     EnemyGenerator top(0, 0, r);
     top.place(100, 16, 516, 240, 3000, 10, 0);

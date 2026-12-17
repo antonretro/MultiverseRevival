@@ -560,7 +560,7 @@ void LevelViewer::spawnBatch3() {
                     p.maxCount = num(o, "MaxCount", 3);
                     p.range = num(o, "Range", 0);
                     p.position = num(o, "GeneratePosition", 0);
-                    b3_.generators.emplace_back(x, y, p);
+                    b3_.generators.emplace_back(x, y, p, type == 6035 ? EnemyGenerator::Source::Object : EnemyGenerator::Source::Enemy);
                     break;
                 }
                 case 6004: {

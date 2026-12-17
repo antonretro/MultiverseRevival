@@ -30,11 +30,16 @@ public:
     struct Params {
         int enemyType = -1, generateType = -1, interval = 1, chance = 100, maxCount = 3, range = 0, position = 0;
     };
-    EnemyGenerator(float x, float y, const Params& p) : x_(x), y_(y), p_(p) {}
+    enum class Source { Enemy, Object };
+    EnemyGenerator(float x, float y, const Params& p, Source source = Source::Enemy)
+        : x_(x), y_(y), p_(p), object_(source == Source::Object) {}
 
     // The id it makes: 3000 + EnemyType, else the GenerateType table, else 0 (nothing).
     int spawnId() const {
         if (p_.enemyType != -1) return 3000 + p_.enemyType;
+        // Demo 2.1 Object Generator 6035 extends the older 6012 table.
+        // Shell Whacker Demo generates Enemy frame 168 (Galoomba) at the type 50 marker.
+        if (object_ && p_.generateType == 50) return 3043;
         static constexpr int kTable[] = {-1,   2002, 2003, 2004, 2005, 2018, 2019, 8002, 2021, 2023, 3001, 3002, 3004, 0,
                                          3017, 3018, 3007, 3008, 3010, 3011, 3012, 3015, 3021, 3022, 3023, 3025, 6020};
         constexpr int n = static_cast<int>(sizeof(kTable) / sizeof(kTable[0]));
@@ -61,6 +66,16 @@ public:
             case 2: sx_ = camR + 32.0f; sy_ = camT + 48.0f + static_cast<float>(rollB % std::max(1, static_cast<int>(camB - camT) - 48)); break;
             default: sx_ = x_; sy_ = y_; break;
         }
+        // Fixed 6035 walker coordinates mark the top left, while Enemy takes feet.
+        // Demo 2.1 first draws: turtle (88,448) -> (96,464), Shell Whacker
+        // (352,320) -> (360,336) and (336,320) -> (344,336).
+        if (object_ && p_.position == 0 && p_.range == 0) {
+            const int id = spawnId();
+            if (id == 3001 || id == 3002 || id == 3004 || id == 3017 || id == 3018 || id == 3043) {
+                sx_ += 8;
+                sy_ += 16;
+            }
+        }
     }
     float spawnX() const { return sx_; }
     float spawnY() const { return sy_; }
@@ -74,6 +89,7 @@ private:
     Params p_;
     int age_ = 0;
     bool finished_ = false;
+    bool object_ = false;
 };
 
 }  // namespace mvr
