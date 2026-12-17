@@ -1901,8 +1901,11 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
                          "Bob-omb", "Sledge Bro", "Dry Bones", "P-Switch"},
                         {-1, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}};
             if (type == 6035) {
-                spawn.options.push_back("Galoomba");
-                spawn.values.push_back(50);
+                spawn.options.insert(spawn.options.begin() + 12, "Winged Koopa");
+                spawn.values.insert(spawn.values.begin() + 12, 13);
+                spawn.options.insert(spawn.options.end(), {"Spring", "Galoomba", "Moving green shell", "Moving red shell",
+                                                           "Moving Buzzy shell", "Moving Spiny shell"});
+                spawn.values.insert(spawn.values.end(), {27, 50, 55, 56, 57, 58});
             }
             add(std::move(spawn));
         }

@@ -35,14 +35,29 @@ public:
         : x_(x), y_(y), p_(p), source_(source) {}
     bool fireShooter() const { return source_ == Source::Fire; }
     void finish() { finished_ = true; }
+    bool objectChoice(int first, int last) const {
+        return source_ == Source::Object && p_.enemyType == -1 &&
+               p_.generateType >= first && p_.generateType <= last;
+    }
+    bool wingedKoopa() const { return objectChoice(13, 13); }
+    bool movingShell() const { return objectChoice(55, 58); }
 
     // The id it makes: 3000 + EnemyType, else the GenerateType table, else 0 (nothing).
     int spawnId() const {
         if (fireShooter()) return 4002;
         if (p_.enemyType != -1) return 3000 + p_.enemyType;
         // Demo 2.1 Object Generator 6035 extends the older 6012 table.
-        // Shell Whacker Demo generates Enemy frame 168 (Galoomba) at the type 50 marker.
-        if (source_ == Source::Object && p_.generateType == 50) return 3043;
+        // Original editor choices: docs/data/editor_enums.txt, table 0x896f28.
+        if (source_ == Source::Object) {
+            switch (p_.generateType) {
+                case 13: case 55: return 3002;
+                case 27: return 6017;
+                case 50: return 3043;
+                case 56: return 3004;
+                case 57: return 3017;
+                case 58: return 3018;
+            }
+        }
         static constexpr int kTable[] = {-1,   2002, 2003, 2004, 2005, 2018, 2019, 8002, 2021, 2023, 3001, 3002, 3004, 0,
                                          3017, 3018, 3007, 3008, 3010, 3011, 3012, 3015, 3021, 3022, 3023, 3025, 6020};
         constexpr int n = static_cast<int>(sizeof(kTable) / sizeof(kTable[0]));

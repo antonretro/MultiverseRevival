@@ -3734,6 +3734,16 @@ int main(int argc, char** argv) {
         nlohmann::json imported = {{"Type", 6012}, {"EnemyType", -1}, {"GenerateType", 14}};
         CHECK(ed.propertyForTests(imported, "GenerateType") == "Buzzy Beetle" &&
               ed.propertyForTests(imported, "EnemyType").empty(), "Legacy generator exposes only its active selector");
+        nlohmann::json variant = {{"Type", 6035}, {"GenerateType", 12}};
+        CHECK(ed.propertyForTests(variant, "GenerateType", 1) == "Winged Koopa" && variant["GenerateType"] == 13,
+              "Object Generator offers the winged variant after Red Koopa");
+        variant["GenerateType"] = 26;
+        CHECK(ed.propertyForTests(variant, "GenerateType", 1) == "Spring" && variant["GenerateType"] == 27,
+              "Object Generator offers Spring after P-Switch");
+        variant["GenerateType"] = 56;
+        CHECK(ed.propertyForTests(variant, "GenerateType") == "Moving red shell" &&
+              ed.propertyForTests(variant, "GenerateType", 1) == "Moving Buzzy shell" && variant["GenerateType"] == 57,
+              "Both moving shell markers from the turtle demo keep their original codes");
         nlohmann::json snow = {{"Type", 6046}};
         CHECK(ed.propertyForTests(snow, "Width") == "10" && ed.propertyForTests(snow, "Height", 1) == "17",
               "Snow controls edit the actual weather area dimensions");

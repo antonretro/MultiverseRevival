@@ -1258,6 +1258,30 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(v.batch3().generators.size() == 1, "Generator: read from the level");
         CHECK(bills >= 1 && bills <= 2, "Generator: Bullet Bills appear and stay within MaxCount 2");
 
+        v.newLevel("generated wings");
+        put(v, "EventObject", {{"Type", 6035}, {"X", 100.0}, {"Y", 144.0}, {"GenerateType", 11}, {"MaxCount", 1}});
+        put(v, "EventObject", {{"Type", 6035}, {"X", 300.0}, {"Y", 144.0}, {"GenerateType", 13}, {"MaxCount", 1}});
+        v.startPlaytest(60, 208);
+        v.tick();
+        CHECK(v.enemies().size() == 2 && !v.enemies()[0].winged() && v.enemies()[1].winged(),
+              "Winged Koopa spawns even with one regular Koopa in the level");
+        for (int choice : {55, 56, 57, 58}) {
+            v.newLevel("generated shell");
+            put(v, "EventObject", {{"Type", 6035}, {"X", 200.0}, {"Y", 160.0}, {"GenerateType", choice}});
+            v.startPlaytest(60, 208);
+            v.tick();
+            constexpr int ids[] = {3002, 3004, 3017, 3018};
+            CHECK(v.enemies().size() == 1 && v.enemies()[0].type() == ids[choice - 55] &&
+                  v.enemies()[0].state() == Enemy::State::ShellSliding && v.enemies()[0].vx() < 0,
+                  "Generated shell has the requested type and slides toward the player");
+        }
+        v.newLevel("generated spring");
+        put(v, "EventObject", {{"Type", 6035}, {"X", 200.0}, {"Y", 160.0}, {"GenerateType", 27}});
+        v.startPlaytest(60, 208);
+        for (int t = 0; t < 72; ++t) v.tick();
+        CHECK(v.batch2().springs.size() == 1 && v.beatCollision(12, 10) == TileCollision::Solid,
+              "A generated spring is solid and later spawn attempts do not stack copies");
+
         v.newLevel("fire shooter");
         put(v, "EventObject", {{"Type", 6004}, {"X", 200.0}, {"Y", 160.0}});
         v.startPlaytest(60, 208);

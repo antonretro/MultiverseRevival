@@ -1558,7 +1558,7 @@ void LevelViewer::updateBatch3() {
         const bool isCoin = id == 2023;
         // Enemies that live in the batch lists, made here the way the level loader makes them (LevelViewerBatch1 / 3).
         const bool isBatch = id == 3007 || (id >= 3010 && id <= 3015) || id == 3022 || id == 3023 || id == 3025 ||
-                             id == 3008 || id == 3021 || id == 8002 || id == 6020;  // + Bowser, Chain Chomp, Cloud, P-Switch
+                             id == 3008 || id == 3021 || id == 8002 || id == 6017 || id == 6020;
         if (isItem) itemKind = itemKindFor(id);
         else if (!isCoin && !isBatch && !enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
         const int pos = g.params().position;
@@ -1584,12 +1584,20 @@ void LevelViewer::updateBatch3() {
                     case 3008: alive = static_cast<int>(b2_.bowsers.size()); break;
                     case 3021: alive = static_cast<int>(b2_.chomps.size()); break;
                     case 8002: alive = static_cast<int>(b1_.clouds.size()); break;
+                    case 6017:
+                        for (const auto& s : b2_.springs)
+                            if (s.kind() == Spring::Kind::Spring) ++alive;
+                        break;
                     case 6020: alive = static_cast<int>(pSwitches_.size()); break;
                     default: alive = static_cast<int>(b1_.dryBones.size()); break;  // 3025
                 }
             } else {
-                for (const Enemy& e : enemies_)
-                    if (e.type() == id && e.state() != Enemy::State::Gone) ++alive;
+                for (const Enemy& e : enemies_) {
+                    if (e.type() != id || e.state() == Enemy::State::Gone) continue;
+                    if (g.wingedKoopa() && !e.winged()) continue;
+                    if (g.movingShell() && !e.isShell()) continue;
+                    ++alive;
+                }
             }
             return alive;
         };
@@ -1635,6 +1643,19 @@ void LevelViewer::updateBatch3() {
                     b2_.chomps.back().setLevelBottom(stageH);
                     break;
                 case 8002: b1_.clouds.emplace_back(sx, sy); break;           // Lakitu's Cloud (a vehicle)
+                case 6017: {
+                    // A fixed spring persists. Never stack copies or replace an
+                    // occupied tile when the generator fires again.
+                    const int tx = static_cast<int>(std::floor(sx / T)), ty = static_cast<int>(std::floor(sy / T));
+                    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ||
+                        collisionAt(tx, ty) != TileCollision::None) break;
+                    const float x = tx * T + T * 0.5f, y = static_cast<float>((ty + 1) * T);
+                    if (std::fabs(px - x) < T * 0.5f + player_.halfWidth() &&
+                        player_.y() > y - T && player_.y() - player_.height() < y) break;
+                    b2_.springs.emplace_back(Spring::Kind::Spring, x, y, false);
+                    setStructureSolid(tx, ty, true);
+                    break;
+                }
                 case 6020: pSwitches_.push_back(PSwitchInfo::at(sx, sy)); break;  // a P-Switch
                 default: b1_.dryBones.emplace_back(sx, sy); b1_.dryBones.back().setLevelBottom(stageH); break;  // 3025
             }
@@ -1645,6 +1666,9 @@ void LevelViewer::updateBatch3() {
         enemies_.back().setType(id);
         enemies_.back().setLevelBottom(stageH);
         enemies_.back().activate(px);
+        if (g.wingedKoopa()) enemies_.back().setWinged(true);
+        // A moving shell starts sliding toward the player, without a thrown shell's upward impulse.
+        if (g.movingShell()) enemies_.back().kick(px < g.spawnX() ? g.spawnX() + 1 : g.spawnX() - 1);
     }
 
     // Loop Flags (6015) and Loop Handlers (6014).
