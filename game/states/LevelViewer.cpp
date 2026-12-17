@@ -3721,7 +3721,7 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
         const SpriteSheet* sheet = objectSheet(p);
         if (!sheet) { r.sheets.push_back({p, {}, false}); continue; }
         themedTexture(p, sheet);
-        r.sheets.push_back({p, themedImages_[p], true});
+        r.sheets.push_back({p, themedImages_[p], true, textures_->findThemed(p, theme_.suffixes(p), sheet->image)});
     }
     r.hdTextures = textures_->hdCount();
     return r;

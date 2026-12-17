@@ -244,7 +244,8 @@ public:
     int itemCostumeAt(int tx, int ty) const;  // the costume a placed item gives: ours (MVRCostume), 2801+N -> N, else -1
     std::vector<std::string> themeNames() const;  // the open style's themes (ThemeDefinition, or the legacy list)
     // What the open theme found on disk (theme sweep, tests/theme_sweep.cpp).
-    struct SheetReport { std::string prefix; TextureCache::Found found; bool sheetLoaded = false; };
+    // anyFolder: what the lookup gave before N-30 (any folder's theme picture first), for the sweep's before/after list.
+    struct SheetReport { std::string prefix; TextureCache::Found found; bool sheetLoaded = false; TextureCache::Found anyFolder; };
     struct ThemeReport {
         std::string style, theme, bgColorName;
         bool known = false, legacy = false, bgColorKnown = false;
