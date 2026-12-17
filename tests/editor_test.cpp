@@ -924,6 +924,20 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(viewer.levelData()["Enemy"].size() == enemiesBefore + 1, "A Goomba dropped on empty air is placed as before");
             viewer.levelData()["Enemy"].erase(viewer.levelData()["Enemy"].size() - 1);
             viewer.objectsChanged();
+            // a Goomba dropped into solid ground (two used blocks, not containers) stands on top of it
+            viewer.editTile(gx, by, 5);
+            viewer.editTile(gx, by - 1, 5);
+            ed.findButton("pal:3001", x, y);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(gx * 16 + 8), sy(by * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(gx * 16 + 8), sy(by * 16 + 8)));
+            CHECK(viewer.levelData()["Enemy"].size() == enemiesBefore + 1 &&
+                      viewer.levelData()["Enemy"].back().value("Y", 0.0) == (by - 1) * 16,
+                  "A Goomba dropped on solid ground stands on top of it, not buried");
+            viewer.levelData()["Enemy"].erase(viewer.levelData()["Enemy"].size() - 1);
+            viewer.objectsChanged();
+            viewer.editTile(gx, by - 1, 0);
             viewer.editTile(gx, by, 0);
         } else {
             CHECK(false, "the palette has the Goomba (pal:3001)");

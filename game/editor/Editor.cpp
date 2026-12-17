@@ -8,6 +8,7 @@
 #include "game/profile/Profile.h"
 #include "game/editor/EditorLook.h"
 #include "game/render/PipeArt.h"
+#include "game/physics/TileCollision.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -1361,7 +1362,13 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     }
     const std::string group = groupName(g);
     const int placeType = current_.type == kFallingLiftType ? 6003 : current_.type;  // #106: the Falling Lift tile is a Lift...
-    viewer_.addObject(group, placeType, wx, wy);
+    double placeY = wy;
+    if (g == ObjectGroup::Enemy) {  // dropped into solid ground: stands on top of it instead of being buried
+        int up = ty;
+        while (up >= 0 && tileCollision(viewer_.level().tileAt(tx, up)) == TileCollision::Solid) --up;
+        if (up >= 0) placeY -= (ty - up) * T;
+    }
+    viewer_.addObject(group, placeType, wx, placeY);
     json& list = viewer_.levelData()[group];
     defaultsFor(placeType, list.back());
     if (!tpl.empty()) list.back()["TemplateID"] = tpl;
