@@ -404,7 +404,7 @@ void StyleHud::piece(SDL_Renderer* r, int frame, int x, int y, unsigned argb) co
     hud().frame(r, tex(), frame, x, y, mul(argb, tint_));
 }
 
-bool StyleHud::reserveBoxCenter(Mode mode, int screenW, int& cx, int& cy) const {
+bool StyleHud::reserveBoxCenter(Mode mode, int screenW, int& cx, int& cy, int* bottom) const {
     if (!shared_) return false;
     const bool multiverse = mode == Mode::Multiverse || look_ == HudLook::Multiverse;
     if (!multiverse && look_ != HudLook::SMW) return false;  // only these two draw the box (draw / drawSMW)
@@ -426,6 +426,7 @@ bool StyleHud::reserveBoxCenter(Mode mode, int screenW, int& cx, int& cy) const 
     frameCenter(f, x, y, cx, cy);
     cx += ix;
     cy += iy;
+    if (bottom) *bottom = cy + (f.h + 1) / 2;
     return true;
 }
 

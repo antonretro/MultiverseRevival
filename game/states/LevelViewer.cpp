@@ -6235,16 +6235,21 @@ void LevelViewer::renderHud() {
         }
         hv.showReserve = hasAbility(ability::ItemBox);  // the item box (card 0x20)
         styleHud_.setSky(hudSky_);  // also for the banners below (A-139: the colour behind the HUD)
-        if (!hideHud_) styleHud_.draw(renderer_, hv,static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW);
+        const auto hudMode = perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse;
+        if (!hideHud_) styleHud_.draw(renderer_, hv, static_cast<int>(tick_), hudMode, s.uiW);
+        // SMW draws the empty box even without the card. Multiverse draws it only with the card.
+        const bool boxVisible = hudMode == StyleHud::Mode::PerGame && styleHud_.look() == HudLook::SMW;
+        int bx = s.uiW / 2, by = 26 + s.hudInsetY(), reserveBottom = 0;
+        if (!hideHud_ && (boxVisible || hv.showReserve))
+            styleHud_.reserveBoxCenter(hudMode, s.uiW, bx, by, &reserveBottom);
         if (!hideHud_ && hv.showReserve && reserveItem_ >= 0) {  // the stored item, centred both ways in the box the HUD drew (ours)
             SDL_Texture* itex = nullptr;
             SDL_Rect isrc{};
             if (computeIconFrame(reserveItem_, itex, isrc) && itex) {
                 // StyleHud::reserveBoxCenter: the box picture's own middle, safe-area inset included. A look with no box keeps
                 // the old spot (W/2, 26: the middle of the shared 28x28 box at bottom 40), moved by the inset.
-                int bx = s.uiW / 2, by = 26 + (screenLayout().uiW == s.uiW ? screenLayout().hudInsetY() : 0);
-                styleHud_.reserveBoxCenter(perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW, bx, by);
                 const SDL_Rect idst{bx - isrc.w / 2, by - isrc.h / 2, isrc.w, isrc.h};
+                reserveBottom = std::max(reserveBottom, idst.y + idst.h);
                 drawUiPicture(renderer_, itex, &isrc, &idst, false);  // rect scaled if the sheet is stored smaller (row 41)
             }
         }
@@ -6264,7 +6269,11 @@ void LevelViewer::renderHud() {
         if (!ccList.empty() || ccNotMetTicks_ > 0) {
             kit::loadFonts(renderer_);
             const kit::Canvas cv = kit::begin(renderer_);
-            if (!hideHud_ && goal_ == Goal::None) clearui::drawHud(renderer_, ccList, cc_, clearLive(), cv.w / 2, 26);
+            if (!hideHud_ && goal_ == Goal::None) {
+                // The HUD follows world zoom, while kit uses the menu scale.
+                const float top = std::max(26.0f, std::ceil((reserveBottom + 3) * s.uiScale / cv.scale));
+                clearui::drawHud(renderer_, ccList, cc_, clearLive(), cv.w / 2, top);
+            }
             if (ccNotMetTicks_ > 0)
                 clearui::drawNotMet(renderer_, ccNotMetText_, cv.w / 2, cv.h * 0.4f, std::min(1.0f, ccNotMetTicks_ / 20.0f));
             kit::end(renderer_);

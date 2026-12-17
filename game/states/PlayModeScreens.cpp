@@ -120,12 +120,16 @@ float openP(float openAt) { return anim::openProgress(anim::now() - openAt); }
 // The glass window: scrim, shell, header strip with the icon and title (a tag chip on the right), optional footer strip.
 // Returns true when the open animation put the window on a layer (the caller ends it with paneEnd).
 bool paneBegin(SDL_Renderer* r, kit::Layer& layer, float openAt, const Frame& f, Icon icon, std::string_view title,
-               std::string_view tag, float footH) {
+               std::string_view tag, float footH, bool adventureHeader = false) {
     const kit::Look& lk = kit::look();
     kit::scrim(r, 0.4f * anim::kOut.at(anim::reduceMotion() ? 1.0f : std::clamp((anim::now() - openAt) / anim::tMove, 0.0f, 1.0f)));
     const bool layered = openP(openAt) < 1 && layer.begin(r);
     kit::window(r, f.win);
     kit::roundFill(r, {f.win.x, f.win.y, f.win.w, f.head.h + kit::windowR()}, kit::windowR(), lk.panelAlt);
+    if (adventureHeader) {
+        kit::stripedHeader(r, f.head, lk.accent, kit::windowR());
+        kit::fill(r, {f.head.x, f.head.b() - 2.0f, f.head.w, 2.0f}, kit::mix(lk.accent, kit::argb(0x000000), 0.55f));
+    }
     if (footH > 0) kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::windowR(), f.win.w, footH + kit::windowR()}, kit::windowR(), lk.panelAlt);
     kit::fill(r, footH > 0 ? f.body : kit::FRect{f.body.x, f.body.y, f.body.w, std::max(0.0f, f.body.h - kit::windowR())}, lk.window);  // keep the rounded bottom corners (#82)
     const float px1 = 1.0f / kit::canvas().scale;
@@ -133,11 +137,17 @@ bool paneBegin(SDL_Renderer* r, kit::Layer& layer, float openAt, const Frame& f,
     if (footH > 0) kit::fill(r, {f.win.x, f.body.b(), f.win.w, px1}, lk.border);
     float x = f.win.x + kEdge;
     if (f.back && f.compact) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact Back
-    kit::icon(r, icon, x + kit::kHeaderTitleIcon / 2, f.head.cy(), kit::kHeaderTitleIcon, lk.accent, true);
+    kit::icon(r, icon, x + kit::kHeaderTitleIcon / 2, f.head.cy(), kit::kHeaderTitleIcon,
+              adventureHeader ? kit::argb(0xFFFFFF) : lk.accent, true);
     x += kit::kHeaderTitleIcon + 10.0f / 3;
     const float tagW = tag.empty() || f.compact ? 0.0f : chipW(tag, false);
-    kit::textMid(r, kit::fit(title, kit::kHeaderTitle, f.win.r() - kEdge - tagW - 8 - x, kit::Weight::Heavy), x, f.head.y, f.head.h, kit::kHeaderTitle,
-                 lk.text, kit::Align::Left, kit::Weight::Heavy);
+    const float titleW = f.win.r() - kEdge - tagW - 8 - x;
+    if (adventureHeader)
+        kit::displayText(r, kit::fit(title, kit::kHeaderTitle, titleW, kit::Weight::Display), x, f.head.y, f.head.h,
+                         kit::kHeaderTitle, kit::Align::Left, kit::argb(0xFFFFFF));
+    else
+        kit::textMid(r, kit::fit(title, kit::kHeaderTitle, titleW, kit::Weight::Heavy), x, f.head.y, f.head.h,
+                     kit::kHeaderTitle, lk.text, kit::Align::Left, kit::Weight::Heavy);
     if (tagW > 0) kit::chip(r, f.win.r() - kEdge - tagW, f.head.cy() - 5, tag);
     return layered;
 }
@@ -446,7 +456,7 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const std::string unit = maker_ ? (n == 1 ? " stage" : " stages") : (n == 1 ? " pack" : " packs");
     const bool layered = paneBegin(r, layer_, openAt_, s.f, online_ ? Icon::Cloud : maker_ ? Icon::Pencil : Icon::Flag,
                                    online_ ? "Find a Stage Pack" : maker_ ? "Edit pack: " + makerName_ : std::string("Select Stage Pack"),
-                                   n > 0 ? std::to_string(n) + unit : std::string(), 28);
+                                   n > 0 ? std::to_string(n) + unit : std::string(), 28, true);
 
     if (n == 0 && maker_) {  // Edit pack with no stages left
         const float cy = s.f.body.cy();
@@ -1353,7 +1363,7 @@ void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Look& lk = kit::look();
     const CHL c = chLayout(cv);
     const int focus = menu_.focus();
-    const bool layered = paneBegin(r, layer_, openAt_, c.f, Icon::Trophy, "Challenge", "Local only", 28);
+    const bool layered = paneBegin(r, layer_, openAt_, c.f, Icon::Trophy, "Challenge", "Local only", 28, true);
 
     // ---- setup panel
     kit::panel(r, c.setup);

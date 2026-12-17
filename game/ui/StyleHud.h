@@ -68,7 +68,8 @@ public:
     // the stored item is drawn centred in it. False when the look shows no reserve box. Before this the item was drawn at
     // a fixed (W/2, 26) with no inset and no regard for the box picture's own size / anchor: 4 px high at 2 % inset
     // (touching the box's top, Beta 6 "Construct SMW-NSMBWII 1-1"), off in the SMW look (box at y 36).
-    bool reserveBoxCenter(Mode mode, int screenW, int& cx, int& cy) const;
+    // Optional exclusive lower edge for overlays drawn beneath the box.
+    bool reserveBoxCenter(Mode mode, int screenW, int& cx, int& cy, int* bottom = nullptr) const;
     // The middle of a frame drawn with its anchor at (x, y) (Hud::frame: top-left = anchor - Offset). Public for the test.
     static void frameCenter(const SpriteFrame& f, int x, int y, int& cx, int& cy) {
         cx = x - static_cast<int>(f.ox) + f.w / 2;

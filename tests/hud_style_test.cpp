@@ -188,7 +188,9 @@ int main(int argc, char** argv) {
             }
             {  // the reserve item is centred on the box picture this mode draws (Multiverse always has the box)
                 int bx = -1, by = -1;
-                const bool box = hud.reserveBoxCenter(mode, kW, bx, by);
+                int bottom = -1;
+                const bool box = hud.reserveBoxCenter(mode, kW, bx, by, &bottom);
+                CHECK(box ? bottom > by && bottom < 90 : bottom == -1, tag + " reserve box clearance for goal counters");
                 if (mode == StyleHud::Mode::Multiverse || hud.look() == HudLook::SMW)
                     CHECK(box && bx > kW / 2 - 4 && bx < kW / 2 + 4 && by > 8 && by < 60,
                           tag + (m == 0 ? "Per game" : "Multiverse") + " reserve box centre at the top middle (" + std::to_string(bx) + ", " + std::to_string(by) + ")");
