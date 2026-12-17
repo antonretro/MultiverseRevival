@@ -644,6 +644,9 @@ TextureCache::Found TextureCache::findThemedUncached(const std::string& base, co
         if (in(tier, base + sep + "Overworld")) return {base + sep + "Overworld", -1, static_cast<int>(t)};
         if (!plain.empty() && in(tier, plain)) return {plain, -2, static_cast<int>(t)};
     }
+    // N-30: no fitting folder has any picture (SMWE: its Enemy.sprite sits beside EnemySnow / Castle / GhostHouse only, its
+    // Overworld comes from SMW with another table): a picture with odd frames beats an invisible enemy, so the old answer.
+    if (fits) return findThemedUncached(base, suffixes, plain, sep, {});
     return {};
 }
 

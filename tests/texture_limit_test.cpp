@@ -233,6 +233,9 @@ int main() {
               "frame table: a folder with the same layout still gives its ItemSnow");
         check(cache.findThemed("Tile", snow, "Tile").image == "TileSnow", "no check (tiles): a later folder's TileSnow is still found");
         check(cache.findThemed("Enemy", snow, "Enemy").image == "EnemySnow", "no check: the old answer (any folder's theme first)");
+        const TextureCache::DirCheck none = [](const std::string&) { return false; };
+        check(cache.findThemed("Enemy", snow, "Enemy", "", "none/Enemy", none).image == "EnemySnow",
+              "no fitting folder has a picture (SMWE): the old answer, never an invisible sheet");
     }
     setMaxTextureSizeOverride(0);
     SDL_DestroyRenderer(r);
