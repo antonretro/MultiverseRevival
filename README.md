@@ -4,7 +4,7 @@
 
 **Free download, open source.** The revival of neoarc's **Mario Multiverse** fan game and level editor: play, build and share Mario levels in 28 game styles on Windows, macOS, Linux, Android, 3DS, Wii U and Wii.
 
-A preservation and reconstruction project for **Mario Multiverse** (internal name *SFMB*, by neoarc), shared publicly with neoarc's permission.
+A preservation and reconstruction project for **Mario Multiverse** (internal name *SFMB*, by neoarc).
 The goal: rebuild the game as clean, cross-platform C++ (Windows, **macOS**, Linux), recover what each released
 build contains, and assemble an "ultimate" version with improvements, custom characters and a private revival server.
 
@@ -73,14 +73,14 @@ repo**: they live in the Graphics Pack.
 - **Editor:** the Escape menu matches the rest of the game, the size no longer changes on Escape, and the View menu is shorter.
 - **Piranha Plants** hide fully inside their pipe or block in all four directions.
 
-Thanks to neoarc for the original game and for letting us share this project.
+Thanks to neoarc for the original game.
 
 ## Ground rules
 
 - **Never commit original or copyrighted files.** That covers exes, DLLs, Nintendo-based sprites/music/sounds, neoarc's levels and themes,
   Ghidra databases and decompiled output. `.gitignore` enforces this. The game loads assets from a user-supplied copy.
 - Your own art (e.g. Paintra characters) may be force-added: `git add -f path`.
-- The code is public (with neoarc's OK, 2026-12-04). Game data is never uploaded here: it ships only in the Graphics Pack and the game builds.
+- The code is public. Game data is never uploaded here: it ships only in the Graphics Pack and the game builds.
 - Mark every reconstructed function with its original address and how sure we are of it (`confirmed` / `inferred` / `guess`).
 
 ## Design decisions
