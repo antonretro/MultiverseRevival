@@ -50,8 +50,8 @@ inline int semiSolidTile(int piece, int subType) {
 }
 
 // FUN_005f6760: the piece (0..11) for the cell at (col, row) of a width x height platform.
-inline int semiSolidPiece(int col, int row, int width, int height) {
-    if (row == 0) return col == 0 ? 0 : col == width - 1 ? 2 : 1;
+inline int semiSolidPiece(int col, int row, int width, int height, bool bodyOnly = false) {
+    if (row == 0 && !bodyOnly) return col == 0 ? 0 : col == width - 1 ? 2 : 1;
     if (row == height - 1) return col == 0 ? 9 : col == width - 1 ? 11 : 10;
     const bool odd = ((col + row) & 1) == 1;
     return col == 0 ? (odd ? 3 : 6) : col == width - 1 ? (odd ? 5 : 8) : (odd ? 4 : 7);
@@ -78,9 +78,8 @@ inline std::vector<PlatformCell> semiSolidCells(int x, int y, int width, int hei
     std::vector<PlatformCell> v;
     for (int row = 0; row < height; ++row)
         for (int col = 0; col < width; ++col) {
-            const int effRow = bodyOnly ? row + 1 : row;
-            const int effH = bodyOnly ? height + 1 : height;
-            const int tile = semiSolidTile(semiSolidPiece(col, effRow, width, effH), subType);
+            // Demo 2.1 (Sewernamic): omitting the cap keeps the checker anchored at row zero.
+            const int tile = semiSolidTile(semiSolidPiece(col, row, width, height, bodyOnly), subType);
             const bool top = row == 0 && !bodyOnly;
             v.push_back({x + col, y + row, tile, top ? PlatformCell::Coll::Semi : PlatformCell::Coll::None});
         }

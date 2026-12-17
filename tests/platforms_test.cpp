@@ -48,6 +48,13 @@ static void semiSolid() {
     CHECK(semiSolidCells(0, 0, 0, 3, 0, false, 20, tileAt).size() == 2 * 3, "Semi Solid: Width below 2 becomes 2; a level's Height wins");
     auto body = semiSolidCells(2, 4, 3, 2, 0, true, 20, tileAt);
     CHECK(body.size() == 6 && cellAt(body, 2, 4)->coll == PlatformCell::Coll::None, "Semi Solid: IsBodyPartOnly has no floor (guess)");
+    const auto sewer = semiSolidCells(5, 6, 12, 8, 1, true, 16, tileAt);
+    CHECK(cellAt(sewer, 5, 6)->tile == 90 && cellAt(sewer, 6, 6)->tile == 75 && cellAt(sewer, 16, 6)->tile == 76 &&
+          cellAt(sewer, 5, 7)->tile == 74 && cellAt(sewer, 6, 7)->tile == 91 && cellAt(sewer, 16, 7)->tile == 92,
+          "Sewernamic: a body-only platform starts its checker on row zero");
+    CHECK(cellAt(sewer, 5, 13)->tile == 106 && cellAt(sewer, 16, 13)->tile == 108 &&
+          semiSolidCells(0, 0, 3, 1, 1, true, 16, tileAt).front().tile == 106,
+          "Body-only platforms retain the bottom row even at height one");
     CHECK(tileCollision(0x37) == TileCollision::SemiSolid && tileCollision(0x3F) == TileCollision::SemiSolid, "Semi Solid: the cap tiles are one-way in the tile table");
 }
 
