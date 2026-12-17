@@ -323,6 +323,23 @@ static void cheepCheep() {
     float startX = cc1.x();
     cc1.tick(ground, 0.33f);
     CHECK(cc1.x() < startX, "Cheep Cheep swims horizontally");
+    for (int type : {3013, 3014}) {
+        CheepCheep jumper(300, 344, type);
+        jumper.setLevelBottom(240);
+        jumper.tick(ground, 0.33f);
+        CHECK(jumper.waitingToLeap() && jumper.y() == 344 && !jumper.swimming(), "GH-30: flying fish waits below the view");
+        jumper.launch(208, 80, 11);
+        CHECK(jumper.facing() == -1 && jumper.frame(0) == (type == 3013 ? 61 : 63), "GH-30: launch faces inward and uses the right colour");
+        float peak = jumper.y();
+        for (int i = 0; i < 240 && !jumper.gone(); ++i) {
+            jumper.tick([](int, int) { return TileCollision::Solid; }, 0.33f);
+            peak = std::min(peak, jumper.y());
+        }
+        CHECK(peak < 150 && jumper.x() < 150 && jumper.gone(), "GH-30: a flying fish crosses solid terrain and leaves on descent");
+        CheepCheep left(240, 344, type);
+        left.launch(208, 0, 19);
+        CHECK(left.x() == 160 && left.facing() == 1, "GH-30: launch direction is determined after the horizontal offset");
+    }
 
     // B6 (Demo 2.1 FUN_00473ef0 / FUN_004742d0): out of water it falls (0.5 x gravity, cap 4) and lands; in water it swims and
     // turns at the water's edge.

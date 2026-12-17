@@ -5,7 +5,7 @@
 
 namespace mvr {
 
-// 3011 Cheep Cheep / 3012 Red Cheep Cheep: aquatic swimmers.
+// 3011 / 3012 swim. 3013 / 3014 leap from below the screen through terrain.
 // Original: CheepCheep (case 0xbc3), RedCheepCheep (case 0xbc4).
 // ctor @ 0x00569dc0 / 0x0056a890, frame vf223 @ 0x00569ec0 / 0x0056aa00,
 // swim speed @ 0x0056a960 (DAT_007abdc0 = 0.25 / 0.5).
@@ -28,6 +28,9 @@ public:
     // water(x, y): is this world point in water. Empty = everywhere is water (the old patrol).
     void tick(const CollisionFn& c, float stageGravity, const WaterFn& water = {});
     bool swimming() const { return swimming_; }
+    bool flyingType() const { return type_ == 3013 || type_ == 3014; }
+    bool waitingToLeap() const { return flyingType() && !launched_ && !knocked_ && !gone_; }
+    void launch(float cameraCentre, unsigned offsetRoll, unsigned speedRoll);
     float vy() const { return vy_; }
     void knockAway(float fromX);
 
@@ -51,6 +54,7 @@ private:
     int type_ = 3011;
     int dir_ = -1;
     bool swimming_ = true;
+    bool launched_ = false;
     bool knocked_ = false;
     int knockAge_ = 0;
     bool gone_ = false;

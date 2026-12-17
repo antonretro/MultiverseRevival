@@ -20,7 +20,7 @@ static bool boxesOverlap(float l1, float t1, float r1, float b1, float l2, float
 }
 
 bool LevelViewer::isBatch1Object(const std::string& group, int type) {
-    if (group == "Enemy") return type == 3006 || type == 3007 || type == 3024 || type == 3025 || type == 3015 || type == 3030 || type == 3029 || type == 3023 || type == 3010 || type == 3011 || type == 3012 || type == 3016 || type == 3077 || type == 3078 || type == 3079 || type == 3061;
+    if (group == "Enemy") return type == 3006 || type == 3007 || type == 3024 || type == 3025 || type == 3015 || type == 3030 || type == 3029 || type == 3023 || (type >= 3010 && type <= 3014) || type == 3016 || type == 3077 || type == 3078 || type == 3079 || type == 3061;
     if (group == "EventObject") return type == 6018 || type == 6019 || type == 6021 || type == 6022;
     if (group == "Vehicle") return type == 8002;
     return false;
@@ -79,6 +79,8 @@ void LevelViewer::spawnBatch1() {
                     break;
                 case 3011:
                 case 3012:
+                case 3013:
+                case 3014:
                     b1_.cheepCheeps.emplace_back(x, y, type);
                     b1_.cheepCheeps.back().setLevelBottom(bottom);
                     break;
@@ -529,11 +531,22 @@ void LevelViewer::updateBatch1() {
     }
     b.bloopers.erase(std::remove_if(b.bloopers.begin(), b.bloopers.end(), [](const Blooper& bl) { return bl.gone(); }), b.bloopers.end());
 
-    // 3011 / 3012 Cheep Cheep
+    // 3011 / 3012 swim, 3013 / 3014 leap. Keep airborne fish ticking past the
+    // horizontal bounds so they retire and release the generator's MaxCount.
     for (CheepCheep& cc : b.cheepCheeps) {
-        if (cc.gone() || cc.x() < nearL || cc.x() > nearR) continue;
+        if (cc.gone() || (!cc.flyingType() && (cc.x() < nearL || cc.x() > nearR))) continue;
+        if (cc.flyingType()) {
+            cc.setLevelBottom(static_cast<float>(camY_ + screenLayout().worldH));
+            if (cc.waitingToLeap()) {
+                if (objRand() % 16 == 0) {
+                    const unsigned offset = objRand();
+                    cc.launch(static_cast<float>(camX_) + screenLayout().worldW * 0.5f, offset, objRand());
+                }
+                continue;
+            }
+        }
         cc.tick(collide, stageGravity_, [this](float wx, float wy) { return objectInWater(wx, wy); });  // out of water it falls (B6)
-        if (!alive || cc.knockedAway()) continue;
+        if (!alive || cc.knockedAway() || cc.gone()) continue;
         if (fireballHit(cc.x(), cc.y(), cc.halfWidth(), cc.height())) {
             cc.knockAway(cc.x() - 1);
             score_ += 200;

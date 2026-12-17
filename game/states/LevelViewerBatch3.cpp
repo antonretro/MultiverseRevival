@@ -1535,7 +1535,7 @@ void LevelViewer::updateBatch3() {
         // picked up by touch (Item::placed) [I: its class was not traced].
         const bool isCoin = id == 2023;
         // Enemies that live in the batch lists, made here the way the level loader makes them (LevelViewerBatch1 / 3).
-        const bool isBatch = id == 3007 || id == 3010 || id == 3011 || id == 3012 || id == 3015 || id == 3022 || id == 3023 || id == 3025 ||
+        const bool isBatch = id == 3007 || (id >= 3010 && id <= 3015) || id == 3022 || id == 3023 || id == 3025 ||
                              id == 3008 || id == 3021 || id == 8002 || id == 6020;  // + Bowser, Chain Chomp, Cloud, P-Switch
         if (isItem) itemKind = itemKindFor(id);
         else if (!isCoin && !isBatch && !enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
@@ -1549,7 +1549,10 @@ void LevelViewer::updateBatch3() {
             switch (id) {
                 case 3007: alive = static_cast<int>(b1_.podoboos.size()); break;
                 case 3010: alive = static_cast<int>(b1_.bloopers.size()); break;
-                case 3011: case 3012: alive = static_cast<int>(b1_.cheepCheeps.size()); break;
+                case 3011: case 3012: case 3013: case 3014:
+                    for (const auto& fish : b1_.cheepCheeps)
+                        if (fish.type() == id && !fish.gone()) ++alive;
+                    break;
                 case 3015: alive = static_cast<int>(b1_.hammerBros.size()); break;
                 case 3022: alive = static_cast<int>(b3_.bobombs.size()); break;
                 case 3023: alive = static_cast<int>(b1_.sledgeBros.size()); break;
@@ -1585,11 +1588,13 @@ void LevelViewer::updateBatch3() {
             switch (id) {
                 case 3007: b1_.podoboos.emplace_back(sx, sy, player_.classicPack(), seed); break;
                 case 3010: b1_.bloopers.emplace_back(sx, sy); b1_.bloopers.back().setLevelBottom(stageH); break;
-                case 3011: case 3012: {
+                case 3011: case 3012: case 3013: case 3014: {
                     // Demo 2.1 EnemyGenerator positions 0/3 specify the top left of the box.
                     // BonusUnderwater2: (128,80) draws there, with feet at (136,96).
                     const bool atBox = g.params().position == 0 || g.params().position == 3;
-                    b1_.cheepCheeps.emplace_back(sx + (atBox ? 8 : 0), sy + (atBox ? 16 : 0), id);
+                    // Classic 2-3 and 7-3: position 1 leapers start at y 344 below a 240 px view.
+                    const bool below = (id == 3013 || id == 3014) && g.params().position == 1;
+                    b1_.cheepCheeps.emplace_back(sx + (atBox ? 8 : 0), below ? camB + 104 : sy + (atBox ? 16 : 0), id);
                     b1_.cheepCheeps.back().setLevelBottom(stageH);
                     break;
                 }

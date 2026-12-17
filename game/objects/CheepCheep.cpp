@@ -8,8 +8,23 @@ static constexpr int T = 16;
 
 CheepCheep::CheepCheep(float feetX, float feetY, int type)
     : x_(feetX), y_(feetY), type_(type) {
+    if (flyingType()) {
+        swimming_ = false;
+        vx_ = swimSpeed_ = 0;
+        return;
+    }
     vx_ = type == 3012 ? -0.5f : -0.35f;
     swimSpeed_ = std::fabs(vx_);
+}
+
+void CheepCheep::launch(float cameraCentre, unsigned offsetRoll, unsigned speedRoll) {
+    if (!waitingToLeap()) return;
+    // Demo 2.1 FUN_00474e00 and FUN_00474d70: offset first, then face inward.
+    x_ += static_cast<int>(offsetRoll % 160) - 80;
+    dir_ = x_ >= cameraCentre ? -1 : 1;
+    vx_ = static_cast<float>(dir_) * (speedRoll % 20) / 10.0f;
+    vy_ = -4.2f;
+    launched_ = true;
 }
 
 void CheepCheep::knockAway(float fromX) {
@@ -20,7 +35,7 @@ void CheepCheep::knockAway(float fromX) {
 }
 
 int CheepCheep::frame(uint64_t tick) const {
-    const int base = type_ == 3012 ? 63 : 61;
+    const int base = type_ == 3012 || type_ == 3014 ? 63 : 61;
     return base + static_cast<int>((tick % 16) / 8);
 }
 
@@ -35,6 +50,15 @@ void CheepCheep::tick(const CollisionFn& c, float stageGravity, const WaterFn& w
         return;
     }
 
+    if (flyingType()) {
+        if (!launched_) return;
+        // FUN_00474ea0: ballistic flight. Only retire on descent below the view.
+        vy_ = std::min(vy_ + 0.125f * stageGravity, 4.0f);
+        x_ += vx_;
+        y_ += vy_;
+        if (vy_ > 0 && y_ > levelBottom_ + height()) gone_ = true;
+        return;
+    }
     const float midY = y_ - height() / 2.0f;
     // The front can span two tile rows. Use half-open bounds so a floor touching
     // the bottom of the fish does not act as a wall (GH-30).

@@ -527,6 +527,27 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 CHECK(fish.size() == 1 && fish.front().x() == 136 && fish.front().y() == 96,
                       "BonusUnderwater2: generated fish feet use the bottom centre of the 16x16 box");
             }
+            v.newLevel("flying fish generator");
+            put(v, "EventObject", {{"Type", 6012}, {"X", 368.0}, {"Y", 208.0}, {"EnemyType", 14},
+                                   {"GeneratePosition", 1}, {"Range", 1}, {"MaxCount", 1}});
+            v.startPlaytest(40, 208);
+            v.tick();
+            const auto& flyers = v.batch1().cheepCheeps;
+            CHECK(flyers.size() == 1 && flyers.front().type() == 3014 && flyers.front().y() == 344,
+                  "Classic 2-3: the flying fish generator starts below the screen");
+            bool surfaced = false, replaced = false, limited = true;
+            for (int i = 0; i < 480 && !replaced; ++i) {
+                v.tick();
+                limited &= flyers.size() <= 1;
+                if (flyers.empty()) continue;
+                const auto& fish = flyers.front();
+                if (!surfaced && fish.y() < 165 && fish.x() > 10 && fish.x() < 406) {
+                    surfaced = true;
+                    shot(r, target, v, shots, "gh30_leap");
+                }
+                if (surfaced && fish.waitingToLeap()) replaced = true;
+            }
+            CHECK(surfaced && replaced && limited, "Classic 2-3: flying fish emerges, leaves and frees its generator slot");
             auto gen = [&](const char* name, int generateType) {
                 v.newLevel(name);
                 put(v, "EventObject", {{"Type", 6035}, {"X", 200.0}, {"Y", 208.0}, {"GenerateType", generateType}, {"Interval", 1},
