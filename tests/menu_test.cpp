@@ -1483,7 +1483,7 @@ int main(int, char**) {
               "Every other UI theme is the same in the editor and the menus");
         el::applyToKit(el::menuThemeFor(el::Classic, true));  // open the editor with Classic on
         const bool editorClassic = mvr::kit::look().bg == mvr::kit::argb(el::at(el::Classic).bg) && !mvr::kit::shapes().pills;
-        el::applyToKit(el::menuThemeFor(el::Classic, false));  // leave it: title / pause menu
+        el::applyToKit(el::menuThemeFor(el::Classic, false));  // leave it: the title, Theme Packs...
         CHECK(editorClassic && mvr::kit::look().bg == mvr::kit::baseLook().bg && mvr::kit::shapes().pills,
               "Classic on, editor opened, left: the menus use the Modern colours and pills again");
     }

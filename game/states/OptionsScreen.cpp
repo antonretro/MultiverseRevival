@@ -21,6 +21,9 @@ namespace {
 using kit::FRect;
 using kit::Icon;
 
+// UI theme Classic is the editor's look only (review of the Classic editor): the menus stay Modern with it.
+constexpr const char* kClassicEditorOnly = "Classic (editor only)";
+
 // Mockup geometry (720p px / 3).
 constexpr float kWinW = 1040.0f / 3, kWinH = 600.0f / 3, kTopH = 64.0f / 3, kFootH = 28, kPrevW = 320.0f / 3;
 constexpr float kRowH = 44.0f / 3, kRowPad = 4, kSidePad = 16.0f / 3, kEdge = 6;  // 18 px window padding
@@ -322,7 +325,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kLevelBot: return c.experimentalLevelBot ? "On" : "Off";
     case kDialogue: return c.pressToTalk ? "Press to talk" : "Automatic (original)";
     case kPauseMusic: return c.pauseMusic == GameConfig::PauseMusicOff ? "Off" : c.pauseMusic == GameConfig::PauseMusicKeep ? "Keep playing" : "Lower";
-    case kUiTheme: return edlook::at(c.uiTheme).name;
+    case kUiTheme: return c.uiTheme == edlook::Classic ? std::string(kClassicEditorOnly) : std::string(edlook::at(c.uiTheme).name);
     case kLanguage:
         for (const lang::Language& l : lang::available())
             if (l.code == c.language) return l.name;  // UTF-8: the kit draws it (folded in pixel mode)
@@ -410,7 +413,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kObjectShadow: return {"Off", "Style default", "On"};            // ObjectShadow 0, 1, 2 (Demo 2.1)
     case kUiTheme: {
         std::vector<std::string> v;
-        for (int i = 0; i < edlook::Count; ++i) v.push_back(edlook::at(i).name);
+        for (int i = 0; i < edlook::Count; ++i) v.push_back(i == edlook::Classic ? kClassicEditorOnly : edlook::at(i).name);
         return v;
     }
     case kCharacter: {

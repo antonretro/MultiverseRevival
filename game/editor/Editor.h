@@ -607,6 +607,7 @@ private:
     int kitLook_ = -1;
     std::string kitStyle_ = "?";
     kit::Look savedKitBase_{};
+    kit::Look kitSet_{};  // the look syncKitLook last gave the kit (a different kit::theme() = someone else set it)
     void syncKitLook();
     void restoreKitLook();
     std::map<std::string, SDL_Texture*> charHeads_;  // the Character list's heads (the avatar crop of each small sheet)

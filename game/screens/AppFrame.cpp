@@ -483,8 +483,9 @@ void AppContext::render(double alpha) {
             mvr::edlook::set(config.uiTheme);
             applied = config.uiTheme;
         }
-        // The menu kit: Classic only while the editor shows (review of 298cd63d); leaving it (title, a playtest's pause
-        // menu, any other screen) gives the Modern menus back, and coming back to the editor gives Classic again.
+        // The menu kit: Classic only while the editor shows (review of 298cd63d); leaving it (the title, Theme Packs, any
+        // other screen) gives the Modern menus back, and coming back to the editor gives Classic again (the editor's own
+        // look is set again at its next draw: Editor::syncKitLook).
         static int kitApplied = -1;
         const int kitTheme = mvr::edlook::menuThemeFor(config.uiTheme, screen == ScreenId::Editor);
         if (kitTheme != kitApplied) {

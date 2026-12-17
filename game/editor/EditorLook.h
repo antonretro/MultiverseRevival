@@ -67,7 +67,7 @@ double contrast(uint32_t a, uint32_t b);
 void applyToKit(int id);
 // The theme the menu kit gets (review of 298cd63d): Classic is the editor's look only (Anthony, Dec 16: "classic should
 // just be the editor"), so outside the editor a Classic pick gives the Modern menus (Dark); every other theme is the same
-// everywhere. inEditor = the editor is the screen showing (a playtest's pause menu and the title are not).
+// everywhere. inEditor = the editor is the screen showing (the title, Theme Packs and other screens are not).
 inline int menuThemeFor(int theme, bool inEditor) { return theme == Classic && !inEditor ? Dark : theme; }
 }  // namespace edlook
 

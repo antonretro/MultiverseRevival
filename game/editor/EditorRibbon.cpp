@@ -383,9 +383,10 @@ void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float 
                 const int px = big ? 32 : 16;
                 const SDL_Rect src{it->second * px, 0, px, px};
                 const float d = s * 1.2f;  // the Phosphor icons' size
-                const SDL_FRect dst{cx - d / 2.0f, cy - d / 2.0f, d, d};
+                const SDL_Rect dst{static_cast<int>(std::lround(cx - d / 2.0f)), static_cast<int>(std::lround(cy - d / 2.0f)),
+                                   static_cast<int>(std::lround(d)), static_cast<int>(std::lround(d))};
                 SDL_SetTextureAlphaMod(sheet, 255);
-                SDL_RenderCopyF(r_, sheet, &src, &dst);
+                drawUiPicture(r_, sheet, &src, &dst, false);  // review: GPU-limit aware like every other sheet draw
                 return;
             }
         }
@@ -511,7 +512,8 @@ void Editor::drawRibbonBar() {
                     continue;
                 barTop = std::max(barTop, static_cast<float>(o.rc.y + o.rc.h) + 0.5f);
             }
-            const float barH = std::max(4.0f, box.y + box.h - 1.0f - barTop);
+            barTop = std::min(barTop, box.y + box.h - 5.0f);  // review: at least 4 px of bar, always inside the group box
+            const float barH = box.y + box.h - 1.0f - barTop;
             kit::fill(r_, {box.x, box.y, box.w, 0.5f}, kit::argb(0xFFFFFF));
             kit::fill(r_, {box.x, box.y, 0.5f, box.h}, kit::argb(0xFFFFFF));
             kit::fill(r_, {box.x + box.w - 0.5f, box.y, 0.5f, box.h}, kit::argb(0xC5CAD1));
