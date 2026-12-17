@@ -503,12 +503,21 @@ void Editor::drawRibbonBar() {
             const std::string& c = h.cmd;
             if (c.rfind("rgroup:", 0) != 0) continue;
             const kit::FRect box{h.rc.x - 3.0f, static_cast<float>(top) + 1.5f, h.rc.w + 6.0f, kBodyH - 3.0f};
+            // Review: the name bar starts below the group's lowest button / palette cell, never under the cells.
+            float barTop = static_cast<float>(h.rc.y);
+            for (const DockHit& o : hits) {
+                if (o.cmd.rfind("rgroup:", 0) == 0 || o.cmd.rfind("rtab:", 0) == 0 || o.cmd.rfind("rscroll:", 0) == 0 || o.rc.y < top ||
+                    o.rc.x < h.rc.x || o.rc.x >= h.rc.x + h.rc.w)
+                    continue;
+                barTop = std::max(barTop, static_cast<float>(o.rc.y + o.rc.h) + 0.5f);
+            }
+            const float barH = std::max(4.0f, box.y + box.h - 1.0f - barTop);
             kit::fill(r_, {box.x, box.y, box.w, 0.5f}, kit::argb(0xFFFFFF));
             kit::fill(r_, {box.x, box.y, 0.5f, box.h}, kit::argb(0xFFFFFF));
             kit::fill(r_, {box.x + box.w - 0.5f, box.y, 0.5f, box.h}, kit::argb(0xC5CAD1));
             kit::fill(r_, {box.x, box.y + box.h - 0.5f, box.w, 0.5f}, kit::argb(0xC5CAD1));
-            kit::fill(r_, {box.x + 0.5f, h.rc.y + 0.5f, box.w - 1.0f, box.y + box.h - h.rc.y - 1.0f}, kit::argb(0xBFCDDB));
-            kit::textMid(r_, kit::fit(c.substr(7), kTiny, h.rc.w - 2.0f), h.rc.x + h.rc.w / 2.0f, h.rc.y + 0.5f, h.rc.h, kTiny,
+            kit::fill(r_, {box.x + 0.5f, barTop, box.w - 1.0f, barH}, kit::argb(0xBFCDDB));
+            kit::textMid(r_, kit::fit(c.substr(7), kTiny, h.rc.w - 2.0f), h.rc.x + h.rc.w / 2.0f, barTop, barH, kTiny,
                          kit::argb(0x000000), kit::Align::Center);
         }
     std::vector<PaletteEntry> dropVariants;

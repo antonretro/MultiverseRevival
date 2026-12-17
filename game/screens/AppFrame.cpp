@@ -481,8 +481,15 @@ void AppContext::render(double alpha) {
         }
         if (config.uiTheme != applied) {
             mvr::edlook::set(config.uiTheme);
-            mvr::edlook::applyToKit(config.uiTheme);
             applied = config.uiTheme;
+        }
+        // The menu kit: Classic only while the editor shows (review of 298cd63d); leaving it (title, a playtest's pause
+        // menu, any other screen) gives the Modern menus back, and coming back to the editor gives Classic again.
+        static int kitApplied = -1;
+        const int kitTheme = mvr::edlook::menuThemeFor(config.uiTheme, screen == ScreenId::Editor);
+        if (kitTheme != kitApplied) {
+            mvr::edlook::applyToKit(kitTheme);
+            kitApplied = kitTheme;
         }
     }
     // The area's accent colour (design pass), once per frame: overlays count (two changes a frame would restart the fade).

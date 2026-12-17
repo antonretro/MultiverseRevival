@@ -98,11 +98,9 @@ double contrast(uint32_t a, uint32_t b) {
 }
 
 void applyToKit(int id) {
-    // Game menus (Options > UI theme) never take the editor's MapEditor palette (Anthony: Classic is the editor only;
-    // menus stay Modern): UI theme Classic keeps the menus' earlier grey Windows colours, dark-mode cutoff unchanged.
-    static const EditorLook kMenuClassic{"Classic", 0xABA8A0, 0xD4D0C8, 0xC8C4BC, 0x808080, 0x000000, 0x404040, 0x0A246A,
-                                         0xFFFFFF, 0x316AC5, 0xE8E4DC, 0xB00000, 0xA0A0A0, 0x0A246A, 0xFFD800, 1, false};
-    const EditorLook& t = id == Classic ? kMenuClassic : at(id);
+    // Classic reaches the kit only while the editor shows (menuThemeFor, AppFrame; review of 298cd63d): its pop-ups then
+    // take the editor's MapEditor colours, and the game menus stay Modern.
+    const EditorLook& t = at(id);
     kit::Shapes sh;
     sh.pills = sh.roundIcons = !(id == Classic || id == RetroOrange);
     sh.squareWindows = !sh.pills;  // Classic box style: square windows too, no rounded corners anywhere (Anthony)
@@ -126,7 +124,9 @@ void applyToKit(int id) {
     l.textSoft = mix(argb(t.text), argb(t.textDim), 0.5f);
     l.textBright = light ? argb(t.text) : argb(0xFFFFFF);
     l.icon = mix(argb(t.text), argb(t.textDim), 0.3f);
-    l.iconOff = mix(argb(t.textDim), argb(t.bg), 0.5f);
+    // Review (contrast): on a light theme the half mix was too faint on the panels (Classic 3.8:1, Light 2.6:1); 0.3 gives
+    // Classic 5.0:1 and Light 3.6:1. Dark themes keep the half mix.
+    l.iconOff = mix(argb(t.textDim), argb(t.bg), light ? 0.3f : 0.5f);
     l.accent = argb(t.accent);
     l.accentText = argb(t.accentText);
     l.focus = argb(t.focus);
