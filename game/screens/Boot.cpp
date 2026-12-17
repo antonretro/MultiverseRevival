@@ -33,7 +33,7 @@ BootScreen::BootScreen(Window& w, const std::vector<std::string>& dirs) : window
     cfg.load(user.empty() ? std::string("config.json") : user + "config.json");
     int theme = cfg.uiTheme;
     if (const char* th = std::getenv("MVR_UI_THEME")) theme = std::atoi(th);
-    edlook::applyToKit(std::clamp(theme, 0, static_cast<int>(edlook::Count) - 1));
+    edlook::applyToKit(edlook::menuThemeFor(std::clamp(theme, 0, static_cast<int>(edlook::Count) - 1), false));  // Classic: editor only
     // Options > UI size (%) from the first frame too, so the boot card is laid out at the player's size and does not jump
     // when AppContext applies it at 50-100 % (MVR_UI_PERCENT=<n> overrides it for proof shots).
     int uiPct = cfg.uiScalePercent;

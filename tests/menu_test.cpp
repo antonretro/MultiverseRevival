@@ -22,6 +22,8 @@
 #include "engine/ui/ButtonGlyph.h"
 #include "engine/ui/FocusNav.h"
 #include "engine/platform/GamePad.h"
+#include "engine/ui/Kit.h"
+#include "game/editor/EditorLook.h"
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -836,15 +838,12 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.uiAccent == 1 && o.config.toJson().find("\"UiAccent\"") != std::string::npos, "UiAccent is saved and loaded");
         }
-        o.update(press(&UiInput::down));  // Menu look (Modern / Classic)
-        CHECK(o.focusItem() == OptionsScreen::kMenuLook && !o.config.classicMenus, "Menu look is Modern by default");
-        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.classicMenus, "Right picks Classic");
-        {
+        {  // GH-55: no Menu look row (Classic is editor-only); a saved "Classic" is not read back, so game menus stay Modern
             GameConfig back;
-            back.fromJson(o.config.toJson());
-            CHECK(back.classicMenus && o.config.toJson().find("\"MenuLook\": \"Classic\"") != std::string::npos, "MenuLook is saved and loaded");
+            back.fromJson(R"({"MenuLook": "Classic"})");
+            CHECK(!back.classicMenus, "GH-55: a saved MenuLook Classic is ignored (game menus are always Modern)");
         }
-        o.update(press(&UiInput::down));  // Logo (Auto / Revival / Classic / Christmas / Halloween / New Year / Easter)
+        o.update(press(&UiInput::down));  // Logo (Menu look's row is gone, GH-55) (Auto / Revival / Classic / Christmas / Halloween / New Year / Easter)
         CHECK(o.focusItem() == OptionsScreen::kLogo && OptionsScreen::kind(OptionsScreen::kLogo) == OptionsScreen::Kind::Choice &&
                   o.label(OptionsScreen::kLogo) == "Logo" && o.config.logo == "Auto" && o.valueText(OptionsScreen::kLogo) == "Auto" &&
                   !o.changed(OptionsScreen::kLogo),
@@ -1472,6 +1471,18 @@ int main(int, char**) {
               "Logo scale: our pictures say 4 (PC) or 1 (3DS / Wii)");
         CHECK(pngLogoScale(png("")) == 1 && pngLogoScale(png(std::string("Comment\0" "4", 9))) == 1 && pngLogoScale({}) == 1,
               "Logo scale: a player's own picture (no MVRLogoScale) draws 1:1");
+    }
+    {  // Classic is the editor's look only (review of 298cd63d; Anthony: "classic should just be the editor")
+        namespace el = mvr::edlook;
+        CHECK(el::menuThemeFor(el::Classic, true) == el::Classic, "Classic: the editor (and its pop-ups) get it");
+        CHECK(el::menuThemeFor(el::Classic, false) == el::Dark, "Classic: leaving the editor gives the Modern menus");
+        CHECK(el::menuThemeFor(el::Light, false) == el::Light && el::menuThemeFor(el::Navy, true) == el::Navy,
+              "Every other UI theme is the same in the editor and the menus");
+        el::applyToKit(el::menuThemeFor(el::Classic, true));  // open the editor with Classic on
+        const bool editorClassic = mvr::kit::look().bg == mvr::kit::argb(el::at(el::Classic).bg) && !mvr::kit::shapes().pills;
+        el::applyToKit(el::menuThemeFor(el::Classic, false));  // leave it: the title, Theme Packs...
+        CHECK(editorClassic && mvr::kit::look().bg == mvr::kit::baseLook().bg && mvr::kit::shapes().pills,
+              "Classic on, editor opened, left: the menus use the Modern colours and pills again");
     }
     std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;
