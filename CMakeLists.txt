@@ -662,6 +662,12 @@ target_link_libraries(mvr_texture_limit_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_texture_limit_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Game loop frame step (N-32): a load / stall is dropped, not played as ticks: build/mvr_gameloop_tests
+add_executable(mvr_gameloop_tests tests/gameloop_test.cpp)
+target_link_libraries(mvr_gameloop_tests PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_gameloop_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Mario's hitbox per form, crouch and costume: build/mvr_hitbox_tests
 add_executable(mvr_hitbox_tests tests/hitbox_test.cpp)
 target_link_libraries(mvr_hitbox_tests PRIVATE mvr_game)

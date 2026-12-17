@@ -941,7 +941,9 @@ void AppContext::applyLogo() {
 void AppContext::refreshAlwaysRun() {
     // Untouched (alwaysRun -1), Always run is on for a TV box with no pad: its remote has no Run button (N-25).
 #ifdef __ANDROID__
-    config.autoAlwaysRun = SDL_IsAndroidTV() == SDL_TRUE && pads.realPadCount() == 0;  // the box remote is no pad
+    // The one TV box check (Window.cpp sets PadPrompts::tvBox: leanback, and with beta7's c10e0901 also the MXQ's "mbx"
+    // characteristics / MultiverseActivity.isTvDevice); the box remote (aml_keypad...) is no pad.
+    config.autoAlwaysRun = mvr::PadPrompts::tvBox && pads.realPadCount() == 0;
 #else
     config.autoAlwaysRun = false;
 #endif
@@ -1344,6 +1346,7 @@ void AppContext::startLevel(size_t index) {
     if (!clearCheck && run == Run::None) viewer.setStopAtGoal(false);  // a stop-at-goal left by the editor playtest must not leak into free play
     viewer.setPlaceholderDrawer(nullptr);
     if (!openLevelOrToast(index)) { backFromFailedLoad(); return; }  // missing / damaged file: a toast, back to the list
+    loop.discardBacklog();  // N-32: the load time is not played as ticks (the clock / enemies never move unseen)
     // Beta 7 missing-pack prompt (Anthony): each pack the level uses that is not installed, marked Needed (its style: the
     // level can't play without it) or Optional (a costume: looks only, the level plays without it, no costume shown).
     // Asked once per level file; Download fetches them from the server (PackFetch, mounted as each arrives).

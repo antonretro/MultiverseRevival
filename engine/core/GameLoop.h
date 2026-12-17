@@ -20,6 +20,15 @@ public:
     };
 
     void run(const Callbacks& cb);
+
+    // N-32: a frame longer than this (a level load, a slow box loading pictures) is a stall: its time is dropped, not run
+    // as ticks nobody saw (the 5-3 [300] box run started at TIME 001: ~3.5 s of the 10 s clock went by during the load).
+    static constexpr double kStallSeconds = 0.25;
+    // One frame of the loop: adds `frameSeconds` to `accumulator` and returns how many ticks to run now (the accumulator
+    // keeps the rest). A stall drops everything (0 ticks); past kMaxTicksPerFrame the backlog is dropped too.
+    static int stepsFor(double& accumulator, double frameSeconds);
+    // After a level is opened (AppContext::startLevel...): the time spent loading is not played. Takes effect at the next frame.
+    void discardBacklog() { discard_ = true; }
     // Options > Frame rate "60" (ours): every frame shows the newest tick (alpha 1), so the picture changes 60 times a
     // second, once per tick, even on a 144 Hz screen. Off: frames between ticks are interpolated by alpha.
     void setOneFramePerTick(bool on) { oneFramePerTick_ = on; }
@@ -40,6 +49,7 @@ private:
     uint64_t ticks_ = 0;
     bool oneFramePerTick_ = false;
     bool lockstep_ = false;
+    bool discard_ = false;
     int frameCap_ = 0;
 };
 
