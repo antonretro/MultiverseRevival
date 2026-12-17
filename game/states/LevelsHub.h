@@ -99,6 +99,7 @@ public:
     void setSafeInsets(float l, float t, float rr, float b) { safe_ = {l, t, rr, b}; }
 
     // After Action::Play / Edit: the level file.
+    bool skippedCostumes() const { return skippedCostumes_.count(chosen_) != 0; }
     const std::string& chosenPath() const { return chosen_; }
     // Name for Action::NewLevel ("New level 3").
     std::string newLevelName() const;
@@ -189,6 +190,8 @@ public:
         std::string packId, title, size;  // size: the whole download (the pack and what it requires that is missing)
         bool restart = false;  // installed this run, but only the next start can use it
         std::vector<std::string> ids;  // all requested root packs, dependencies resolved by PackFetch
+        std::vector<std::string> optionalIds, costumeNames;
+        std::string requiredSize, styleIcon, costumeIcon;
         std::vector<std::string> names;  // every pack the download brings, short names ("Super Mario Bros. 3", "Mario Core")
     };
     static constexpr const char* kNeedsContentTitle = "This level needs extra content";
@@ -196,7 +199,7 @@ public:
     static constexpr const char* kCheckCatalog = ":check-catalog";
     static constexpr const char* kNeedsContentBadge = "Needs extra content";
     static std::string offerLine(const PackOffer& o);
-    void setPackHooks(std::function<std::optional<PackOffer>(const std::vector<std::string>& styles)> offer, std::function<bool(const std::vector<std::string>& ids)> start) {
+    void setPackHooks(std::function<std::optional<PackOffer>(const std::vector<std::string>& styles, const std::vector<int>& costumes)> offer, std::function<bool(const std::vector<std::string>& ids)> start) {
         packOffer_ = std::move(offer);
         packStart_ = std::move(start);
     }
@@ -339,6 +342,7 @@ private:
     bool listReadOnly() const;      // ... and browse-and-download only (neoarc's server)
     void showMyNeoarcLevels();      // neoarc's server: search for levels by the profile name
     void importMine(const StageMeta& s);  // "These are mine" (NeoarcImport.h), downloading first when needed
+    bool drawPictureFile(SDL_Renderer* r, const std::string& file, kit::FRect rc, float round);
     bool drawPicture(SDL_Renderer* r, const StageMeta& s, kit::FRect rc, float round);  // a server picture; false = none yet
     // A rendered preview of the level itself (service->previewLevelFile + neoThumbs_) when the server has no picture.
     bool drawGenerated(SDL_Renderer* r, const StageMeta& s, kit::FRect rc, float round);
@@ -403,8 +407,10 @@ private:
     bool askIfBroken(const std::string& playLabel);  // a Broken row: opens the question and returns true
     bool showMissing_ = true;  // stages that need a missing style are listed (never hidden by default; tests may turn it off)
     std::function<void(bool)> onShowMissing_;
-    std::function<std::optional<PackOffer>(const std::vector<std::string>&)> packOffer_;
+    std::function<std::optional<PackOffer>(const std::vector<std::string>&, const std::vector<int>&)> packOffer_;
     std::function<bool(const std::vector<std::string>&)> packStart_;
+    std::string contentPath_;
+    std::set<std::string> skippedCostumes_;
     PackOffer offer_;  // the open missing-style question's pack (packId "" = the old question)
     struct PackWait {  // a "Download ... and play" in flight: what to play when it is done
         std::string packId, title, playLabel, actionPath;
@@ -423,7 +429,7 @@ private:
     std::string onlineStyleOf(const StageMeta& s) const;
     std::string missingThemeOfRow(size_t listIndex) const;  // the focused tab's entry: its missing style's name, or ""
     std::string focusedMissingTheme() const;
-    bool askIfMissingTheme(const std::string& playLabel);  // a stage with a missing theme: the kit modal; true when it opened
+    bool askIfMissingTheme(const std::string& playLabel, const std::string& downloaded = {});  // a stage with a missing theme: the kit modal; true when it opened
     void drawMissingBadge(SDL_Renderer* r, kit::FRect rc, int row);
     // Grid / List view (ONLINE): the grid shows big pictures, cols_ cards a line. first_ / scroll_ / visRows_ count lines.
     bool gridView_ = false;

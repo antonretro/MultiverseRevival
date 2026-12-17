@@ -28,6 +28,7 @@
 #include "game/levels/ThemeThreads.h"
 #include "game/levels/VerifiedLevels.h"
 #include "game/ui/TitleLogos.h"
+#include "game/player/Costume.h"
 #include "engine/assets/Level.h"
 #include "game/profile/Profile.h"
 
@@ -442,6 +443,7 @@ LevelsHub::Action LevelsHub::finishJob() {
             playWhenDownloaded_ = false;
             closePopup();
             chosen_ = job->playPath;
+            if (packOffer_ && askIfMissingTheme("Play stage", chosen_)) return Action::None;
             return Action::Play;
         case JobKind::Like:
             if (!job->ok) { showToast(job->error.empty() ? "Like failed" : job->error); return Action::None; }
@@ -892,45 +894,55 @@ void LevelsHub::toggleShowMissing() {
     if (onShowMissing_) onShowMissing_(showMissing_);
 }
 
-bool LevelsHub::askIfMissingTheme(const std::string& playLabel) {
+bool LevelsHub::askIfMissingTheme(const std::string& playLabel, const std::string& downloaded) {
     if (brokenOk_) return false;
-    std::string name = focusedMissingTheme();
-    // My Levels must stay visible and editable even without a style. Ask on
-    // Play only, before the viewer replaces its original style with a fallback.
-    if (name.empty() && packOffer_ && tab_ != Tab::Online && playLabel == "Play") {
-        const int at = indexOfRow(focus_);
-        if (at >= 0 && static_cast<size_t>(at) < shown_.size()) {
-            const auto& level = list()[shown_[at]];
-            if (level.source == LevelSource::Mine && level.metaLoaded && !level.broken) {
-                if (styleMissing(level.style)) name = level.style;
-                else for (const auto& sub : level.subStyles)
-                    if (styleMissing(sub)) { name = sub; break; }
-            }
+    std::vector<std::string> styles;
+    auto addStyle = [&](const std::string& style) {
+        if (!style.empty() && std::find(styles.begin(), styles.end(), style) == styles.end() && styleMissing(style))
+            styles.push_back(style);
+    };
+    contentPath_ = downloaded;
+    if (const auto* stage = focusedStage()) {
+        if (contentPath_.empty()) contentPath_ = stageFile(*stage);
+        // A remote file may declare costumes and subareas missing from its listing.
+        // Get the stage first so a single confirmation can cover all its content.
+        if (packOffer_ && contentPath_.empty() && listRemote()) return false;
+        if (downloaded.empty()) addStyle(onlineStyleOf(*stage));
+    } else if (const auto* level = focusedLevel()) {
+        if (level->source == LevelSource::Mine && (!packOffer_ || playLabel != "Play" || level->broken)) return false;
+        contentPath_ = level->path;
+        if (level->metaLoaded) {
+            addStyle(level->style);
+            for (const auto& sub : level->subStyles) addStyle(sub);
         }
     }
-    if (name.empty()) return false;
+    std::vector<int> costumes;
+    if (packOffer_ && !contentPath_.empty()) {
+        try {
+            const auto level = loadLevel(contentPath_);
+            addStyle(level.gameTheme.empty() ? "SMB" : level.gameTheme);
+            if (auto subs = level.raw.find("SubStage"); subs != level.raw.end() && subs->is_array())
+                for (const auto& area : *subs)
+                    if (const auto g = area.find("GameTheme"); g != area.end() && g->is_string()) addStyle(g->get<std::string>());
+            if (!skippedCostumes_.count(contentPath_)) costumes = costume::missingFor(dataDirs_, level.raw);
+        } catch (const std::exception&) { /* the normal open path reports damaged levels */ }
+    }
+    if (styles.empty() && costumes.empty()) return false;
+    const std::string name = styles.empty() ? std::string() : styles.front();
     brokenPlay_ = playLabel;
     missingName_ = name;
-    // TV box test (Anthony: "No one can get any levels then"): a style the signed pack list offers gets ONE button that
-    // downloads the pack (and what it needs, e.g. Mario Core) and then plays the stage (packDone).
     if (packOffer_) {
-        std::vector<std::string> styles{name};
-        if (tab_ != Tab::Online) {
-            const int at = indexOfRow(focus_);
-            if (at >= 0 && static_cast<size_t>(at) < shown_.size()) {
-                const auto& level = list()[shown_[at]];
-                for (const auto& sub : level.subStyles)
-                    if (!sub.empty() && std::find(styles.begin(), styles.end(), sub) == styles.end() && styleMissing(sub))
-                        styles.push_back(sub);
-            }
-        }
-        if (const std::optional<PackOffer> o = packOffer_(styles)) {
+        if (const std::optional<PackOffer> o = packOffer_(styles, costumes)) {
             offer_ = *o;
             popTitle_ = kNeedsContentTitle;
             uploadMsg_ = o->restart ? o->title + " is installed. Restart the game to use it." : offerLine(*o);
             popMenu_ = UiMenu{};
-            popMenu_.columns = 2;
+            popMenu_.columns = o->costumeNames.empty() ? 2 : 1;
             if (!o->restart) popMenu_.add(downloadLabel(*o));
+            if (!o->costumeNames.empty()) {
+                if (o->names.empty()) popMenu_.add("Play without costumes");
+                else if (!o->ids.empty()) popMenu_.add("Required only");
+            }
             popMenu_.add("Back");
             popMenu_.setFocus(0);  // the one thing to do here (Anthony's TV test)
             popup_ = Popup::Confirm;
@@ -938,6 +950,7 @@ bool LevelsHub::askIfMissingTheme(const std::string& playLabel) {
             return true;
         }
     }
+    if (name.empty()) return false;
     // No pack on the content server brings it (or no pack list yet): the level never starts with stand-in art (Anthony: "the
     // most messed up Mario theme"); the old "Play anyway" for a missing style is gone.
     offer_ = {};
@@ -1416,7 +1429,7 @@ std::string LevelsHub::stageLockReason(const std::vector<std::string>& dataDirs,
 }
 
 LevelsHub::Action LevelsHub::playStage(const StageMeta& s) {
-    if (!brokenOk_ && styleMissing(s.style)) {  // asked first (askIfMissingTheme); "Play anyway" sets brokenOk_
+    if (!brokenOk_ && !packOffer_ && styleMissing(s.style)) {  // asked first (askIfMissingTheme); "Play anyway" sets brokenOk_
         showToast(stageLockReason(dataDirs_, s.style).empty() ? "You need the '" + s.style + "' game theme to play this stage"
                                                                 : stageLockReason(dataDirs_, s.style));
         return Action::None;
@@ -1744,12 +1757,20 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
         }
         return Action::None;
     }
-    if (!offer_.packId.empty() && label == downloadLabel(offer_)) {  // "Download <Style> (xx MB) and play"
+    if (label == "Play without costumes" && !offer_.costumeNames.empty() && offer_.names.empty()) {
+        skippedCostumes_.insert(contentPath_);
         closePopup();
-        if (!packStart_ || !packStart_(offer_.ids)) {
+        return runAction(brokenPlay_);
+    }
+    if (!offer_.packId.empty() && (label == downloadLabel(offer_) || label == "Required only")) {  // "Download <Style> (xx MB) and play"
+        closePopup();
+        auto ids = offer_.ids;
+        if (label != "Required only") ids.insert(ids.end(), offer_.optionalIds.begin(), offer_.optionalIds.end());
+        if (!packStart_ || !packStart_(ids)) {
             showToast("Another download is running. Try again when it is done.");
             return Action::None;
         }
+        if (label == "Required only") skippedCostumes_.insert(contentPath_);
         packWait_ = {offer_.packId, offer_.title, brokenPlay_, actionPath_, static_cast<int>(tab_), focus_};
         showToast(offer_.packId == kCheckCatalog ? "Checking available theme packs..."
                                                  : "Downloading " + offer_.title + "... the stage starts when it is ready.");
@@ -2690,7 +2711,10 @@ void LevelsHub::drawThumb(SDL_Renderer* r, const LevelInfo* lv, FRect rc, float 
 bool LevelsHub::drawPicture(SDL_Renderer* r, const StageMeta& s, FRect rc, float round) {
     const std::shared_ptr<IStageService> svc = listService();
     if (!svc) return false;
-    const std::string file = svc->picturePath(s);
+    return drawPictureFile(r, svc->picturePath(s), rc, round);
+}
+
+bool LevelsHub::drawPictureFile(SDL_Renderer* r, const std::string& file, FRect rc, float round) {
     if (file.empty()) return false;
     SDL_Texture* t = nullptr;
     if (auto it = pictureTex_.find(file); it != pictureTex_.end()) {
@@ -3534,8 +3558,12 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
             const int n = static_cast<int>(popMenu_.items.size());
             const int cols = std::max(1, popMenu_.columns);
             const int rows = (n + cols - 1) / cols;
-            const float w = std::min(W - 2 * margin, popup_ == Popup::Confirm ? 190.0f : cols == 2 ? 224.0f : 150.0f);
-            const float msgH = popup_ != Popup::Confirm ? 0.0f : uploadMsg_.empty() ? 26.0f : 36.0f;
+            const bool content = popup_ == Popup::Confirm && popTitle_ == kNeedsContentTitle && !offer_.packId.empty() &&
+                                 !offer_.restart && (!offer_.names.empty() || !offer_.costumeNames.empty());
+            const float w = std::min(W - 2 * margin, content ? 246.0f : popup_ == Popup::Confirm ? 190.0f : cols == 2 ? 224.0f : 150.0f);
+            const int sections = int(!offer_.names.empty()) + int(!offer_.costumeNames.empty());
+            const float sectionH = pixel_ ? 34.0f : 31.0f;
+            const float msgH = content ? sections * sectionH + 14 : popup_ != Popup::Confirm ? 0.0f : uploadMsg_.empty() ? 26.0f : 36.0f;
             const float bh = std::clamp((H - 2 * margin - topH - 2 * pad - msgH) / static_cast<float>(rows) - 3, 11.0f, btnH);
             const float bodyH = static_cast<float>(rows) * (bh + 3) - 3;
             const FRect win = center(w, topH + pad * 2 + bodyH + msgH);
@@ -3545,7 +3573,31 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
                                                                    : Icon::Cloud);
             kit::Opacity op(open);
             float y = win.y + topH + pad;
-            if (popup_ == Popup::Confirm) {
+            if (content) {
+                auto section = [&](const std::vector<std::string>& names, const std::string& title, const std::string& image, Icon ic) {
+                    if (names.empty()) return;
+                    const FRect row{win.x + pad, y, win.w - pad * 2, sectionH - 3};
+                    kit::roundFill(r, row, kit::rCard, L.panelAlt);
+                    const FRect pic{row.x + 3, y + 3, row.h - 6, row.h - 6};
+                    if (!drawPictureFile(r, image, pic, 2)) kit::icon(r, ic, pic.cx(), pic.cy(), 13, L.accent, true);
+                    const float x = pic.r() + 5, room = row.r() - x - 4;
+                    kit::text(r, title, x, y + 2, kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+                    std::string joined;
+                    for (const auto& name : names) joined += (joined.empty() ? "" : ", ") + name;
+                    float ty = y + 3 + kit::lineH(kSmall);
+                    for (const auto& line : wrapText(joined, kBody, room, 2)) {
+                        kit::text(r, kit::fit(line, kBody, room), x, ty, kBody, L.text);
+                        ty += kit::lineH(kBody);
+                    }
+                    y += sectionH;
+                };
+                section(offer_.names, "Required", offer_.styleIcon, Icon::Gallery);
+                section(offer_.costumeNames, "Optional costumes (" + std::to_string(offer_.costumeNames.size()) + ")", offer_.costumeIcon, Icon::Char);
+                std::string total = offer_.size.empty() ? "Check the catalog for available packs." : "Download size  " + offer_.size;
+                if (!offer_.requiredSize.empty() && !offer_.optionalIds.empty()) total += "    Required only  " + offer_.requiredSize;
+                kit::text(r, kit::fit(total, kSmall, w - pad * 2), win.x + pad, y + 1, kSmall, L.textSoft);
+                y = win.y + topH + pad + msgH;
+            } else if (popup_ == Popup::Confirm) {
                 std::string line = uploadMsg_.empty() ? "The file moves to MyLevels/.trash, so it can still be got back." : uploadMsg_;
                 if (job_ && jobKind_ == JobKind::Upload) line += std::string(static_cast<size_t>(frame_ / 20 % 4), '.');  // still sending
                 for (const std::string& ln : wrapText(line, kBody, win.w - 2 * pad, 3)) {

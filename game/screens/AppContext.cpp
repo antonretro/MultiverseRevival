@@ -361,7 +361,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     // LEVELS: the "Only show ready levels" switch is gone (TV box test), so a saved "OnlyReadyLevels" no longer filters anything.
     // #110's "Show stages with missing themes" switch is gone (TV box test): stages that need a missing style are always
     // listed, and Play offers the pack (config "ShowMissingThemes" is no longer read for the hub).
-    levelsHub->setPackHooks([this](const std::vector<std::string>& styles) { return packOfferFor(styles); },
+    levelsHub->setPackHooks([this](const auto& styles, const auto& costumes) { return packOfferFor(styles, costumes); },
                             [this](const std::vector<std::string>& ids) {
                                 return packFetch.start(ids);
                             });
@@ -2019,30 +2019,39 @@ bool AppContext::useDataDirsNow(const std::vector<std::string>& arrived) {
     return true;
 }
 
-std::optional<mvr::LevelsHub::PackOffer> AppContext::packOfferFor(const std::vector<std::string>& styles) const {
-    if (styles.empty()) return std::nullopt;
-    const auto& style = styles.front();
-    const std::vector<fs::path> dirs = mvr::packs::themePacksDirs();
+std::optional<mvr::LevelsHub::PackOffer> AppContext::packOfferFor(const std::vector<std::string>& styles, const std::vector<int>& costumes) const {
+    if (styles.empty() && costumes.empty()) return std::nullopt;
+    const auto dirs = mvr::packs::themePacksDirs();
+    if (dirs.empty()) return std::nullopt;
+    const auto cache = dirs.front() / ".list";
     mvr::packs::PackList list;
-    if (style.empty() || dirs.empty()) return std::nullopt;
-    if (!mvr::packs::cachedPackList(dirs.front() / ".list", list)) {
-        mvr::LevelsHub::PackOffer check;
-        check.packId = mvr::LevelsHub::kCheckCatalog;
-        check.title = "This level needs " + mvr::StyleCatalog::displayName(style) + ". Check online for its theme pack?";
-        return check;
+    mvr::LevelsHub::PackOffer o;
+    if (!mvr::packs::cachedPackList(cache, list)) {
+        o.packId = mvr::LevelsHub::kCheckCatalog;
+        o.title = styles.empty() ? "Check for optional costumes?" : "Check for required styles?";
+        for (const auto& style : styles) o.names.push_back(mvr::StyleCatalog::displayName(style));
+        for (int n : costumes) o.costumeNames.push_back(mvr::costume::name(n));
+        return o;
     }
-    const mvr::packs::ListEntry* e = list.findStyle(style);
-    if (!e) return std::nullopt;
+    auto icon = [&](const mvr::packs::ListEntry& entry) {
+        std::error_code ec;
+        const auto path = cache / "icons" / (entry.id + "-" + entry.version + ".png");
+        return fs::is_regular_file(path, ec) ? path.string() : std::string();
+    };
     // A pack's short name: "Mario Core (shared sounds, music and SMB)" -> "Mario Core".
     auto shortName = [](const mvr::packs::ListEntry& p) {
         const std::string n = p.name.empty() ? p.id : p.name;
         const size_t cut = n.find(" (");
         return cut == std::string::npos ? n : n.substr(0, cut);
     };
-    mvr::LevelsHub::PackOffer o;
-    o.packId = e->id;
-    o.restart = missingPacks({e->id}).empty();  // installed this run, its folder not readable yet
-    o.title = shortName(*e);
+    if (!styles.empty()) {
+        const auto* first = list.findStyle(styles.front());
+        if (!first) return std::nullopt;
+        o.packId = first->id;
+        o.restart = missingPacks({first->id}).empty();
+        o.title = shortName(*first);
+        o.styleIcon = icon(*first);
+    }
     // Every pack the download brings (the pack, then what it requires that is not installed), as the prompt lists them.
     std::vector<std::string> seen;
     std::function<void(const std::string&)> add = [&](const std::string& id) {
@@ -2061,7 +2070,30 @@ std::optional<mvr::LevelsHub::PackOffer> AppContext::packOfferFor(const std::vec
         add(entry->id);
     }
     if (o.ids.size() > 1) o.title = std::to_string(o.ids.size()) + " style packs";
-    if (const uint64_t bytes = o.restart ? 0 : packDownloadBytes(list, o.ids)) o.size = mvr::packs::sizeText(bytes);
+    if (o.restart) return o;
+    const uint64_t requiredBytes = packDownloadBytes(list, o.ids);
+    if (requiredBytes) o.requiredSize = mvr::packs::sizeText(requiredBytes);
+    auto all = o.ids;
+    for (int n : costumes) {
+        const auto id = mvr::costume::packId(n);
+        const auto* e = list.find(id);
+        if (!e || e->kind != "costume" || missingPacks({id}).empty()) continue;
+        if (o.costumeIcon.empty()) o.costumeIcon = icon(*e);
+        o.optionalIds.push_back(id);
+        o.costumeNames.push_back(mvr::costume::name(n));
+        all.push_back(id);
+    }
+    if (all.empty()) return std::nullopt;
+    if (o.packId.empty()) o.packId = all.front();
+    if (!o.optionalIds.empty()) o.title = o.ids.empty() ? "Costumes" : "Extra content";
+    if (const uint64_t bytes = packDownloadBytes(list, all)) {
+        o.size = mvr::packs::sizeText(bytes);
+        // Two totals rounded to tenths of a megabyte often look identical for small costume packs.
+        if (bytes > requiredBytes && o.size == o.requiredSize) {
+            o.size += " (includes " + mvr::packs::sizeText(bytes - requiredBytes) + " of costumes)";
+            o.requiredSize.clear();
+        }
+    }
     return o;
 }
 

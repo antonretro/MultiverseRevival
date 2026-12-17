@@ -177,7 +177,7 @@ struct AppContext {
     // the style checks). False: nothing was added (the caller then asks for a restart).
     bool useDataDirsNow(const std::vector<std::string>& arrived);
     // The pack that brings `style`, from the cached signed list (the hub's "Download <Title> (xx MB) and play").
-    std::optional<mvr::LevelsHub::PackOffer> packOfferFor(const std::vector<std::string>& styles) const;
+    std::optional<mvr::LevelsHub::PackOffer> packOfferFor(const std::vector<std::string>& styles, const std::vector<int>& costumes) const;
     void tickPackFileJobs();
     void drawDownloadProgress(SDL_Renderer* r);  // the pill at the top while packFetch is busy
     void startFromTitle(size_t index);

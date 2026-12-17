@@ -255,6 +255,51 @@ int main(int argc, char** argv) {
         CHECK(LevelThumbnails::key(a) != LevelThumbnails::key(b) && LevelThumbnails::key(a).size() == 16, "Thumbnail key changes with the file");
     }
 
+    // A level can need a style and optional costumes, including costumes used only in subareas.
+    {
+        using J = nlohmann::json;
+        const auto dir = root / "Mixed packs";
+        fs::create_directories(dir);
+        auto raw = loadLevel((mock / "Coin Heaven.sfmb_map").string()).raw;
+        raw["GameTheme"] = "MissingStyleA";
+        raw["Item"] = J::array({J{{"Type", 2801}}});
+        raw["SubStage"] = J::array({J{{"Name", "Sub1"}, {"GameTheme", "MissingStyleB"},
+                                            {"Item", J::array({J{{"Type", 2802}}, J{{"Type", 2801}}})}}});
+        const auto bytes = encodeBJson(raw);
+        std::ofstream(dir / "Mixed.sfmb_map", std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        LevelsHub hub(dir.string(), {data.string()}, std::make_unique<MockStageService>(mock.string()));
+        hub.open();
+        hub.loadMetaNow();
+        hub.setFocusRow(1);
+        std::vector<std::string> request;
+        hub.setPackHooks([&](const auto& styles, const auto& costumes) -> std::optional<LevelsHub::PackOffer> {
+            CHECK(styles == (std::vector<std::string>{"MissingStyleA","MissingStyleB"}), "Combined prompt reads both styles");
+            CHECK(costumes == (std::vector<int>{0,1}), "Combined prompt reads distinct costumes across areas");
+            LevelsHub::PackOffer o;
+            o.packId = "A";
+            o.ids = {"A","B"};
+            o.names = {"Style A","Style B"};
+            o.optionalIds = {"Costume000","Costume001"};
+            o.costumeNames = {"First", "Second"};
+            return o;
+        }, [&](const auto& ids) { request = ids; return true; });
+        auto play = [&] {
+            hub.update(press(&UiInput::confirm));
+            hub.runAction("Play");
+            CHECK(hub.popupOpen(), "Combined prompt waits for consent");
+        };
+        play();
+        hub.runAction("Back");
+        CHECK(request.empty(), "Back downloads nothing");
+        play();
+        hub.runAction("Download and play");
+        CHECK(request == (std::vector<std::string>{"A","B","Costume000","Costume001"}), "One confirmation includes both costumes");
+        hub.packDone(false, false);
+        play();
+        hub.runAction("Required only");
+        CHECK(request == (std::vector<std::string>{"A","B"}), "Required only excludes both costumes");
+    }
+
     // --- the hub ---
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_unique<MockStageService>(mock.string()));
@@ -306,7 +351,7 @@ int main(int argc, char** argv) {
             hub.loadMetaNow();
             std::string requested, started;
             bool cached = false;
-            hub.setPackHooks([&](const std::vector<std::string>& styles) -> std::optional<LevelsHub::PackOffer> {
+            hub.setPackHooks([&](const std::vector<std::string>& styles, const std::vector<int>&) -> std::optional<LevelsHub::PackOffer> {
                 requested = styles.at(0);
                 LevelsHub::PackOffer offer{cached ? "TestPack" : LevelsHub::kCheckCatalog, "Test style", "", false};
                 if (cached) offer.ids = {"TestPack", "SubPack"};
@@ -377,7 +422,7 @@ int main(int argc, char** argv) {
         CHECK(hub.shownCount() == 2 && !hub.themesButtonShown(), "TV box test: missing-style stages are listed and the switch is gone");
         {  // TV box test: Play on a missing-style stage offers ONE "Download <Title> (size) and play" button
             std::string started;
-            hub.setPackHooks([](const std::vector<std::string>& styles) -> std::optional<LevelsHub::PackOffer> {
+            hub.setPackHooks([](const std::vector<std::string>& styles, const std::vector<int>&) -> std::optional<LevelsHub::PackOffer> {
                                  if (styles.at(0) != "SMB3") return std::nullopt;
                                  return LevelsHub::PackOffer{"SuperMarioBros3", "Super Mario Bros. 3", "12.0 MB", false, {"SuperMarioBros3"}};
                              },
@@ -385,7 +430,7 @@ int main(int argc, char** argv) {
             hub.setFocusRow(0);
             hub.update(press(&UiInput::confirm));
             hub.runAction("Play");
-            const LevelsHub::PackOffer offer{"SuperMarioBros3", "Super Mario Bros. 3", "26.5 MB", false, {"SuperMarioBros3"}, {"Super Mario Bros. 3", "Mario Core"}};
+            const LevelsHub::PackOffer offer{"SuperMarioBros3", "Super Mario Bros. 3", "26.5 MB", false, {"SuperMarioBros3"}, {}, {}, {}, {}, {}, {"Super Mario Bros. 3", "Mario Core"}};
             const std::string dl = LevelsHub::downloadLabel(offer);
             CHECK(hub.popupOpen() && dl == "Download and play", "The extra-content question offers Download and play");
             CHECK(LevelsHub::offerLine(offer) == "Super Mario Bros. 3 + Mario Core \xC2\xB7 26.5 MB", "It names every pack and the real total");

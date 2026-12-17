@@ -73,6 +73,7 @@ void Levels::update(const UiInput& in) {
             a.startFromTitle(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
             break;
         case mvr::LevelsHub::Action::Play:
+            if (a.levelsHub->skippedCostumes()) a.costumeAsked.insert(a.levelsHub->chosenPath());
             a.fromHub = true;
             a.playFrom = AppContext::PlayFrom::Levels;
             a.clearCheck = false;
