@@ -33,14 +33,12 @@ std::vector<PixelArtImage> loadPixelArtImages(const nlohmann::json& textures) {
     return out;
 }
 
-void PixelArt::tick(float marioX, float marioY, int imageW, int imageH) {
+void PixelArt::tick(float marioX, float marioY, int imageH) {
     ++age_;
     blinkOff_ = false;
     if (behavior_ == 3 && age_ != 0) blinkOff_ = (age_ & 31) < 16;  // vf32 case 3: hidden while age & 31 < 16
     if (behavior_ == 2 && !gone_) {
-        const float s = static_cast<float>(drawScale());
-        const float cx = x_ + imageW * s * 0.5f, cy = y_ + imageH * s * 0.5f;
-        if (std::hypot(marioX - cx, marioY - cy) < kBreakDistance) gone_ = true;
+        if (std::hypot(marioX - x_, marioY - centreY(imageH)) < kBreakDistance) gone_ = true;
     }
 }
 

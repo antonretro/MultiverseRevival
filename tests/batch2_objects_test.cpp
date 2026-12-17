@@ -325,15 +325,30 @@ static void pixelArt() {
     CHECK(PixelArt(0, 0, "x", true, 100, 3, false, false, 0, 4).alpha() == 255, "Opacity 100 -> opaque");
     PixelArt blink(0, 0, "Dot", false, 100, 2, false, false, 0, 3);
     int hidden = 0;
-    for (int i = 0; i < 64; ++i) { blink.tick(500, 500, 2, 2); hidden += !blink.visible(); }
+    for (int i = 0; i < 64; ++i) { blink.tick(500, 500, 2); hidden += !blink.visible(); }
     CHECK(hidden == 32, "Behavior 3 blinks: 16 ticks hidden, 16 shown");
     PixelArt near(100, 100, "Dot", false, 100, 2, false, false, 0, 2);
-    near.tick(500, 500, 2, 2);
+    near.tick(500, 500, 2);
     CHECK(near.visible(), "Behavior 2: far away it stays");
-    near.tick(104, 104, 2, 2);
+    near.tick(104, 104, 2);
     CHECK(!near.visible() && near.gone(), "Behavior 2: Mario within 32 px, it breaks");
+    PixelArt tall(100, 160, "Tall", true, 100, 3, false, false, 0, 2, 40);
+    CHECK(tall.centreY(32) == 112, "6040: lighting and proximity use the scaled picture centre above the anchor");
+    tall.tick(124, 208, 32);
+    CHECK(tall.visible(), "6040: approaching empty space below the art does not break it");
+    tall.tick(100, 112, 32);
+    CHECK(tall.gone(), "6040: the visible centre triggers a break");
+    Batch2State pictures;
+    pictures.setImages({{"A", 8, 32, {}}, {"B", 16, 16, {}}, {"A", 4, 8, {}}});
+    CHECK(pictures.imageIndex("A") == 0 && pictures.imageIndex("B") == 1 && !pictures.imageFor("C"),
+          "6040: the first matching picture wins and missing IDs stay missing");
+    pictures.setImages({{"C", 2, 4, {}}});
+    CHECK(!pictures.imageFor("A") && pictures.imageIndex("C") == 0 && pictures.maxImageHeight == 4 &&
+          pictures.maxImageWidth == 2 && pictures.artTextures.size() == 1, "6040: editor replacement rebuilds indices and bounds");
+    pictures.reset();
+    CHECK(!pictures.imageFor("C") && pictures.maxImageHeight == 0, "6040: resetting a level forgets its pictures");
     PixelArt plain(100, 100, "Dot", false, 100, 2, false, false, 0, 4);
-    plain.tick(104, 104, 2, 2);
+    plain.tick(104, 104, 2);
     CHECK(plain.visible(), "Behavior 4 stays whatever happens");
 }
 

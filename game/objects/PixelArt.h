@@ -12,14 +12,14 @@ namespace mvr {
 // @ 0x005472a0, tick vf32 @ 0x005474a0, draw vf40 @ 0x00547660, editor draw vf42 @ 0x00547820. Status: confirmed unless marked.
 //   properties   PixelArtID, IsFront, Opacity (percent, default 100), Scale (default 2), FlipH, FlipV, Behavior (0), Angle (0)
 //                                                                                                                (confirmed names, defaults)
-//   pixels       RGBA, 4 bytes a pixel, rows top to bottom (the first pixel of "Hard1" is 1f1f1fff)               (confirmed from the files)
+//   pixels       RGBA, 4 bytes a pixel, rows bottom to top on disk, top to bottom after loading
 //   size         the picture's size times Scale; Scale is clamped to 1 .. 16 when it is drawn                      (confirmed:
 //                Demo 2.1 property list default 2, _global.c l.13636; v7.8 PixelArtAttachable draw vf1 @ 0x006e1630
 //                clamps 1 .. 0x10. The 2019 build clamped 2 .. 16, which drew the stored 1 of 2.x levels at 2x: the
 //                Grassy Green Plains tree trunks, Scale 1, are 16 px)
 //   PixelArtID   only the first ID of a comma list is shown (2.1 PixelArt ctor @ 0x004f65a0 sets the attachable's list
 //                mode [0xf] = 0; v7.8 InitSprite vf4 stops after the first ID in mode 0)                       (confirmed)
-//   position     (X, Y) is the picture's top-left corner in pixels                                                (inferred; checked against real levels)
+//   position     (X, Y) is the picture's bottom centre in pixels
 //   opacity      Opacity * 255 / 100 in the alpha channel                                                         (confirmed)
 //   layer        IsFront draws on layer 0x30 (above the enemies and Mario), otherwise 0xe (with the tiles)          (confirmed numbers; relative order inferred)
 //   behaviour    0 and 1: always shown; 2: it breaks into pieces when Mario comes within 32 px (here it just
@@ -39,8 +39,9 @@ public:
     PixelArt(float x, float y, std::string id, bool front, int opacity, int scale, bool flipH, bool flipV, float angle, int behavior, int brightness = 0)
         : x_(x), y_(y), id_(std::move(id)), front_(front), opacity_(opacity), scale_(scale), flipH_(flipH), flipV_(flipV), angle_(angle), behavior_(behavior), brightness_(brightness) {}
 
-    // Mario's centre (for Behavior 2). imageW/H: the picture's size in pixels (scaled by drawScale()).
-    void tick(float marioX, float marioY, int imageW, int imageH);
+    // Mario's centre (for Behavior 2). The picture rotates about its centre.
+    float centreY(int imageH) const { return y_ - imageH * static_cast<float>(drawScale()) * 0.5f; }
+    void tick(float marioX, float marioY, int imageH);
 
     const std::string& id() const { return id_; }
     float x() const { return x_; }

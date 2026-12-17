@@ -1,5 +1,8 @@
 #pragma once
+#include <algorithm>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 #include "game/objects/BillBlaster.h"
 #include "game/objects/BossBridge.h"
@@ -36,6 +39,30 @@ struct Batch2State {
     std::vector<PixelArt> arts;
     std::vector<PixelArtImage> images;
     std::vector<SDL_Texture*> artTextures;  // one per image, made when first drawn
+    // Rebuild on level load and live editor refresh, never per draw pass. The caller
+    // destroys any SDL textures before replacing the pictures, as for reset().
+    std::unordered_map<std::string, size_t> imageIndices;
+    int maxImageWidth = 0, maxImageHeight = 0;
+    void setImages(std::vector<PixelArtImage> pictures) {
+        images = std::move(pictures);
+        artTextures.assign(images.size(), nullptr);
+        imageIndices.clear();
+        imageIndices.reserve(images.size());
+        maxImageWidth = maxImageHeight = 0;
+        for (size_t i = 0; i < images.size(); ++i) {
+            imageIndices.try_emplace(images[i].id, i);  // first duplicate wins
+            maxImageWidth = std::max(maxImageWidth, images[i].width);
+            maxImageHeight = std::max(maxImageHeight, images[i].height);
+        }
+    }
+    size_t imageIndex(const std::string& id) const {
+        const auto it = imageIndices.find(id);
+        return it == imageIndices.end() ? images.size() : it->second;
+    }
+    const PixelArtImage* imageFor(const std::string& id) const {
+        const size_t index = imageIndex(id);
+        return index < images.size() ? &images[index] : nullptr;
+    }
     std::vector<WaterRect> water;  // swim zones: Water 1023, River 1014 with CanSwim, Poison / Lava (original registers both)
     std::vector<WaterRect> hurt;   // damage zones: Poison Water 1024, River 1014 with CanHurt
     std::vector<WaterRect> lava;   // instant death: Lava 1025 (ours: the original hurt zone likely kills; inferred)
@@ -54,6 +81,8 @@ struct Batch2State {
     void reset() {
         bridges.clear(); axes.clear(); bowsers.clear(); flames.clear(); blasters.clear(); chomps.clear(); springs.clear();
         goalPosts.clear(); princesses.clear(); arts.clear(); images.clear(); artTextures.clear();
+        imageIndices.clear();
+        maxImageWidth = maxImageHeight = 0;
         water.clear(); hurt.clear(); lava.clear();
         seq = Seq::None; seqTicks = 0; cutBridge = -1; emptyAnnounced = false; emptyAt = 0; walk = false; keepJingle = false;
         thanks.clear();

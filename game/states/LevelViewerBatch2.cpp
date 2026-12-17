@@ -6,8 +6,6 @@
 #include "engine/core/Prof.h"
 #include "game/states/LevelViewer.h"
 #include "game/ui/LevelText.h"
-#include <string_view>
-#include <unordered_map>
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -151,9 +149,8 @@ void LevelViewer::spawnBatch2() {
     }
     // The level's pictures, for Pixel Art 6040 and the gizmos that show them (Animated Pixel Art 6044, Pixel Art Wall 6063):
     // a level with only 6044 waterfalls had none loaded (placeholders).
-    if (auto it = level_.raw.find("Texture"); it != level_.raw.end() && it->is_array() && !it->empty()) b.images = loadPixelArtImages(*it);
+    if (auto it = level_.raw.find("Texture"); it != level_.raw.end() && it->is_array() && !it->empty()) b.setImages(loadPixelArtImages(*it));
     custom_.load(level_.raw);  // Custom Blocks 900-907 + tile overrides (CustomBlock.h)
-    b.artTextures.assign(b.images.size(), nullptr);
 
     if (auto it = level_.raw.find("MapObject"); it != level_.raw.end() && it->is_array()) {
         unsigned seed = 1018;
@@ -255,10 +252,8 @@ void LevelViewer::updateBatch2() {
 
     // Pixel art: behaviours only.
     for (PixelArt& a : b.arts) {
-        int w = 16, h = 16;
-        for (const PixelArtImage& im : b.images)
-            if (im.id == a.id()) { w = im.width; h = im.height; break; }
-        a.tick(px, py - ph * 0.5f, w, h);
+        const auto* im = a.behavior() == 2 ? b.imageFor(a.id()) : nullptr;
+        a.tick(px, py - ph * 0.5f, im ? im->height : 16);
     }
     if (started) return;
 
@@ -574,16 +569,13 @@ static SDL_Texture* artTexture(SDL_Renderer* r, Batch2State& b, size_t i) {
 // A Custom Block with no picture shows a magenta frame so it is not invisible. False: draw the sheet tile as usual.
 bool LevelViewer::drawTilePicture(int id, int x, int y) {
     const std::string pic = custom_.pictureFor(id);
-    if (!pic.empty())
-        for (size_t i = 0; i < b2_.images.size(); ++i)
-            if (b2_.images[i].id == pic) {
-                if (SDL_Texture* tex = artTexture(renderer_, b2_, i)) {
-                    SDL_Rect d{x, y, T, T};
-                    drawTexture(renderer_, tex, nullptr, &d);
-                    return true;
-                }
-                break;
-            }
+    if (!pic.empty()) {
+        if (SDL_Texture* tex = artTexture(renderer_, b2_, b2_.imageIndex(pic))) {
+            SDL_Rect d{x, y, T, T};
+            drawTexture(renderer_, tex, nullptr, &d);
+            return true;
+        }
+    }
     if (!CustomBlocks::isCustom(id)) return false;
     SDL_SetRenderDrawColor(renderer_, 255, 0, 255, 255);
     SDL_Rect r{x + 1, y + 1, T - 2, T - 2};
@@ -631,25 +623,16 @@ bool LevelViewer::updateCustomBlocks() {
 void LevelViewer::drawPixelArt(int cx, int cy, DrawPass pass) {
     Batch2State& b = b2_;
     if (b.arts.empty()) return;
-    // Picture id -> index once per call (levels can hold hundreds of pictures; a search per picture per frame was slow).
-    std::unordered_map<std::string_view, size_t> byId;
-    byId.reserve(b.images.size());
-    int maxW = 0, maxH = 0;  // the biggest picture: anything further than that off screen cannot show
-    for (size_t i = 0; i < b.images.size(); ++i) {
-        byId.emplace(b.images[i].id, i);  // first one wins, like the old search
-        maxW = std::max(maxW, b.images[i].width);
-        maxH = std::max(maxH, b.images[i].height);
-    }
     const float right = static_cast<float>(cx + screenLayout().worldW + 2), bottom = static_cast<float>(cy + screenLayout().worldH + 2);
     for (const PixelArt& a : b.arts) {
         if (passFor(a.layer(), a.front() ? DrawPass::Front : DrawPass::Back) != pass || !a.visible()) continue;
-        if (a.angle() == 0.0f) {  // rotated pictures can reach further; they skip this quick test
+        if (a.angle() == 0.0f) {  // Skip off-screen pictures before even looking up their ID.
             const float sc = static_cast<float>(a.drawScale());
-            if (a.x() - maxW * sc * 0.5f > right || a.y() - maxH * sc > bottom || a.x() + maxW * sc * 0.5f < cx - 2 || a.y() < cy - 2) continue;
+            const float halfW = b.maxImageWidth * sc * 0.5f;
+            if (a.x() - halfW > right || a.y() - b.maxImageHeight * sc > bottom || a.x() + halfW < cx - 2 || a.y() < cy - 2) continue;
         }
-        const auto found = byId.find(a.id());
-        if (found == byId.end()) continue;  // no such picture (the editor would show a placeholder)
-        const size_t idx = found->second;
+        const size_t idx = b.imageIndex(a.id());
+        if (idx == b.images.size()) continue;
         const PixelArtImage& im = b.images[idx];
         const int s = a.drawScale();
         const float w = static_cast<float>(im.width * s), h = static_cast<float>(im.height * s);
@@ -670,9 +653,7 @@ void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
     for (const StageGizmo& g : b3_.gizmos) {
         if (!g.active || (g.type != 6044 && g.type != 6063) || passFor(g.layer, g.front ? DrawPass::Front : DrawPass::Back) != pass) continue;
         const std::string& id = g.currentId();  // 6044 and 6063 both step through their list (GizmosBatch4.h)
-        size_t idx = b.images.size();
-        for (size_t i = 0; i < b.images.size(); ++i)
-            if (b.images[i].id == id) { idx = i; break; }
+        const size_t idx = b.imageIndex(id);
         if (idx == b.images.size()) continue;
         SDL_Texture* tex = artTexture(renderer_, b, idx);
         if (!tex) continue;
@@ -707,9 +688,7 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
     Batch2State& b = b2_;
     const std::string id = ce.currentPictureId();
     if (id.empty()) return false;
-    size_t idx = b.images.size();
-    for (size_t i = 0; i < b.images.size(); ++i)
-        if (b.images[i].id == id) { idx = i; break; }
+    const size_t idx = b.imageIndex(id);
     if (idx == b.images.size()) return false;
     SDL_Texture* tex = artTexture(renderer_, b, idx);
     if (!tex) return false;
@@ -742,20 +721,14 @@ bool LevelViewer::drawCustomIcon(const std::string& templateId, SDL_Rect box) {
     const std::string id = ce.currentPictureId();
     if (id.empty()) return false;
     Batch2State& b = b2_;
-    const auto find = [&] {
-        size_t i = 0;
-        while (i < b.images.size() && b.images[i].id != id) ++i;
-        return i;
-    };
-    size_t idx = find();
+    size_t idx = b.imageIndex(id);
     if (idx == b.images.size()) {  // a picture drawn since the stage was set up
         const auto tx = level_.raw.find("Texture");
         if (tx == level_.raw.end() || !tx->is_array()) return false;
         for (SDL_Texture* old : b.artTextures)
             if (old) SDL_DestroyTexture(old);
-        b.images = loadPixelArtImages(*tx);
-        b.artTextures.assign(b.images.size(), nullptr);
-        idx = find();
+        b.setImages(loadPixelArtImages(*tx));
+        idx = b.imageIndex(id);
         if (idx == b.images.size()) return false;
     }
     SDL_Texture* tex = artTexture(renderer_, b, idx);
@@ -771,9 +744,7 @@ bool LevelViewer::drawCustomIcon(const std::string& templateId, SDL_Rect box) {
 bool LevelViewer::drawPixelArtById(const std::string& id, float x, float y, int cx, int cy, bool flipH) {
     if (id.empty()) return false;
     Batch2State& b = b2_;
-    size_t idx = b.images.size();
-    for (size_t i = 0; i < b.images.size(); ++i)
-        if (b.images[i].id == id) { idx = i; break; }
+    const size_t idx = b.imageIndex(id);
     if (idx == b.images.size()) return false;
     SDL_Texture* tex = artTexture(renderer_, b, idx);
     if (!tex) return false;

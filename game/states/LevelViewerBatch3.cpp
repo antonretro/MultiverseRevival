@@ -478,8 +478,7 @@ void LevelViewer::spawnBatch3() {
                         auto texList = [&](const nlohmann::json& raw) {
                             if (!b2_.images.empty() || !raw.is_object()) return;
                             if (auto tx = raw.find("Texture"); tx != raw.end() && tx->is_array()) {
-                                b2_.images = loadPixelArtImages(*tx);
-                                b2_.artTextures.assign(b2_.images.size(), nullptr);
+                                b2_.setImages(loadPixelArtImages(*tx));
                             }
                         };
                         texList(level_.raw);
@@ -1964,13 +1963,10 @@ void LevelViewer::updateBatch3() {
             // Width x Height pieces (StageGizmo::width / height).
             if (g.type == 6063 && g.wPx <= 0) {
                 g.wPx = g.hPx = 16.0f;
-                if (!g.ids.empty())
-                    for (const PixelArtImage& im : b2_.images)
-                        if (im.id == g.ids.front()) {
-                            g.wPx = static_cast<float>(im.width * g.scale);
-                            g.hPx = static_cast<float>(im.height * g.scale);
-                            break;
-                        }
+                if (const auto* im = g.ids.empty() ? nullptr : b2_.imageFor(g.ids.front())) {
+                    g.wPx = static_cast<float>(im->width * g.scale);
+                    g.hPx = static_cast<float>(im->height * g.scale);
+                }
             }
             if (g.type == 6063 && g.active && playing_) {
                 // Behavior (fade / smoke / blink / appear), Demo 2.1 @004f6720 [C]: Mario's distance to the wall's box.
@@ -3030,8 +3026,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             }
         } else {
             const std::string& id = npc.pixelArtId(static_cast<int>(tick_));
-            for (const PixelArtImage& im : b2_.images)
-                if (im.id == id) { npcTop = npc.y() - static_cast<float>(im.height); break; }
+            if (const auto* im = b2_.imageFor(id)) npcTop = npc.y() - static_cast<float>(im->height);
         }
         // Talk hint (Demo 2.1): a dark bubble over an NPC that has something to say, shown while it is not talking, Mario near
         // or not. Etc.sprite frame 0x2b ("!!") for a press-Up NPC (Trigger 1), 0x2a ("....") for a walk-up one (Trigger 0)
@@ -3109,10 +3104,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // FUN_00591a00 [C]; authors mark them with pixel art).
         if (playing_ && (gz.type == 6053 || gz.type == 6061 || gz.type == 6059)) continue;
         if (gz.type == 6044 || gz.type == 6063) {  // the picture itself is drawn by drawGizmoArt; placeholder only if it is missing
-            bool found = false;
-            const std::string& id = gz.currentId();  // the frame shown now, for both (a missing frame gets the placeholder)
-            for (const PixelArtImage& im : b2_.images) found = found || im.id == id;
-            if (found || playing_) continue;
+            if (playing_ || b2_.imageFor(gz.currentId())) continue;
         }
         if (gz.type == 6065) {
             // Crate, Demo 2.1 draw FUN_005015f0 [C]: Width x Height pieces of 16 px at scale 1 from Crate.png (16 frames a row),
@@ -3259,10 +3251,8 @@ void LevelViewer::drawDarkness(int cx, int cy) {
     // 6040 Pixel Art with Brightness > 0 glows in dark environments (radius in pixels, confirmed from devlog).
     for (const PixelArt& pa : b2_.arts) {
         if (!pa.visible() || pa.brightness() <= 0) continue;
-        float w = 16.0f, h = 16.0f;
-        for (const PixelArtImage& im : b2_.images)
-            if (im.id == pa.id()) { w = static_cast<float>(im.width * pa.drawScale()); h = static_cast<float>(im.height * pa.drawScale()); break; }
-        lights.push_back({pa.x() + w * 0.5f - cx, pa.y() + h * 0.5f - cy, static_cast<float>(pa.brightness())});
+        const auto* im = b2_.imageFor(pa.id());
+        lights.push_back({pa.x() - cx, pa.centreY(im ? im->height : 16) - cy, static_cast<float>(pa.brightness())});
     }
     const ScreenLayout& s = screenLayout();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
