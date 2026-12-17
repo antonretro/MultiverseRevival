@@ -69,7 +69,9 @@ level (`MyLevels/.online.json`, keyed by the code's CRC), so any edit makes it u
   "fps": 60,                 // 24..120
   "replay": "<base64>",      // optional: base64(zlib(one input-bitmask byte per frame)); inflated length must equal `frames`, not all zero
                              // the game records L=1 R=2 U=4 D=8 Run=16 Jump=32 per 60 Hz tick (game/levels/ClearReplay.h)
-  "replay_version": 1
+  "replay_version": 1,
+  "always_run": true         // optional (N-28): played with Options > Always run; the replay holds the raw buttons, so a re-run
+                             // turns Always run on (verifyReplay's alwaysRun). Missing = false (every older replay)
 }
 ```
 The server checks consistency only: right version (CRC), plausible time, frame count matches time, replay length matches frames, replay has

@@ -36,6 +36,8 @@ std::vector<uint8_t> decodeReplay(const std::string& text);  // empty on damage
 // Re-plays `inputs` on level `levelIndex` of `v` from a fresh start (new game, no checkpoint) and reports whether the level is
 // cleared on exactly the last tick (and not before, and without dying). `v` is left in an unspecified state: reopen a level
 // before using it. `why` explains a failure. The viewer needs no window: a software renderer is enough.
-bool verifyReplay(LevelViewer& v, size_t levelIndex, const std::vector<uint8_t>& inputs, std::string& why);
+// `alwaysRun`: the run was played with Options > Always run on (the proof's "always_run", N-28). The recording holds the raw
+// buttons, so the replay turns the option on itself; the viewer's own setting is put back afterwards.
+bool verifyReplay(LevelViewer& v, size_t levelIndex, const std::vector<uint8_t>& inputs, std::string& why, bool alwaysRun = false);
 
 }  // namespace mvr

@@ -468,6 +468,7 @@ struct AppContext {
     bool clearCheck = false;
     std::string clearCheckFile;
     std::vector<uint8_t> clearRec;
+    bool clearAlwaysRun = false;  // Options > Always run at the clear check's start: goes into the proof and its replay (N-28)
     // Editor cursor (UI units), moved by the left stick; real mouse motion moves it too.
     double padCursorX = 0, padCursorY = 0;
     bool rightScroll[4] = {};  // left, right, up, down held through the right stick

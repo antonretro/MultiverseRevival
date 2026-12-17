@@ -68,6 +68,7 @@ void OnlineLevelStore::saveProof(const std::string& crc, const ClearProof& p) {
     std::lock_guard<std::mutex> lock(mu_);
     json j = {{"clear_ms", p.clearMs}, {"frames", p.frames}, {"fps", p.fps}, {"replay_version", p.replayVersion}};
     if (!p.replay.empty()) j["replay"] = p.replay;
+    if (p.alwaysRun) j["always_run"] = true;
     doc_["proofs"][crc] = j;
     // Keep only the newest 50 proofs: older ones belong to versions that were edited away.
     json& proofs = doc_["proofs"];
@@ -85,6 +86,7 @@ std::optional<ClearProof> OnlineLevelStore::proof(const std::string& crc) const 
     p.fps = it->value("fps", 60);
     p.replay = it->value("replay", std::string());
     p.replayVersion = it->value("replay_version", 1);
+    p.alwaysRun = it->value("always_run", false);
     if (p.clearMs <= 0 || p.frames <= 0) return std::nullopt;
     return p;
 }
@@ -96,6 +98,7 @@ std::string OnlineLevelStore::proofJson(const std::string& crc) const {
     if (!p->replay.empty()) {
         j["replay"] = p->replay;
         j["replay_version"] = p->replayVersion;
+        if (p->alwaysRun) j["always_run"] = true;  // the server keeps it with the replay (docs/server_api.md)
     }
     return j.dump();
 }

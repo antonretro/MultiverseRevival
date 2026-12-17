@@ -18,8 +18,14 @@ std::vector<uint8_t> decodeReplay(const std::string& text) {
     }
 }
 
-bool verifyReplay(LevelViewer& v, size_t levelIndex, const std::vector<uint8_t>& inputs, std::string& why) {
+bool verifyReplay(LevelViewer& v, size_t levelIndex, const std::vector<uint8_t>& inputs, std::string& why, bool alwaysRun) {
     if (inputs.empty()) { why = "no inputs"; return false; }
+    struct AlwaysRunGuard {  // the replay plays with the recording's Always run; the viewer's own setting comes back after
+        LevelViewer& v;
+        bool was;
+        ~AlwaysRunGuard() { v.setAlwaysRun(was); }
+    } guard{v, v.alwaysRun()};
+    v.setAlwaysRun(alwaysRun);
     // Same start as the clear check itself (app/main.cpp startLevel): new game, open the level, play, nothing held.
     v.setInputRecorder(nullptr);
     // Runs inside the fade-out's switch, where the app's transition gate is still on: the replay is played with the gate off

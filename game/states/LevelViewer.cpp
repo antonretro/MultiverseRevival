@@ -5190,9 +5190,9 @@ void LevelViewer::tick() {
     struct CrateFlush { LevelViewer* v; ~CrateFlush() { v->flushCrateReleases(); } } crateFlush{this};
     restoreEntranceInput();  // the CommonEntrance walk-in hands the player's keys back (LevelViewerStages.cpp)
     if (inputLock_) input_ = {};  // the input gate (setInputLock): a transition / the intro card is up, no input reaches the stage
-    // The clear-check replay records what the physics saw: Always run (N-25) adds Run (16), so another device replays it
-    // without the option. Not under the input gate, where the physics gets no Always run either (withAlwaysRun).
-    if (recorder_) recorder_->push_back(static_cast<uint8_t>(inputMask(input_) | (!inputLock_ && alwaysRunActive() ? 16 : 0)));
+    // The clear-check replay records the raw buttons (N-28): Always run is not folded in, so a Run press (fireball) stays a press.
+    // The proof carries "always_run" instead and verifyReplay turns the option on for the replay (game/levels/ClearReplay.h).
+    if (recorder_) recorder_->push_back(inputMask(input_));
     // Press to talk: a fresh Up this tick, or a click / tap on the play screen while a talk prompt shows (requestTalk).
     talkPress_ = (input_.up && !talkUpPrev_) || talkTap_;
     talkHeld_ = input_.up || talkTap_;

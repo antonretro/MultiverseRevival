@@ -1339,7 +1339,7 @@ void AppContext::showIntro(bool afterDeath) {
 void AppContext::startLevel(size_t index) {
     lastPlayed = index;
     stageFrames = 0;  // CLEAR TIME counts from here (a death keeps counting, as the run goes on)
-    if (clearCheck) { clearRec.clear(); viewer.setInputRecorder(&clearRec); viewer.setStopAtGoal(true); }
+    if (clearCheck) { clearRec.clear(); clearAlwaysRun = viewer.alwaysRun(); viewer.setInputRecorder(&clearRec); viewer.setStopAtGoal(true); }
     else viewer.setInputRecorder(nullptr);
     if (!clearCheck && run == Run::None) viewer.setStopAtGoal(false);  // a stop-at-goal left by the editor playtest must not leak into free play
     viewer.setPlaceholderDrawer(nullptr);
@@ -1470,8 +1470,10 @@ mvr::LevelViewer::Event AppContext::clearCheckEvent(mvr::LevelViewer::Event ev) 
                 proof.fps = mvr::kClearFps;
                 proof.clearMs = static_cast<int>(rec.size() * 1000 / mvr::kClearFps);
                 // The game re-plays its own recording first: only a replay that really clears goes to the server.
-                const bool replays = mvr::verifyReplay(viewer, idx, rec, why);
-                if (replays) proof.replay = mvr::encodeReplay(rec);
+                // Always run (N-28): the recording has the raw buttons; the replay plays with the option as it was at the start.
+                const bool alwaysRun = clearAlwaysRun;
+                const bool replays = mvr::verifyReplay(viewer, idx, rec, why, alwaysRun);
+                if (replays) { proof.replay = mvr::encodeReplay(rec); proof.alwaysRun = alwaysRun; }
                 onlineStore->saveProof(mvr::levelCodeCrc(code), proof);
                 char t[32];
                 std::snprintf(t, sizeof t, "%.1f", proof.clearMs / 1000.0);

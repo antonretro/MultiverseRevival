@@ -20,6 +20,7 @@ struct ClearProof {
     int fps = 60;         // the game's fixed step rate
     std::string replay;   // optional: base64 of zlib(one input-bitmask byte per frame); "" = none
     int replayVersion = 1;
+    bool alwaysRun = false;  // "always_run": played with Options > Always run (N-28); the replay holds the raw buttons
 };
 
 struct UploadRecord {
