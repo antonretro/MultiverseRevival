@@ -3685,8 +3685,30 @@ std::vector<std::string> LevelViewer::themeNames() const {
 SDL_Texture* LevelViewer::themedTexture(const std::string& prefix, const SpriteSheet* sheet) {
     auto it = themedImages_.find(prefix);
     if (it == themedImages_.end()) {
-        // One folder's picture (N-30): a sheet's frame table fits only the pictures of its own data folder.
-        TextureCache::Found f = textures_->findThemed(prefix, theme_.suffixes(prefix), sheet ? sheet->image : prefix, "", true);
+        // N-30: a folder whose own <prefix>.sprite puts any frame of the table in use (`sheet`) somewhere else is left out:
+        // its pictures follow another layout. Same rects (a style's v7.25 / v7.8 / 2019 copies, other file format) still fit.
+        std::string usedDir;
+        for (const auto& dir : spriteDirs_)
+            if (vfs::exists(fs::path(dir) / (prefix + ".sprite"))) { usedDir = dir; break; }
+        TextureCache::DirCheck fits;
+        if (sheet && !usedDir.empty())
+            fits = [this, prefix, sheet, usedDir](const std::string& dir) {
+                if (dir == usedDir || !vfs::exists(fs::path(dir) / (prefix + ".sprite"))) return true;
+                auto [it, fresh] = tableFits_.try_emplace(usedDir + '\x1f' + dir + '\x1f' + prefix, false);
+                if (!fresh) return it->second;
+                try {
+                    const SpriteSheet own = loadSprite(dir, prefix);
+                    bool same = own.frames.size() >= sheet->frames.size();
+                    for (size_t i = 0; same && i < sheet->frames.size(); ++i) {
+                        const SpriteFrame &a = sheet->frames[i], &b = own.frames[i];
+                        same = a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+                    }
+                    it->second = same;
+                } catch (const std::exception&) {}
+                return it->second;
+            };
+        TextureCache::Found f = textures_->findThemed(prefix, theme_.suffixes(prefix), sheet ? sheet->image : prefix, "",
+                                                      usedDir + '\x1f' + prefix, fits);
         it = themedImages_.emplace(prefix, f).first;
     }
     return it->second.image.empty() ? nullptr : textures_->get(it->second.image);

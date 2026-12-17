@@ -613,8 +613,10 @@ bool TextureCache::exists(const std::string& name) const {
 }
 
 TextureCache::Found TextureCache::findThemed(const std::string& base, const std::vector<std::string>& suffixes,
-                                             const std::string& plain, const std::string& sep, bool oneFolder) const {
-    std::string key = oneFolder ? "1" : "*";
+                                             const std::string& plain, const std::string& sep, const std::string& fitsTag,
+                                             const DirCheck& fits) const {
+    std::string key = fits ? fitsTag : std::string();
+    key += '\x1d';
     key += base;
     key += '\x1f';
     for (const auto& s : suffixes) { key += s; key += '\x1e'; }
@@ -623,32 +625,24 @@ TextureCache::Found TextureCache::findThemed(const std::string& base, const std:
     key += '\x1f';
     key += sep;
     if (auto it = themed_.find(key); it != themed_.end()) return it->second;
-    return themed_[key] = findThemedUncached(base, suffixes, plain, sep, oneFolder);
+    return themed_[key] = findThemedUncached(base, suffixes, plain, sep, fits);
 }
 
 TextureCache::Found TextureCache::findThemedUncached(const std::string& base, const std::vector<std::string>& suffixes,
-                                                     const std::string& plain, const std::string& sep, bool oneFolder) const {
+                                                     const std::string& plain, const std::string& sep, const DirCheck& fits) const {
     auto in = [](const std::vector<std::string>& dirs, const std::string& name) {
         for (const auto& dir : dirs)
             if (vfs::exists(std::filesystem::path(dir) / (name + ".png"))) return true;
         return false;
     };
-    if (oneFolder) {
-        for (size_t t = 0; t < tiers_.size(); ++t)
-            for (const auto& dir : tiers_[t]) {
-                const std::vector<std::string> one{dir};
-                for (size_t i = 0; i < suffixes.size(); ++i)
-                    if (!suffixes[i].empty() && in(one, base + sep + suffixes[i])) return {base + sep + suffixes[i], static_cast<int>(i), static_cast<int>(t)};
-                if (in(one, base + sep + "Overworld")) return {base + sep + "Overworld", -1, static_cast<int>(t)};
-                if (!plain.empty() && in(one, plain)) return {plain, -2, static_cast<int>(t)};
-            }
-        return {};
-    }
     for (size_t t = 0; t < tiers_.size(); ++t) {
+        std::vector<std::string> tier;  // N-30: only the folders whose pictures fit the frame table in use
+        for (const auto& dir : tiers_[t])
+            if (!fits || fits(dir)) tier.push_back(dir);
         for (size_t i = 0; i < suffixes.size(); ++i)
-            if (!suffixes[i].empty() && in(tiers_[t], base + sep + suffixes[i])) return {base + sep + suffixes[i], static_cast<int>(i), static_cast<int>(t)};
-        if (in(tiers_[t], base + sep + "Overworld")) return {base + sep + "Overworld", -1, static_cast<int>(t)};
-        if (!plain.empty() && in(tiers_[t], plain)) return {plain, -2, static_cast<int>(t)};
+            if (!suffixes[i].empty() && in(tier, base + sep + suffixes[i])) return {base + sep + suffixes[i], static_cast<int>(i), static_cast<int>(t)};
+        if (in(tier, base + sep + "Overworld")) return {base + sep + "Overworld", -1, static_cast<int>(t)};
+        if (!plain.empty() && in(tier, plain)) return {plain, -2, static_cast<int>(t)};
     }
     return {};
 }
