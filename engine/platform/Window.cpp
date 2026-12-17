@@ -10,8 +10,59 @@
 #ifdef __3DS__
 #include "platform/3ds/N3dsRender.h"
 #endif
+#ifdef __ANDROID__
+#include <jni.h>
+#include <string>
+#include <sys/system_properties.h>
+#endif
 
 namespace mvr {
+
+#ifdef __ANDROID__
+namespace {
+// N-8 leftovers (TV box test, APK 2665): SDL_IsAndroidTV() is false on the MXQ Pro (normal UI mode), so its remote's arrow
+// keys switched every hint back to keyboard words. MultiverseActivity.isTvDevice(activity) also counts leanback / television
+// boxes and devices with no touch screen; through the activity's class loader, as engine/platform/Relaunch.cpp.
+bool androidTvDevice() {
+    if (SDL_IsAndroidTV() == SDL_TRUE) return true;
+    {  // Amlogic / Rockchip set-top boxes tag the build: ro.build.characteristics "mbx,nosdcard" on the MXQ Pro, "tv" on others
+        char ch[PROP_VALUE_MAX] = {};
+        if (__system_property_get("ro.build.characteristics", ch) > 0) {
+            const std::string c = std::string(",") + ch + ",";
+            if (c.find(",tv,") != std::string::npos || c.find(",mbx,") != std::string::npos) {
+                SDL_Log("TV box: yes (ro.build.characteristics %s)", ch);
+                return true;
+            }
+        }
+    }
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
+    if (!activity) return false;
+    bool out = false;
+    jclass actCls = env->GetObjectClass(activity);
+    jmethodID getLoader = env->GetMethodID(actCls, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject loader = getLoader ? env->CallObjectMethod(activity, getLoader) : nullptr;
+    jclass loaderCls = env->FindClass("java/lang/ClassLoader");
+    jmethodID loadClass = env->GetMethodID(loaderCls, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+    jstring cname = env->NewStringUTF("com.antonretro.multiverse.MultiverseActivity");
+    jclass cls = loader && loadClass ? static_cast<jclass>(env->CallObjectMethod(loader, loadClass, cname)) : nullptr;
+    if (env->ExceptionCheck()) { env->ExceptionClear(); cls = nullptr; }
+    if (cls) {
+        jmethodID m = env->GetStaticMethodID(cls, "isTvDevice", "(Landroid/app/Activity;)Z");
+        if (m) out = env->CallStaticBooleanMethod(cls, m, activity);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); out = false; }
+        env->DeleteLocalRef(cls);
+    }
+    env->DeleteLocalRef(cname);
+    env->DeleteLocalRef(loaderCls);
+    if (loader) env->DeleteLocalRef(loader);
+    env->DeleteLocalRef(actCls);
+    env->DeleteLocalRef(activity);
+    SDL_Log("TV box: %s", out ? "yes (remote hints)" : "no");
+    return out;
+}
+}  // namespace
+#endif
 
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
 namespace {
@@ -94,7 +145,7 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
 #if defined(__WIIU__) || defined(__WII__)
     mvr::screenLayout().tvSafe = true;  // the TV picture: keep the HUD inside the overscan margin
 #elif defined(__ANDROID__)
-    mvr::screenLayout().tvSafe = SDL_IsAndroidTV() == SDL_TRUE;  // TV boxes (leanback); phones and handhelds keep 2%
+    mvr::screenLayout().tvSafe = androidTvDevice();  // TV boxes (leanback, or no touch screen); phones and handhelds keep 2%
     if (mvr::screenLayout().tvSafe) mvr::PadPrompts::setTvBox();  // the remote's D-pad: pad words in every hint
 #endif
     vsync_ = vsync;

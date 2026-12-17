@@ -120,6 +120,7 @@ void AppContext::tick() {
             }
             if (!arrived.empty() && !useDataDirsNow(arrived)) packsNeedRestart = fetchNeedsRestart = true;
             if (levelsHub) levelsHub->packsChanged();  // review: its installed-styles cache is read again
+            viewer.packsChanged();  // N-33: the viewer's style catalog too (the editor's style picker reads it)
             applyPackNotice();  // Mario Core just arrived: its Nintendo notice joins the title footer and the credits
         }
         if (d.finished) {

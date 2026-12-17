@@ -1883,6 +1883,17 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const bool asked = ed.homeAskOpen();
         key(ed, SDLK_ESCAPE);
         CHECK(asked && !ed.homeAskOpen() && !ed.takeGoHome(), "Home with unsaved changes asks Save / Don't save / Cancel; Esc cancels");
+        // N-34 (TV box): a remote has only the D-pad and OK: Right twice reaches Cancel, OK picks it (no save, no Home).
+        click(ed, hx, hy);
+        key(ed, SDLK_RIGHT);
+        key(ed, SDLK_RIGHT);
+        key(ed, SDLK_RETURN);
+        const bool rightCancel = !ed.homeAskOpen() && !ed.takeGoHome() && ed.hasUnsaved();
+        click(ed, hx, hy);
+        key(ed, SDLK_LEFT);  // from Save, Left wraps round to Cancel
+        key(ed, SDLK_SELECT);  // the remote's OK
+        CHECK(rightCancel && !ed.homeAskOpen() && !ed.takeGoHome() && ed.hasUnsaved(),
+              "Save changes?: Left / Right move the focus and Enter / OK picks the focused button (remote, N-34)");
         viewer.editTile(static_cast<int>(viewer.cameraX()) / 16 + 4, 4, 0);
     }
     {  // every way out with unsaved edits asks first (Anthony lost edits): File > Exit, File > New; Esc cancels, Don't save leaves

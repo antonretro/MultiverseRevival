@@ -584,6 +584,7 @@ private:
         std::string title, line;
         std::vector<std::string> labels;
         std::function<void(int)> done;
+        int focus = 0;  // N-34: the focused button (Left / Right, a remote's D-pad); Enter / A picks it
     } ask_;
     void pressHome();
     void drawHomeAsk();

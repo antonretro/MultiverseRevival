@@ -28,6 +28,30 @@ public class MultiverseActivity extends SDLActivity {
         return Build.VERSION.SDK_INT < 29;
     }
 
+    // A TV box (N-8 leftovers, engine/platform/Window.cpp): SDL_IsAndroidTV() only looks at the TV UI mode, and cheap boxes
+    // run in the normal mode, so their remote turned every hint back into keyboard words. The MXQ Pro (Android 7.1) hides every
+    // TV sign: UI mode normal, no leanback / television feature, and it CLAIMS a touchscreen feature it does not have. So also
+    // a box: the leanback or television feature, or no input device that is a real touch screen (a phone or tablet always has
+    // one; the box has only its remote, "aml_keypad"). ro.build.characteristics ("mbx", "tv") is read on the native side.
+    public static boolean isTvDevice(Activity a) {
+        if (a == null) return false;
+        try {
+            android.app.UiModeManager ui = (android.app.UiModeManager) a.getSystemService(Context.UI_MODE_SERVICE);
+            if (ui != null && ui.getCurrentModeType() == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) return true;
+            android.content.pm.PackageManager pm = a.getPackageManager();
+            if (pm.hasSystemFeature("android.software.leanback") || pm.hasSystemFeature("android.hardware.type.television")) return true;
+            for (int id : android.view.InputDevice.getDeviceIds()) {
+                android.view.InputDevice d = android.view.InputDevice.getDevice(id);
+                if (d != null && !d.isVirtual() &&
+                    (d.getSources() & android.view.InputDevice.SOURCE_TOUCHSCREEN) == android.view.InputDevice.SOURCE_TOUCHSCREEN)
+                    return false;  // a real touch screen: a phone / tablet
+            }
+            return true;  // nothing to touch: a box driven by a remote / pad
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     // Starts this app again 1.5 s from now (an exact alarm) (the game saves, quits cleanly, and its process exits in the meantime).
     public static boolean scheduleRestart(Activity a) {
         if (!canRestart() || a == null) return false;
