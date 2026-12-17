@@ -2,6 +2,7 @@
 #include "engine/platform/Vfs.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 
@@ -9,6 +10,7 @@ namespace mvr {
 
 static_assert(PadButton::Touchpad + 1 == SDL_CONTROLLER_BUTTON_MAX, "PadButton ids follow SDL_GameControllerButton");
 static_assert(PadButton::Count <= 32, "pad state is a 32-bit mask");
+static bool openedIsRemote(SDL_GameController* c);  // N-25: GamePad::isTvRemote on an opened controller
 
 unsigned StickDir::fromAxes(int x, int y, int deadZone) {
     unsigned bits = 0;
@@ -234,8 +236,28 @@ void GamePad::init(const std::string& mappingFile) {
         SDL_GameController* c = SDL_GameControllerOpen(i);
         SDL_Log("GamePad: start-up joystick %d: %s, GUID %s, controller mapping: yes, open: %s", i, name ? name : "?", guid,
                 c ? "ok" : SDL_GetError());
-        if (c) pads_.push_back({c, id});
+        if (c) pads_.push_back({c, id, openedIsRemote(c)});
     }
+}
+
+bool GamePad::isTvRemote(const std::string& name, int axes) {
+    std::string n = name;
+    std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (n.find("wii remote") != std::string::npos || n.find("wiimote") != std::string::npos) return false;  // a real pad (review nit)
+    for (const char* w : {"keypad", "remote", "cec_input", "cec input", "hdmi_cec", "infrared", "ir_receiver", "ir-receiver"})
+        if (n.find(w) != std::string::npos) return true;
+    return axes == 0;
+}
+
+int GamePad::realPadCount() const {
+    return static_cast<int>(std::count_if(pads_.begin(), pads_.end(), [](const Pad& p) { return !p.remote; }));
+}
+
+static bool openedIsRemote(SDL_GameController* c) {
+    const char* name = SDL_GameControllerName(c);
+    const bool r = GamePad::isTvRemote(name ? name : "", SDL_JoystickNumAxes(SDL_GameControllerGetJoystick(c)));
+    if (r) SDL_Log("GamePad: %s looks like the TV box remote (not counted as a pad for Always run)", name ? name : "?");
+    return r;
 }
 
 void GamePad::shutdown() {
@@ -281,7 +303,7 @@ bool GamePad::handleEvent(const SDL_Event& e, std::vector<PadEvent>& out) {
             const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(e.cdevice.which);
             if (find(id)) return true;
             if (SDL_GameController* c = SDL_GameControllerOpen(e.cdevice.which)) {
-                pads_.push_back({c, id});
+                pads_.push_back({c, id, openedIsRemote(c)});
                 SDL_Log("GamePad: connected %s", SDL_GameControllerName(c) ? SDL_GameControllerName(c) : "?");
             }
             return true;

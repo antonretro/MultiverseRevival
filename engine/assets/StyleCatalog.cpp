@@ -772,6 +772,12 @@ bool StyleCatalog::missing(const std::string& style) const {
     return true;
 }
 
+std::string StyleCatalog::promptStyle(const std::vector<std::string>& areaStyles, const std::vector<std::string>& roots) const {
+    for (const std::string& s : areaStyles)
+        if (!s.empty() && styleFolders(roots, s).empty() && missing(s)) return s;
+    return areaStyles.empty() || areaStyles.front().empty() ? std::string("SMB") : areaStyles.front();
+}
+
 bool StyleCatalog::smbInstalled() const {
     if (smbKnown_ && smbDirs_ == dirs_) return smbHere_;
     smbKnown_ = true;

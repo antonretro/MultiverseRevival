@@ -244,7 +244,8 @@ public:
     int itemCostumeAt(int tx, int ty) const;  // the costume a placed item gives: ours (MVRCostume), 2801+N -> N, else -1
     std::vector<std::string> themeNames() const;  // the open style's themes (ThemeDefinition, or the legacy list)
     // What the open theme found on disk (theme sweep, tests/theme_sweep.cpp).
-    struct SheetReport { std::string prefix; TextureCache::Found found; bool sheetLoaded = false; };
+    // anyFolder: what the lookup gave before N-30 (any folder's theme picture first), for the sweep's before/after list.
+    struct SheetReport { std::string prefix; TextureCache::Found found; bool sheetLoaded = false; TextureCache::Found anyFolder; };
     struct ThemeReport {
         std::string style, theme, bgColorName;
         bool known = false, legacy = false, bgColorKnown = false;
@@ -1251,6 +1252,7 @@ private:
     bool computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
     SDL_Texture* themedTexture(const std::string& prefix, const SpriteSheet* sheet);
     std::unordered_map<std::string, TextureCache::Found> themedImages_;  // per sheet prefix, for the open theme
+    std::unordered_map<std::string, bool> tableFits_;  // N-30: "<table in use dir> <dir> <prefix>" -> same frame rects (themedTexture)
     ThemeSettings themeSettings_;        // the open style's settings
     nlohmann::json hiddenObjects_ = nlohmann::json::object();  // group -> objects the style has no art for (kept)
     bool hideNoArt_ = true;

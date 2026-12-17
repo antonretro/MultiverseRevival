@@ -10,7 +10,9 @@
 #include <cstdio>
 #include <memory>
 #include <filesystem>
+#include <fstream>
 #include "engine/assets/Level.h"
+#include "engine/assets/LevelWriter.h"
 #include "engine/assets/StyleCatalog.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/LevelThumbnails.h"
@@ -103,6 +105,37 @@ int main(int argc, char** argv) {
           "Files straight in Map/ are single stages");
     for (LevelInfo& lv : game) loadMeta(lv);
     CHECK(game[0].creator == "RevivalTeam" && game[0].style == "SMB" && game[0].pagesW == 8, "loadMeta reads creator, style, size");
+    // N-35: sub-areas' own styles (5-3 [300]: SMB1E main, SMBLL areas) are read once each, the main one left out, and cached.
+    {
+        Level sub = loadLevel(game[0].path);
+        sub.raw["SubStage"] = nlohmann::json::array({{{"GameTheme", "SMBLL"}}, {{"GameTheme", "SMB"}}, {{"GameTheme", "SMBLL"}}, {{"GameTheme", ""}}});
+        const std::string sp = (root / "subareas.sfmb_map").string();
+        saveLevel(sub, sp);
+        LevelInfo li;
+        li.path = sp;
+        CHECK(loadMeta(li) && li.subStyles == std::vector<std::string>{"SMBLL"}, "loadMeta: sub-area styles = {SMBLL}");
+        LevelMetaCache cache;
+        cache.load((root / "meta.json").string());
+        cache.store(li);
+        CHECK(cache.save(), "meta cache saves");
+        LevelMetaCache again;
+        again.load((root / "meta.json").string());
+        LevelInfo back;
+        back.path = li.path;
+        back.bytes = li.bytes;
+        back.mtime = li.mtime;
+        CHECK(again.fill(back) && back.subStyles == li.subStyles, "meta cache keeps the sub-area styles");
+        std::ofstream((root / "old_meta.json").string()) << "{" << nlohmann::json(li.path).dump() << ": {\"bytes\": " << li.bytes
+                                                         << ", \"mtime\": " << li.mtime << ", \"style\": \"SMB\"}}";
+        LevelMetaCache old;
+        old.load((root / "old_meta.json").string());
+        CHECK(old.size() == 1, "the old-format cache file parses");
+        LevelInfo stale;
+        stale.path = li.path;
+        stale.bytes = li.bytes;
+        stale.mtime = li.mtime;
+        CHECK(!old.fill(stale), "a cache entry from before N-35 (no sub-area list) is read again from the file");
+    }
     {
         LevelFilter f;
         f.style = "SMB3";

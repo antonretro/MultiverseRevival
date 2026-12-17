@@ -48,6 +48,15 @@ int main(int argc, char** argv) {
             return false;
         };
 
+        // 0. N-31: the missing-pack prompt asks about a sub-area's missing style (5-3 [300]: SMB1E main, SMBLL sub-area).
+        CHECK(cat.promptStyle({"SMB"}, dirs) == "SMB", "prompt style: an SMB level asks about SMB");
+        CHECK(cat.promptStyle({"SMB", "NoSuchStyleN31"}, dirs) == "NoSuchStyleN31", "prompt style: a missing sub-area style is asked about");
+        CHECK(cat.promptStyle({}, dirs) == "SMB", "prompt style: no styles -> SMB");
+        if (StyleCatalog::styleFolders(dirs, "SMBLL").empty())
+            CHECK(cat.promptStyle({"SMB1E", "SMBLL"}, dirs) == "SMBLL", "prompt style: SMB1E main (rides on SMB), SMBLL sub-area missing -> SMBLL");
+        else
+            CHECK(cat.promptStyle({"SMB1E", "SMBLL"}, dirs) == "SMB1E", "prompt style: both installed -> the main style");
+
         // 1. Autumn across styles.
         CHECK(has("SMW", "Autumn"), "SMW has Autumn");
         CHECK(cat.real("SMW", "Autumn").theme == "Autumn", "SMW draws Autumn");

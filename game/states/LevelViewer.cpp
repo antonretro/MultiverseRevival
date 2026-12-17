@@ -2,6 +2,7 @@
 #include "engine/core/Prof.h"
 #include "game/levels/ClearReplay.h"
 #include "game/levels/LevelLibrary.h"
+#include "game/levels/WorldLabel.h"
 #include "game/states/LevelViewer.h"
 #include "game/ui/ClearConditionUi.h"
 #include "engine/ui/Kit.h"
@@ -3685,7 +3686,30 @@ std::vector<std::string> LevelViewer::themeNames() const {
 SDL_Texture* LevelViewer::themedTexture(const std::string& prefix, const SpriteSheet* sheet) {
     auto it = themedImages_.find(prefix);
     if (it == themedImages_.end()) {
-        TextureCache::Found f = textures_->findThemed(prefix, theme_.suffixes(prefix), sheet ? sheet->image : prefix);
+        // N-30: a folder whose own <prefix>.sprite puts any frame of the table in use (`sheet`) somewhere else is left out:
+        // its pictures follow another layout. Same rects (a style's v7.25 / v7.8 / 2019 copies, other file format) still fit.
+        std::string usedDir;
+        for (const auto& dir : spriteDirs_)
+            if (vfs::exists(fs::path(dir) / (prefix + ".sprite"))) { usedDir = dir; break; }
+        TextureCache::DirCheck fits;
+        if (sheet && !usedDir.empty())
+            fits = [this, prefix, sheet, usedDir](const std::string& dir) {
+                if (dir == usedDir || !vfs::exists(fs::path(dir) / (prefix + ".sprite"))) return true;
+                auto [it, fresh] = tableFits_.try_emplace(usedDir + '\x1f' + dir + '\x1f' + prefix, false);
+                if (!fresh) return it->second;
+                try {
+                    const SpriteSheet own = loadSprite(dir, prefix);
+                    bool same = own.frames.size() >= sheet->frames.size();
+                    for (size_t i = 0; same && i < sheet->frames.size(); ++i) {
+                        const SpriteFrame &a = sheet->frames[i], &b = own.frames[i];
+                        same = a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+                    }
+                    it->second = same;
+                } catch (const std::exception&) {}
+                return it->second;
+            };
+        TextureCache::Found f = textures_->findThemed(prefix, theme_.suffixes(prefix), sheet ? sheet->image : prefix, "",
+                                                      usedDir + '\x1f' + prefix, fits);
         it = themedImages_.emplace(prefix, f).first;
     }
     return it->second.image.empty() ? nullptr : textures_->get(it->second.image);
@@ -3720,7 +3744,7 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
         const SpriteSheet* sheet = objectSheet(p);
         if (!sheet) { r.sheets.push_back({p, {}, false}); continue; }
         themedTexture(p, sheet);
-        r.sheets.push_back({p, themedImages_[p], true});
+        r.sheets.push_back({p, themedImages_[p], true, textures_->findThemed(p, theme_.suffixes(p), sheet->image)});
     }
     r.hdTextures = textures_->hdCount();
     return r;
@@ -4093,10 +4117,11 @@ std::string LevelViewer::hudWorldName() const {
     // `local_44 + 0x34c` of the root stage; Stage + 0x34c is the "Name = %s" of Stage::EnsureReadyToPlay's log lines, and NextStageName
     // refers to these names (file names without the extension); the Title is a separate field (+0x360). Demo 2.1 prints " %s" of the same
     // kind of name string [I for Demo]. So: the level's file name without the extension, cut to its slot by Hud::fit.
-    // #118 (Anthony, Beta 6): no stage names in the HUD ("WORLD Leve.." / "Pebb.." in every style). A run's stage shows its
-    // place in the run (setHudWorldLabel), every other stage "1-1"; the name stays on the level-start card.
-    if (!hudLabel_.empty() && !hudLabelFile_.empty() && currentFile() == hudLabelFile_) return hudLabel_;
-    return "1-1";
+    // N-29 (Anthony, Dec 16, replaces #118's "1-1"): "It should be the world that it is part of." A run's stage or a pack
+    // stage played on its own: its place (setHudWorldLabel); a built-in "1-1".."8-4": its number; else the title's world
+    // number ("6-2"); else the file name, as Demo 2.1 (worldlabel::hudWorld). The HUD lays it out like 2.1 (layout21).
+    const bool placed = !hudLabel_.empty() && !hudLabelFile_.empty() && currentFile() == hudLabelFile_;
+    return worldlabel::hudWorld(placed ? hudLabel_ : std::string(), worldName(), level_.title);
 }
 
 void LevelViewer::handleEvent(const SDL_Event& e) {
@@ -5190,9 +5215,9 @@ void LevelViewer::tick() {
     struct CrateFlush { LevelViewer* v; ~CrateFlush() { v->flushCrateReleases(); } } crateFlush{this};
     restoreEntranceInput();  // the CommonEntrance walk-in hands the player's keys back (LevelViewerStages.cpp)
     if (inputLock_) input_ = {};  // the input gate (setInputLock): a transition / the intro card is up, no input reaches the stage
-    // The clear-check replay records what the physics saw: Always run (N-25) adds Run (16), so another device replays it
-    // without the option. Not under the input gate, where the physics gets no Always run either (withAlwaysRun).
-    if (recorder_) recorder_->push_back(static_cast<uint8_t>(inputMask(input_) | (!inputLock_ && alwaysRunActive() ? 16 : 0)));
+    // The clear-check replay records the raw buttons (N-28): Always run is not folded in, so a Run press (fireball) stays a press.
+    // The proof carries "always_run" instead and verifyReplay turns the option on for the replay (game/levels/ClearReplay.h).
+    if (recorder_) recorder_->push_back(inputMask(input_));
     // Press to talk: a fresh Up this tick, or a click / tap on the play screen while a talk prompt shows (requestTalk).
     talkPress_ = (input_.up && !talkUpPrev_) || talkTap_;
     talkHeld_ = input_.up || talkTap_;

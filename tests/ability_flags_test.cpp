@@ -282,20 +282,24 @@ static void inGame(const std::vector<std::string>& dirs) {
         std::printf("      Always run: plain %.1f, NoAccel %.1f\n", alwaysPlain, alwaysNoAccel);
         CHECK(std::fabs(alwaysPlain - run) < 0.5f, "Always run: walking runs without the button");
         CHECK(std::fabs(alwaysNoAccel - walk) < 0.5f, "Always run + NoAccel: NoAccel wins, only a walk");
-        // The clear-check replay records what the physics saw: Run (16) on every tick with Always run, none under NoAccel.
-        for (int flags : {0, static_cast<int>(ability::NoAccel)}) {
-            stage("ab_rec", flags);
+        // N-28: the clear-check replay records the raw buttons, not Always run (the proof's "always_run" carries that), so a
+        // Run press for a fireball stays a press in the replay.
+        {
+            stage("ab_rec", 0);
             v.startPlaytest(60, 208);
             std::vector<uint8_t> rec;
             v.setInputRecorder(&rec);
             key(SDLK_RIGHT, true);
-            ticks(30);
+            ticks(20);
+            key(SDLK_x, true);  // a Run press (fireball) in the middle
+            ticks(4);
+            key(SDLK_x, false);
+            ticks(6);
             key(SDLK_RIGHT, false);
             v.setInputRecorder(nullptr);
             size_t withRun = 0;
             for (uint8_t m : rec) withRun += (m & 16) != 0;
-            if (flags == 0) CHECK(!rec.empty() && withRun == rec.size(), "Always run: the recorded replay has Run on every tick");
-            else CHECK(!rec.empty() && withRun == 0, "Always run + NoAccel: the recorded replay has no Run");
+            CHECK(rec.size() == 30 && withRun >= 3 && withRun <= 5, "Always run: the recorded replay has only the real Run press (raw buttons)");
         }
         v.setAlwaysRun(false);
 

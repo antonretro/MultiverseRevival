@@ -214,6 +214,29 @@ int main() {
         check(tex && bm == SDL_BLENDMODE_NONE && TextureCache::hasHdPartner(tex) && near(pixelAt(r, 8, 8), green),
               "an RGB-only 1x picture's alpha partner stays transparent, got " + str(pixelAt(r, 8, 8)));
     }
+    // N-30: a themed sheet drawn with a frame table skips the folders the caller's check rejects (another layout). Folder a
+    // (Demo 2.1) has EnemyOverworld, b (Classic 2019, other layout) EnemySnow, c (a style's other copy, same layout) ItemSnow.
+    // Tiles pass no check and still take any folder's Snow picture.
+    {
+        const fs::path a = dir / "a", b = dir / "b", c = dir / "c";
+        for (const fs::path& d : {a, b, c}) fs::create_directories(d, ec);
+        const bool wrote = writeSheet(a / "EnemyOverworld.png", 8, {red}) && writeSheet(b / "EnemySnow.png", 8, {blue}) &&
+                           writeSheet(b / "TileSnow.png", 8, {blue}) && writeSheet(a / "TileOverworld.png", 8, {red}) &&
+                           writeSheet(a / "ItemOverworld.png", 8, {red}) && writeSheet(c / "ItemSnow.png", 8, {blue});
+        TextureCache cache(r);
+        cache.setSearchPaths({a.string(), b.string(), c.string()});
+        const std::vector<std::string> snow{"Snow"};
+        const TextureCache::DirCheck notB = [&](const std::string& d) { return d != b.string(); };
+        const std::string got = cache.findThemed("Enemy", snow, "Enemy", "", "a/Enemy", notB).image;
+        check(wrote && got == "EnemyOverworld", "frame table: a folder with another layout is skipped (no 2019 EnemySnow), got " + got);
+        check(cache.findThemed("Item", snow, "Item", "", "a/Item", notB).image == "ItemSnow",
+              "frame table: a folder with the same layout still gives its ItemSnow");
+        check(cache.findThemed("Tile", snow, "Tile").image == "TileSnow", "no check (tiles): a later folder's TileSnow is still found");
+        check(cache.findThemed("Enemy", snow, "Enemy").image == "EnemySnow", "no check: the old answer (any folder's theme first)");
+        const TextureCache::DirCheck none = [](const std::string&) { return false; };
+        check(cache.findThemed("Enemy", snow, "Enemy", "", "none/Enemy", none).image == "EnemySnow",
+              "no fitting folder has a picture (SMWE): the old answer, never an invisible sheet");
+    }
     setMaxTextureSizeOverride(0);
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(screen);

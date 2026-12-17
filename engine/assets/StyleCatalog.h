@@ -79,6 +79,10 @@ public:
     // A style name no data folder or pack has (a level made with a pack that is not installed): canonical draws it as the
     // nearest built-in style. "" / "SMB" / v3 copies / add-ons / installed styles are not missing.
     bool missing(const std::string& style) const;
+    // N-31: the style a level's missing-pack prompt asks about. `areaStyles` = the main stage's style first, then each sub-stage's
+    // own GameTheme. The first one with no folder in `roots` that missing() calls missing (add-ons like SMB1E ride on SMB),
+    // else the main one. Empty list -> "SMB".
+    std::string promptStyle(const std::vector<std::string>& areaStyles, const std::vector<std::string>& roots) const;
     // Which style folder and theme name draw it (an add-on extra goes back to its add-on).
     Pair real(const std::string& style, const std::string& theme) const;
     std::vector<std::string> themes(const std::string& style) const;  // merged theme list of a shown style

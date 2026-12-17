@@ -23,10 +23,11 @@ static void check(bool ok, const std::string& what) {
     }
 }
 
+static bool scriptRun = true;  // false: the script never presses Run (an Always run player, N-28)
 static PlayerInput script(int t) {
     PlayerInput in;
     in.right = true;
-    in.run = true;
+    in.run = scriptRun;
     in.jump = (t % 50) < 25;  // press and release jump twice a second
     return in;
 }
@@ -104,6 +105,26 @@ int main(int argc, char** argv) {
         std::vector<uint8_t> idle(rec.size(), 0);
         check(!verifyReplay(v, found, idle, why), "doing nothing does not clear the level");
         check(!verifyReplay(v, found, {}, why), "an empty recording does not verify");
+    }
+
+    // 4. N-28 Always run: the recording holds the raw buttons (no Run here); the proof's always_run makes the replay run too.
+    {
+        scriptRun = false;
+        v.setAlwaysRun(true);
+        std::vector<uint8_t> arRec;
+        const bool cleared = tryClear(v, found, 3000, arRec);
+        v.setAlwaysRun(false);
+        scriptRun = true;
+        check(cleared, "with Always run and no Run button the same level is cleared");
+        if (cleared) {
+            size_t withRun = 0;
+            for (uint8_t m : arRec) withRun += (m & 16) != 0;
+            check(withRun == 0, "the Always run recording has no Run bit (raw buttons)");
+            check(verifyReplay(v, found, arRec, why, true), "it re-plays with always_run on: " + why);
+            check(!v.alwaysRun(), "verifyReplay puts the viewer's own Always run setting back");
+            const bool plain = verifyReplay(v, found, arRec, why, false);
+            std::printf("      Always run replay without the flag: %s\n", plain ? "still clears on the same tick" : why.c_str());
+        }
     }
 
     viewer.reset();

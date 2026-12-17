@@ -65,6 +65,8 @@ def check(proof, level_crc):
             raise ProofError("The replay has no button presses.")
         out["replay"] = replay
         out["replay_version"] = _int(proof.get("replay_version", 1), "replay_version")
+        if proof.get("always_run") is True:  # played with Options > Always run: a re-run turns it on (the replay holds raw buttons)
+            out["always_run"] = 1
         out["verified"] = verify_replay(raw, out)
     return out
 

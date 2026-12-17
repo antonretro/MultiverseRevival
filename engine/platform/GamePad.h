@@ -153,6 +153,11 @@ public:
     void releaseAll(std::vector<PadEvent>& out);
 
     int count() const { return static_cast<int>(pads_.size()); }
+    // Pads that are not a TV box's own remote (N-25 follow-up): the remote of an Amlogic box ("aml_keypad", HDMI-CEC
+    // "cec_input"...) opens as an SDL controller, yet has no Run button, so it must not turn Always run's auto default off.
+    int realPadCount() const;
+    // A remote by its name (keypad / remote / cec / IR) or by having no analog axis at all (D-pad + OK only).
+    static bool isTvRemote(const std::string& name, int axes);
     bool held(int button) const { return (state_ >> button) & 1u; }
     PadStyle style() const { return style_; }
     // Platforms that read their controllers themselves (the Wii: platform/wii/WiiInput.cpp) say which one was used last.
@@ -167,6 +172,7 @@ private:
     struct Pad {
         _SDL_GameController* handle = nullptr;
         int id = -1;  // SDL_JoystickID
+        bool remote = false;  // isTvRemote, decided when it opens
         uint32_t buttons = 0;
         int axes[6] = {};
     };

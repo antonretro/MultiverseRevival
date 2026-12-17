@@ -134,6 +134,8 @@ struct AppContext {
     // afterDeath: the intro after a death / time-up (2.1 keeps the hero then: no character select).
     void showIntro(bool afterDeath = false);
     void startLevel(size_t index);
+    // N-29: outside a run, a stage of a pack / collection shows its place there in the HUD's WORLD ("1-3").
+    void applyWorldPlace();
     void beginLevelPlay();  // startLevel's second half (after the missing-costume question, if any)
     // Beta 7 missing-pack prompt: a level naming costumes that are not installed asks once per level file to download them
     // (game/packs/PackFetch.h); tick() mounts each as it arrives.
@@ -373,6 +375,9 @@ struct AppContext {
     Run run = Run::None;
     std::vector<StagePackInfo> packs;
     bool packsScanned = false;
+    // N-29 (review): file -> its pack place label ("" = in no pack), so a retry does not reread the earlier stages. Cleared
+    // with each pack rescan (ensurePacks).
+    std::unordered_map<std::string, std::string> worldPlaces;
     size_t packIndex = 0;
     std::string runStage;  // the run's stage being played
     int packStageNo = 0;   // a stage pack run: how many stages it has opened (the HUD's "1-<n>", #118)
@@ -468,6 +473,7 @@ struct AppContext {
     bool clearCheck = false;
     std::string clearCheckFile;
     std::vector<uint8_t> clearRec;
+    bool clearAlwaysRun = false;  // Options > Always run at the clear check's start: goes into the proof and its replay (N-28)
     // Editor cursor (UI units), moved by the left stick; real mouse motion moves it too.
     double padCursorX = 0, padCursorY = 0;
     bool rightScroll[4] = {};  // left, right, up, down held through the right stick

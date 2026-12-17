@@ -1,4 +1,5 @@
 #include "game/ui/StyleHud.h"
+#include "game/levels/WorldLabel.h"
 #include <algorithm>
 #include <filesystem>
 #include <map>
@@ -567,7 +568,11 @@ void StyleHud::drawSMB(SDL_Renderer* r, const HudValues& v, int tick, int w) con
     nums(r, Hud::digits(v.score, 6), 22, 24, tick);
     coins(r, v, 88, 24, tick, 2);
     label(r, "WORLD", w - 112, 14);
-    if (!v.worldName.empty()) label(r, " " + Hud::fit(v.worldName, 6), w - 112, 24);  // slot ends at TIME
+    if (!v.worldName.empty()) {  // N-29: Demo 2.1's layout (FUN_005b1be0): " %s", "&%s" (half a space), 5+ on two lines
+        const worldlabel::Lines l = worldlabel::layout21(v.worldName);
+        label(r, Hud::fit(l.top, 6), w - 112 + l.indentHalves * pitch_ / 2, 24);
+        if (!l.bottom.empty()) label(r, Hud::fit(l.bottom, 6), w - 112, 34);  // slot ends at TIME
+    }
     label(r, "TIME", w - 56, 14);
     if (v.time >= 0 && v.time <= 999) time(r, v, w - 56 + 4 * pitch_, 24, tick, false);
     if (v.hpSlots > 0) drawHearts(r, v, 22, 44);
@@ -615,7 +620,7 @@ void StyleHud::drawSMB3(SDL_Renderer* r, const HudValues& v, int tick, int w, in
         x += worldW + gap;
     }
     if (!v.worldName.empty() && wordFits) {
-        const std::string& name = v.worldName;  // "1-1" / a run's "1-3" (LevelViewer::hudWorldName, #118)
+        const std::string& name = v.worldName;  // the level's world (LevelViewer::hudWorldName, N-29), on one line in this bar
         const int room = limit - x - (meter && meterFits ? meterW + gap : 0);
         std::string shown;
         for (int n = static_cast<int>(name.size()); n > 0; --n) {

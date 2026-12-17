@@ -45,6 +45,7 @@
 #include "game/editor/Editor.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/PlayModes.h"
+#include "game/levels/WorldLabel.h"
 #include "game/levels/StageService.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/RoadmapHub.h"
@@ -470,6 +471,7 @@ void AppContext::start() {
         screen = ScreenId::Editor;
     }
     if (!args.playLevel.empty() && openLevelOrToast(viewer.addLevelFile(args.playLevel))) {  // --play-level <level>: that level playing at once (screenshots)
+        applyWorldPlace();  // N-29: the same WORLD as from the levels list
         viewer.startPlaytest();
         // Proof shots: MVR_SHOT_FORM=<n> starts in that power-up form (1 = Fire, powerup::Form), MVR_SHOT_BIG=1 just big.
         if (const char* f = std::getenv("MVR_SHOT_FORM")) viewer.setPowerState(true, std::atoi(f));
@@ -941,11 +943,15 @@ void AppContext::applyLogo() {
 void AppContext::refreshAlwaysRun() {
     // Untouched (alwaysRun -1), Always run is on for a TV box with no pad: its remote has no Run button (N-25).
 #ifdef __ANDROID__
-    config.autoAlwaysRun = SDL_IsAndroidTV() == SDL_TRUE && pads.count() == 0;
+    // The one TV box check (Window.cpp sets PadPrompts::tvBox: leanback, and with beta7's c10e0901 also the MXQ's "mbx"
+    // characteristics / MultiverseActivity.isTvDevice); the box remote (aml_keypad...) is no pad.
+    config.autoAlwaysRun = mvr::PadPrompts::tvBox && pads.realPadCount() == 0;
 #else
     config.autoAlwaysRun = false;
 #endif
-    viewer.setAlwaysRun(config.runsAlways());
+    // N-28: during a clear check Always run stays what the check started with (a pad plugged in on a TV box, the automatic
+    // default, an options change): the proof's replay holds one value for the whole run.
+    viewer.setAlwaysRun(clearCheck ? clearAlwaysRun : config.runsAlways());
 }
 
 void AppContext::applyWindow() {
@@ -1336,20 +1342,56 @@ void AppContext::showIntro(bool afterDeath) {
     else fx.clear();
 }
 
+void AppContext::applyWorldPlace() {
+    if (run != Run::None) return;  // a run sets its own place (openRunStage)
+    const std::string file = viewer.currentFile();
+    const std::string key = fs::path(file).lexically_normal().generic_string();
+    ensurePacks();
+    if (auto hit = worldPlaces.find(key); hit != worldPlaces.end()) {  // a retry: no rereading of the earlier stages
+        viewer.setHudWorldLabel(hit->second.empty() ? std::string() : file, hit->second);
+        return;
+    }
+    std::string label;
+    for (const auto& p : packs)
+        if (std::any_of(p.stages.begin(), p.stages.end(), [&](const std::string& s) { return fs::path(s).lexically_normal().generic_string() == key; })) {
+            const int at = mvr::worldlabel::packPosition(p, file, [](const std::string& f) {
+                try { return mvr::loadLevel(f).raw.value("NextStageName", std::string()); } catch (...) { return std::string(); }
+            });
+            label = mvr::worldlabel::packLabel(fs::path(file).stem().string(), at);
+            break;
+        }
+    worldPlaces[key] = label;
+    viewer.setHudWorldLabel(label.empty() ? std::string() : file, label);
+}
+
 void AppContext::startLevel(size_t index) {
     lastPlayed = index;
     stageFrames = 0;  // CLEAR TIME counts from here (a death keeps counting, as the run goes on)
-    if (clearCheck) { clearRec.clear(); viewer.setInputRecorder(&clearRec); viewer.setStopAtGoal(true); }
+    if (clearCheck) { clearRec.clear(); clearAlwaysRun = viewer.alwaysRun(); viewer.setInputRecorder(&clearRec); viewer.setStopAtGoal(true); }
     else viewer.setInputRecorder(nullptr);
     if (!clearCheck && run == Run::None) viewer.setStopAtGoal(false);  // a stop-at-goal left by the editor playtest must not leak into free play
     viewer.setPlaceholderDrawer(nullptr);
     if (!openLevelOrToast(index)) { backFromFailedLoad(); return; }  // missing / damaged file: a toast, back to the list
+    loop.discardBacklog();  // N-32: the load time is not played as ticks (the clock / enemies never move unseen)
+    applyWorldPlace();
     // Beta 7 missing-pack prompt (Anthony): each pack the level uses that is not installed, marked Needed (its style: the
     // level can't play without it) or Optional (a costume: looks only, the level plays without it, no costume shown).
     // Asked once per level file; Download fetches them from the server (PackFetch, mounted as each arrives).
     // No GameTheme key (most Discord levels: only GameThemeUUID "SMB-IS-SFMB-DEFAULT-THEME") = SMB, as everywhere else
     // (LevelViewer setupLevel / saveLevelAs): before, those never asked and played blank in the base game.
-    const std::string style = viewer.level().gameTheme.empty() ? std::string("SMB") : viewer.level().gameTheme;
+    // Every area counts (N-23 follow-up: 5-3 [300] is SMB1E with an SMBLL sub-area; only the main style was asked about, so
+    // the box played the sub-area in stand-in art). The style asked about: the first area style with no folder, else the
+    // main one. A sub-stage without its own GameTheme uses the main stage's (LevelViewer::inheritMainSettings).
+    const std::string mainStyle = viewer.level().gameTheme.empty() ? std::string("SMB") : viewer.level().gameTheme;
+    const std::string style = [&] {
+        std::vector<std::string> styles{mainStyle};
+        if (auto subs = viewer.level().raw.find("SubStage"); subs != viewer.level().raw.end() && subs->is_array())
+            for (const auto& s : *subs)
+                if (s.is_object())
+                    if (auto g = s.find("GameTheme"); g != s.end() && g->is_string() && !g->get<std::string>().empty())
+                        styles.push_back(g->get<std::string>());
+        return viewer.catalog().promptStyle(styles, args.dataDirs);  // no folder + missing (SMB1E rides on SMB)
+    }();
     // Truly absent only (Beta 7 review): no folder for it AND the server's signed list (the last one cached) offers it as a
     // pack. A built-in style, or a name that played before through a fallback, never asks.
     bool styleMissing = false;
@@ -1470,8 +1512,10 @@ mvr::LevelViewer::Event AppContext::clearCheckEvent(mvr::LevelViewer::Event ev) 
                 proof.fps = mvr::kClearFps;
                 proof.clearMs = static_cast<int>(rec.size() * 1000 / mvr::kClearFps);
                 // The game re-plays its own recording first: only a replay that really clears goes to the server.
-                const bool replays = mvr::verifyReplay(viewer, idx, rec, why);
-                if (replays) proof.replay = mvr::encodeReplay(rec);
+                // Always run (N-28): the recording has the raw buttons; the replay plays with the option as it was at the start.
+                const bool alwaysRun = clearAlwaysRun;
+                const bool replays = mvr::verifyReplay(viewer, idx, rec, why, alwaysRun);
+                if (replays) { proof.replay = mvr::encodeReplay(rec); proof.alwaysRun = alwaysRun; }
                 onlineStore->saveProof(mvr::levelCodeCrc(code), proof);
                 char t[32];
                 std::snprintf(t, sizeof t, "%.1f", proof.clearMs / 1000.0);
@@ -1494,6 +1538,7 @@ mvr::LevelViewer::Event AppContext::clearCheckEvent(mvr::LevelViewer::Event ev) 
 void AppContext::ensurePacks() {
     if (packsScanned) return;
     packs = mvr::scanStagePacks(args.dataDirs, saveDir);
+    worldPlaces.clear();  // pack places follow the packs now installed
     packsScanned = true;
 }
 
@@ -1915,6 +1960,7 @@ void AppContext::toTitle(bool pressStart) {
 
 void AppContext::openOptions(ScreenId from) {
     options.config = config;
+    options.alwaysRunLocked = clearCheck;  // N-28: the clear check's replay keeps the Always run it started with
     // Beta 6 #24a (roster rule): in a level (the pause menu) Peach is offered only where that style has a real Peach sheet;
     // from the title / main menu, when any installed style ships one (she is then played only in those styles).
     if (from == ScreenId::Pause) {

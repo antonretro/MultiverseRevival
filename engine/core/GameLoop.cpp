@@ -6,6 +6,23 @@
 
 namespace mvr {
 
+int GameLoop::stepsFor(double& accumulator, double frameSeconds) {
+    // N-32: a stall (load, hitch): drop its time, never play ticks that were not shown. Still ONE tick, so a device where
+    // every frame is slow (3DS, a box under 4 fps) runs slowly instead of freezing. discardBacklog() (after a load) gives 0.
+    if (frameSeconds > kStallSeconds) {
+        accumulator = 0.0;
+        return 1;
+    }
+    accumulator += frameSeconds;
+    int steps = 0;
+    while (accumulator >= kTickSeconds && steps < kMaxTicksPerFrame) {
+        accumulator -= kTickSeconds;
+        ++steps;
+    }
+    if (steps == kMaxTicksPerFrame) accumulator = 0.0;  // fell far behind: drop time, keep game speed
+    return steps;
+}
+
 void GameLoop::run(const Callbacks& cb) {
     const double freq = static_cast<double>(SDL_GetPerformanceFrequency());
     uint64_t last = SDL_GetPerformanceCounter();
@@ -47,10 +64,14 @@ void GameLoop::run(const Callbacks& cb) {
         if (!cb.pollEvents()) break;
         const uint64_t now = SDL_GetPerformanceCounter();
         tm.pollMs = ms(p0, now);
-        accumulator += static_cast<double>(now - last) / freq;
+        double frameSeconds = static_cast<double>(now - last) / freq;
         last = now;
+        if (discard_) {  // a level was just opened: its load time is not played (N-32)
+            discard_ = false;
+            accumulator = 0.0;
+            frameSeconds = 0.0;
+        }
 
-        int steps = 0;
         if (lockstep_) {  // recording: exactly one tick per frame, as fast as the machine goes (the video is 60 fps of ticks)
             cb.tick();
             ++ticks_;
@@ -59,13 +80,11 @@ void GameLoop::run(const Callbacks& cb) {
             countFrame();
             continue;
         }
-        while (accumulator >= kTickSeconds && steps < kMaxTicksPerFrame) {
+        const int steps = stepsFor(accumulator, frameSeconds);
+        for (int i = 0; i < steps; ++i) {
             cb.tick();
             ++ticks_;
-            accumulator -= kTickSeconds;
-            ++steps;
         }
-        if (steps == kMaxTicksPerFrame) accumulator = 0.0;  // fell far behind: drop time, keep game speed
         const uint64_t r0 = SDL_GetPerformanceCounter();
         tm.tickMs = ms(now, r0);
         tm.steps = steps;

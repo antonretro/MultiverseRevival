@@ -323,6 +323,29 @@ int main(int, char**) {
         CHECK(index >= 0, "Virtual pad attached");
         pump(pad);
         CHECK(pad.count() == before + 1, "Hot-plug: the new pad opens");
+        // N-25 follow-up: a TV box remote opened as a controller is no pad for Always run's auto default.
+        CHECK(GamePad::isTvRemote("aml_keypad", 0) && GamePad::isTvRemote("cec_input", 6) && GamePad::isTvRemote("Bluetooth Remote", 2) &&
+                  GamePad::isTvRemote("Some Keypad", 4), "remotes by name: aml_keypad, cec_input, ...Remote, ...Keypad");
+        CHECK(GamePad::isTvRemote("Generic D-pad", 0), "no analog axis at all -> remote");
+        CHECK(!GamePad::isTvRemote("Nintendo Wii Remote", 0) && !GamePad::isTvRemote("Nintendo Wii Remote Pro Controller", 4),
+              "a Wii Remote is a pad, not the box remote");
+        CHECK(!GamePad::isTvRemote("Xbox Wireless Controller", 6) && !GamePad::isTvRemote("MVR test pad", 6), "real pads are not remotes");
+        CHECK(pad.realPadCount() == pad.count(), "the virtual pad (6 axes) counts as a real pad");
+        {
+            SDL_VirtualJoystickDesc rd{};
+            rd.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+            rd.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+            rd.naxes = 0;
+            rd.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+            rd.name = "aml_keypad";
+            const int realBefore = pad.realPadCount();
+            const int ri = SDL_JoystickAttachVirtualEx(&rd);
+            pump(pad);
+            CHECK(ri >= 0 && pad.count() == before + 2, "the box remote opens as a controller");
+            CHECK(pad.realPadCount() == realBefore, "...but is not a real pad (Always run stays automatic-on)");
+            if (ri >= 0) SDL_JoystickDetachVirtual(ri);
+            pump(pad);
+        }
         SDL_Joystick* js = SDL_JoystickFromInstanceID(SDL_JoystickGetDeviceInstanceID(index));
         CHECK(js != nullptr, "Virtual joystick handle");
         if (js) {

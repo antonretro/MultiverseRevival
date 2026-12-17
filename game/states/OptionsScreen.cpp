@@ -263,6 +263,7 @@ const char* OptionsScreen::tabName(int tab) {
 
 std::string OptionsScreen::valueText(int item) const {
     if (item == kOnline) return onlineStatus_;
+    if (item == kAlwaysRun && alwaysRunLocked) return valueTextOf(config, item) + " (locked)";
     if (item == kWonder3D && config.wonder3d != wonder3dAtLaunch) return valueTextOf(config, item) + " - Restart to apply";
     if (item == kCharacter) {  // a saved hero the row does not offer here (Peach without real art): show who plays, keep the save
         const std::vector<int> list = characterChoices();
@@ -500,7 +501,7 @@ void OptionsScreen::resetItem(int item) {
     case kFullscreen: config.fullscreen = d.fullscreen; break;
 #endif
     case kSkipIntro: config.skipStageIntro = d.skipStageIntro; break;
-    case kAlwaysRun: config.alwaysRun = d.alwaysRun; break;  // back to automatic (-1)
+    case kAlwaysRun: if (!alwaysRunLocked) config.alwaysRun = d.alwaysRun; break;  // back to automatic (-1); N-28 lock
     case kHdTextures: config.hdTextures = d.hdTextures; break;
     case kReduceMotion: config.reduceMotion = d.reduceMotion; break;
     case kHelper: config.helperTips = d.helperTips; break;
@@ -548,6 +549,9 @@ void OptionsScreen::resetItem(int item) {
 }
 
 std::string OptionsScreen::description(int item) const {
+    if (item == kAlwaysRun && alwaysRunLocked)
+        return "Locked during the clear check: the check replays your run with the Always run it started with. Change it after "
+               "the check, or before you start one.";
     switch (item) {
     case kBGM: return "How loud the stage music is (Demo 2.1: \"Change volume of BGM\"). The music playing now follows it.";
     case kSE: return "How loud jumps, coins and menu sounds are (Demo 2.1: \"Change volume of Sound-effect\").";
@@ -713,7 +717,10 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kFullscreen: config.fullscreen = !config.fullscreen; break;
 #endif
         case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
-        case kAlwaysRun: config.alwaysRun = config.runsAlways() ? 0 : 1; break;  // a hand choice: saved, never overridden
+        case kAlwaysRun:
+            if (alwaysRunLocked) return false;  // N-28: not during a clear check (the description says why)
+            config.alwaysRun = config.runsAlways() ? 0 : 1;  // a hand choice: saved, never overridden
+            break;
         case kHdTextures: config.hdTextures = !config.hdTextures; break;
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
         case kMenuAnim: config.menuAnimations = !config.menuAnimations; break;
