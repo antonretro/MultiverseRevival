@@ -424,12 +424,28 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.levelData()["LiquidLayer"] = 2;
             v.levelData()["LiquidLayerHeight"] = 6;
             v.applySettings();
-            put(v, "Enemy", {{"Type", 3001}, {"X", 180.0}, {"Y", 208.0}, {"MVRFrozen", ice}, {"MVRFreezeTicks", ice ? 600 : 0}});
+            put(v, "Enemy", {{"Type", 3001}, {"X", 180.0}, {"Y", 208.0}});
             v.startPlaytest(60, 208);
-            if (!ice) v.addPreviewItem(Item::Kind::Clock, 3, 13, 0, 2028);
+            if (ice) {
+                v.addPreviewItem(Item::Kind::Suit, 3, 13, 0, 2033);
+                // Let the enemy walk into range of the first bounce. Use the real
+                // input edge, projectile and collision path instead of a frozen fixture.
+                for (int i = 0; i < 400 && !v.enemies().empty() && v.enemies()[0].x() > 94; ++i) v.tick();
+                CHECK(v.playerForm() == static_cast<int>(powerup::Form::Ice) && !v.shapeChanging(),
+                      "GH-9: picking up the Ice Flower enables the ice throw");
+                CHECK(!v.enemies().empty() && !v.enemies()[0].frozen(), "GH-9: the target starts unfrozen");
+                PlayerInput fire;
+                fire.run = true;
+                v.setTestInput(fire);
+                v.tick();
+                v.setTestInput({});
+                shot(r, target, v, shots, "gh9_projectile");
+            } else {
+                v.addPreviewItem(Item::Kind::Clock, 3, 13, 0, 2028);
+            }
             for (int i = 0; i < 60; ++i) {
                 v.tick();
-                if (ice || (!v.enemies().empty() && v.enemies()[0].clockStopped())) break;
+                if (!v.enemies().empty() && (ice ? v.enemies()[0].frozen() : v.enemies()[0].clockStopped())) break;
             }
             const Enemy* e = enemyOfType(v, 3001);
             CHECK(e && e->frozen() == ice && e->clockStopped() == !ice, "GH-9: ice and Clock are distinct states");
@@ -447,6 +463,17 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                       "GH-9: Clock leaves the enemy in place without an ice block");
             }
             shot(r, target, v, shots, ice ? "gh9_ice_surface" : "gh9_clock");
+            bool melting = false;
+            for (int i = 0; i < 450 && e && (e->frozen() || e->clockStopped()); ++i) {
+                melting |= e->iceMelting();
+                v.tick();
+                e = enemyOfType(v, 3001);
+            }
+            CHECK(melting == ice && e && !e->frozen() && !e->clockStopped(),
+                  "GH-9: both freezes expire and only the ice block melts");
+            for (int i = 0; i < 5; ++i) v.tick();
+            e = enemyOfType(v, 3001);
+            CHECK(e && e->x() != x, "GH-9: enemy movement resumes after the effect expires");
         }
 
         // 7. Water (Anthony: "none of the themes' water works"). Every style: each underwater theme (whole stage water), a LiquidLayer 2
@@ -1101,6 +1128,39 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 if (c.content == 2002) CHECK(after == 5 && v.items().size() > items0, (m + ": the item pops out, then the used block").c_str());
                 if (c.tile == 0) CHECK(after == 0x79, (m + ": the shell only bounces").c_str());
             }
+        }
+
+        // GH-37: a Goomba rebounds from a wall into a walker stored in a
+        // different list. Both must reverse before their centres cross.
+        for (const int type : {3022, 3025, 3039, 3035}) {
+            v.newLevel("mixed walkers");
+            for (int y = 10; y <= 12; ++y) v.editTile(6, y, 0x79);
+            put(v, "Enemy", {{"Type", 3001}, {"X", 128.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", type}, {"X", 184.0}, {"Y", 208.0}});
+            v.startPlaytest(40, 208);
+            bool met = false, separated = false, crossed = false;
+            for (int i = 0; i < 120; ++i) {
+                v.tick();
+                const auto* g = enemyOfType(v, 3001);
+                if (!g) break;
+                auto inspect = [&](const auto& walkers) {
+                    if (walkers.empty()) return;
+                    const auto& other = walkers.front();
+                    const float gap = other.x() - g->x();
+                    if (gap < 0) crossed = true;
+                    if (gap < 24 && g->vx() > 0 && other.vx() < 0) met = true;
+                    if (met && g->vx() < 0 && other.vx() > 0 && gap > 22) separated = true;
+                };
+                if (type == 3022) inspect(v.batch3().bobombs);
+                if (type == 3025) inspect(v.batch1().dryBones);
+                if (type == 3039) inspect(v.batch3().wigglers);
+                if (type == 3035) inspect(v.batch3().montyMoles);
+                if (crossed || separated) {
+                    shot(r, target, v, shots, "gh37_pair_" + std::to_string(type));
+                    break;
+                }
+            }
+            CHECK(met && separated && !crossed, ("GH-37: mixed walkers separate at a wall, type " + std::to_string(type)).c_str());
         }
 
         // GH-3 and GH-4: capture the SMW actors in motion. Direction comes from their actual

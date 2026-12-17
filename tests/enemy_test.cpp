@@ -447,6 +447,30 @@ int main() {
         CHECK(minGap > 10.0f, "Goombrat and Rex never overlap into one sprite");
         CHECK(rex.x() < brat.x, "Rex and Goombrat keep their order");
     }
+    {
+        // Compare the crowded-level path to the direct rule, including equal
+        // positions, mixed widths, inactive entries and reused scratch storage.
+        std::vector<size_t> order;
+        unsigned seed = 37;
+        auto roll = [&]() { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
+        bool same = true;
+        for (int n : {0, 1, 31, 32, 33, 80, 512, 40, 2}) {
+            for (int trial = 0; trial < 20; ++trial) {
+                std::vector<WalkerBody> bodies;
+                for (int i = 0; i < n; ++i) {
+                    const float x = static_cast<float>(roll() % (trial % 2 ? 64 : 2048));
+                    bodies.push_back({x, static_cast<float>(roll() % 80), 4.f + roll() % 16, 8.f + roll() % 32,
+                                      static_cast<float>(roll() % 3) - 1, roll() % 3 != 0, roll() % 2 != 0, true});
+                }
+                auto reference = bodies;
+                decideWalkerTurns(reference);
+                decideWalkerTurns(bodies, order);
+                for (size_t i = 0; i < bodies.size(); ++i)
+                    same &= bodies[i].turn == reference[i].turn && bodies[i].x == reference[i].x;
+            }
+        }
+        CHECK(same, "GH-37: sorted neighbour checks preserve every walker decision and the original list order");
+    }
 
     {
         // Winged (Enemy.h setWinged), Demo 2.1 numbers [C]. Paragoomba: hops -1, -1, then -3 and turns to face Mario.

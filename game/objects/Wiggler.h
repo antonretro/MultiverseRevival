@@ -39,6 +39,7 @@ public:
     }
     float vx() const { return vx_; }
     bool isAngry() const { return angry_; }
+    void turnFromEnemy() { if (active_ && !defeated_) { vx_ = -vx_; faceLeft_ = vx_ < 0; } }
     bool isFaceLeft() const { return faceLeft_; }
     bool active() const { return active_; }
     const std::array<Segment, 3>& segments() const { return segments_; }

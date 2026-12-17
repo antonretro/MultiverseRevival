@@ -1308,6 +1308,7 @@ private:
     // decideWalkerTurns) [C 2.1]. walkerBodies_ is kept between ticks so the pass allocates nothing.
     void turnWalkersAcrossKinds();
     std::vector<WalkerBody> walkerBodies_;
+    std::vector<size_t> walkerOrder_;  // reusable horizontal ordering for large groups
     // The crates as solid boxes for enemies and items this tick (TileCollision.h SolidBox); nullptr when there are none.
     const std::vector<SolidBox>* crateBoxes();
     std::vector<SolidBox> crateBoxes_;

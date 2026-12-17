@@ -270,6 +270,11 @@ public:
     bool airborne() const { return air_; }
     bool facingRight() const { return dir_ > 0; }
     bool squashed() const { return squashTimer_ > 0; }
+    void turnFromEnemy() {
+        if (gone_ || squashed() || air_ || vx_ == 0) return;
+        vx_ = -vx_;
+        dir_ = vx_ > 0 ? 1 : -1;
+    }
     bool gone() const { return gone_; }
     // A block bump from below defeats it like a stomp does (squashed, then gone) [I].
     void bumpDefeat() { if (!gone_ && squashTimer_ <= 0) squashTimer_ = 30; }

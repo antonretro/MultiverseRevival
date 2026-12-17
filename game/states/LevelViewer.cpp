@@ -4296,15 +4296,33 @@ void LevelViewer::turnWalkersAcrossKinds() {
         b.push_back({r.x(), r.y(), r.bodyHalfWidth(), r.bodyHeight(), r.vx(), !r.defeated(), !r.defeated() && !r.squashFrozen(), false});
     for (const VariantEnemy& v : b3_.variants)  // Goombrat / Goombud walk; the piranhas are not bodies (slot 0x454 no) [C]
         b.push_back({v.x, v.y, v.halfWidth(), v.boxHeight(), v.faceLeft() ? -v.walkSpeed() : v.walkSpeed(), v.walking(), v.walking(), false});
+    // GH-37: these walkers live outside enemies_. Add their bodies before deciding
+    // anyone's direction so a meeting pair sees the same positions and velocities.
+    for (const Bobomb& bomb : b3_.bobombs)
+        b.push_back({bomb.x(), bomb.y(), 8, 16, bomb.vx(), bomb.walking(), bomb.walking(), false});
+    for (const DryBone& bone : b1_.dryBones)
+        b.push_back({bone.x(), bone.y(), bone.halfWidth(), bone.height(), bone.vx(), bone.harmful(), bone.harmful(), false});
+    for (const Wiggler& w : b3_.wigglers) {
+        const bool walking = w.active() && !w.defeated();
+        b.push_back({w.x(), w.y(), 12, 20, w.vx(), walking, walking, false});
+    }
+    for (const MontyMole& m : b3_.montyMoles) {
+        const bool body = !m.gone() && !m.squashed();
+        b.push_back({m.x(), m.y(), 8, 16, m.vx(), body, body && !m.airborne(), false});
+    }
     // Bodies only (they do not turn here): Chargin' Chuck charges at Mario; Pokey has its own slot 0x498 (FUN_004a8a90) [C].
     for (const ChargingChuck& ch : b3_.chucks) b.push_back({ch.x(), ch.y(), 12.0f, 26.0f, 0.0f, !ch.defeated(), false, false});
     for (const PokeyEnemy& p : b3_.pokeys)
         b.push_back({p.x(), p.y(), 8.0f, p.segments() * PokeyEnemy::kSegmentHeight, 0.0f, !p.defeated(), false, false});
-    decideWalkerTurns(b);
+    decideWalkerTurns(b, walkerOrder_);
     size_t i = 0;
     for (Enemy& e : enemies_) if (b[i++].turn) e.turnFromEnemy();
     for (RexEnemy& r : b3_.rexes) if (b[i++].turn) r.turnFromEnemy();
     for (VariantEnemy& v : b3_.variants) if (b[i++].turn) v.turnFromEnemy();
+    for (Bobomb& bomb : b3_.bobombs) if (b[i++].turn) bomb.turnFromEnemy();
+    for (DryBone& bone : b1_.dryBones) if (b[i++].turn) bone.turnFromEnemy();
+    for (Wiggler& w : b3_.wigglers) if (b[i++].turn) w.turnFromEnemy();
+    for (MontyMole& m : b3_.montyMoles) if (b[i++].turn) m.turnFromEnemy();
 }
 
 void LevelViewer::updateEnemies() {

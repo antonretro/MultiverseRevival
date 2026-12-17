@@ -451,5 +451,6 @@ struct WalkerBody {
 bool walkerBodyAhead(const WalkerBody& w, const WalkerBody& o);
 // Sets `turn` for every body that turns, all from the same positions (a meeting pair both turn).
 void decideWalkerTurns(std::vector<WalkerBody>& bodies);
+void decideWalkerTurns(std::vector<WalkerBody>& bodies, std::vector<size_t>& order);
 
 }  // namespace mvr

@@ -32,6 +32,8 @@ public:
     bool isKnockedAway() const { return state_ == State::KnockedAway; }
     bool defeated() const { return state_ == State::Dead || state_ == State::KnockedAway; }  // clear conditions
     bool isCarried() const { return carried_; }
+    bool walking() const { return state_ == State::Walk && !carried_; }
+    void turnFromEnemy() { if (walking()) { vx_ = -vx_; faceLeft_ = vx_ < 0; } }
     int fuse() const { return fuse_; }
 
     void setFuse(int ticks) { fuse_ = ticks; }  // ours: a custom enemy's OnDie Bobomb lights a 1-tick fuse

@@ -497,6 +497,34 @@ bool walkerBodyAhead(const WalkerBody& w, const WalkerBody& o) {
     return w.vx < 0 ? o.x < w.x : w.vx > 0 ? w.x < o.x : false;
 }
 
+// Keep the direct scan for small groups. For crowded stages, skip inactive
+// bodies and scan only neighbours close enough to overlap horizontally.
+void decideWalkerTurns(std::vector<WalkerBody>& bodies, std::vector<size_t>& order) {
+    if (bodies.size() < 32) {
+        decideWalkerTurns(bodies);
+        return;
+    }
+    order.clear();
+    float widest = 0;
+    for (size_t i = 0; i < bodies.size(); ++i) {
+        WalkerBody& w = bodies[i];
+        w.turn = false;
+        if (!w.bumpable && !w.turns) continue;
+        widest = std::max(widest, w.halfW);
+        order.push_back(i);
+    }
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return bodies[a].x < bodies[b].x; });
+    for (size_t i = 0; i < order.size(); ++i) {
+        WalkerBody& left = bodies[order[i]];
+        for (size_t j = i + 1; j < order.size(); ++j) {
+            WalkerBody& right = bodies[order[j]];
+            if (right.x - left.x >= left.halfW + widest) break;
+            if (left.turns && !left.turn && walkerBodyAhead(left, right)) left.turn = true;
+            if (right.turns && !right.turn && walkerBodyAhead(right, left)) right.turn = true;
+        }
+    }
+}
+
 void decideWalkerTurns(std::vector<WalkerBody>& bodies) {
     for (WalkerBody& w : bodies) {
         w.turn = false;
