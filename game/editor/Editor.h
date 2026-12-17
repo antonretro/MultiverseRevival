@@ -222,7 +222,10 @@ public:
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
     void selectItemCellForTests(int cell) { selItemCell_ = cell; selected_ = {}; }
-    const std::vector<std::string>& themeStyleListForTests() const { return themeMain_; }  // the menu's Styles list, in its order
+    const std::vector<std::string>& themeStyleListForTests() const { return themeStyles_; }
+    int themeGroupForTests() const { return themeGroup_; }
+    UiRect themePreviewControlForTests(int direction) const;  // -1 previous, 0 apply, 1 next
+    UiRect themeTabForTests(int group) const { return themeTabHits_[group]; }
     void selectObjectForTests(const char* group, int index) { selItemCell_ = -1; selected_ = {group, index}; extraSel_.clear(); }
     std::string propertyForTests(nlohmann::json& o, const std::string& key, int dir = 0);
     // Tests: the Color row of a pipe object: true when it is a value list (names + stored ints), filled in.
@@ -530,7 +533,10 @@ private:
     // --- Theme menu (Ctrl+T, Home > Theme): styles on the left, preview cards of the style's themes on the right ---
     void openThemeMenu();
     void closeThemeMenu();
-    void setThemeTab(bool experimental);  // the picker's Styles / Experimental tabs
+    bool hasThemeGroup(int group) const;
+    void setThemeTab(int group);
+    void stepThemeTab(int direction);
+    bool drawThemeTabs(int left, int right, int top, bool classic);
     void tickThemeMenu();
     void handleThemeEvent(const SDL_Event& e);
     void drawThemeMenu();
@@ -1038,9 +1044,10 @@ private:
     void drawCostumeKit();
     // theme menu
     std::vector<std::string> themeStyles_;  // the shown tab's styles
-    std::vector<std::string> themeMain_, themeExpList_;  // Styles / Experimental (StyleCatalog::experimental)
-    bool themeExp_ = false;                              // the Experimental tab is shown
-    UiRect themeTabHits_[2]{};                           // the two tabs as last drawn (clicks)
+    enum { BuiltInStyles, FanStyles, ExperimentalStyles, ThemeGroupCount };
+    std::vector<std::string> themeGroups_[ThemeGroupCount];
+    int themeGroup_ = BuiltInStyles;
+    UiRect themeTabHits_[ThemeGroupCount]{};
     std::map<std::string, std::vector<std::string>> styleThemes_;
     std::map<std::string, SDL_Texture*> previews_;  // "style|theme" -> card picture
     // SDL_RENDER_DEVICE_RESET (LevelViewer::renderResets): the card pictures, palette sheets, heads, costume thumbnails and
@@ -1105,7 +1112,7 @@ private:
     std::vector<MissingStyle> themeMissing_;  // the "Not installed" group (Styles tab, kit look), from missingList_ at open
     int missingSel_ = -1;                     // the focused not-installed row (-1 = an installed style has the focus)
     std::set<std::string> missingAsked_;      // packs whose download was started from the picker (the panel says so)
-    int missingRows() const { return !themeExp_ && !themeMissing_.empty() ? 1 + static_cast<int>(themeMissing_.size()) : 0; }
+    int missingRows() const { return themeGroup_ == BuiltInStyles && !themeMissing_.empty() ? 1 + static_cast<int>(themeMissing_.size()) : 0; }
     int toastTicks_ = 0;
     std::string hoverName_;
     uint64_t ticks_ = 0;

@@ -65,13 +65,14 @@ constexpr int kCardGap = 6, kStyleRow = 24, kStyleW = 150, kPaneW = 168, kMinCar
 constexpr int kFxTicks = 30;  // the sweep: 0.5 s at 60 Hz (ours, under the 0.6 s limit)
 
 // The picker (Beta 5 polish, anton-ui look): style list on the left, the style's themes as a grid of cards centred in
-// the middle with even gutters, and a large preview of the focused theme on the right. Pictures are drawn at a whole
-// number of real pixels per preview pixel (nearest neighbour), so they stay sharp at any UI scale.
+// the middle with even gutters, and a large preview of the focused theme on the right.
 struct ThemeLayout {
     UiRect win, styles, grid, pane;
     UiRect more;  // "Get more styles..." under the style list (kit look, when the editor has a Theme Packs hook)
     // The Download button of a focused "Not installed" row: in the middle of the card area (draw and clicks share it).
     UiRect getButton() const { return {grid.x + grid.w / 2 - 70, grid.y + grid.h / 2 + 8, 140, 20}; }
+    UiRect applyButton() const { return {pane.x + 5, pane.y + static_cast<int>(std::ceil(paneH)) + 39, pane.w - 10, 19}; }
+    UiRect stepButton(bool next) const { return {pane.x + (next ? pane.w - 16 : 0), pane.y - 16, 16, 14}; }
     int cols = 1, rows = 1;
     int cardW = kMinCardW, cardH = 60, gridX = 0;  // grid x after centring
     float picW = 0, picH = 0;                       // UI units of a whole-pixel picture
@@ -98,22 +99,24 @@ ThemeLayout themeLayout(bool modern = false, bool list = false, bool more = fals
     ThemeLayout l;
     const float sc = std::max(1.0f, screenLayout().uiScale);
     l.win = modern ? UiRect{8, 8, uiW() - 16, uiH() - 16} : UiRect{6, 10, uiW() - 12, uiH() - 16};
-    const int head = modern ? 24 : 14;  // the kit header holds the search field and the Grid / List switch
+    const int head = modern ? 42 : 14;  // modern header and the column labels below it
     const int top = l.win.y + head, h = l.win.h - head - (modern ? 22 : 26);  // under the title, above the key chips
-    l.styles = {l.win.x + 8, top, kStyleW, h};
+    const int styleW = modern ? std::clamp(l.win.w / 4 + 14, 104, kStyleW) : kStyleW;
+    l.styles = {l.win.x + 8, top, styleW, h};
     if (modern && more) {  // Beta 7 plan section 6: the style picker reaches the Theme Packs screen (the styles not installed)
         l.styles.h -= 18;
-        l.more = {l.styles.x, l.styles.y + l.styles.h + 3, kStyleW - 8, 14};
+        l.more = {l.styles.x, l.styles.y + l.styles.h + 3, styleW - 8, 14};
     }
-    const bool pane = l.win.w >= kStyleW + kPaneW + 2 * kMinCardW + 60;
-    const int paneW = pane ? kPaneW : 0;
-    l.grid = {l.styles.x + kStyleW + 12, top, l.win.w - kStyleW - paneW - 28 - (pane ? 12 : 0), h};
+    const bool pane = (!modern || h >= 126) && l.win.w >= kStyleW + kPaneW + 2 * kMinCardW + 60;
+    const int paneW = !pane ? 0 : modern ? std::clamp(l.win.w / 4, kPaneW, 240) : kPaneW;
+    l.grid = {l.styles.x + styleW + 12, top, l.win.w - styleW - paneW - 28 - (pane ? 12 : 0), h};
     l.pane = {l.grid.x + l.grid.w + 12, top, paneW, h};
-    l.cols = std::max(1, (l.grid.w - 8 + kCardGap) / (kMinCardW + kCardGap));  // 8: room for the scrollbar
+    const int minCard = modern && l.win.w >= 540 ? 100 : modern ? 78 : kMinCardW;
+    l.cols = std::max(1, (l.grid.w - 8 + kCardGap) / (minCard + kCardGap));  // 8: room for the scrollbar
     l.cardW = (l.grid.w - 8 - (l.cols - 1) * kCardGap) / l.cols;
-    l.picW = wholePixelWidth(l.cardW - 6, sc);
+    l.picW = modern ? static_cast<float>(l.cardW - 6) : wholePixelWidth(l.cardW - 6, sc);
     l.picH = l.picW * kPrevH / kPrevW;
-    l.cardH = static_cast<int>(l.picH) + 6 + 22;  // picture, then up to two lines of name
+    l.cardH = static_cast<int>(l.picH) + (modern ? 22 : 28);
     if (list) {  // one row per theme: a small picture, the name
         l.cols = 1;
         l.cardW = l.grid.w - 8;
@@ -122,11 +125,17 @@ ThemeLayout themeLayout(bool modern = false, bool list = false, bool more = fals
         l.cardH = std::max(20, static_cast<int>(l.picH) + 4);
     }
     l.rows = std::max(1, (l.grid.h + kCardGap) / (l.cardH + kCardGap));
-    if (modern && !list) l.cardH = (l.grid.h - (l.rows - 1) * kCardGap) / l.rows;  // kit cards fill the height (no empty band)
+    if (modern && !list) {
+        // On handhelds trim a few pixels of image padding before losing an entire row.
+        if (l.rows == 1 && l.grid.h >= 142 && l.cardH <= l.grid.h * 0.6f) l.rows = 2;
+        l.cardH = std::min(l.cardH + 5, (l.grid.h - (l.rows - 1) * kCardGap) / l.rows);
+        l.picH = std::min(l.picH, static_cast<float>(l.cardH - 21));
+        l.picW = l.picH * kPrevW / kPrevH;
+    }
     const int used = l.cols * l.cardW + (l.cols - 1) * kCardGap;
     l.gridX = l.grid.x + (l.grid.w - 8 - used) / 2;
     if (pane) {
-        l.paneW = wholePixelWidth(l.pane.w - 8, sc);
+        l.paneW = modern ? std::min(l.pane.w - 10.0f, (l.pane.h - 62.0f) * kPrevW / kPrevH) : wholePixelWidth(l.pane.w - 8, sc);
         l.paneH = l.paneW * kPrevH / kPrevW;
     }
     return l;
@@ -213,22 +222,17 @@ std::string key(const std::string& style, const std::string& theme) { return sty
 // The kit header (modern): search field, Grid / List switch, close.
 struct ThemeHeader {
     UiRect search, grid, list, close;
-    UiRect tabs[2];  // Styles / Experimental (zero when no experimental style is installed)
 };
-ThemeHeader themeHeader(const ThemeLayout& l, bool expTab = false) {
+const std::vector<std::string> viewOptions{"Grid", "List"};
+ThemeHeader themeHeader(const ThemeLayout& l) {
     ThemeHeader h;
     h.close = {l.win.x + l.win.w - 17, l.win.y + 5, 12, 12};
-    h.list = {h.close.x - 8 - 22, l.win.y + 5, 22, 12};
-    h.grid = {h.list.x - 22, l.win.y + 5, 22, 12};
+    const int switchW = static_cast<int>(std::ceil(kit::segmentedWidth(viewOptions, 5)));
+    const int gridW = static_cast<int>(std::round(kit::segmentedWidth({"Grid"}, 5) - 1));
+    h.grid = {h.close.x - 8 - switchW, l.win.y + 4, gridW, 14};
+    h.list = {h.grid.x + gridW, h.grid.y, switchW - gridW, 14};
     const int sw = std::clamp(l.win.w / 4, 80, 140);
     h.search = {h.grid.x - 8 - sw, l.win.y + 4, sw, 14};
-    if (expTab) {  // between the title and the search: two pills, "Styles" and "Experimental"
-        const int x0 = l.win.x + 82, w0 = 30, w1 = 50;  // room for the kit tab track (drawn from x0; clicks use its rects)
-        if (x0 + w0 + w1 + 6 <= h.search.x) {
-            h.tabs[0] = {x0, l.win.y + 5, w0, 12};
-            h.tabs[1] = {x0 + w0, l.win.y + 5, w1, 12};
-        }
-    }
     return h;
 }
 std::string lowerTheme(std::string s) {
@@ -331,12 +335,14 @@ void Editor::openThemeMenu() {
     struct OpenLog {
         ~OpenLog() { themeLog("theme menu: open #%u call took %u ms", gThemeOpens, SDL_GetTicks() - gThemeOpenT0); }
     } openLog;
-    // Experimental styles (Wonder, SM64 ...) have their own tab, never the main list (Anthony, 2026-12-01).
-    themeMain_.clear();
-    themeExpList_.clear();
-    for (const std::string& st : viewer_.styleNames()) (styleExperimental(viewer_.catalog(), st) ? themeExpList_ : themeMain_).push_back(st);
-    // Groups (row 109): the official styles first, then the fan-made packs (each row's second line says "Fan made - <author>").
-    std::stable_partition(themeMain_.begin(), themeMain_.end(), [](const std::string& st) { return !StyleCatalog::fanMade(st); });
+    // Group the existing IDs. An experimental fan pack appears only under Experimental.
+    for (auto& group : themeGroups_) group.clear();
+    for (auto& hit : themeTabHits_) hit = {};
+    for (const auto& st : viewer_.styleNames()) {
+        const int group = styleExperimental(viewer_.catalog(), st) ? ExperimentalStyles
+                        : StyleCatalog::fanMade(st) ? FanStyles : BuiltInStyles;
+        themeGroups_[group].push_back(st);
+    }
     // Beta 7 (review item a): what the server offers and this copy lacks, under the installed styles (kit look only).
     themeMissing_ = modern() && missingList_ ? missingList_() : std::vector<MissingStyle>{};
     missingSel_ = -1;
@@ -344,8 +350,13 @@ void Editor::openThemeMenu() {
     const std::string levelStyle = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
     const auto shown = pickerPair(levelStyle, viewer_.themeName());  // the entry the picker lists (the file keeps its own name)
     const std::string cur = shown.first;
-    themeExp_ = !themeExpList_.empty() && std::find(themeExpList_.begin(), themeExpList_.end(), cur) != themeExpList_.end();
-    themeStyles_ = themeExp_ ? themeExpList_ : themeMain_;
+    themeGroup_ = BuiltInStyles;
+    for (int i = 0; i < ThemeGroupCount; ++i) {
+        const auto& group = themeGroups_[i];
+        if (std::find(group.begin(), group.end(), cur) != group.end()) { themeGroup_ = i; break; }
+        if (!hasThemeGroup(themeGroup_) && hasThemeGroup(i)) themeGroup_ = i;
+    }
+    themeStyles_ = themeGroups_[themeGroup_];
     if (themeStyles_.empty() && missingRows() == 0) { toast("No game styles found"); return; }
     if (themeStyles_.empty()) missingSel_ = 0;  // nothing installed on this tab: the first offered style has the focus
     auto it = std::find(themeStyles_.begin(), themeStyles_.end(), cur);
@@ -365,6 +376,9 @@ void Editor::openThemeMenu() {
     const auto& themes = styleThemes_[cur];
     auto t = std::find(themes.begin(), themes.end(), shown.second);
     themeCard_ = t == themes.end() ? 0 : static_cast<int>(t - themes.begin());
+    const auto layout = themeLayout(modern(), modern() && themeList_, static_cast<bool>(morePacks_));
+    const int lastPage = std::max(0, (static_cast<int>(themes.size()) + layout.cols - 1) / layout.cols - layout.rows);
+    themeScroll_ = std::clamp(themeCard_ / layout.cols - layout.rows / 2, 0, lastPage);
     themeLog("theme menu: open #%u steps: style lists %u ms, focused style's themes %u ms", gThemeOpens, tLists,
              SDL_GetTicks() - gThemeOpenT0 - tLists);
     ticksSinceDraw_ = 1000;
@@ -389,11 +403,22 @@ void Editor::packDownloadsDone() {
     else closeThemeMenu();  // nothing left to show
 }
 
-void Editor::setThemeTab(bool experimental) {
-    if (experimental == themeExp_ || (experimental && themeExpList_.empty()) || (!experimental && themeMain_.empty())) return;
-    themeExp_ = experimental;
-    missingSel_ = -1;
-    themeStyles_ = experimental ? themeExpList_ : themeMain_;
+bool Editor::hasThemeGroup(int group) const {
+    return !themeGroups_[group].empty() || (group == BuiltInStyles && !themeMissing_.empty());
+}
+
+void Editor::stepThemeTab(int direction) {
+    for (int n = 1; n < ThemeGroupCount; ++n) {
+        const int next = (themeGroup_ + n * direction + ThemeGroupCount) % ThemeGroupCount;
+        if (hasThemeGroup(next)) { setThemeTab(next); return; }
+    }
+}
+
+void Editor::setThemeTab(int group) {
+    if (group == themeGroup_ || !hasThemeGroup(group)) return;
+    themeGroup_ = group;
+    themeStyles_ = themeGroups_[group];
+    missingSel_ = themeStyles_.empty() ? 0 : -1;
     const std::string cur = pickerPair(viewer_.styleName().empty() ? "SMB" : viewer_.styleName(), viewer_.themeName()).first;
     auto it = std::find(themeStyles_.begin(), themeStyles_.end(), cur);
     themeStyle_ = it == themeStyles_.end() ? 0 : static_cast<int>(it - themeStyles_.begin());
@@ -999,7 +1024,37 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
                     else setThemeSearch(false);
                     return;
                 }
-                if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { setThemeSearch(false); themeGrid_ = true; return; }
+                if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+                    setThemeSearch(false);
+                    // Preserve theme filtering. An exact style search can also jump to another tab or a download.
+                    if (!themeQuery_.empty() && !nThemes) {
+                        const std::string query = lowerTheme(themeQuery_);
+                        auto matches = [&](const std::string& id) {
+                            return lowerTheme(id) == query || lowerTheme(StyleCatalog::fullName(id)) == query ||
+                                   (id == "SMWVanilla" && (query == "smwfix" || query == "smw vanilla"));
+                        };
+                        auto jump = [&](int group, int installed, int missing) {
+                            setThemeTab(group);
+                            themeQuery_.clear();
+                            themeCard_ = themeScroll_ = 0;
+                            themeStyle_ = installed;
+                            missingSel_ = missing;
+                            themeGrid_ = missing < 0;
+                            const int row = missing < 0 ? installed : static_cast<int>(themeStyles_.size()) + 1 + missing;
+                            styleScroll_ = std::max(0, row - std::max(1, l.styles.h / kStyleRow) / 2);
+                        };
+                        for (int group = 0; group < ThemeGroupCount; ++group)
+                            for (size_t i = 0; i < themeGroups_[group].size(); ++i)
+                                if (matches(themeGroups_[group][i])) { jump(group, static_cast<int>(i), -1); return; }
+                        for (size_t i = 0; i < themeMissing_.size(); ++i)
+                            if (matches(themeMissing_[i].style) || lowerTheme(themeMissing_[i].title) == query) {
+                                jump(BuiltInStyles, 0, static_cast<int>(i));
+                                return;
+                            }
+                    }
+                    themeGrid_ = missingSel_ < 0;
+                    return;
+                }
                 if (k >= 32 && k < 127) return;  // letters arrive as text (z / x / space are not use / cancel here)
             }
         }
@@ -1011,7 +1066,9 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
                 const bool list = h.list.contains(x, y);
                 if (list != themeList_) {
                     themeList_ = list;
-                    themeScroll_ = 0;
+                    const auto changed = themeLayout(true, themeList_, static_cast<bool>(morePacks_));
+                    themeScroll_ = std::clamp(themeCard_ / changed.cols - changed.rows / 2, 0,
+                                              std::max(0, (nThemes + changed.cols - 1) / changed.cols - changed.rows));
                     saveUiPrefs();
                     playSE(MenuSound::Move);
                 }
@@ -1082,8 +1139,8 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
     if (e.type == SDL_MOUSEBUTTONUP) { themeBarDrag_ = 0; return; }
     if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
         const int x = e.button.x, y = e.button.y;
-        for (int k = 0; k < 2; ++k)  // the Styles / Experimental tabs (kit and classic looks)
-            if (themeTabHits_[k].w > 0 && themeTabHits_[k].contains(x, y)) { setThemeTab(k == 1); return; }
+        for (int k = 0; k < ThemeGroupCount; ++k)
+            if (themeTabHits_[k].w > 0 && themeTabHits_[k].contains(x, y)) { setThemeTab(k); return; }
         if (maxStyle > 0 && x >= l.styles.x + l.styles.w - 8 && x < l.styles.x + l.styles.w && l.styles.contains(x, y)) {
             themeBarDrag_ = 1; barScroll(1, y); return;
         }
@@ -1105,6 +1162,20 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
         if (missingSel_ >= 0) {  // a not-installed style: the card area is its Download panel
             if (l.getButton().contains(x, y)) getMissing();
             return;
+        }
+        if (kitLook && l.pane.w && nThemes && e.button.button == SDL_BUTTON_LEFT) {
+            if (l.applyButton().contains(x, y)) {
+                applyTheme(style, themes[static_cast<size_t>(std::clamp(themeCard_, 0, nThemes - 1))]);
+                return;
+            }
+            for (const bool next : {false, true}) {
+                if (!l.stepButton(next).contains(x, y)) continue;
+                themeGrid_ = true;
+                themeCard_ = (themeCard_ + (next ? 1 : nThemes - 1)) % nThemes;
+                keepCardVisible();
+                playSE(MenuSound::Move);
+                return;
+            }
         }
         if (const int k = l.hit(x, y); k >= 0) {
             const int i = themeScroll_ * l.cols + k;
@@ -1145,8 +1216,8 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
     switch (e.key.keysym.sym) {
         case SDLK_ESCAPE: case SDLK_x: closeThemeMenu(); return;
         case SDLK_TAB: themeGrid_ = !themeGrid_; return;
-        case SDLK_PAGEUP: case SDLK_q: setThemeTab(false); return;    // the tabs: pad LB / RB, Q / E
-        case SDLK_PAGEDOWN: case SDLK_e: setThemeTab(true); return;
+        case SDLK_PAGEUP: case SDLK_q: stepThemeTab(-1); return;    // the tabs: pad LB / RB, Q / E
+        case SDLK_PAGEDOWN: case SDLK_e: stepThemeTab(1); return;
         case SDLK_UP:
             if (!themeGrid_) pickStyle(themeStyle_ - 1);
             else if (themeCard_ >= l.cols) themeCard_ -= l.cols;
@@ -1179,21 +1250,9 @@ void Editor::drawThemeMenu() {
     const EditorLook& L = edlook::cur();
     const float sc = std::max(1.0f, screenLayout().uiScale);
     edlook::window(r_, skin_, l.win, "Style and theme");
-    if (!themeExpList_.empty()) {  // Styles / Experimental: the kit's tab track at the right of the title bar
-        kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
-        const std::vector<kit::TabItem> items{{"Styles", kit::Icon::None}, {"Experimental", kit::Icon::None}};
-        const float tw = kit::tabsWidth(items, 5.0f, false);
-        const kit::FRect track{static_cast<float>(l.win.x + l.win.w) - tw - 6, static_cast<float>(l.win.y) + 2, tw, 12};
-        int hov = -1;
-        for (int k = 0; k < 2; ++k) if (themeTabHits_[k].w > 0 && themeTabHits_[k].contains(mouseX_, mouseY_)) hov = k;
-        std::vector<kit::FRect> out;
-        kit::tabs(r_, 0x7E5E0003u, track, items, themeExp_ ? 1 : 0, hov, &out, 5.0f);
-        for (int k = 0; k < 2 && k < static_cast<int>(out.size()); ++k)
-            themeTabHits_[k] = {static_cast<int>(out[k].x), static_cast<int>(out[k].y), static_cast<int>(std::ceil(out[k].w)), static_cast<int>(std::ceil(out[k].h))};
-        kit::end(r_);
-    } else {
-        themeTabHits_[0] = themeTabHits_[1] = UiRect{};
-    }
+    kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+    drawThemeTabs(l.win.x + 82, l.win.x + l.win.w - 6, l.win.y + 2, true);
+    kit::end(r_);
     const int shimmer = static_cast<int>(ticks_ % 40);
     auto loading = [&](SDL_FRect rc) {  // a soft light band moving across a picture that is not made yet
         edlook::fill(r_, {static_cast<int>(rc.x), static_cast<int>(rc.y), static_cast<int>(rc.w), static_cast<int>(rc.h)}, L.bg);
@@ -1366,10 +1425,53 @@ void Editor::drawThemeMenu() {
 
 // ---------------------------------------------------------------- the picker in the kit look (modern layout)
 
+// Both picker skins use the same groups and hit targets. On small screens
+// the tab strip takes the title's space, leaving search and Grid/List intact.
+// Return true when the regular title must be hidden.
+UiRect Editor::themePreviewControlForTests(int direction) const {
+    const auto l = themeLayout(true, themeList_, static_cast<bool>(morePacks_));
+    if (!l.pane.w) return {};
+    return direction ? l.stepButton(direction > 0) : l.applyButton();
+}
+
+bool Editor::drawThemeTabs(int left, int right, int top, bool classic) {
+    constexpr const char* names[] = {"Built-in", "Fan-made", "Experimental"};
+    constexpr const char* compact[] = {"Built-in", "Fans", "Lab"};
+    int ids[ThemeGroupCount], selected = 0, hover = -1;
+    std::vector<kit::TabItem> items;
+    for (int i = 0; i < ThemeGroupCount; ++i) {
+        if (hasThemeGroup(i)) {
+            const int slot = static_cast<int>(items.size());
+            ids[slot] = i;
+            if (themeGroup_ == i) selected = slot;
+            if (themeTabHits_[i].contains(mouseX_, mouseY_)) hover = slot;
+            items.push_back({names[i], kit::Icon::None});
+        }
+        themeTabHits_[i] = {};
+    }
+    if (items.size() < 2) return false;
+    float width = kit::tabsWidth(items, 5.0f, false);
+    if (width > right - left) {
+        for (size_t i = 0; i < items.size(); ++i) items[i].label = compact[ids[i]];
+        width = kit::tabsWidth(items, 5.0f, false);
+    }
+    const int titleW = 26 + static_cast<int>(std::ceil(kit::textW("Style and theme", 7, kit::Weight::Bold)));
+    const bool hideTitle = !classic && width + titleW > right - left;
+    const float x = classic ? right - width : static_cast<float>(left + (hideTitle ? 0 : titleW));
+    const kit::FRect track{x, static_cast<float>(top), width, classic ? 12.0f : 14.0f};
+    std::vector<kit::FRect> out;
+    const auto tabId = anim::id(classic ? 0x7E5E0003u : 0x7E5E0002u, static_cast<uint32_t>(x));
+    kit::tabs(r_, tabId, track, items, selected, hover, &out, 5.0f);
+    for (size_t i = 0; i < out.size() && i < items.size(); ++i)
+        themeTabHits_[ids[i]] = {static_cast<int>(out[i].x), static_cast<int>(out[i].y),
+                                 static_cast<int>(std::ceil(out[i].w)), static_cast<int>(std::ceil(out[i].h))};
+    return hideTitle;
+}
+
 void Editor::drawThemeKit() {
     kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
     const ThemeLayout l = themeLayout(true, themeList_, static_cast<bool>(morePacks_));
-    const ThemeHeader hd = themeHeader(l, !themeExpList_.empty());
+    const ThemeHeader hd = themeHeader(l);
     const kit::Look& K = kit::look();
     const float sc = std::max(1.0f, screenLayout().uiScale);
     constexpr float kTxt = 6.0f, kSmall = 5.5f, kTiny = 5.0f;
@@ -1378,35 +1480,18 @@ void Editor::drawThemeKit() {
     kit::window(r_, FR(l.win));
 
     // --- header: title, search, Grid / List, close ---
-    kit::icon(r_, kit::Icon::Gallery, l.win.x + 11.0f, l.win.y + 11.0f, 8, K.accent, true);
-    kit::textMid(r_, "Style and theme", l.win.x + 19.0f, l.win.y + 4.0f, 14, 7, K.text, kit::Align::Left, kit::Weight::Bold);
-    kit::searchField(r_, 0x7E5E0001u, FR(hd.search), themeQuery_, PadPrompts::active ? "Search themes" : "Search themes (Ctrl+F)", themeSearch_,
+    if (!drawThemeTabs(l.win.x + 4, hd.search.x - 4, l.win.y + 4, false)) {
+        kit::icon(r_, kit::Icon::Gallery, l.win.x + 11.0f, l.win.y + 11.0f, 8, K.accent, true);
+        kit::textMid(r_, "Style and theme", l.win.x + 19.0f, l.win.y + 4.0f, 14, 7, K.text, kit::Align::Left, kit::Weight::Bold);
+    }
+    kit::searchField(r_, 0x7E5E0001u, FR(hd.search), themeQuery_, hd.search.w < 100 ? "Search" : "Styles or themes", themeSearch_,
                      hd.search.contains(mouseX_, mouseY_));
-    for (int k = 0; k < 2; ++k) {  // the Grid / List switch: two joined pills
-        const UiRect rc = k == 0 ? hd.grid : hd.list;
-        const bool on = (k == 1) == themeList_, hot = rc.contains(mouseX_, mouseY_);
-        kit::roundFill(r_, FR(rc), kit::rSmall, on ? K.accent : hot ? K.hover : K.button);
-        kit::textMid(r_, k == 0 ? "Grid" : "List", rc.x + rc.w / 2.0f, static_cast<float>(rc.y), static_cast<float>(rc.h), kTiny,
-                     on ? K.accentText : K.text, kit::Align::Center, kit::Weight::Bold);
-    }
-    {
-        const bool hot = hd.close.contains(mouseX_, mouseY_);
-        if (hot) kit::roundFill(r_, FR(hd.close), kit::rSmall, K.hover);
-        kit::icon(r_, kit::Icon::Close, hd.close.x + 6.0f, hd.close.y + 6.0f, 7, hot ? K.text : K.textDim);
-    }
-    if (hd.tabs[0].w > 0) {  // Styles / Experimental: the kit's tab track (pill / box per the skin)
-        const kit::FRect track{static_cast<float>(hd.tabs[0].x) - 1, static_cast<float>(hd.tabs[0].y) - 1,
-                               static_cast<float>(hd.tabs[0].w + hd.tabs[1].w) + 2, static_cast<float>(hd.tabs[0].h) + 2};
-        int hov = -1;
-        for (int k = 0; k < 2; ++k) if (themeTabHits_[k].w > 0 && themeTabHits_[k].contains(mouseX_, mouseY_)) hov = k;
-        std::vector<kit::FRect> out;
-        kit::tabs(r_, 0x7E5E0002u, track, {{"Styles", kit::Icon::None}, {"Experimental", kit::Icon::None}}, themeExp_ ? 1 : 0, hov, &out,
-                  kTiny);
-        for (int k = 0; k < 2 && k < static_cast<int>(out.size()); ++k)
-            themeTabHits_[k] = {static_cast<int>(out[k].x), static_cast<int>(out[k].y), static_cast<int>(std::ceil(out[k].w)), static_cast<int>(std::ceil(out[k].h))};
-    } else {
-        themeTabHits_[0] = themeTabHits_[1] = UiRect{};
-    }
+    auto viewSwitch = FR(hd.grid);
+    viewSwitch.w += hd.list.w;
+    kit::segmented(r_, anim::id(0x7E5E0010u, hd.grid.x), viewSwitch, viewOptions, themeList_ ? 1 : 0, nullptr, kTiny);
+    kit::Interact closeState;
+    closeState.hover = hd.close.contains(mouseX_, mouseY_);
+    kit::iconButton(r_, 0x7E5E0011u, FR(hd.close), kit::Icon::Close, closeState);
     kit::divider(r_, l.win.x + 1.0f, l.win.y + 21.0f, l.win.w - 2.0f);
 
     const int shimmer = static_cast<int>(ticks_ % 40);
@@ -1445,6 +1530,15 @@ void Editor::drawThemeKit() {
     // --- styles: picture, short code, full name ---
     const int visible = l.styles.h / kStyleRow;
     const int nInstalled = static_cast<int>(themeStyles_.size()), nRows = nInstalled + missingRows();
+    styleScroll_ = std::clamp(styleScroll_, 0, std::max(0, nRows - visible));
+    const float sectionY = l.styles.y - 17.0f;
+    auto section = [&](const UiRect& area, const std::string& title, const std::string& count) {
+        const float room = area.w - kit::textW(count, kTiny, kit::Weight::Bold) - 14;
+        kit::textMid(r_, kit::fit(title, kTxt, room, kit::Weight::Bold), area.x + 2.0f, sectionY, 15, kTxt,
+                     K.textBright, kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r_, count, area.x + area.w - 8.0f, sectionY, 15, kTiny, K.textDim, kit::Align::Right, kit::Weight::Bold);
+    };
+    section(l.styles, "Game styles", std::to_string(nInstalled));
     // Not-installed rows: the pack's own title and its server picture (Theme Packs' cache), else the style name / a cloud.
     auto missingName = [](const MissingStyle& m) { return m.title.empty() ? StyleCatalog::displayName(m.style) : m.title; };
     auto missingIcon = [&](const MissingStyle& m) -> SDL_Texture* {
@@ -1497,10 +1591,11 @@ void Editor::drawThemeKit() {
         const bool hot = row.contains(mx, my);
         if (f && !themeGrid_) kit::roundFill(r_, row, kit::rCard, K.accent);
         else if (f) {
-            kit::roundFill(r_, row, kit::rCard, K.hover);
-            kit::roundFill(r_, {row.x, row.y + 4, 2, row.h - 8}, 1, K.accent);
+            kit::roundFill(r_, row, kit::rCard, kit::mix(K.panel, K.accent, 0.24f));
+            kit::roundFrame(r_, row, kit::rCard, 0.75f, K.accent);
+            kit::roundFill(r_, {row.x, row.y + 3, 2, row.h - 6}, 1, K.accent);
         } else if (hot) kit::roundFill(r_, row, kit::rCard, kit::withAlpha(K.hover, 0.6f));
-        const float iconW = 34.0f, iconH = iconW * kPrevH / kPrevW;
+        const float iconW = l.styles.w < 120 ? 25.0f : 34.0f, iconH = iconW * kPrevH / kPrevW;
         const kit::FRect pic{row.x + 4, y + (row.h - iconH) / 2, iconW, iconH};
         picture(styleIcon(st), pic, StyleCatalog::isHdStyle(viewer_.dataDirs(), st));
         kit::roundFrame(r_, pic, 1, 0.5f, kit::withAlpha(K.border, 0.8f));
@@ -1509,6 +1604,10 @@ void Editor::drawThemeKit() {
         const float tx = pic.x + iconW + 5;
         const float textW = row.x + row.w - tx - 3;
         const std::string name = StyleCatalog::displayName(st);
+        if (l.styles.w < 120 && !StyleCatalog::fanMade(st) && st != name) {
+            kit::textMid(r_, kit::fit(st, kTxt, textW, kit::Weight::Bold), tx, y, row.h, kTxt, on, kit::Align::Left, kit::Weight::Bold);
+            continue;
+        }
         // Too long for one line (row 109): the full name wraps over both lines (bold, then regular) instead of "Super Mario...".
         if (kit::textW(name, kTxt, kit::Weight::Bold) > textW && !StyleCatalog::fanMade(st))
             if (const size_t sp = wrapAt(name, [&](const std::string& s) { return kit::textW(s, kTxt, kit::Weight::Bold) <= textW; });
@@ -1544,8 +1643,9 @@ void Editor::drawThemeKit() {
         const MissingStyle& m = themeMissing_[static_cast<size_t>(missingSel_)];
         const float cx = l.grid.x + l.grid.w / 2.0f, cy = l.grid.y + l.grid.h / 2.0f;
         const bool asked = missingAsked_.count(m.packId) > 0;
-        drawMissingIcon(m, {cx - 32.0f, cy - 78.0f, 64.0f, 48.0f}, K.accent, 14);
-        kit::textMid(r_, missingName(m), cx, cy - 24.0f, 14, kTxt, K.text, kit::Align::Center, kit::Weight::Bold);
+        const float iconH = std::clamp(l.grid.h / 2.0f - 32, 0.0f, 48.0f);
+        if (iconH >= 12) drawMissingIcon(m, {cx - iconH * 2 / 3, cy - 30 - iconH, iconH * 4 / 3, iconH}, K.accent, 14);
+        kit::textMid(r_, kit::fit(missingName(m), kTxt, l.grid.w - 4.0f, kit::Weight::Bold), cx, cy - 24.0f, 14, kTxt, K.text, kit::Align::Center, kit::Weight::Bold);
         const char* line = m.restart ? "Installed. Restart the game to use it."
                            : asked   ? "Downloading... a message says when it is ready."
                                      : "Not installed. It is a free Theme Pack.";
@@ -1562,12 +1662,16 @@ void Editor::drawThemeKit() {
         const std::string& style = themeStyles_[static_cast<size_t>(themeStyle_)];
         const std::string curStyle = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
         const std::vector<std::string> themes = themeCards();
+        const bool smooth = StyleCatalog::isHdStyle(viewer_.dataDirs(), style);
+        const int focusedIndex = themes.empty() ? -1 : std::clamp(themeCard_, 0, static_cast<int>(themes.size()) - 1);
+        section(l.grid, StyleCatalog::displayName(style), styleThemes_.count(style)
+                    ? std::to_string(themes.size()) + (themes.size() == 1 ? " theme" : " themes") : "");
         if (!styleThemes_.count(style)) {
             kit::text(r_, "Loading " + style + "...", l.grid.x + 4.0f, l.grid.y + 4.0f, kTxt, K.textDim);
         } else if (themes.empty()) {
-            kit::textMid(r_, "No themes match \"" + themeQuery_ + "\"", l.grid.x + l.grid.w / 2.0f, static_cast<float>(l.grid.y), 40, kTxt,
+            kit::textMid(r_, kit::fit("No themes match \"" + themeQuery_ + "\"", kTxt, l.grid.w - 4.0f), l.grid.x + l.grid.w / 2.0f, static_cast<float>(l.grid.y), 40, kTxt,
                          K.textDim, kit::Align::Center);
-            kit::textMid(r_, Prompt::fmt("{BACK} clears the search"), l.grid.x + l.grid.w / 2.0f, l.grid.y + 14.0f, 40, kTiny, K.textDim, kit::Align::Center);
+            kit::textMid(r_, themeSearch_ ? "Enter to find a style by name" : "Clear search to see all themes", l.grid.x + l.grid.w / 2.0f, l.grid.y + 14.0f, 40, kTiny, K.textDim, kit::Align::Center);
         } else {
             for (int r = 0; r < l.rows; ++r)
                 for (int col = 0; col < l.cols; ++col) {
@@ -1575,7 +1679,7 @@ void Editor::drawThemeKit() {
                     if (i >= static_cast<int>(themes.size())) break;
                     const std::string& th = themes[static_cast<size_t>(i)];
                     const kit::FRect card = FR(l.card(col, r));
-                    const bool f = themeGrid_ && i == themeCard_;
+                    const bool f = themeGrid_ && i == focusedIndex;
                     const bool hot = card.contains(mx, my);
                     const bool current = style == curStyle && th == viewer_.themeName();
                     const std::string name = friendlyTheme(th);
@@ -1583,24 +1687,26 @@ void Editor::drawThemeKit() {
                     kit::roundFill(r_, card, kit::rCard, f || hot ? K.hover : themeList_ ? K.panel : K.panelAlt);
                     if (themeList_) {  // row: picture, name, style, Current
                         const kit::FRect pic{card.x + 3, card.y + (card.h - l.picH) / 2, l.picW, l.picH};
-                        picture(previewFor(style, th), pic, StyleCatalog::isHdStyle(viewer_.dataDirs(), style));
+                        picture(previewFor(style, th), pic, smooth);
                         const float tx = pic.x + pic.w + 6;
+                        const float textRoom = card.x + card.w - tx - (current ? kit::textW("Current", kTiny, kit::Weight::Bold) + 16 : 4);
+                        const std::string title = kit::fit(name, kTxt, textRoom, kit::Weight::Bold);
                         std::string bare = lowerTheme(name);  // the folder name only when it says something the name does not
                         bare.erase(std::remove(bare.begin(), bare.end(), ' '), bare.end());
                         if (bare == lowerTheme(th)) {
-                            kit::textMid(r_, name, tx, card.y, card.h, kTxt, f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
+                            kit::textMid(r_, title, tx, card.y, card.h, kTxt, f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
                         } else {
-                            kit::text(r_, name, tx, card.y + 2.5f, kTxt, f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
-                            kit::text(r_, th, tx, card.y + 10.5f, kTiny, K.textDim);
+                            kit::text(r_, title, tx, card.y + 2.5f, kTxt, f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
+                            kit::text(r_, kit::fit(th, kTiny, textRoom), tx, card.y + 10.5f, kTiny, K.textDim);
                         }
                         if (current) {
                             const float bw = kit::textW("Current", kTiny, kit::Weight::Bold) + 6;
                             kit::badge(r_, {card.x + card.w - bw - 4, card.y + (card.h - 9) / 2, bw, 9}, "Current", K.accent, K.accentText);
                         }
-                    } else {  // card: whole-pixel picture, badge, name in one or two lines
+                    } else {  // card: scene, status, then one or two lines of text
                         const float px = card.x + (card.w - l.picW) / 2.0f;
                         const kit::FRect pic{px, card.y + 3.0f, l.picW, l.picH};
-                        picture(previewFor(style, th), pic, StyleCatalog::isHdStyle(viewer_.dataDirs(), style));
+                        picture(previewFor(style, th), pic, smooth);
                         if (current) {
                             kit::roundFrame(r_, pic, 1, 1, K.accent, 0.5f);
                             const float bw = kit::textW("Current", kTiny, kit::Weight::Bold) + 6;
@@ -1630,25 +1736,34 @@ void Editor::drawThemeKit() {
 
             // --- preview pane: the focused theme, large ---
             if (l.pane.w > 0) {
-                const int fi = std::clamp(themeCard_, 0, static_cast<int>(themes.size()) - 1);
+                const int fi = focusedIndex;
                 const std::string& th = themes[static_cast<size_t>(fi)];
-                kit::divider(r_, l.pane.x - 7.0f, static_cast<float>(l.pane.y), 0, true, static_cast<float>(l.pane.h));
+                const bool current = style == curStyle && th == viewer_.themeName();
+                kit::textMid(r_, "Preview   " + std::to_string(fi + 1) + " / " + std::to_string(themes.size()),
+                             l.pane.x + l.pane.w / 2.0f, sectionY, 15, kTxt, K.textBright, kit::Align::Center, kit::Weight::Bold);
+                for (const bool next : {false, true}) {
+                    const auto step = FR(l.stepButton(next));
+                    kit::Interact st;
+                    st.hover = step.contains(mx, my);
+                    kit::iconButton(r_, next ? 0x7E5E0013u : 0x7E5E0012u, step.inset(1, 0),
+                                    next ? kit::Icon::Right : kit::Icon::Left, st);
+                }
+                const auto apply = FR(l.applyButton());
+                const kit::FRect details{static_cast<float>(l.pane.x), static_cast<float>(l.pane.y),
+                                         static_cast<float>(l.pane.w), apply.b() + 5 - l.pane.y};
+                kit::roundFill(r_, details, kit::rCard, K.panelAlt);
+                kit::roundFrame(r_, details, kit::rCard, 0.5f, K.border);
                 const float px = l.pane.x + (l.pane.w - l.paneW) / 2.0f;
-                const kit::FRect big{px, l.pane.y + 2.0f, l.paneW, l.paneH};
-                kit::shadow(r_, big, kit::rCard, 2);
-                picture(previewFor(style, th), big, StyleCatalog::isHdStyle(viewer_.dataDirs(), style));
+                const kit::FRect big{px, l.pane.y + 5.0f, l.paneW, l.paneH};
+                picture(previewFor(style, th), big, smooth);
                 float y = big.y + big.h + 7;
-                kit::text(r_, kit::fit(friendlyTheme(th), 8, l.pane.w - 6.0f, kit::Weight::Bold), l.pane.x + 3.0f, y, 8, K.text, kit::Align::Left,
+                kit::text(r_, kit::fit(friendlyTheme(th), 8, l.pane.w - 12.0f, kit::Weight::Bold), l.pane.x + 6.0f, y, 8, K.textBright, kit::Align::Left,
                           kit::Weight::Bold);
                 y += 12;
-                kit::text(r_, kit::fit(StyleCatalog::displayName(style), kSmall, l.pane.w - 6.0f), l.pane.x + 3.0f, y, kSmall, K.textDim);
-                y += 11;
-                if (style == curStyle && th == viewer_.themeName()) {
-                    const float bw = kit::textW("Current theme", kSmall, kit::Weight::Bold) + 8;
-                    kit::badge(r_, {l.pane.x + 3.0f, y, bw, 11}, "Current theme", K.accent, K.accentText);
-                } else {
-                    kit::text(r_, Prompt::pick("Click the card or press Enter to use it", "{OK}: use it"), l.pane.x + 3.0f, y + 2, kTiny, K.textDim);
-                }
+                kit::text(r_, kit::fit(StyleCatalog::displayName(style), kSmall, l.pane.w - 12.0f), l.pane.x + 6.0f, y, kSmall, K.textDim);
+                kit::Interact state;
+                state.hover = apply.contains(mx, my);
+                kit::button(r_, 0x7E5E00A1u, apply, current ? "Keep current theme" : "Apply theme", true, state, kit::Icon::Check, kTxt);
             }
         }
     }
@@ -1656,16 +1771,22 @@ void Editor::drawThemeKit() {
     // --- key chips ---
     std::vector<std::string> kChips = {Prompt::fmt("{MOVE}  pick"), Prompt::pick("Tab  styles / themes", "Left / Right  styles / themes"),
                                        Prompt::fmt("{OK}  use it"), Prompt::fmt("{BACK}  close")};
-    if (!PadPrompts::active) kChips.insert(kChips.begin() + 2, "Ctrl+F  search");
-    float total = 0;
-    for (const std::string& ch : kChips) total += kit::textW(ch, 13.0f / 3) + 10 + 4;
-    float x = l.win.x + (l.win.w - total) / 2;
+    int groups = 0;
+    for (int i = 0; i < ThemeGroupCount; ++i) groups += hasThemeGroup(i);
+    if (groups > 1) kChips.insert(kChips.begin() + 2, Prompt::pick("Q / E  tabs", "LB / RB  tabs"));
+    auto chipsWidth = [&] {
+        float total = -4;
+        for (const auto& ch : kChips) total += kit::textW(ch, 13.0f / 3, kit::Weight::Bold) + 12;
+        return total;
+    };
+    if (!PadPrompts::active && chipsWidth() + 60 < l.win.w) kChips.insert(kChips.begin() + 2, "Ctrl+F  search");
+    if (chipsWidth() > l.win.w - 8) kChips[1] = Prompt::pick("Tab  switch", "L / R  switch");
+    if (chipsWidth() > l.win.w - 8) kChips.erase(kChips.begin());
+    float x = l.win.x + (l.win.w - chipsWidth()) / 2;
     for (const std::string& ch : kChips) x += kit::chip(r_, x, l.win.y + l.win.h - 16.0f, ch) + 4;
 
-    if (toasts_.size()) {
-        toasts_.update(anim::lastDt());
-        toasts_.draw(r_, static_cast<float>(uiW() - 6), static_cast<float>(uiH() - 20));
-    }
+    // Background editor notices expire behind this modal without covering the picker controls.
+    if (toasts_.size()) toasts_.update(anim::lastDt());
     kit::end(r_);
 }
 

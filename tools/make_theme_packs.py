@@ -247,7 +247,10 @@ def plan_groups(play, base_styles, stages=False):
         except Exception:
             pass
         style = meta.get('style') or fp
-        groups.append(Group(safe_id(fp), 'style', meta.get('name') or fp, ['Data/Styles/' + fp], [style],
+        name = meta.get('name') or fp
+        if fp == 'SMWVanilla' and name == fp:
+            name = 'SMW Vanilla (SMWFix)'
+        groups.append(Group(safe_id(fp), 'style', name, ['Data/Styles/' + fp], [style],
                             credits_of(folder), meta.get('description', '')))
 
     # Stages: one download per stage pack folder (all its copies from 2.1 / 7.8 / 2019 together), and the loose 2.1

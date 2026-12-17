@@ -2181,7 +2181,8 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
         ed.switchStyle("SMB");
         ed.tick();
         key(ed, SDLK_t, KMOD_LCTRL);
-        ed.handleEvent(keyDown(SDLK_PAGEDOWN));  // pad RB / E: the Experimental tab
+        ed.handleEvent(keyDown(SDLK_PAGEDOWN));
+        if (ed.themeGroupForTests() == 1) ed.handleEvent(keyDown(SDLK_PAGEDOWN));  // skip Fan-made
         anim::setReduceMotion(true);  // the tab pill and the pictures settle at once for the shot
         for (int i = 0; i < 3; ++i) ed.tick();
         SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
@@ -2778,7 +2779,7 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
 
     // --- Theme menu (Ctrl+T): pick the next style, its first theme; previews are made and cached as PNG ---
     {
-        // The menu's own list order (official styles first, then fan-made packs: EditorTheme.cpp), not styleNames().
+        // Navigate within the current style group, in the picker's own order.
         key(ed, SDLK_t, KMOD_LCTRL);
         const auto names = ed.themeStyleListForTests();
         const std::string before = viewer.levelData().value("GameTheme", std::string("SMB"));
@@ -3442,6 +3443,7 @@ int main(int argc, char** argv) {
     mvr::levelBotUiOn() = true;  // #85: bot buttons are hidden unless Options > Experimental: Level Bot is on; these checks drive them
     SDL_Window* win = SDL_CreateWindow("editor test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    if (const char* ours = std::getenv("MVR_TEST_UI_DATA")) kit::setFontSearchDirs({ours});
     gPipeShotR = r;
     SDL_RenderSetLogicalSize(r, 416, 240);
     std::vector<std::string> dirs(argv + 1, argv + argc);
@@ -3782,6 +3784,127 @@ int main(int argc, char** argv) {
                 if (obj.type == type && obj.group == (type == 1014 ? "MapObject" : type == 6046 ? "EventObject" : "Enemy")) found = true;
             CHECK(found, "Restored object keeps its group and type through an MMR save");
         }
+    }
+    {   // GH-44: an installed fan pack and an experimental fan pack. Keep these
+        // fixtures last because the catalog registers pack directories globally.
+        const auto packs = saveDir / "PickerPacks";
+        for (const std::string id : {"GardenTest", "CloudTest", "SMWVanilla"}) {
+            fs::create_directories(packs / id);
+            std::ofstream(packs / id / "pack.json") << nlohmann::json{{"style", id}, {"name", id}, {"author", "Test"}};
+            std::ofstream(packs / id / "ThemeSettings.json") << nlohmann::json{
+                {"DefaultTheme", "Overworld"}, {"MvrExperimental", id == "CloudTest"}};
+        }
+        StyleCatalog::addPackDir(packs.string());
+        auto roots = dirs;
+        roots.push_back(packs.string());
+        TextureCache tex(r);
+        const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
+        tex.setSearchPaths({spriteDir});
+        UiSkin skin = UiSkin::load(tex, spriteDir);
+        LevelViewer viewer(r, roots, true);
+        viewer.newLevel("Style groups");
+        Editor ed(r, viewer, skin, saveDir.string());
+        ed.setBackgroundPreviews(false);
+        ed.open();
+        ed.setClassicLayout(false);
+        ed.switchStyle("SMB");
+        ed.tick();
+        const auto before = viewer.documentForSave().value("GameTheme", std::string());
+        key(ed, SDLK_t, KMOD_LCTRL);
+        auto containsStyle = [&](const std::string& id) {
+            const auto& names = ed.themeStyleListForTests();
+            return std::find(names.begin(), names.end(), id) != names.end();
+        };
+        CHECK(ed.themeGroupForTests() == 0 && containsStyle("SMB") && !containsStyle("GardenTest") && !containsStyle("CloudTest"),
+              "Style tabs: built-in excludes both kinds of fan pack");
+        ed.handleEvent(keyDown(SDLK_PAGEDOWN));
+        CHECK(ed.themeGroupForTests() == 1 && containsStyle("GardenTest") && !containsStyle("CloudTest") && !containsStyle("SMB"),
+              "Style tabs: RB reaches only nonexperimental fan packs");
+        ed.handleEvent(keyDown(SDLK_e));
+        CHECK(ed.themeGroupForTests() == 2 && containsStyle("CloudTest") && !containsStyle("GardenTest"),
+              "Style tabs: experimental takes precedence over fan-made");
+        ed.handleEvent(keyDown(SDLK_PAGEDOWN));
+        CHECK(ed.themeGroupForTests() == 0, "Style tabs: forward wraps to built-in");
+        ed.handleEvent(keyDown(SDLK_PAGEUP));
+        CHECK(ed.themeGroupForTests() == 2, "Style tabs: reverse wraps to experimental");
+        ed.handleEvent(keyDown(SDLK_q));
+        ed.renderUi();
+        const UiRect first = ed.themeTabForTests(0), last = ed.themeTabForTests(2);
+        CHECK(first.w > 0 && last.w > 0 && first.x + first.w <= last.x, "Style tabs: separate click targets");
+        if (first.w > 0) click(ed, first.x + first.w / 2, first.y + first.h / 2);
+        CHECK(ed.themeGroupForTests() == 0, "Style tabs: pointer selects the built-in group");
+        key(ed, SDLK_f, KMOD_LCTRL);
+        typeText(ed, "SMWFix");
+        key(ed, SDLK_RETURN);
+        CHECK(ed.themeGroupForTests() == 1 && ed.pickerStyleSelected() == "SMWVanilla", "Style tabs: SMWFix finds the existing fan pack");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        CHECK(viewer.documentForSave().value("GameTheme", std::string()) == before, "Style tabs: browsing preserves the saved style ID");
+        ed.switchStyle("GardenTest");
+        ed.tick();
+        key(ed, SDLK_t, KMOD_LCTRL);
+        CHECK(ed.themeGroupForTests() == 1 && ed.pickerStyleSelected() == "GardenTest", "Style tabs: reopen on the active fan style");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.switchStyle("SMB");
+        ed.tick();
+        const auto savedLayout = screenLayout();
+        const bool calm = anim::reduceMotion();
+        anim::setReduceMotion(true);
+        edlook::applyToKit(edlook::Dark);
+        CHECK(kit::shapes().pills && kit::shapes().roundIcons, "Style tabs: Modern kit shapes active");
+        for (const int width : {320, 400, 1280, 1920}) {
+            const int height = width >= 1280 ? width * 9 / 16 : 240;
+            SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, width, height);
+            CHECK(target && SDL_SetRenderTarget(r, target) == 0, "Style tabs: render target available");
+            if (!target) continue;
+            screenLayout().update(width, height);
+            ed.tick();
+            key(ed, SDLK_t, KMOD_LCTRL);
+            const char* dir = std::getenv("MVR_STYLE_TAB_SHOTS");
+            for (int i = 0; i < (dir ? (width == 320 ? 540 : 300) : 2); ++i) {
+                ed.tick();
+                if (i % 5 == 0) { anim::tick(1.0f / 60); ed.renderUi(); }
+                if (dir && width == 320) SDL_Delay(4);  // allow the first cold preview decodes to finish
+            }
+            SDL_RenderSetScale(r, screenLayout().uiScale, screenLayout().uiScale);
+            ed.renderUi();
+            const UiRect a = ed.themeTabForTests(0), b = ed.themeTabForTests(1), c = ed.themeTabForTests(2);
+            CHECK(a.w && b.w && c.w && a.x < b.x && b.x < c.x && c.x + c.w <= screenLayout().uiW,
+                  "Style tabs: all three fit the editor viewport");
+            if (dir) {
+                SDL_RenderSetScale(r, 1, 1);
+                SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ARGB8888);
+                const auto file = fs::path(dir) / ("style-tabs-" + std::to_string(width) + ".png");
+                CHECK(shot && SDL_RenderReadPixels(r, nullptr, shot->format->format, shot->pixels, shot->pitch) == 0 &&
+                      IMG_SavePNG(shot, file.string().c_str()) == 0, "Style tabs: captured editor screenshot");
+                SDL_FreeSurface(shot);
+            }
+            if (width == 1920) {
+                const auto original = ed.pickerThemeSelected();
+                const auto saved = viewer.themeName();
+                auto press = [&](int dir) {
+                    const auto rc = ed.themePreviewControlForTests(dir);
+                    CHECK(rc.w && rc.h, "Style tabs: desktop preview controls available");
+                    if (rc.w) click(ed, rc.x + rc.w / 2, rc.y + rc.h / 2);
+                };
+                press(1);
+                const auto next = ed.pickerThemeSelected();
+                CHECK(!next.empty() && next != original && viewer.themeName() == saved, "Style tabs: preview leaves level alone");
+                press(-1);
+                CHECK(ed.pickerThemeSelected() == original, "Style tabs: previous reverses next");
+                press(1);
+                press(0);
+                CHECK(viewer.levelData().value("Theme", std::string()) == next, "Style tabs: apply commits preview");
+                key(ed, SDLK_t, KMOD_LCTRL);
+                ed.renderUi();
+            }
+            click(ed, b.x + b.w / 2, b.y + b.h / 2);
+            CHECK(ed.themeGroupForTests() == 1, "Style tabs: fan-made target switches groups without hitting search");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            SDL_SetRenderTarget(r, nullptr);
+            SDL_DestroyTexture(target);
+            screenLayout() = savedLayout;
+        }
+        anim::setReduceMotion(calm);
     }
     fs::remove_all(saveDir);
     kit::shutdown();  // the kit's font textures go before the renderer (else: a crash at exit)

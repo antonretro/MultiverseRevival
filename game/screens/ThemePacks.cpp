@@ -38,6 +38,7 @@ void ThemePacks::startList() {
         r.id = p.manifest.id;
         r.kind = packs::kindName(p.manifest.kind);
         r.name = p.manifest.name.empty() ? p.manifest.id : p.manifest.name;
+        if (r.id == "SMWVanilla" && r.name == r.id) r.name = "SMW Vanilla (SMWFix)";
         r.description = p.manifest.description;
         r.size = static_cast<uint64_t>(p.bytes);
         r.installed = r.fromFile = true;
@@ -69,6 +70,7 @@ void ThemePacks::startList() {
                 r.id = e.id;
                 r.kind = e.kind;
                 r.name = e.name.empty() ? e.id : e.name;
+                if (r.id == "SMWVanilla" && r.name == r.id) r.name = "SMW Vanilla (SMWFix)";
                 r.description = e.description;
                 for (const auto& [id, n] : notices)
                     if (id == e.id && r.description.find(n) == std::string::npos) r.description += (r.description.empty() ? "" : " ") + n;

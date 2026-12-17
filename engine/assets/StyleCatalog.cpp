@@ -219,6 +219,7 @@ std::string StyleCatalog::fullName(const std::string& id) {
     for (const auto& [c, n] : kNames)
         if (lower(id) == lower(c)) return n;
     if (const PackInfo* p = packFor(id); p && !p->name.empty() && p->name != id) return p->name;
+    if (id == "SMWVanilla") return "SMW Vanilla (SMWFix)";
     return {};
 }
 
