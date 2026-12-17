@@ -334,6 +334,9 @@ public:
     // jobs (fireballs on its press, carrying) still need the button.
     void setAlwaysRun(bool on) { alwaysRun_ = on; }
     bool alwaysRun() const { return alwaysRun_; }
+    // The input with Always run applied (Run reads held); abilityInput runs after it, so a NoAccel level still turns Run off.
+    PlayerInput withAlwaysRun(PlayerInput in) const { if (alwaysRun_ && !inputLock_) in.run = true; return in; }
+    bool alwaysRunActive() const;  // Always run reaches the physics (on, and the stage has no NoAccel card)
     bool roughMovement() const { return roughMode_ == 2 || (roughMode_ == 1 && themeSettings_.rawValue("ForceRoughMovement", false)); }
     // GameConfig "LimitSpriteCount" (Demo 2.1 +0xcc): 2 = at most 196 sprites (0xc4), over it hazards / gizmos / items /
     // enemies / projectiles / pipes flicker by chance while playing (engine/render/TextureCache.h beginSpriteFrame).

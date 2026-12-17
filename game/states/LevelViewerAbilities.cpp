@@ -350,6 +350,8 @@ void LevelViewer::applyAbilities() {
     player_.setSlopeSlide(hasAbility(ability::SlopeSlide));
 }
 
+bool LevelViewer::alwaysRunActive() const { return alwaysRun_ && !hasAbility(ability::NoAccel); }
+
 PlayerInput LevelViewer::abilityInput(PlayerInput in) const {
     // AutoWalk: the forward button reads pressed and the back one released (Player::vfunction5; forward = right, the
     // controller's mirrored flag +0x128 is not modelled [I]). The original skips it in states 0x2a / 0x2b / 0x32

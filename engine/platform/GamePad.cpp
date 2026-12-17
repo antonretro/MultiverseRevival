@@ -219,11 +219,22 @@ void GamePad::init(const std::string& mappingFile) {
         else SDL_Log("GamePad: %d mappings from %s", n, mappingFile.c_str());
     }
     // Pads present at start-up also arrive as SDL_CONTROLLERDEVICEADDED; opening them here too is harmless.
+    // N-16: every joystick present at start-up goes into the log (their CONTROLLERDEVICEADDED comes after this and is
+    // skipped as already open), so a bug-report log / logcat shows whether a pad was seen, mapped and opened.
     for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-        if (!SDL_IsGameController(i)) continue;
+        const char* name = SDL_JoystickNameForIndex(i);
+        char guid[33] = {};
+        SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), guid, sizeof guid);
+        if (!SDL_IsGameController(i)) {
+            SDL_Log("GamePad: start-up joystick %d: %s, GUID %s, controller mapping: NO (its buttons are not read)", i, name ? name : "?", guid);
+            continue;
+        }
         const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
         if (std::any_of(pads_.begin(), pads_.end(), [&](const Pad& p) { return p.id == id; })) continue;
-        if (SDL_GameController* c = SDL_GameControllerOpen(i)) pads_.push_back({c, id});
+        SDL_GameController* c = SDL_GameControllerOpen(i);
+        SDL_Log("GamePad: start-up joystick %d: %s, GUID %s, controller mapping: yes, open: %s", i, name ? name : "?", guid,
+                c ? "ok" : SDL_GetError());
+        if (c) pads_.push_back({c, id});
     }
 }
 
