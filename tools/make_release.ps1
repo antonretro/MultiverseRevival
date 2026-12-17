@@ -224,7 +224,9 @@ if ($WiiU) {
         $wdir = if ($StageDir) { $StageDir } else { "$repo\build\wiiu" }
         New-Item -ItemType Directory -Force $wdir | Out-Null
         $list = "$wdir\data_folders.txt"
-        (@('# Game data folders, newest first (Wii U: inside MultiverseRevival.pak).') + $folders) -join "`n" |
+        # -Base: keep the "# packs-fill" marker, or make_pack stops on the Data folders that only Theme Packs bring.
+        $fill = if ($Base) { @('# packs-fill: the Data folders below come from installed Theme Packs; missing ones are skipped.') } else { @() }
+        (@('# Game data folders, newest first (Wii U: inside MultiverseRevival.pak).') + $fill + $folders) -join "`n" |
             Set-Content -Encoding ascii -NoNewline $list
         $empty = "$wdir\empty.bin"
         [IO.File]::WriteAllBytes($empty, [byte[]]@())
