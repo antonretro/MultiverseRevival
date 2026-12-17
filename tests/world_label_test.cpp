@@ -35,6 +35,8 @@ int main() {
     check(packPosition(pack, "P/Start.sfmb_map", nextOf) == 1 && packPosition(pack, "P/Middle.sfmb_map", nextOf) == 2 &&
               packPosition(pack, "P/Castle.sfmb_map", nextOf) == 3,
           "pack place follows InitialStage + NextStageName (not file-name order)");
+    check(packPosition(pack, "P/./Middle.sfmb_map", nextOf) == 2 && packPosition(pack, "Q/../P/Castle.sfmb_map", nextOf) == 3,
+          "same file by lexical compare only (no OS call: the 3DS .pak VFS has no real files)");
     check(packLabel("Castle", 3) == "1-3", "the 3rd stage of a pack (one world) is 1-3, as in a run");
     check(packLabel("2-3", 7) == "2-3", "a pack stage named like 2-3 keeps its own number");
     check(hudWorld("1-3", "Castle", "Bowser's Castle") == "1-3", "(1) the place label wins");

@@ -949,7 +949,9 @@ void AppContext::refreshAlwaysRun() {
 #else
     config.autoAlwaysRun = false;
 #endif
-    viewer.setAlwaysRun(config.runsAlways());
+    // N-28: during a clear check Always run stays what the check started with (a pad plugged in on a TV box, the automatic
+    // default, an options change): the proof's replay holds one value for the whole run.
+    viewer.setAlwaysRun(clearCheck ? clearAlwaysRun : config.runsAlways());
 }
 
 void AppContext::applyWindow() {
@@ -1342,10 +1344,14 @@ void AppContext::showIntro(bool afterDeath) {
 
 void AppContext::applyWorldPlace() {
     if (run != Run::None) return;  // a run sets its own place (openRunStage)
-    std::string label;
     const std::string file = viewer.currentFile();
     const std::string key = fs::path(file).lexically_normal().generic_string();
     ensurePacks();
+    if (auto hit = worldPlaces.find(key); hit != worldPlaces.end()) {  // a retry: no rereading of the earlier stages
+        viewer.setHudWorldLabel(hit->second.empty() ? std::string() : file, hit->second);
+        return;
+    }
+    std::string label;
     for (const auto& p : packs)
         if (std::any_of(p.stages.begin(), p.stages.end(), [&](const std::string& s) { return fs::path(s).lexically_normal().generic_string() == key; })) {
             const int at = mvr::worldlabel::packPosition(p, file, [](const std::string& f) {
@@ -1354,6 +1360,7 @@ void AppContext::applyWorldPlace() {
             label = mvr::worldlabel::packLabel(fs::path(file).stem().string(), at);
             break;
         }
+    worldPlaces[key] = label;
     viewer.setHudWorldLabel(label.empty() ? std::string() : file, label);
 }
 
@@ -1531,6 +1538,7 @@ mvr::LevelViewer::Event AppContext::clearCheckEvent(mvr::LevelViewer::Event ev) 
 void AppContext::ensurePacks() {
     if (packsScanned) return;
     packs = mvr::scanStagePacks(args.dataDirs, saveDir);
+    worldPlaces.clear();  // pack places follow the packs now installed
     packsScanned = true;
 }
 
@@ -1952,6 +1960,7 @@ void AppContext::toTitle(bool pressStart) {
 
 void AppContext::openOptions(ScreenId from) {
     options.config = config;
+    options.alwaysRunLocked = clearCheck;  // N-28: the clear check's replay keeps the Always run it started with
     // Beta 6 #24a (roster rule): in a level (the pause menu) Peach is offered only where that style has a real Peach sheet;
     // from the title / main menu, when any installed style ships one (she is then played only in those styles).
     if (from == ScreenId::Pause) {

@@ -375,6 +375,9 @@ struct AppContext {
     Run run = Run::None;
     std::vector<StagePackInfo> packs;
     bool packsScanned = false;
+    // N-29 (review): file -> its pack place label ("" = in no pack), so a retry does not reread the earlier stages. Cleared
+    // with each pack rescan (ensurePacks).
+    std::unordered_map<std::string, std::string> worldPlaces;
     size_t packIndex = 0;
     std::string runStage;  // the run's stage being played
     int packStageNo = 0;   // a stage pack run: how many stages it has opened (the HUD's "1-<n>", #118)
