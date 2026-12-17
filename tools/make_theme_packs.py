@@ -618,8 +618,13 @@ def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
     from make_pack import optimize_png
     w = PakWriter(out + '.part')
     dropped, links, seen = [], 0, set()
-    for rel_folder in g.folders:
-        for rel, absp in walk(os.path.join(play, rel_folder), rel_folder):
+    items = [it for rel_folder in g.folders for it in walk(os.path.join(play, rel_folder), rel_folder)]
+    # --core-extra: files made by our tools from the original programs (the Classic editor's MapEditorIcons16/32.png from
+    # tools/extract_mapeditor_icons.py) join MarioCore under Data/Demo 2.1, never the base game; a play-folder copy wins.
+    if g.id == 'MarioCore' and getattr(args, 'core_extra', None):
+        items += walk(args.core_extra, 'Data/Demo 2.1')
+    if True:
+        for rel, absp in items:
             if left_out(g.kind, rel):
                 continue
             ext = os.path.splitext(rel)[1].lower()
@@ -796,6 +801,8 @@ def main():
     ap.add_argument('--finalize', action='store_true', help='only rewrite (and sign) the lists from the packs.json already in --out')
     ap.add_argument('--icons-only', action='store_true', help='only redraw icons/ (not costumes) and rewrite + sign the lists; '
                     'pack files stay as they are')
+    ap.add_argument('--core-extra', metavar='DIR', help='a folder laid into MarioCore under Data/Demo 2.1 (its Resources/...), '
+                    'e.g. the extracted Classic editor icons (Mario Core 1.1)')
     ap.add_argument('--review-sheet', metavar='DIR', help='only draw the numbered sheets of costumes waiting for approval')
     args = ap.parse_args()
     approved = approved_costumes()
