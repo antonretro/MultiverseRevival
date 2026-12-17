@@ -22,6 +22,8 @@
 #include "engine/ui/ButtonGlyph.h"
 #include "engine/ui/FocusNav.h"
 #include "engine/platform/GamePad.h"
+#include "engine/ui/Kit.h"
+#include "game/editor/EditorLook.h"
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -1469,6 +1471,18 @@ int main(int, char**) {
               "Logo scale: our pictures say 4 (PC) or 1 (3DS / Wii)");
         CHECK(pngLogoScale(png("")) == 1 && pngLogoScale(png(std::string("Comment\0" "4", 9))) == 1 && pngLogoScale({}) == 1,
               "Logo scale: a player's own picture (no MVRLogoScale) draws 1:1");
+    }
+    {  // Classic is the editor's look only (review of 298cd63d; Anthony: "classic should just be the editor")
+        namespace el = mvr::edlook;
+        CHECK(el::menuThemeFor(el::Classic, true) == el::Classic, "Classic: the editor (and its pop-ups) get it");
+        CHECK(el::menuThemeFor(el::Classic, false) == el::Dark, "Classic: leaving the editor gives the Modern menus");
+        CHECK(el::menuThemeFor(el::Light, false) == el::Light && el::menuThemeFor(el::Navy, true) == el::Navy,
+              "Every other UI theme is the same in the editor and the menus");
+        el::applyToKit(el::menuThemeFor(el::Classic, true));  // open the editor with Classic on
+        const bool editorClassic = mvr::kit::look().bg == mvr::kit::argb(el::at(el::Classic).bg) && !mvr::kit::shapes().pills;
+        el::applyToKit(el::menuThemeFor(el::Classic, false));  // leave it: the title, Theme Packs...
+        CHECK(editorClassic && mvr::kit::look().bg == mvr::kit::baseLook().bg && mvr::kit::shapes().pills,
+              "Classic on, editor opened, left: the menus use the Modern colours and pills again");
     }
     std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

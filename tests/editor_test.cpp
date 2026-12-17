@@ -1950,6 +1950,20 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         edlook::set(edlook::Dark);
         ed.renderUi();
         CHECK(orange && kit::theme().panel == kit::baseLook().panel, "View > Theme recolours the editor (Retro Orange, then back to Dark)");
+        // Review of the Classic editor: Style picker > Get more styles > Theme Packs > Back. The menus' theme was set over
+        // the editor meanwhile (AppFrame's applyToKit); the editor's own Classic look comes back at its next draw.
+        const EditorLook& c = edlook::at(edlook::Classic);
+        edlook::set(edlook::Classic);
+        ed.renderUi();
+        edlook::applyToKit(edlook::Classic);  // what AppFrame does when the editor is back on screen
+        ed.renderUi();
+        CHECK(kit::theme().button == kit::argb(c.panelAlt) && kit::theme().window == kit::mix(kit::argb(c.panel), kit::argb(c.panelAlt), 0.5f),
+              "Classic: back from Theme Packs, the editor uses its own look again (not the menus' applyToKit look)");
+        CHECK(kit::theme().iconOff == kit::mix(kit::argb(c.textDim), kit::argb(c.panel), 0.2f) &&
+                  edlook::contrast(c.panel, kit::theme().iconOff & 0xFFFFFF) >= 4.5,
+              "Classic: a disabled icon in the editor is readable on its panel (4.5:1 or more)");
+        edlook::set(edlook::Dark);
+        ed.renderUi();
         edlook::set(was);
     }
     {  // Beta 6 (Anthony: "when you press escape, it changes the UI scale"; "the editor needs to be different from the UI

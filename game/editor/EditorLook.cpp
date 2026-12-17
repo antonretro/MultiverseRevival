@@ -16,9 +16,11 @@ const EditorLook kLooks[Count] = {
      0xFF5A4F, 0x3A4268, 0xF6C945, 0xFFD800, 1, false},
     {"Light", 0xD9DEE8, 0xF7F8FB, 0xE4E8F0, 0xA9B1C2, 0x161B29, 0x535B70, 0x2563D9, 0xFFFFFF, 0x2563D9, 0xD3DBEB,
      0xC62828, 0xA7B0C4, 0x8A3A00, 0xFFD800, 1, false},
-    // The original MapEditor is a Windows MFC program: grey 3D panels, navy title bars, black text.
-    {"Classic", 0xABA8A0, 0xD4D0C8, 0xC8C4BC, 0x808080, 0x000000, 0x404040, 0x0A246A, 0xFFFFFF, 0x316AC5, 0xE8E4DC,
-     0xB00000, 0xA0A0A0, 0x0A246A, 0xFFD800, 1, false},
+    // Classic = neoarc's MapEditor (Demo 2.1 MarioMapEditor.exe, an MFC ribbon program), colours measured from a
+    // screenshot of it (Anthony, Dec 16: "classic should just be the editor"): F0F0F0 panels, ABABAB around the level,
+    // A0A0A0 edges, black text, Windows blue selection. The ribbon's tab strip and group bars: EditorRibbon.cpp.
+    {"Classic", 0xABABAB, 0xF0F0F0, 0xFBFBFB, 0xA0A0A0, 0x000000, 0x4A4A4A, 0x0063B1, 0xFFFFFF, 0x3399FF, 0xCCE8FF,
+     0xB00000, 0x8A8A8A, 0x003C74, 0xFFD800, 1, false},
     {"High Contrast", 0x000000, 0x000000, 0x000000, 0xFFFFFF, 0xFFFFFF, 0xE0E0E0, 0xFFFF00, 0x000000, 0x00FFFF, 0x0000B0,
      0xFF4040, 0xFFFFFF, 0xFFFF00, 0xFFFF00, 2, false},
     // The game's own orange windows (UIElement panels) with warm chrome around them.
@@ -96,6 +98,8 @@ double contrast(uint32_t a, uint32_t b) {
 }
 
 void applyToKit(int id) {
+    // Classic reaches the kit only while the editor shows (menuThemeFor, AppFrame; review of 298cd63d): its pop-ups then
+    // take the editor's MapEditor colours, and the game menus stay Modern.
     const EditorLook& t = at(id);
     kit::Shapes sh;
     sh.pills = sh.roundIcons = !(id == Classic || id == RetroOrange);
@@ -120,7 +124,9 @@ void applyToKit(int id) {
     l.textSoft = mix(argb(t.text), argb(t.textDim), 0.5f);
     l.textBright = light ? argb(t.text) : argb(0xFFFFFF);
     l.icon = mix(argb(t.text), argb(t.textDim), 0.3f);
-    l.iconOff = mix(argb(t.textDim), argb(t.bg), 0.5f);
+    // Review (contrast): on a light theme the half mix was too faint on the panels (Classic 3.8:1, Light 2.6:1); 0.3 gives
+    // Classic 5.0:1 and Light 3.6:1. Dark themes keep the half mix.
+    l.iconOff = mix(argb(t.textDim), argb(t.bg), light ? 0.3f : 0.5f);
     l.accent = argb(t.accent);
     l.accentText = argb(t.accentText);
     l.focus = argb(t.focus);
