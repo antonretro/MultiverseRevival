@@ -203,7 +203,7 @@ bool LevelViewer::renderPreview(const std::string& style, const std::string& the
     ScreenLayout& s = screenLayout();
     s.worldW = ScreenLayout::kWorldW;
     s.worldH = ScreenLayout::kWorldH;
-    SDL_SetRenderTarget(renderer_, target);
+    if (SDL_SetRenderTarget(renderer_, target) != 0) return false;
     SDL_RenderSetScale(renderer_, 1, 1);
     SDL_RenderSetViewport(renderer_, nullptr);
     render(1.0);

@@ -484,6 +484,7 @@ void Editor::checkPreviews() {
 
 SDL_Texture* Editor::previewFor(const std::string& style, const std::string& theme) {
     const std::string k = key(style, theme);
+    previewSeen_.insert(k);
     if (auto it = previews_.find(k); it != previews_.end()) {
         previewUsed_[k] = ticks_;
         if (previewRedraw_.count(k) && !previewQueued_.count(k)) {  // a stale picture whose redraw was dropped when the menu closed
@@ -501,7 +502,6 @@ SDL_Texture* Editor::previewFor(const std::string& style, const std::string& the
         previewQueued_.insert(k);
         previewQueue_.push_back({style, theme});
     }
-    previewSeen_.insert(k);  // drawn this frame: tickThemeMenu makes these first
     return nullptr;
 }
 
@@ -525,20 +525,25 @@ bool Editor::previewOnDisk(const std::string& style, const std::string& theme) {
 }
 
 // Keeps the picture textures bounded (208x120x4 = 100 KB each): the least recently drawn go first, never one drawn in the
-// last second. They come back from their PNG in well under a millisecond.
+// current view. Evicted cards must be eligible to queue again when scrolled back into view.
 void Editor::trimPreviews() {
+#ifdef __ANDROID__
+    constexpr size_t kMaxTextures = 48;  // ~4.6 MiB of RGBA cards before driver overhead
+#else
     constexpr size_t kMaxTextures = 120;
+#endif
     if (previews_.size() <= kMaxTextures) return;
     std::vector<std::pair<uint64_t, std::string>> order;
     for (const auto& [k, t] : previews_) {
         const auto u = previewUsed_.find(k);
         const uint64_t used = u == previewUsed_.end() ? 0 : u->second;
-        if (ticks_ - used > 60) order.push_back({used, k});
+        if (used != ticks_ && !previewSeen_.count(k)) order.push_back({used, k});
     }
     std::sort(order.begin(), order.end());
     for (size_t i = 0; i < order.size() && previews_.size() > kMaxTextures; ++i) {
         if (SDL_Texture* t = previews_[order[i].second]) SDL_DestroyTexture(t);
         previews_.erase(order[i].second);
+        previewQueued_.erase(order[i].second);
         previewUsed_.erase(order[i].second);
     }
 }
@@ -614,12 +619,24 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
         const Uint64 t1 = SDL_GetPerformanceCounter();
         SDL_Surface* full = SDL_CreateRGBSurfaceWithFormat(0, ScreenLayout::kWorldW, ScreenLayout::kWorldH, 32, SDL_PIXELFORMAT_ARGB8888);
         SDL_Texture* old = SDL_GetRenderTarget(r_);
-        SDL_SetRenderTarget(r_, previewTarget_);
-        SDL_RenderReadPixels(r_, nullptr, SDL_PIXELFORMAT_ARGB8888, full->pixels, full->pitch);
-        SDL_SetRenderTarget(r_, old);
+        // A lost render target can leave the larger window bound. Never read its entire
+        // framebuffer into the world-sized allocation (#58).
+        const SDL_Rect area{0, 0, ScreenLayout::kWorldW, ScreenLayout::kWorldH};
+        const bool read = full && SDL_SetRenderTarget(r_, previewTarget_) == 0 &&
+                          SDL_RenderReadPixels(r_, &area, SDL_PIXELFORMAT_ARGB8888, full->pixels, full->pitch) == 0;
+        if (SDL_SetRenderTarget(r_, old) != 0 || !read) {
+            SDL_FreeSurface(full);
+            previewFailed_.insert(k);
+            return false;
+        }
         const double readMs = msSince(t1);
         small = SDL_CreateRGBSurfaceWithFormat(0, kPrevW, kPrevH, 32, SDL_PIXELFORMAT_ARGB8888);
-        SDL_BlitScaled(full, nullptr, small, nullptr);
+        if (!small || SDL_BlitScaled(full, nullptr, small, nullptr) != 0) {
+            SDL_FreeSurface(full);
+            SDL_FreeSurface(small);
+            previewFailed_.insert(k);
+            return false;
+        }
         SDL_FreeSurface(full);
         fs::create_directories(dir, ec);
         if (!cacheValid_[style]) {  // first picture of this style since the data changed: write the new fingerprint
@@ -655,9 +672,11 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
                  theme.c_str(), drawMs, readMs, msSince(t0));
     }
     if (keep || previews_.count(k)) {  // (a redraw replaces the stale texture even from the background pass)
-        if (auto old = previews_.find(k); old != previews_.end() && old->second) SDL_DestroyTexture(old->second);
-        previews_[k] = SDL_CreateTextureFromSurface(r_, small);
-        previewUsed_[k] = ticks_;
+        if (auto* texture = SDL_CreateTextureFromSurface(r_, small)) {
+            if (auto old = previews_.find(k); old != previews_.end() && old->second) SDL_DestroyTexture(old->second);
+            previews_[k] = texture;
+            previewUsed_[k] = ticks_;
+        } else previewFailed_.insert(k);
     }
     SDL_FreeSurface(small);
     return drew;
@@ -674,11 +693,13 @@ void Editor::tickThemeMenu() {
     }
     // A card (or style) that keeps the focus for ~150 ms is probably about to be applied: its big pictures start decoding on
     // worker threads now (LevelViewer::prefetchStyle), so Apply only uploads them. Moving on replaces the request.
+    std::string selectedKey;
     {
         const std::vector<std::string> shown = themeCards();
         std::string th;
         if (!shown.empty()) th = themeGrid_ ? shown[static_cast<size_t>(std::clamp(themeCard_, 0, static_cast<int>(shown.size()) - 1))] : shown.front();
         const std::string k = th.empty() ? std::string() : key(cur, th);
+        selectedKey = k;
         if (k != prefetchFocus_) {
             prefetchFocus_ = k;
             prefetchHold_ = 0;
@@ -707,8 +728,10 @@ void Editor::tickThemeMenu() {
         SDL_Surface* sfc = it->second.get();
         it = previewLoads_.erase(it);
         if (sfc) {
-            previews_[k] = SDL_CreateTextureFromSurface(r_, sfc);
-            previewUsed_[k] = ticks_;
+            if (auto* texture = SDL_CreateTextureFromSurface(r_, sfc)) {
+                previews_[k] = texture;
+                previewUsed_[k] = ticks_;
+            } else previewFailed_.insert(k);
             SDL_FreeSurface(sfc);
         } else {  // the file went bad: make it again (on the main thread, like any new picture)
             const size_t bar = k.find('|');
@@ -729,11 +752,25 @@ void Editor::tickThemeMenu() {
     const char* did = "";
     bool drawCandidate = false;  // only the first picture to draw in the order is warmed / drawn
     std::vector<size_t> doneIdx;
-    for (const size_t i : previewsched::order(previewQueue_, previewSeen_, cur, previewHeldStyle_, warm_.key)) {
+    auto jobs = previewsched::order(previewQueue_, previewSeen_, cur, previewHeldStyle_, warm_.key);
+    // Give the selected visible card the first slot without restarting a warm-up in progress.
+    if (warm_.key.empty() && previewSeen_.count(selectedKey)) {
+        const auto selected = std::find_if(jobs.begin(), jobs.end(), [&](size_t i) {
+            return key(previewQueue_[i].first, previewQueue_[i].second) == selectedKey;
+        });
+        if (selected != jobs.end()) std::rotate(jobs.begin(), selected, selected + 1);
+    }
+    for (const size_t i : jobs) {
         const auto [style, theme] = previewQueue_[i];
         // b6-themespeed: a saved picture shows at once, even while its style's fingerprint is still being made on the worker
         // thread (checkPreviews draws it again if it turns out stale). Drawings wait for the fingerprint (never a walk here).
         const std::string k = key(style, theme);
+        if (!previewSeen_.count(k)) {
+            if (warm_.key == k) endWarmUp();
+            previewQueued_.erase(k);
+            doneIdx.push_back(i);
+            continue;
+        }
         const bool known = hashKnown(style), redraw = previewRedraw_.count(k) > 0;
         const bool cached = !redraw && (known ? previewOnDisk(style, theme) : pngExists(style, theme));
         if (!cached && drawCandidate) continue;
@@ -806,17 +843,6 @@ void Editor::tickThemeMenu() {
                 if (spentMs() >= 2.0) return;
             }
         if (listed) return;
-    }
-    // Idle for 1.5 s and nothing waiting: the focused style's other pictures join the line (the player is likely to scroll to
-    // them), so scrolling and later opens find them on disk. They go through the same warm-up and budget as the cards.
-    if (themeIdle_ < 90 || !previewQueue_.empty()) return;
-    const auto t = styleThemes_.find(cur);
-    if (t == styleThemes_.end() || !hashKnown(cur)) return;
-    for (const std::string& th : t->second) {
-        const std::string k = key(cur, th);
-        if (previews_.count(k) || previewFailed_.count(k) || previewQueued_.count(k) || previewOnDisk(cur, th)) continue;
-        previewQueued_.insert(k);
-        previewQueue_.push_back({cur, th});
     }
 }
 
