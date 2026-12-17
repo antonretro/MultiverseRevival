@@ -55,6 +55,8 @@ int main(int argc, char** argv) {
             SDL_RenderFillRect(r, &ground);
         };
         auto shot = [&](const char* name, const std::function<void()>& draw) {
+            // Advance the UI clock so opening windows are visible in single-frame previews.
+            for (int i = 0; i < 32; ++i) anim::tick(1.0f / 60);
             draw();
             SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
             SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
@@ -113,6 +115,21 @@ int main(int argc, char** argv) {
         shot("pause", [&] { backdrop(); hud.draw(r, tex, hv, 0); pause.draw(r, skin); });
         // Classic box style: the style's own window art is the whole box (square pixel corners, nothing round round it)...
         shot("pause_classic", [&] { backdrop(); hud.draw(r, tex, hv, 0); pause.draw(r, skin, true); });
+        {
+            PauseMenu guide;
+            guide.setLevelInfo("Ability guide", "Tester", "Sub-area 1");
+            guide.open();
+            for (int i = 0; i < 20; ++i) guide.update({});
+            UiInput up, select;
+            up.up = select.confirm = true;
+            guide.update(up);
+            guide.update(up);
+            shot("pause_cards", [&] { backdrop(); guide.draw(r, skin); });
+            guide.update(select);
+            SpriteSheet cards;
+            abilities::loadImprovedSheet({std::filesystem::path(spriteDir).parent_path().parent_path().string()}, cards);
+            shot("ability_guide", [&] { backdrop(); guide.draw(r, skin, false, 35, &cards); });
+        }
         {  // ...and the Classic / Retro Orange UI themes: square kit windows (kit::Shapes::squareWindows)
             const kit::Shapes keep = kit::shapes();
             kit::Shapes sq = keep;
@@ -237,6 +254,8 @@ int main(int argc, char** argv) {
         banner.open(ResultBanner::Kind::GameOver);
         shot("gameover", [&] { backdrop(); banner.draw(r, skin, hud); });
     }
+    abilities::forgetCardTextures();
+    kit::shutdown();
     SDL_DestroyTexture(target);
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);

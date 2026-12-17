@@ -360,7 +360,9 @@ class PauseMenu : public MenuScreenBase {
 public:
     // kOptions (Beta 6 #23): Demo 2.1's "Sound settings" slot opens the full Options screen (the title's), labelled "Options".
     enum class Action { None, Continue, Restart, GiveUp, Options, EditLevel, Screenshot, BugReport, GoToTitle };
-    enum Item { kContinue, kRestart, kGiveUp, kOptions, kEditLevel, kScreenshot, kBugReport, kGoToTitle, kItemCount };
+    enum Item { kContinue, kRestart, kGiveUp, kOptions, kEditLevel, kScreenshot, kBugReport, kAbilities, kGoToTitle, kItemCount };
+    int guidePage() const { return guidePage_; }
+    void guideStep(int step);
     // Before open(): can the stage be edited, and would that make a copy (changes the hint).
     void setEditable(bool canEdit, bool makesCopy);
     // The last item's text: "Go to Title" (Demo 2.1) only from the title; else where the stage came from ("Back to Levels" ...).
@@ -386,7 +388,8 @@ public:
     void pointer(int x, int y, bool click);  // window-UI coordinates (menu-area units + the menu offset)
     Action update(const UiInput& in);
     // `styleSkin`: the skin is the played style's own UIElement art (paints the window panel and title plate).
-    void draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin = false) const;
+    void draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin = false,
+              int flags = 0, const SpriteSheet* cards = nullptr) const;
 
     int dimLevel() const { return dim_; }
     const UiMenu& menu() const { return menu_; }
@@ -403,6 +406,9 @@ private:
     mutable kit::FRect hit_[kItemCount];
     mutable float px_ = -1, py_ = -1;
     bool editCopy_ = false;
+    int guidePage_ = -1;
+    mutable kit::FRect guideButtons_[3]{};
+    void drawGuide(SDL_Renderer* r, const UiSkin& skin, int flags, const SpriteSheet* cards) const;
     std::string levelTitle_, levelBy_, levelWhere_;
 };
 
@@ -740,6 +746,7 @@ public:
     // empty / null: the shared Resources/Sprite sheets loaded by load().
     void setHeads(const SpriteSheet (&sheets)[5], TextureCache* tex) { for (int i = 0; i < 5; ++i) styleHeads_[i] = sheets[i]; headTex_ = tex; }
     void setCards(SpriteSheet s) { cards_ = std::move(s); }  // the improved card sheet (abilities::loadImprovedSheet)
+    const SpriteSheet& abilitySheet() const { return cards_; }
     int abilities() const { return abilities_; }
     static constexpr int kCardStart = 0x18, kCardStep = 0x18 + 0x10, kCardLift = 0x18, kCardFade = 0x10;
     struct CardPos { int bit; const char* anim; int x, y, wait; };

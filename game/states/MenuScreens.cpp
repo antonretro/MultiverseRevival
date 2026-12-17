@@ -642,6 +642,7 @@ PauseMenu::PauseMenu() {
     menu_.add("Edit level");  // ours (Open in Editor)
     menu_.add("Screenshot");  // ours: F12 for pad / touch players (the Gallery lists them)
     menu_.add("Report a bug");  // ours (Shift+F12): a BugReport zip to send to AntonRetro (game/screens/BugReport.h)
+    menu_.add("Ability cards");
     menu_.add("Go to Title");
     menu_.layout(kW / 2 - kMenuW / 2, 64, kMenuW, 12, 8);
 }
@@ -652,6 +653,7 @@ void PauseMenu::setEditable(bool canEdit, bool makesCopy) {
 }
 
 void PauseMenu::open() {
+    guidePage_ = -1;
     menu_.setFocus(kContinue);
     dim_ = 0;
     ptrX_ = ptrY_ = -1;
@@ -669,6 +671,14 @@ void PauseMenu::pointer(int x, int y, bool click) {
     ptrY_ = y;
     pane::toKit(x, y, px_, py_);
     if (!moved && !click) return;
+    if (guidePage_ >= 0) {
+        if (click) {
+            if (guideButtons_[0].contains(px_, py_)) pendingClick_ = true;
+            else if (guideButtons_[1].contains(px_, py_)) guideStep(-1);
+            else if (guideButtons_[2].contains(px_, py_)) guideStep(1);
+        }
+        return;
+    }
     for (int i = 0; i < kItemCount; ++i) {
         if (!menu_.items[i].enabled || !hit_[i].contains(px_, py_)) continue;
         if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
@@ -684,6 +694,12 @@ PauseMenu::Action PauseMenu::update(const UiInput& input) {
     sound_.clear();
     if (moved) sound_ = MenuSound::Move;
     if (dim_ < kDimTarget) dim_ += std::max(1, (kDimTarget - dim_) / 3);  // GameStatePause::vfunction4
+    if (guidePage_ >= 0) {
+        if (in.cancel || in.confirm) guidePage_ = -1;
+        else if (in.left || in.up || in.prevTab) guideStep(-1);
+        else if (in.right || in.down || in.nextTab) guideStep(1);
+        return Action::None;
+    }
     const UiMenu::Event e = menu_.update(in);
     if (e == UiMenu::Event::Cancelled) return Action::Continue;  // Esc resumes, no sound (original)
     cue(e);
@@ -696,16 +712,95 @@ PauseMenu::Action PauseMenu::update(const UiInput& input) {
     case kEditLevel: return Action::EditLevel;
     case kScreenshot: return Action::Screenshot;
     case kBugReport: return Action::BugReport;
+    case kAbilities: guidePage_ = 0; return Action::None;
     case kGoToTitle: return Action::GoToTitle;
     default: return Action::None;
     }
 }
 
-void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const {
+namespace {
+constexpr int kRows = 6;
+constexpr int kPages = (ability::kCount + kRows - 1) / kRows;
+const char* guideTip(const ability::Info& a) {
+    switch (a.bit) {
+    case ability::CarryObject: return "Hold Run to carry a shell.";
+    case ability::SpinJump: return "Press Up + Jump to spin.";
+    case ability::AutoAccel: return "Run without holding Run.";
+    case ability::AutoWalk: return "Move forward automatically.";
+    case ability::HighJumpOutOfWater: return "Jump higher at the water surface.";
+    case ability::ItemBox: return "Save one item for later.";
+    case ability::WallJump: return "Slide down a wall and jump off.";
+    case ability::GetItemByShell: return "Kick a shell to collect items.";
+    case ability::NoJump: return "The Jump button is disabled.";
+    case ability::GroundPound: return "Press Down in midair to slam.";
+    case ability::AirSpin: return "Press Jump in midair to spin.";
+    case ability::NoAccel: return "The Run button cannot speed you up.";
+    case ability::HealthPoint: return "Lose health when you get hit.";
+    case ability::SuperJump: return "Hold crouch to charge a jump.";
+    case ability::SlopeSlide: return "Hold Down to slide down a slope.";
+    case ability::DoubleJump: return "Jump on landing to go higher.";
+    case ability::LongJump: return "Run, crouch, then jump for distance.";
+    case ability::TripleJump: return "Chain three jumps for a high flip.";
+    default: return a.tip;
+    }
+}
+}
+
+void PauseMenu::guideStep(int step) {
+    if (guidePage_ < 0) return;
+    guidePage_ = (guidePage_ + kPages + step) % kPages;
+    sound_ = MenuSound::Move;
+}
+
+void PauseMenu::drawGuide(SDL_Renderer* r, const UiSkin& skin, int flags, const SpriteSheet* cards) const {
+    const auto cv = kit::canvas();
+    const auto& L = kit::look();
+    chrome_.setFrameless(false);
+    const auto f = chrome_.shell(r, std::min(cv.w - 10, 350.f), std::min(cv.h - 10, 288.f), 24, 30, 0.6f);
+    kit::headline(r, "ABILITY CARDS", f.head.cx(), f.head.cy() - 1, 16, f.head.w - 12);
+    SDL_Texture* tex = cards && !cards->frames.empty() ? skin.textures().get(cards->image) : nullptr;
+    const float h = (f.body.h - 4) / kRows;
+    // Keep the level's cards together on the first pages, preserving editor order within each group.
+    int index = 0;
+    for (bool active : {true, false}) for (const auto& a : ability::kAll) {
+        if (((flags & a.bit) != 0) != active) continue;
+        const int row = index++ - guidePage_ * kRows;
+        if (row < 0 || row >= kRows) continue;
+        kit::FRect rc{f.body.x + 6, f.body.y + 3 + row * h, f.body.w - 12, h - 2};
+        kit::roundFill(r, rc, 5, active ? L.accent : L.panelAlt);
+        const auto ink = active ? L.accentText : L.text;
+        abilities::Card card;
+        card.id = a.bit;
+        const int x = static_cast<int>(std::round(rc.x + 17));
+        const int y = static_cast<int>(std::round(rc.cy()));
+        if (!cards || !abilities::drawImprovedCard(r, tex, *cards, card, x - 20, y - 26, 1, (rc.h - 2) / 42))
+            kit::icon(r, kit::Icon::Runner, x, y, 18, ink);
+        const float tx = rc.x + 34;
+        kit::text(r, a.label, tx, rc.cy() - kit::lineH(8), 8, ink, kit::Align::Left, kit::Weight::Bold);
+        kit::text(r, guideTip(a), tx, rc.cy(), 7, active ? ink : L.textDim);
+        if (active) kit::text(r, "IN USE", rc.x + rc.w - 7, rc.cy() - kit::lineH(7), 7, ink, kit::Align::Right, kit::Weight::Bold);
+    }
+    const float top = f.foot.cy() - 10;
+    guideButtons_[0] = {f.foot.x + 8, top, 68, 20};
+    guideButtons_[1] = {f.foot.cx() - 44, top, 20, 20};
+    guideButtons_[2] = {f.foot.cx() + 24, top, 20, 20};
+    for (int i = 0; i < 3; ++i) {
+        const auto b = guideButtons_[i];
+        const bool over = b.contains(px_, py_);
+        kit::Interact st{over, over && pane::mouseHeld()};
+        if (!i) kit::button(r, anim::id("guide.back"), b, "Back", false, st, kit::Icon::Back, 7);
+        else kit::iconButton(r, anim::id("guide.page", i), b, i == 1 ? kit::Icon::Left : kit::Icon::Right, st);
+    }
+    kit::text(r, std::to_string(guidePage_ + 1) + " / " + std::to_string(kPages), f.foot.cx(), f.foot.cy() - kit::lineH(8) / 2, 8, L.text, kit::Align::Center);
+    chrome_.finish(r, f);
+}
+
+void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin, int flags, const SpriteSheet* cards) const {
     const kit::Canvas cv = chrome_.start(r, skin);
+    if (guidePage_ >= 0) return drawGuide(r, skin, flags, cards);
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
-    static const kit::Icon kIcons[kItemCount] = {kit::Icon::Play, kit::Icon::Reset, kit::Icon::Skull, kit::Icon::Gear, kit::Icon::Pencil, kit::Icon::Picture, kit::Icon::Warning, kit::Icon::Home};
+    static const kit::Icon kIcons[kItemCount] = {kit::Icon::Play, kit::Icon::Reset, kit::Icon::Skull, kit::Icon::Gear, kit::Icon::Pencil, kit::Icon::Picture, kit::Icon::Warning, kit::Icon::Runner, kit::Icon::Home};
     pane::Btn kBtns[kItemCount];  // labels from the menu (the last one follows where the stage came from: setBackLabel)
     for (int i = 0; i < kItemCount; ++i) kBtns[i] = {menu_.items[static_cast<size_t>(i)].label, kIcons[i], false};
     if (kBtns[kGoToTitle].label != "Go to Title") kBtns[kGoToTitle].icon = kit::Icon::Back;
@@ -719,7 +814,8 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
                        : menu_.focus() == kBugReport ? (PadPrompts::active ? "Saves a report file to send to AntonRetro"
                                                                            : "Saves a report file to send to AntonRetro (Shift+F12)")
                                                      : "";
-    const float pad = pixel ? 6.0f : 10.0f, bh = pane::buttonH(), gap = pixel ? 3.0f : 4.0f;
+    const float pad = cv.h < 300 ? 5.f : 9.f, gap = cv.h < 300 ? 2.f : 3.f;
+    float bh = pane::buttonH();
     const float headH = pixel ? 18.0f : 20.0f, hintH = kit::lineH(pane::kSmall) + (pixel ? 4.0f : 6.0f);
     float bw = 0;
     for (const pane::Btn& b : kBtns) bw = std::max(bw, pane::buttonW(b, bh));
@@ -741,6 +837,8 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     if (!byLine.empty()) infoH += smallH;
     if (!whereLine.empty()) infoH += smallH;
     if (infoH > 0) infoH += pixel ? 4.0f : 6.0f;
+    const float available = cv.h - (pixel ? 8.f : 24.f);
+    bh = std::min(bh, std::floor((available - headH - 2 * pad - infoH - (n - 1) * gap - hintH) / n));
     const float H = headH + pad + infoH + n * bh + (n - 1) * gap + hintH + pad;
     // The original's dim (alpha 3 * v, v easing to kDimTarget) is the scrim; the kit fades the window in over it.
     // The style's own panel art is the whole box (Classic box style, Anthony: no rounded corners, nothing poking out): no kit

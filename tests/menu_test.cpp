@@ -362,6 +362,18 @@ int main(int, char**) {
         p.open();
         p.update(press(&UiInput::up));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Up from Continue wraps to Go to Title");
+        p.update(press(&UiInput::up));
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::None && p.guidePage() == 0, "Ability guide keeps play paused");
+        p.update(press(&UiInput::prevTab));
+        CHECK(p.guidePage() == 2, "Shoulder wraps to the last six abilities");
+        p.update(press(&UiInput::right));
+        p.update(press(&UiInput::nextTab));
+        CHECK(p.guidePage() == 1, "D-pad and shoulder both page the guide");
+        CHECK(p.update(press(&UiInput::cancel)) == PauseMenu::Action::None && p.guidePage() == -1 &&
+              p.menu().focus() == PauseMenu::kAbilities, "Back closes just the guide and preserves focus");
+        p.update(press(&UiInput::confirm));
+        p.open();
+        CHECK(p.guidePage() == -1 && p.menu().focus() == PauseMenu::kContinue, "New pause clears the guide");
         p.setBackLabel("Back to My Levels");
         CHECK(p.menu().items[PauseMenu::kGoToTitle].label == "Back to My Levels", "the last item names where the stage came from");
         p.setBackLabel("Go to Title");
