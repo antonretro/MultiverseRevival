@@ -42,11 +42,17 @@ public class MultiverseActivity extends SDLActivity {
             if (pm.hasSystemFeature("android.software.leanback") || pm.hasSystemFeature("android.hardware.type.television")) return true;
             for (int id : android.view.InputDevice.getDeviceIds()) {
                 android.view.InputDevice d = android.view.InputDevice.getDevice(id);
-                if (d != null && !d.isVirtual() &&
-                    (d.getSources() & android.view.InputDevice.SOURCE_TOUCHSCREEN) == android.view.InputDevice.SOURCE_TOUCHSCREEN)
+                if (d == null || d.isVirtual()) continue;
+                final int s = d.getSources();
+                if ((s & android.view.InputDevice.SOURCE_TOUCHSCREEN) == android.view.InputDevice.SOURCE_TOUCHSCREEN)
                     return false;  // a real touch screen: a phone / tablet
+                // Review: a mouse or touchpad and no touch screen is a touchless laptop (ChromeOS) or a mouse-driven stick, not
+                // a remote box: no locked pad hints there. (The MXQ with its USB mouse is caught by "mbx" on the native side.)
+                if ((s & android.view.InputDevice.SOURCE_MOUSE) == android.view.InputDevice.SOURCE_MOUSE ||
+                    (s & android.view.InputDevice.SOURCE_TOUCHPAD) == android.view.InputDevice.SOURCE_TOUCHPAD)
+                    return false;
             }
-            return true;  // nothing to touch: a box driven by a remote / pad
+            return true;  // nothing to touch or point with: a box driven by a remote / pad
         } catch (Exception e) {
             return false;
         }

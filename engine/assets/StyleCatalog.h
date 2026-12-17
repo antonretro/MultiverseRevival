@@ -143,6 +143,7 @@ private:
     const std::map<std::string, Extra>& extras(const std::string& base) const;  // lower-case merged name -> source
 
     std::vector<std::string> dirs_;
+    std::vector<std::string> given_;  // what setDataDirs was last given (pack folders included): rescan() uses it
     // Whether the game folders hold the SMB look (TV box test): Resources/GameThemes/SMB (Demo 2.1, Mario Core) or a root
     // Resources/Sprite (2019 data, where SMB is the root folder). The Beta 7 base game has neither. Read once per dirs_.
     bool smbInstalled() const;
