@@ -2,7 +2,7 @@
 
 # Multiverse Revival
 
-A preservation and reconstruction project for **Mario Multiverse** (internal name *SFMB*, by neoarc), shared publicly with neoarc's permission.
+A preservation and reconstruction project for **Mario Multiverse** (internal name *SFMB*, by neoarc).
 The goal: rebuild the game as clean, cross-platform C++ (Windows, **macOS**, Linux), recover what each released
 build contains, and assemble an "ultimate" version with improvements, custom characters and a private revival server.
 
@@ -24,7 +24,7 @@ Original game © neoarc; Mario and related characters © Nintendo. This project 
 - **Editor:** the Escape menu matches the rest of the game, the size no longer changes on Escape, and the View menu is shorter.
 - **Piranha Plants** hide fully inside their pipe or block in all four directions.
 
-Thanks to neoarc for the original game and for letting us share this project.
+Thanks to neoarc for the original game.
 
 ## Ground rules
 
