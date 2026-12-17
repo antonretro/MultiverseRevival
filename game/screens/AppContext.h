@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -455,6 +456,13 @@ struct AppContext {
     // title stage is loaded when a screen that shows it comes up (AppContext::tick).
     bool attractStale = false;
     size_t attractIdx = 0;  // D2: the title cycles through shuffled stages: each scrolls past, fades out, the next fades in
+    // A-87 (Anthony: the title hitches when the stage switches): the next stage is picked a little before the fade-out, its
+    // file read on a worker thread (style + theme), then its pictures and song decode in the background (prefetchStyle), so
+    // the switch finds them ready instead of decoding everything in one frame.
+    size_t attractNext = static_cast<size_t>(-1);
+    std::future<std::pair<std::string, std::string>> attractNextLoad;  // the next stage's GameTheme ("" = SMB) and theme
+    size_t nextAttractPick();
+    void prepareNextAttract();
     SceneTransition attractFx;
     double attractX = 0;
     size_t lastPlayed = 0;  // stage select opens on the last stage played

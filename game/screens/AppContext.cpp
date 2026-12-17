@@ -5,6 +5,9 @@
 #include "engine/ui/Loading.h"
 #include "engine/assets/StyleCatalog.h"
 #include "engine/assets/LevelFormat.h"
+#include "engine/assets/Level.h"
+#include <chrono>
+#include <future>
 #include "engine/platform/Relaunch.h"
 #include "game/abilities/AbilityCards.h"
 #include <algorithm>
@@ -844,6 +847,10 @@ void AppContext::runLoop() {
 }
 
 void AppContext::shutdown() {
+    // A-87: a next-stage read still running (the player quit during the title's switch) is waited for here (one level
+    // file, milliseconds), before any teardown; never left to ~AppContext.
+    if (attractNextLoad.valid()) attractNextLoad.wait();
+    attractNextLoad = {};
     // A .mvrpack install still copying (review): stop it and wait for the worker, so it never runs into exit-time
     // teardown. It stops within one 1 MiB chunk; the cap only covers a stuck disk, and even then only its own dot-named
     // ".file.part" is left (never a half pack in place; the next start sweeps it).
@@ -1158,10 +1165,9 @@ void AppContext::setTitleBgm(std::string choice) {
     saveConfig();
 }
 
-void AppContext::openAttract() {
-    attractStale = false;
+size_t AppContext::nextAttractPick() {
     size_t pick = kAttractLevel;
-    if (args.attractStyle.empty()) {
+    {
         if (attractPool.empty()) {
             const size_t n = viewer.levelCount();
             for (size_t i = 0; i < n; ++i) attractPool.push_back(i);
@@ -1190,6 +1196,40 @@ void AppContext::openAttract() {
             lastAttractLevel = pick;
         }
     }
+    return pick;
+}
+
+// A-87: picks the stage after this one now and warms it up off the main thread; openAttract then opens that one. Once per
+// switch (attractNext stays set until openAttract takes it); never for the demo (it starts the same stage over) or a forced
+// --attract-style.
+void AppContext::prepareNextAttract() {
+    if (!args.attractStyle.empty() || viewer.demo() || attractNext != static_cast<size_t>(-1)) return;
+    attractNext = nextAttractPick();
+    if (attractNext >= viewer.levelCount()) return;
+#if defined(__3DS__) || defined(__WII__)
+    // No warm-up here (review): the picture prefetch is off on 3DS (TexturePrefetch) and Wii gets no worker for std::async;
+    // the stage is only picked early, and the switch loads it on the main thread as before.
+#else
+    attractNextLoad = std::async(std::launch::async, [path = viewer.levelPath(attractNext)]() -> std::pair<std::string, std::string> {
+        try {
+            const mvr::Level lv = mvr::loadLevel(path);  // vfs reads are thread-safe (the texture prefetch workers use them)
+            return {lv.gameTheme, lv.theme};
+        } catch (...) {
+            return {};  // a damaged file: nothing to warm up; openAttract skips it as before
+        }
+    });
+#endif
+}
+
+void AppContext::openAttract() {
+    attractStale = false;
+    size_t pick = kAttractLevel;
+    if (args.attractStyle.empty()) {
+        if (attractNext != static_cast<size_t>(-1)) pick = attractNext;  // A-87: the stage warmed up during the fade-out
+        else pick = nextAttractPick();
+    }
+    attractNext = static_cast<size_t>(-1);
+    if (attractNextLoad.valid()) attractNextLoad = {};  // not ready in time (rare): wait for the read, the switch loads as before
     viewer.setCleanLoadBackdrop(false);  // the title's attract rotation keeps its own look (its backdrop is the last picture)
     {
         // A menu backdrop: fade to blank and back in on the new theme, no loading card or bar. A guard, so an exception in the
@@ -1228,6 +1268,11 @@ void AppContext::openAttract() {
 
 void AppContext::tickAttract() {
     attractFx.tick();
+    // A-87: the next stage's file has been read: start decoding its pictures and song (worker threads), once.
+    if (attractNextLoad.valid() && attractNextLoad.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        const std::pair<std::string, std::string> next = attractNextLoad.get();
+        if (!next.second.empty() || !next.first.empty()) viewer.prefetchStyle(next.first.empty() ? std::string("SMB") : next.first, next.second);
+    }
     if (attractFx.kind() == Fx::FadeOut && attractFx.finished()) {
         attractX = 0;
         if (viewer.demo()) openAttract();  // the demo starts over
@@ -1269,6 +1314,8 @@ void AppContext::tickAttract() {
     // rendering, whole pixels only in pixel mode (LevelViewer::render). setCamera reset both and stepped 1 px every 2 ticks.
     if (viewer.scenery()) viewer.panCamera(attractX, viewer.cameraY());
     else viewer.setCamera(attractX, viewer.cameraY());
+    // A-87: about 2 s before the fade-out (the 20 s mark, or the end of the pan) the next stage starts warming up.
+    if (attractX >= maxX - kAttractSpeed * 120 || demoTick + 1 >= 60 * 20 - 120) prepareNextAttract();
     if ((attractX >= maxX || ++demoTick >= 60 * 20) && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
 }
 
