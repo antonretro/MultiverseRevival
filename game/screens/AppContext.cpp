@@ -1360,10 +1360,7 @@ void AppContext::startLevel(size_t index) {
                 if (s.is_object())
                     if (auto g = s.find("GameTheme"); g != s.end() && g->is_string() && !g->get<std::string>().empty())
                         styles.push_back(g->get<std::string>());
-        // Missing = no folder AND not drawn by an installed base (SMB1E rides on SMB, StyleCatalog::missing).
-        for (const std::string& s : styles)
-            if (mvr::StyleCatalog::styleFolders(args.dataDirs, s).empty() && viewer.catalog().missing(s)) return s;
-        return mainStyle;
+        return viewer.catalog().promptStyle(styles, args.dataDirs);  // no folder + missing (SMB1E rides on SMB)
     }();
     // Truly absent only (Beta 7 review): no folder for it AND the server's signed list (the last one cached) offers it as a
     // pack. A built-in style, or a name that played before through a fallback, never asks.
