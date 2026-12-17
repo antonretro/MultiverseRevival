@@ -1,4 +1,8 @@
 #include "game/editor/PixelArtEditor.h"
+#ifdef _WIN32
+#include "game/editor/PaintImage.h"
+#include "engine/platform/FileDialog.h"
+#endif
 #include "engine/platform/GamePad.h"
 #include "game/editor/EditorLook.h"
 #include <vector>
@@ -162,6 +166,9 @@ namespace {
 // column hugs the right edge and the canvas takes what is left, so nothing is clipped on the 3DS (design pass, 3DS fit).
 int g_layoutW = 416;
 int colX() { return g_layoutW - 144; }  // 272 at 416
+#ifdef _WIN32
+UiRect imageButton(bool save) { return {colX() + (save ? 90 : 45), 180, 42, 12}; }
+#endif
 UiRect canvasBox() { return {10, 24, colX() - 22, 196}; }
 constexpr int kMaxZoom = 12;
 
@@ -196,7 +203,7 @@ UiRect PixelArtEditor::buttonRect(Btn b) {
         case Btn::Redo: return {colX() + 68, 150, 64, 12};
         case Btn::FlipH: return {colX(), 165, 64, 12};
         case Btn::FlipV: return {colX() + 68, 165, 64, 12};
-        case Btn::Clear: return {colX(), 180, 64, 12};
+        case Btn::Clear: return {colX(), 180, 42, 12};
         case Btn::Save: return {colX(), 200, 64, 12};
         case Btn::Cancel: return {colX() + 68, 200, 64, 12};
     }
@@ -220,6 +227,10 @@ bool PixelArtEditor::layoutClean() {
     for (const UiRect& p : parts)  // inside the window (2 .. layout width - 2)
         if (p.x < 2 || p.x + p.w > g_layoutW - 2) return false;
     for (int b = 0; b <= static_cast<int>(Btn::Cancel); ++b) parts.push_back(buttonRect(static_cast<Btn>(b)));
+#ifdef _WIN32
+    parts.push_back(imageButton(false));
+    parts.push_back(imageButton(true));
+#endif
     for (size_t i = 0; i < parts.size(); ++i)
         for (size_t j = i + 1; j < parts.size(); ++j)
             if (hit(parts[i], parts[j])) return false;
@@ -465,7 +476,28 @@ PixelArtEditor::Result PixelArtEditor::handleEvent(const SDL_Event& e) {
                 return Result::None;
             }
         }
-        for (int b = 0; b < 7; ++b)
+#ifdef _WIN32
+        if (imageButton(false).contains(mx, my) || imageButton(true).contains(mx, my)) {
+            endStroke();
+            if (imageButton(false).contains(mx, my)) {
+                static constexpr char filter[] = "Pictures (PNG, JPG, BMP)\0*.png;*.jpg;*.jpeg;*.bmp\0";
+                const auto path = openFileDialog("Import picture", std::string(filter, sizeof filter));
+                if (path.empty()) return Result::None;
+                if (auto picture = pixelart::importPicture(path, bmp_.w, bmp_.h)) {
+                    auto before = std::move(bmp_);
+                    bmp_ = std::move(*picture);
+                    record(before);
+                } else SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Import picture", "Could not read this picture. Try a PNG.", nullptr);
+            } else {
+                static constexpr char filter[] = "PNG image\0*.png\0";
+                const auto path = saveFileDialog("Export picture", std::string(filter, sizeof filter), "Artwork.png", "", ".png");
+                if (!path.empty() && !pixelart::exportPicture(path, bmp_))
+                    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Export picture", "Could not save the PNG. Try another folder.", nullptr);
+            }
+            return Result::None;
+        }
+#endif
+        for (int b = 0; b <= static_cast<int>(Btn::Cancel); ++b)
             if (buttonRect(static_cast<Btn>(b)).contains(mx, my)) return doButton(static_cast<Btn>(b));
         int x = 0, y = 0;
         if (pixelAt(mx, my, x, y)) {
@@ -744,6 +776,13 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
 
     // Commands.
+#ifdef _WIN32
+    for (bool save : {false, true}) {
+        const auto b = imageButton(save);
+        kit::button(r, anim::id(save ? "px.export" : "px.import"), F(b), save ? "Export" : "Import",
+                    false, {hot(b), hot(b) && held, false, false}, kit::Icon::None, kTiny);
+    }
+#endif
     struct Cmd { Btn b; const char* label; kit::Icon icon; bool primary; bool on; };
     const Cmd cmds[] = {{Btn::Undo, "Undo", kit::Icon::Undo, false, canUndo()},     {Btn::Redo, "Redo", kit::Icon::Redo, false, canRedo()},
                         {Btn::FlipH, "Flip H", kit::Icon::ArrowsH, false, true},     {Btn::FlipV, "Flip V", kit::Icon::ArrowsV, false, true},

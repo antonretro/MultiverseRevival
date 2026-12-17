@@ -154,10 +154,12 @@ std::vector<AvatarPreset> avatarPresets(const std::vector<std::string>& spriteDi
         if (std::find(v78.begin(), v78.end(), d) == v78.end()) v78.push_back(d);
     const std::pair<const char*, int> enemies[] = {
         {"Goomba", 0}, {"Koopa", 5}, {"Green Shell", 7}, {"Red Koopa", 13}, {"Red Shell", 15}, {"Spiny", 21},
-        {"Buzzy Beetle", 34}, {"Piranha Plant", 45}, {"Blooper", 59}, {"Cheep Cheep", 63}, {"Chain Chomp", 65},
+        {"Buzzy Beetle", 34}, {"Piranha Plant", 45}, {"Blooper", 59}, {"Cheep Cheep", 64}, {"Chain Chomp", 65},
         {"Lakitu", 69}, {"Bob-omb", 86}, {"Thwomp", 92}, {"Hammer Bro", 96}, {"Boo", 122}, {"Dry Bones", 124},
         {"Galoomba", 168}, {"Angry Sun", 196}};
-    for (const auto& [name, f] : enemies) add(name, v78, "Enemy", f, false);
+    // The 16x24 plant and squid have their faces in the top 16 rows. Keep those pixels
+    // at native size instead of halving both axes. Fish frame 64 has the fin extended.
+    for (const auto& [name, f] : enemies) add(name, v78, "Enemy", f, f == 45 || f == 59);
     const std::pair<const char*, int> items[] = {
         {"Mushroom", 2}, {"1UP", 3}, {"Fire Flower", 4}, {"Super Star", 8}, {"Coin", 1}, {"Yoshi Egg", 16}, {"Key", 22},
         {"Super Leaf", 28}, {"Frog Suit", 41}, {"Tanooki Suit", 43}, {"Penguin Suit", 44}, {"Ice Flower", 45},

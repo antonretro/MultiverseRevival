@@ -18,6 +18,7 @@
 #include "engine/ui/Anim.h"
 #include "engine/platform/Screen.h"
 #include "game/editor/PixelArtEditor.h"
+#include "game/editor/PaintImage.h"
 #include "engine/platform/GamePad.h"
 #include "game/objects/PixelArt.h"
 
@@ -62,6 +63,22 @@ int main(int argc, char** argv) {
     }
 
     // --- colour helpers ---
+    {
+        const auto path = fs::temp_directory_path() / ("paint-" + std::to_string(SDL_GetPerformanceCounter()) + ".png");
+        pa::Bitmap art(4, 2);
+        art.set(0, 0, pa::rgba(200, 33, 40, 127));
+        art.set(3, 1, pa::rgba(10, 20, 230));
+        CHECK(pa::exportPicture(path.string(), art), "Export transparent painted PNG");
+        auto same = pa::importPicture(path.string(), 4, 2);
+        CHECK(same && same->px == art.px, "Import preserves RGBA and row order");
+        auto icon = pa::importPicture(path.string(), 16, 16);
+        CHECK(icon && icon->get(0, 3) == 0 && icon->get(0, 4) == art.get(0, 0) &&
+              icon->get(15, 11) == art.get(3, 1) && icon->get(15, 12) == 0, "Avatar fits without stretching");
+        std::error_code ec;
+        fs::remove(path, ec);
+        CHECK(!pa::importPicture(path.string(), 16, 16), "Missing image rejected");
+    }
+
     {
         const pa::Colour c = pa::rgba(1, 2, 3, 4);
         CHECK(c == 0x01020304u && pa::channel(c, 0) == 1 && pa::channel(c, 1) == 2 && pa::channel(c, 2) == 3 && pa::channel(c, 3) == 4,
