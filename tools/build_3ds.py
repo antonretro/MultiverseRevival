@@ -199,10 +199,11 @@ def newer(a, b):
 def header_deps(dfile):
     """Headers from gcc's -MMD file (so a changed header rebuilds the objects that include it)."""
     try:
-        text = open(dfile).read()
+        with open(dfile, encoding="utf-8", errors="replace") as stream:
+            text = stream.read()
     except OSError:
         return None
-    text = text.replace("\\n", " ").replace("\n", " ")
+    text = text.replace("\\\n", " ").replace("\n", " ")
     body = text.split(": ", 1)[1] if ": " in text else ""
     out, cur = [], ""
     for tok in body.split(" "):
@@ -213,7 +214,7 @@ def header_deps(dfile):
         if cur:
             out.append(cur)
         cur = ""
-    return out
+    return out if out and not cur else None
 
 
 def compile_one(job):
@@ -234,6 +235,15 @@ def compile_one(job):
         except OSError:
             pass
     return obj, (r.stderr if r.returncode else None)
+
+
+def link_objects(out, objs):
+    # Windows limits the process command line to 32767 characters.
+    rsp = os.path.join(out, "objects.rsp")
+    with open(rsp, "w", encoding="utf-8", newline="\n") as stream:
+        for obj in objs:
+            stream.write('"' + obj.replace("\\", "/") + '"\n')
+    return ["@" + rsp]
 
 
 def main():
@@ -289,7 +299,7 @@ def main():
             if err:
                 sys.exit(err[:5000])
         elf = os.path.join(out, "render_test.elf")
-        run([GXX, "-specs=3dsx.specs", "-Wl,--gc-sections"] + ARCH + objs +
+        run([GXX, "-specs=3dsx.specs", "-Wl,--gc-sections"] + ARCH + link_objects(out, objs) +
             ["-L" + os.path.join(CTRU, "lib"), "-lcitro3d", "-lctru", "-lm", "-o", elf])
         run([os.path.join(TOOLS, "3dsxtool.exe"), elf, os.path.join(out, "render_test.3dsx")])
         print("Built", os.path.join(out, "render_test.3dsx"))
@@ -325,7 +335,7 @@ def main():
     elf = os.path.join(out, "MultiverseRevival.elf")
     print("Linking...", flush=True)
     run([GXX, "-specs=3dsx.specs", "-Wl,--gc-sections", "-Wl,-Map," + os.path.join(out, "MultiverseRevival.map")] + ARCH +
-        objs + ["-L" + os.path.join(PORTLIBS, "lib"), "-L" + os.path.join(CTRU, "lib"), "-lcitro3d", "-lctru", "-lm", "-o", elf])
+        link_objects(out, objs) + ["-L" + os.path.join(PORTLIBS, "lib"), "-L" + os.path.join(CTRU, "lib"), "-lcitro3d", "-lctru", "-lm", "-o", elf])
     make_art(out, a.play_folder)
     smdh = os.path.join(out, "MultiverseRevival.smdh")
     run([os.path.join(TOOLS, "smdhtool.exe"), "--create", APP_TITLE, APP_DESC, APP_AUTHOR, os.path.join(out, "icon.png"), smdh])

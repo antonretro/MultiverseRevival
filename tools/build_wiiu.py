@@ -2,6 +2,7 @@
 Compiles all engine, game, and runtime dependencies with powerpc-eabi-g++ + wut + SDL2,
 then links and packages an Aroma .wuhb.
 """
+import argparse
 import concurrent.futures
 import glob
 import os
@@ -53,11 +54,14 @@ COMMON_FLAGS = ARCH + ["-O2", "-w", "-ffunction-sections", "-fdata-sections"] + 
 def up_to_date(obj, dep_file):
     """True when no file listed in the gcc -MMD file is newer than the object (headers too)."""
     t = os.path.getmtime(obj)
-    text = open(dep_file, encoding="utf-8", errors="replace").read().replace("\\\n", " ")
+    with open(dep_file, encoding="utf-8", errors="replace") as stream:
+        text = stream.read().replace("\\\n", " ")
     rest = text.split(": ", 1)[1] if ": " in text else ""
+    if not rest.strip():
+        return False
     for f in re.split(r"(?<!\\)\s+", rest):
         f = f.replace("\\ ", " ").strip()
-        if f and os.path.exists(f) and os.path.getmtime(f) > t:
+        if f and (not os.path.isfile(f) or os.path.getmtime(f) > t):
             return False
     return True
 
@@ -82,6 +86,12 @@ def compile_one(src):
 
 
 def main():
+    global OUT
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=OUT)
+    ap.add_argument("-j", type=int, default=1)
+    a = ap.parse_args()
+    OUT = os.path.abspath(a.out)
     if not os.path.exists(GXX):
         sys.exit("devkitPPC missing: check devkitPro installation")
 
@@ -111,7 +121,7 @@ def main():
     srcs = sorted(list(set(srcs)))
     print(f"Compiling {len(srcs)} sources for Wii U (PowerPC C++20)...")
     objs, failed = [], False
-    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max(1, a.j)) as pool:
         for obj, err in pool.map(compile_one, srcs):
             objs.append(obj)
             if err:

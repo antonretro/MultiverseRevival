@@ -55,6 +55,7 @@ jobs:
         run: |
           python -m pip install -q numpy pillow
           python -I tools/ci/test_release_audit.py
+          python -I tools/ci/test_console_builds.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\noplay" | Out-Null
           python -I tools/check_base_release.py --play "$env:RUNNER_TEMP\noplay" build/MultiverseRevival.exe build/mvr_vfs_check.exe
@@ -198,7 +199,7 @@ jobs:
           sh tools/ci/fetch_deps.sh build/_deps
       - name: Build wuhb
         env: { DEVKITPRO_WIN: /opt/devkitpro }
-        run: python3 tools/build_wiiu.py
+        run: python3 tools/build_wiiu.py -j "$(nproc)"
       - name: No-Nintendo audit
         run: sh tools/ci/audit.sh build/wiiu/MultiverseRevival.wuhb
       - uses: actions/upload-artifact@v4

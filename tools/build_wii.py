@@ -115,14 +115,17 @@ def compile_one(src):
 
 
 def up_to_date(obj, dep):
-    """True when no file listed in the gcc -MMD file is newer than the object (headers too, unlike build_wiiu.py)."""
+    """Reuse only objects with a readable list of current dependencies."""
     t = os.path.getmtime(obj)
-    text = open(dep, encoding="utf-8", errors="replace").read().replace("\\\n", " ")
+    with open(dep, encoding="utf-8", errors="replace") as stream:
+        text = stream.read().replace("\\\n", " ")
     rest = text.split(": ", 1)[1] if ": " in text else ""  # "C:/.../x.o: C:/.../x.cpp ..." (drive letters have no space)
+    if not rest.strip():
+        return False
     files = re.split(r"(?<!\\)\s+", rest)
     for f in files:
         f = f.replace("\\ ", " ").strip()
-        if f and os.path.exists(f) and os.path.getmtime(f) > t:
+        if f and (not os.path.isfile(f) or os.path.getmtime(f) > t):
             return False
     return True
 
@@ -169,11 +172,15 @@ META = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 
 
 def main():
+    global OUT, APP_DIR
     ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=OUT)
     ap.add_argument("-j", type=int, default=2)  # the shared PC: 2 compilers (coordinator rule)
     ap.add_argument("--play-folder", default=os.path.join(os.path.expanduser("~"), "Downloads", "Multiverse Revival"))
     ap.add_argument("--icon-only", action="store_true", help="only make build/wii/apps/MultiverseRevival/icon.png")
     a = ap.parse_args()
+    OUT = os.path.abspath(a.out)
+    APP_DIR = os.path.join(OUT, "apps", "MultiverseRevival")
     if a.icon_only:
         os.makedirs(APP_DIR, exist_ok=True)
         make_icon(os.path.join(APP_DIR, "icon.png"), a.play_folder)
