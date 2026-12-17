@@ -16,6 +16,9 @@
 #include <vector>
 #include "engine/render/TexturePrefetch.h"
 #include "game/editor/PreviewSchedule.h"
+#include "game/editor/PreviewReadback.h"
+#include "game/editor/PreviewWorker.h"
+#include <stdexcept>
 
 using namespace mvr;
 using namespace mvr::previewsched;
@@ -229,7 +232,61 @@ static void prefetchPool() {
     fs::remove_all(dir, ec);
 }
 
+static void readbackFailures() {
+    auto surface = [](int w, int h) {
+        return SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    };
+    SDL_Surface* window = surface(80, 48);
+    SDL_Surface* dst = surface(16, 12);
+    SDL_Renderer* r = window ? SDL_CreateSoftwareRenderer(window) : nullptr;
+    auto texture = [r](int access, int w, int h) {
+        return r ? SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, access, w, h) : nullptr;
+    };
+    SDL_Texture* old = texture(SDL_TEXTUREACCESS_TARGET, 64, 40);
+    SDL_Texture* card = texture(SDL_TEXTUREACCESS_TARGET, 16, 12);
+    SDL_Texture* invalid = texture(SDL_TEXTUREACCESS_STATIC, 16, 12);
+    const bool ready = old && card && invalid && dst && SDL_SetRenderTarget(r, old) == 0;
+    check(ready, "preview failure fixtures use a larger active target");
+    if (ready) {
+        SDL_FillRect(dst, nullptr, 0xff123456);
+        auto intact = [&] {
+            return SDL_GetRenderTarget(r) == old && *static_cast<Uint32*>(dst->pixels) == 0xff123456;
+        };
+        check(!preview::readPixels(r, nullptr, dst) && intact(), "missing texture never reads the window");
+        check(!preview::readPixels(r, card, nullptr) && intact(), "failed allocation leaves renderer untouched");
+        check(!preview::readPixels(r, old, dst) && intact(), "oversized target rejected");
+        check(!preview::readPixels(r, invalid, dst) && intact(), "failed target switch never reads the prior target");
+        SDL_SetRenderTarget(r, card);
+        SDL_SetRenderDrawColor(r, 17, 34, 51, 255);
+        SDL_RenderClear(r);
+        SDL_SetRenderTarget(r, old);
+        check(preview::readPixels(r, card, dst) && SDL_GetRenderTarget(r) == old &&
+              *static_cast<Uint32*>(dst->pixels) == 0xff112233, "next valid card renders and restores the prior target");
+        SDL_SetRenderTarget(r, nullptr);
+    }
+    SDL_DestroyTexture(invalid);
+    SDL_DestroyTexture(card);
+    SDL_DestroyTexture(old);
+    SDL_DestroyRenderer(r);
+    SDL_FreeSurface(dst);
+    SDL_FreeSurface(window);
+}
+
 int main() {
+    struct CannotLaunch {
+        CannotLaunch() = default;
+        CannotLaunch(const CannotLaunch&) { throw std::runtime_error("worker unavailable"); }
+        int operator()() const { return 1; }
+    } unavailable;
+    auto rejected = preview::start(unavailable);
+    check(!rejected.valid(), "failed worker launch stays out of the poll queue");
+    auto decode = preview::start([]() -> SDL_Surface* { throw std::runtime_error("bad PNG"); });
+    check(decode.valid() && !preview::finish(decode), "throwing decoder becomes a cache miss");
+    auto encode = preview::start([]() -> int { throw std::runtime_error("write error"); });
+    check(encode.valid() && preview::finish(encode) == 0, "throwing encoder reports a failed save");
+    auto next = preview::start([] { return 2; });
+    check(preview::finish(next) == 2, "later worker preserves pending rename result");
+    readbackFailures();
     rules();
     ordering();
     for (const int tpr : {1, 2, 3, 5})

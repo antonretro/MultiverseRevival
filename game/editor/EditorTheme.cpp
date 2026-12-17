@@ -28,6 +28,9 @@
 #include "engine/assets/Codec.h"
 #include "engine/render/RenderTarget.h"
 #include "engine/render/TexturePrefetch.h"
+#include "game/editor/PreviewReadback.h"
+#include "game/editor/PreviewWorker.h"
+#include <memory>
 #include <chrono>
 #include <future>
 #include <optional>
@@ -257,8 +260,7 @@ void Editor::setThemeSearch(bool on) {
 // Waits for the pictures still being decoded and drops them (the menu closed).
 void Editor::drainPreviewLoads() {
     for (auto& [k, f] : previewLoads_)
-        if (f.valid())
-            if (SDL_Surface* sfc = f.get()) SDL_FreeSurface(sfc);
+        if (SDL_Surface* sfc = preview::finish(f)) SDL_FreeSurface(sfc);
     previewLoads_.clear();
 }
 
@@ -355,6 +357,7 @@ void Editor::openThemeMenu() {
     // a second open is instant.
     previewQueue_.clear();
     previewQueued_.clear();
+    previewFailed_.clear();  // retry transient failures once on reopening, never every tick
     previewSeen_.clear();  // (the classic Themes strip fills it too)
     themeIdle_ = 0;
     // The open stage's own style: its themes are known without a preview stage.
@@ -557,6 +560,7 @@ void Editor::dropTexturesAfterReset() {
     previewUsed_.clear();
     previewQueue_.clear();
     previewQueued_.clear();
+    previewFailed_.clear();
     paletteTex_.reset();
     paletteKey_.clear();
     paletteCleanKey_.clear();
@@ -588,29 +592,27 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
     std::error_code ec;
     previewOnDisk(style, theme);  // the hash check (cacheValid_) and the listing, before a new hash.txt can be written below
     SDL_Surface* small = nullptr;
-    if (cacheValid_[style] && !stalePngs_[style].count(theme) && vfs::exists(png)) small = vfs::loadSurface(png);
+    if (!redraw && cacheValid_[style] && !stalePngs_[style].count(theme) && vfs::exists(png)) small = vfs::loadSurface(png);
     if (!small) {
         const Uint64 t0 = SDL_GetPerformanceCounter();
         auto msSince = [](Uint64 t) { return (SDL_GetPerformanceCounter() - t) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency()); };
         if (!previewTarget_) previewTarget_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET,
                                                                 ScreenLayout::kWorldW, ScreenLayout::kWorldH);
-        LevelViewer& pv = via ? *via : previewViewer();
+        if (!previewTarget_) { previewFailed_.insert(k); return false; }
         // setupLevel names the window after the stage it sets up: the sample stage must not leave its name there.
         SDL_Window* win = SDL_RenderGetWindow(r_);
         const std::string title = win ? SDL_GetWindowTitle(win) : "";
         bool rendered = false;
-        {
+        try {
+            LevelViewer& pv = via ? *via : previewViewer();
             std::optional<prefetch::ShareScope> share;  // the focused card's Apply prefetch is copied, never used up
             if (&pv != &viewer_) share.emplace();
             syncPreviewViewer(pv);  // (inside the scope: setCharacter loads MarioSmall / MarioBig, which Apply may have asked for)
-            try {  // #107: a theme with bad data becomes an "unavailable" card, never a crash
-                rendered = pv.renderPreview(style, theme, previewTarget_);
-            } catch (const std::exception& ex) {
-                SDL_Log("theme picture %s / %s failed: %s", style.c_str(), theme.c_str(), ex.what());
-                rendered = false;
-            } catch (...) {
-                rendered = false;
-            }
+            rendered = pv.renderPreview(style, theme, previewTarget_);
+        } catch (const std::exception& ex) {
+            SDL_Log("theme picture %s / %s failed: %s", style.c_str(), theme.c_str(), ex.what());
+        } catch (...) {
+            SDL_Log("theme picture %s / %s failed", style.c_str(), theme.c_str());
         }
         if (win) SDL_SetWindowTitle(win, title.c_str());
         if (!rendered) { previewFailed_.insert(k); return false; }
@@ -618,13 +620,7 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
         const double drawMs = msSince(t0);
         const Uint64 t1 = SDL_GetPerformanceCounter();
         SDL_Surface* full = SDL_CreateRGBSurfaceWithFormat(0, ScreenLayout::kWorldW, ScreenLayout::kWorldH, 32, SDL_PIXELFORMAT_ARGB8888);
-        SDL_Texture* old = SDL_GetRenderTarget(r_);
-        // A lost render target can leave the larger window bound. Never read its entire
-        // framebuffer into the world-sized allocation (#58).
-        const SDL_Rect area{0, 0, ScreenLayout::kWorldW, ScreenLayout::kWorldH};
-        const bool read = full && SDL_SetRenderTarget(r_, previewTarget_) == 0 &&
-                          SDL_RenderReadPixels(r_, &area, SDL_PIXELFORMAT_ARGB8888, full->pixels, full->pitch) == 0;
-        if (SDL_SetRenderTarget(r_, old) != 0 || !read) {
+        if (!preview::readPixels(r_, previewTarget_, full)) {
             SDL_FreeSurface(full);
             previewFailed_.insert(k);
             return false;
@@ -652,18 +648,20 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
         p.set_value(saved ? 1 : 0);
         previewSaves_.push_back({style, theme, pngName, p.get_future()});
 #else
-        if (SDL_Surface* copy = SDL_DuplicateSurface(small)) {
-            previewSaves_.push_back({style, theme, pngName, std::async(std::launch::async, [copy, pngName] {
+        auto copy = std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)>(SDL_DuplicateSurface(small), SDL_FreeSurface);
+        if (copy) {
+            auto save = preview::start([copy = std::move(copy), pngName] {
                 const std::string tmp = pngName + ".tmp";
-                const bool ok = IMG_SavePNG(copy, tmp.c_str()) == 0;
-                SDL_FreeSurface(copy);
+                const bool ok = IMG_SavePNG(copy.get(), tmp.c_str()) == 0;
                 std::error_code e;
                 if (!ok) { fs::remove(tmp, e); return 0; }
                 fs::remove(pngName, e);  // (MinGW's rename does not replace an existing file)
                 e.clear();
                 fs::rename(tmp, pngName, e);
                 return e ? 2 : 1;  // 2: the old file is held open (a decode); pollPreviewSaves renames it later
-            })});
+            });
+            if (save.valid()) previewSaves_.push_back({style, theme, pngName, std::move(save)});
+            else if (!keep) previewFailed_.insert(k);
         } else if (!keep) {
             previewFailed_.insert(k);  // out of memory: the background pass does not try it again every frame
         }
@@ -725,7 +723,7 @@ void Editor::tickThemeMenu() {
     for (auto it = previewLoads_.begin(); it != previewLoads_.end();) {  // decoded pictures: only the upload is here
         if (it->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { ++it; continue; }
         const std::string k = it->first;
-        SDL_Surface* sfc = it->second.get();
+        SDL_Surface* sfc = preview::finish(it->second);
         it = previewLoads_.erase(it);
         if (sfc) {
             if (auto* texture = SDL_CreateTextureFromSurface(r_, sfc)) {
@@ -734,6 +732,7 @@ void Editor::tickThemeMenu() {
             } else previewFailed_.insert(k);
             SDL_FreeSurface(sfc);
         } else {  // the file went bad: make it again (on the main thread, like any new picture)
+            previewRedraw_.insert(k);  // bypass the cached path even while the style hash is pending
             const size_t bar = k.find('|');
             previewQueue_.push_back({k.substr(0, bar), k.substr(bar + 1)});
             if (const auto st = k.substr(0, bar); previewOnDisk_.count(st)) previewOnDisk_[st].erase(k.substr(bar + 1));
@@ -791,7 +790,13 @@ void Editor::tickThemeMenu() {
         if (step == previewsched::Step::Load) {  // a saved picture: decoded on a worker thread (vfs is thread-safe), uploaded in a later tick
             if (!known) previewUnchecked_.insert(k);
             const fs::path png = fs::path(saveDir_).parent_path() / "ThemePreviews" / style / (theme + ".png");
-            previewLoads_[k] = std::async(std::launch::async, [png] { return vfs::loadSurface(png); });
+            auto load = preview::start([png] { return vfs::loadSurface(png); });
+            if (!load.valid()) {
+                // Keep this entry queued for the normal, budgeted drawing path.
+                previewRedraw_.insert(k);
+                continue;
+            }
+            previewLoads_[k] = std::move(load);
             doneIdx.push_back(i);
             made = true;
             did = "load";
@@ -885,7 +890,7 @@ void Editor::pollPreviewSaves(bool wait) {
         bool ok = false;
         if (!it->renameLeft) {
             if (!wait && it->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { ++it; continue; }
-            const int r = it->done.get();
+            const int r = preview::finish(it->done);
             ok = r == 1;
             it->renameLeft = r == 2;
         }
