@@ -3716,9 +3716,8 @@ void Editor::drawReplay(int cx, int cy) {
         if (SDL_Texture* t = viewer_.textures()->get(p.image)) {
             // G-41: through drawTextureEx, so a sheet stored smaller than its file (Android GPU limit, the NSMBWii / NSMBU HD
             // sheets) has its rect scaled; a raw copy took file-pixel rects into the shrunk picture.
-            const SDL_Rect d{static_cast<int>(std::lround(p.x - cx)), static_cast<int>(std::lround(p.y - cy)),
-                             static_cast<int>(std::lround(p.w)), static_cast<int>(std::lround(p.h))};
-            drawTextureEx(r_, t, &p.src, &d, 0.0, p.flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+            // worldDst (review): the free path keeps sub-pixel positions like before, pixel mode rounds like every sprite.
+            drawTextureEx(r_, t, &p.src, worldDst(p.x, p.y, p.w, p.h, cx, cy), 0.0, p.flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
         }
     }
 }
