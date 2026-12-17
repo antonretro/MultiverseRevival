@@ -1209,8 +1209,7 @@ void AppContext::prepareNextAttract() {
 #if defined(__3DS__) || defined(__WII__)
     // No warm-up here (review): the picture prefetch is off on 3DS (TexturePrefetch) and Wii gets no worker for std::async;
     // the stage is only picked early, and the switch loads it on the main thread as before.
-    return;
-#endif
+#else
     attractNextLoad = std::async(std::launch::async, [path = viewer.levelPath(attractNext)]() -> std::pair<std::string, std::string> {
         try {
             const mvr::Level lv = mvr::loadLevel(path);  // vfs reads are thread-safe (the texture prefetch workers use them)
@@ -1219,6 +1218,7 @@ void AppContext::prepareNextAttract() {
             return {};  // a damaged file: nothing to warm up; openAttract skips it as before
         }
     });
+#endif
 }
 
 void AppContext::openAttract() {
