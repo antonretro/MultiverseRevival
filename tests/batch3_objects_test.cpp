@@ -2866,6 +2866,21 @@ static void autoScrollAndLight() {
     const std::vector<LightSource> two{{100, 120, 40}, {120, 120, 40}};
     CHECK(darkSpans(120, 416, two).size() == 2, "Dark cave: overlapping lights merge into one lit span");
     CHECK(darkSpans(120, 416, {}).size() == 1, "Dark cave: no lights, the row is dark");
+    auto verifyMask = [](const std::vector<LightSource>& lights) {
+        std::vector<LightSpans> rows(240);
+        int count = 0;
+        darkRects(416, 240, lights, [&](int x, int y, int w, int h) {
+            ++count;
+            for (int i = y; i < y + h; ++i) rows.at(i).emplace_back(x, x + w);
+        });
+        for (int y = 0; y < 240; ++y)
+            if (rows[y] != darkSpans(y, 416, lights)) return -1;
+        return count;
+    };
+    CHECK(verifyMask({}) == 1 && verifyMask({{208, 120, 300}}) == 0, "Dark cave: uniform masks use at most one rectangle");
+    CHECK(verifyMask(one) > 0 && verifyMask(one) < 240 && verifyMask(two) > 0 &&
+          verifyMask({{-10, 0, 50}, {400, 230, 60}, {208.5f, 120.5f, 208}}) > 0,
+          "Dark cave: merged rectangles reproduce every span for single, overlapping and clipped lights");
 }
 
 // B5 batch 2: Safe Block star dust (F1), Light Brightness (F11), Generator items (F4), Magic Orb (F24).

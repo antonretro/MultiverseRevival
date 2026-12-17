@@ -3318,11 +3318,17 @@ void LevelViewer::drawDarkness(int cx, int cy) {
     const ScreenLayout& s = screenLayout();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, static_cast<Uint8>(darknessAlpha(env, lights.size(), tick_)));
-    for (int y = 0; y < s.worldH; ++y)
-        for (const auto& [x0, x1] : darkSpans(y, s.worldW, lights)) {
-            const SDL_Rect r{x0, y, x1 - x0, 1};
-            SDL_RenderFillRect(renderer_, &r);
+    constexpr int capacity = 64;
+    SDL_Rect batch[capacity];
+    int count = 0;
+    darkRects(s.worldW, s.worldH, lights, [&](int x, int y, int w, int h) {
+        batch[count++] = {x, y, w, h};
+        if (count == capacity) {
+            SDL_RenderFillRects(renderer_, batch, count);
+            count = 0;
         }
+    });
+    if (count) SDL_RenderFillRects(renderer_, batch, count);
 }
 
 }  // namespace mvr

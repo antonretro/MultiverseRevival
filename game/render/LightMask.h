@@ -14,8 +14,10 @@ struct LightSource {
 };
 
 // The dark spans [x0, x1) of one view row (row y, width w): what no light disc covers. Pure, so it is testable.
-inline std::vector<std::pair<int, int>> darkSpans(int y, int w, const std::vector<LightSource>& lights) {
-    std::vector<std::pair<int, int>> lit;
+using LightSpans = std::vector<std::pair<int, int>>;
+inline void darkSpans(int y, int w, const std::vector<LightSource>& lights, LightSpans& lit, LightSpans& dark) {
+    lit.clear();
+    dark.clear();
     const float cy = static_cast<float>(y) + 0.5f;
     for (const LightSource& l : lights) {
         const float dy = cy - l.y;
@@ -25,7 +27,6 @@ inline std::vector<std::pair<int, int>> darkSpans(int y, int w, const std::vecto
         lit.push_back({static_cast<int>(std::floor(l.x - half)), static_cast<int>(std::ceil(l.x + half))});
     }
     std::sort(lit.begin(), lit.end());
-    std::vector<std::pair<int, int>> dark;
     int at = 0;
     for (const auto& [a, b] : lit) {
         if (at >= w) break;
@@ -33,7 +34,28 @@ inline std::vector<std::pair<int, int>> darkSpans(int y, int w, const std::vecto
         at = std::max(at, b);
     }
     if (at < w) dark.push_back({at, w});
+}
+
+inline LightSpans darkSpans(int y, int w, const std::vector<LightSource>& lights) {
+    LightSpans lit, dark;
+    darkSpans(y, w, lights, lit, dark);
     return dark;
+}
+
+// Reuse row storage across the frame. Identical adjacent rows can share
+// rectangles without blending a translucent pixel more than once.
+template<class Emit>
+void darkRects(int w, int h, const std::vector<LightSource>& lights, Emit emit) {
+    LightSpans lit, row, previous;
+    int top = 0;
+    for (int y = 0; y < h; ++y) {
+        darkSpans(y, w, lights, lit, row);
+        if (row == previous) continue;
+        for (const auto& [a, b] : previous) emit(a, top, b - a, y - top);
+        previous.swap(row);
+        top = y;
+    }
+    for (const auto& [a, b] : previous) emit(a, top, b - a, h - top);
 }
 
 }  // namespace mvr
