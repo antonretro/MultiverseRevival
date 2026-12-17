@@ -1,6 +1,8 @@
 #include "engine/render/TexturePrefetch.h"
+#include "engine/render/PreviewJobs.h"
 #include <SDL.h>
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <memory>
 #include <set>
@@ -14,8 +16,13 @@
 
 namespace mvr::prefetch {
 namespace {
-constexpr size_t kMaxBytes = 96u << 20;  // decoded pixels kept
+#ifdef __ANDROID__
+constexpr size_t kMaxBytes = 24u << 20;
+constexpr int kWorkers = 1;  // one transient sheet alongside the retained pixels
+#else
+constexpr size_t kMaxBytes = 96u << 20;
 constexpr int kWorkers = 2;
+#endif
 
 struct Entry {
     enum State { Queued, Running, Done } state = Queued;
@@ -30,7 +37,10 @@ struct Entry {
 class Pool {
 public:
     Pool() {
-        for (int i = 0; i < kWorkers; ++i) threads_.emplace_back([this] { work(); });
+        for (auto& t : threads_) {
+            t = previewjobs::launch([this] { work(); });
+            if (!t.joinable()) break;  // keep any worker already running
+        }
     }
     ~Pool() {
         {
@@ -38,7 +48,7 @@ public:
             quit_ = true;
         }
         cv_.notify_all();
-        for (auto& t : threads_) t.join();
+        for (auto& t : threads_) if (t.joinable()) t.join();
         for (auto& [k, e] : map_)
             if (e.surface) SDL_FreeSurface(e.surface);
     }
@@ -52,6 +62,7 @@ public:
     }
 
     void request(const std::vector<std::filesystem::path>& files) {
+        if (!threads_.front().joinable()) return;
         std::lock_guard<std::mutex> lock(m_);
         std::deque<std::string> keep;  // add()'s files stay queued (b6-pickerperf)
         for (const std::string& k : queue_) {  // an older request's files that never started
@@ -86,6 +97,7 @@ public:
     }
 
     void add(const std::vector<std::filesystem::path>& files) {
+        if (!threads_.front().joinable()) return;
         std::lock_guard<std::mutex> lock(m_);
         for (const auto& f : files) {
             const std::string k = keyOf(f);
@@ -174,14 +186,18 @@ private:
                 std::unique_lock<std::mutex> lock(m_);
                 cv_.wait(lock, [&] { return quit_ || !queue_.empty(); });
                 if (quit_) return;
-                k = queue_.front();
+                k = std::move(queue_.front());
                 queue_.pop_front();
                 auto it = map_.find(k);
                 if (it == map_.end()) continue;
                 it->second.state = Entry::Running;
-                path = it->second.path;
+                path = std::move(it->second.path);
             }
-            SDL_Surface* s = vfs::loadSurface(path);
+            SDL_Surface* s = previewjobs::tryRead([&] { return vfs::loadSurface(path); });
+            if (s && !previewjobs::fits(s->pitch, s->h, kMaxBytes)) {
+                SDL_FreeSurface(s);
+                s = nullptr;  // foreground load still works
+            }
             {
                 std::lock_guard<std::mutex> lock(m_);
                 auto it = map_.find(k);
@@ -219,7 +235,7 @@ private:
     std::condition_variable cv_, done_;
     std::map<std::string, Entry> map_;
     std::deque<std::string> queue_;
-    std::vector<std::thread> threads_;
+    std::array<std::thread, kWorkers> threads_;
     size_t bytes_ = 0;
     uint64_t counter_ = 0;
     bool quit_ = false;

@@ -15,6 +15,7 @@
 #include <thread>
 #include <vector>
 #include "engine/render/TexturePrefetch.h"
+#include "engine/render/PreviewJobs.h"
 #include "game/editor/PreviewSchedule.h"
 #include "game/editor/PreviewReadback.h"
 #include "game/editor/PreviewWorker.h"
@@ -279,6 +280,16 @@ int main() {
         int operator()() const { return 1; }
     } unavailable;
     auto rejected = preview::start(unavailable);
+    auto firstWorker = previewjobs::launch([] {});
+    auto failedWorker = previewjobs::launch(unavailable);
+    check(firstWorker.joinable() && !failedWorker.joinable(), "second prefetch worker failure preserves the first");
+    if (firstWorker.joinable()) firstWorker.join();
+    if (failedWorker.joinable()) failedWorker.join();
+    check(!previewjobs::tryRead([]() -> SDL_Surface* { throw std::bad_alloc(); }), "prefetch allocation failure returns no surface");
+    check(previewjobs::tryRead([]() -> std::string { throw std::runtime_error("folder unavailable"); }).empty(),
+          "a failed theme scan cannot validate a cached picture");
+    check(previewjobs::fits(4096, 6144, 24u << 20) && !previewjobs::fits(4096, 6145, 24u << 20) &&
+          !previewjobs::fits(static_cast<size_t>(-1), 2, 24u << 20), "decoded sheet cap checks pitch without overflow");
     check(!rejected.valid(), "failed worker launch stays out of the poll queue");
     auto decode = preview::start([]() -> SDL_Surface* { throw std::runtime_error("bad PNG"); });
     check(decode.valid() && !preview::finish(decode), "throwing decoder becomes a cache miss");

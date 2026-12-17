@@ -5,6 +5,7 @@
 #include <sstream>
 #include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Vfs.h"
+#include "engine/render/PreviewJobs.h"
 
 namespace mvr {
 
@@ -81,7 +82,10 @@ void PreviewHashes::start(std::vector<std::string> roots, std::vector<std::strin
 #ifdef __3DS__
     // No thread (small stacks; the walk is a lookup in the pak's index): want() makes a style's fingerprint at once.
 #else
-    thread_ = std::thread([this] { run(); });
+    thread_ = previewjobs::launch([this] {
+        try { run(); }
+        catch (...) { stop_ = true; }  // want() can still serve visible cards
+    });
 #endif
 }
 
@@ -92,21 +96,19 @@ void PreviewHashes::want(const std::string& style) {
         return !done_.count(style) && !dirs_.count(style);
     }();
     if (resolve) dirs = folders(roots_, style);  // main thread (a style that was not in start's list)
-#ifdef __3DS__
-    if (started_) {
+    if (started_ && (!thread_.joinable() || stop_)) {
         {
             std::lock_guard<std::mutex> lock(m_);
             if (done_.count(style)) return;
             if (!resolve) dirs = dirs_[style];
         }
-        std::string h = hashFolders(dirs);
+        std::string h = previewjobs::tryRead([&] { return hashFolders(dirs); });
         std::lock_guard<std::mutex> lock(m_);
         done_[style] = std::move(h);
         const auto it = std::find(todo_.begin(), todo_.end(), style);
         if (it != todo_.end()) todo_.erase(it);
         return;
     }
-#endif
     {
         std::lock_guard<std::mutex> lock(m_);
         if (done_.count(style)) return;
@@ -149,7 +151,7 @@ void PreviewHashes::run() {
             if (it == dirs_.end()) continue;  // (every queued style has its folders; never walk without them)
             dirs = it->second;
         }
-        std::string h = hashFolders(dirs, &stop_);
+        std::string h = previewjobs::tryRead([&] { return hashFolders(dirs, &stop_); });
         if (stop_) return;  // closing: the destructor's join does not wait for the rest of the walk
         std::lock_guard<std::mutex> lock(m_);
         done_[style] = std::move(h);
