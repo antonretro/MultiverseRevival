@@ -228,6 +228,14 @@ public:
     bool supported(const Collide& c, const std::vector<SolidBox>* boxes) const {
         return groundAt(c, boxes, x_, y_ + 0.5f, y_);
     }
+    // A-131 (reopened, installed Beta 6): feet INSIDE a crate box (an NPC placed one tile above the ground with a 3-tall crate
+    // over it: only its head shows above the crate). It is held there while the crate stands and falls once it is gone.
+    bool insideBox(const std::vector<SolidBox>* boxes) const {
+        if (!boxes) return false;
+        for (const SolidBox& b : *boxes)
+            if (x_ + kFallHalfWidth > b.l && x_ - kFallHalfWidth < b.r && y_ > b.t && y_ <= b.b) return true;
+        return false;
+    }
     // Once per tick in play. c(tx, ty) -> TileCollision; boxes: the crates' boxes (may be null). levelBottom: the stage's
     // bottom edge; one that falls 64 px past it (a pit) is gone, as the items (Item.h setLevelBottom): not moved or talked
     // to again (LevelViewer removes it).
@@ -243,10 +251,10 @@ public:
         }
         if (!fallChecked_) {  // the first tick: did it start on something?
             fallChecked_ = true;
-            canFall_ = supported(c, boxes);
+            canFall_ = supported(c, boxes) || insideBox(boxes);
         }
         if (!canFall_) return;
-        if (vy_ == 0.0f && supported(c, boxes)) return;  // standing: not moved at all
+        if (vy_ == 0.0f && (supported(c, boxes) || insideBox(boxes))) return;  // standing (or held in its crate): not moved
         vy_ = std::min(vy_ + gravity, kMaxFall);
         const float prevY = y_;
         const float ny = y_ + vy_;
