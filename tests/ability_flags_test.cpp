@@ -200,6 +200,12 @@ static void inGame(const std::vector<std::string>& dirs) {
 
         stage("ab_default", -1);
         CHECK(v.abilityFlags() == ability::defaultFlags(false), "SMB stage without the key: default flags, no wall jump bit");
+        // N-29: the HUD's WORLD shows a Title that is a world number; a name still shows 1-1 (#118).
+        CHECK(v.hudWorldName() == "1-1", "HUD WORLD: a named stage shows 1-1, got " + v.hudWorldName());
+        stage("6-2", -1);
+        CHECK(v.hudWorldName() == "6-2", "HUD WORLD: a stage titled 6-2 shows 6-2, got " + v.hudWorldName());
+        stage("6-2 [304]", -1);
+        CHECK(v.hudWorldName() == "1-1", "HUD WORLD: 6-2 [304] is not a world number -> 1-1");
 
         // Wall jump: a wall at tile x 12 (rows 6..12), Mario jumps right into it and keeps pressing.
         auto wallTest = [&](int flags) {

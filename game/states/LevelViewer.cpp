@@ -3685,7 +3685,8 @@ std::vector<std::string> LevelViewer::themeNames() const {
 SDL_Texture* LevelViewer::themedTexture(const std::string& prefix, const SpriteSheet* sheet) {
     auto it = themedImages_.find(prefix);
     if (it == themedImages_.end()) {
-        TextureCache::Found f = textures_->findThemed(prefix, theme_.suffixes(prefix), sheet ? sheet->image : prefix);
+        // One folder's picture (N-30): a sheet's frame table fits only the pictures of its own data folder.
+        TextureCache::Found f = textures_->findThemed(prefix, theme_.suffixes(prefix), sheet ? sheet->image : prefix, "", true);
         it = themedImages_.emplace(prefix, f).first;
     }
     return it->second.image.empty() ? nullptr : textures_->get(it->second.image);
@@ -4096,6 +4097,17 @@ std::string LevelViewer::hudWorldName() const {
     // #118 (Anthony, Beta 6): no stage names in the HUD ("WORLD Leve.." / "Pebb.." in every style). A run's stage shows its
     // place in the run (setHudWorldLabel), every other stage "1-1"; the name stays on the level-start card.
     if (!hudLabel_.empty() && !hudLabelFile_.empty() && currentFile() == hudLabelFile_) return hudLabel_;
+    // N-29 (TV box, "6-2" by Pixelcraftian showed WORLD 1-1): a Title that IS a world number ("6-2", "8-4") is shown; any other
+    // title (a name) still gets "1-1" (#118). Digits, one '-', digits, at most 5 characters (the slot).
+    const std::string& t = level_.title;
+    const size_t dash = t.find('-');
+    auto digits = [&](size_t from, size_t to) {
+        if (from >= to) return false;
+        for (size_t i = from; i < to; ++i)
+            if (!std::isdigit(static_cast<unsigned char>(t[i]))) return false;
+        return true;
+    };
+    if (t.size() <= 5 && dash != std::string::npos && digits(0, dash) && digits(dash + 1, t.size())) return t;
     return "1-1";
 }
 

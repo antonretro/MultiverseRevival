@@ -73,9 +73,13 @@ public:
     // for each folder group: <base><suffix> for every suffix in order, then <base>Overworld, then <plain> (the sheet's
     // own image, usually <base>). `sep` goes between base and suffix ("_" for E_<Name>_<Theme>). Returns the image name
     // found ("" if none). step (optional): 0.. = index into suffixes, -1 = Overworld, -2 = plain; tier = folder group.
+    // oneFolder (N-30): inside a folder group, the first FOLDER with any candidate wins (its <base><suffix>, else its
+    // <base>Overworld, else its <plain>), as in Demo 2.1 where there is one folder. For sheets drawn with a frame table
+    // (Enemy.sprite...): each data folder's table fits only its own pictures (the 2019 EnemySnow.png under Demo 2.1's
+    // Enemy.sprite drew Lakitu as a shell and Spinies as piranha heads). Tiles keep the default (any folder's suffix first).
     struct Found { std::string image; int step = -3; int tier = -1; };
     Found findThemed(const std::string& base, const std::vector<std::string>& suffixes, const std::string& plain,
-                     const std::string& sep = "") const;
+                     const std::string& sep = "", bool oneFolder = false) const;
 
     // HD textures (v7.8 "<name>@2x.png", drawn at 50% scale; official wiki). When on, get() also loads the @2x file
     // next to the one it found, and drawTexture() uses it while the world target is 2x.
@@ -84,7 +88,7 @@ public:
 
 private:
     Found findThemedUncached(const std::string& base, const std::vector<std::string>& suffixes, const std::string& plain,
-                             const std::string& sep) const;
+                             const std::string& sep, bool oneFolder) const;
     SDL_Renderer* renderer_;
     std::vector<std::string> dirs_;
     std::vector<std::vector<std::string>> tiers_;

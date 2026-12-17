@@ -613,8 +613,9 @@ bool TextureCache::exists(const std::string& name) const {
 }
 
 TextureCache::Found TextureCache::findThemed(const std::string& base, const std::vector<std::string>& suffixes,
-                                             const std::string& plain, const std::string& sep) const {
-    std::string key = base;
+                                             const std::string& plain, const std::string& sep, bool oneFolder) const {
+    std::string key = oneFolder ? "1" : "*";
+    key += base;
     key += '\x1f';
     for (const auto& s : suffixes) { key += s; key += '\x1e'; }
     key += '\x1f';
@@ -622,16 +623,27 @@ TextureCache::Found TextureCache::findThemed(const std::string& base, const std:
     key += '\x1f';
     key += sep;
     if (auto it = themed_.find(key); it != themed_.end()) return it->second;
-    return themed_[key] = findThemedUncached(base, suffixes, plain, sep);
+    return themed_[key] = findThemedUncached(base, suffixes, plain, sep, oneFolder);
 }
 
 TextureCache::Found TextureCache::findThemedUncached(const std::string& base, const std::vector<std::string>& suffixes,
-                                                     const std::string& plain, const std::string& sep) const {
+                                                     const std::string& plain, const std::string& sep, bool oneFolder) const {
     auto in = [](const std::vector<std::string>& dirs, const std::string& name) {
         for (const auto& dir : dirs)
             if (vfs::exists(std::filesystem::path(dir) / (name + ".png"))) return true;
         return false;
     };
+    if (oneFolder) {
+        for (size_t t = 0; t < tiers_.size(); ++t)
+            for (const auto& dir : tiers_[t]) {
+                const std::vector<std::string> one{dir};
+                for (size_t i = 0; i < suffixes.size(); ++i)
+                    if (!suffixes[i].empty() && in(one, base + sep + suffixes[i])) return {base + sep + suffixes[i], static_cast<int>(i), static_cast<int>(t)};
+                if (in(one, base + sep + "Overworld")) return {base + sep + "Overworld", -1, static_cast<int>(t)};
+                if (!plain.empty() && in(one, plain)) return {plain, -2, static_cast<int>(t)};
+            }
+        return {};
+    }
     for (size_t t = 0; t < tiers_.size(); ++t) {
         for (size_t i = 0; i < suffixes.size(); ++i)
             if (!suffixes[i].empty() && in(tiers_[t], base + sep + suffixes[i])) return {base + sep + suffixes[i], static_cast<int>(i), static_cast<int>(t)};
