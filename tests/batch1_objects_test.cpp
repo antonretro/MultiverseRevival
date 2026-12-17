@@ -333,6 +333,13 @@ static void cheepCheep() {
     cc1.tick(ground, 0.33f);
     CHECK(cc1.x() < startX, "Cheep Cheep swims horizontally");
     for (int type : {3013, 3014}) {
+        CheepCheep placed(900, 200, type);
+        CHECK(!placed.awaitingView(0, 0, 416, 240), "Generated leapers retain their own launch timing");
+        placed.markPlaced();
+        CHECK(placed.awaitingView(0, 0, 416, 240) && !placed.awaitingView(600, 0, 1016, 240),
+              "A placed leaper waits for the camera to reach its section");
+        placed.launch(800, 80, 10);
+        CHECK(!placed.awaitingView(0, 0, 416, 240), "A launched fish can retire outside the view");
         CheepCheep jumper(300, 344, type);
         jumper.setLevelBottom(240);
         jumper.tick(ground, 0.33f);

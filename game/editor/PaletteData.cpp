@@ -137,7 +137,7 @@ std::vector<PaletteTab>& paletteTabsMutable() {
                 {{{3024, "Thwomp", 132}}},
             }},
             {"Water squads", {
-                {{{3011, "Cheep Cheep", 123}, {3012, "Red Cheep Cheep", 124}}},
+                {{{3011, "Cheep Cheep", 123}, {3012, "Red Cheep Cheep", 124}, {3013, "Leaping Cheep Cheep", 123}, {3014, "Leaping Red Cheep Cheep", 124}}},
                 {{{3034, "Fish Bone", 125}}},
                 {{{3010, "Blooper", 122}}},
             }},
@@ -212,6 +212,7 @@ std::vector<PaletteTab>& paletteTabsMutable() {
                 {{{6063, "Pixel Art Wall", 200}}},
                 {{{6059, "Magnet", 194}}},
                 {{{6065, "Crate", 203}}},
+                {{{1014, "River", 29}}},
             }},
         }},
         {"Events", "Events", {
@@ -233,6 +234,7 @@ std::vector<PaletteTab>& paletteTabsMutable() {
             {"Environments", {
                 {{{6038, "Wind", 101}}},
                 {{{6039, "Rain", 102}}},
+                {{{6046, "Snow", 102}}},
             }},
             {"Camera / Stop points", {
                 {{{1011, "Camera Stop", 20}}},

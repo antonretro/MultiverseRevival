@@ -82,6 +82,7 @@ void LevelViewer::spawnBatch1() {
                 case 3013:
                 case 3014:
                     b1_.cheepCheeps.emplace_back(x, y, type);
+                    b1_.cheepCheeps.back().markPlaced();
                     b1_.cheepCheeps.back().setLevelBottom(bottom);
                     break;
                 case 3016:
@@ -537,6 +538,9 @@ void LevelViewer::updateBatch1() {
     for (CheepCheep& cc : b.cheepCheeps) {
         if (cc.gone() || (!cc.flyingType() && (cc.x() < nearL || cc.x() > nearR))) continue;
         if (cc.flyingType()) {
+            if (cc.awaitingView(static_cast<float>(camX_), static_cast<float>(camY_),
+                                static_cast<float>(camX_ + screenLayout().worldW),
+                                static_cast<float>(camY_ + screenLayout().worldH))) continue;
             cc.setLevelBottom(static_cast<float>(camY_ + screenLayout().worldH));
             if (cc.waitingToLeap()) {
                 if (objRand() % 16 == 0) {
@@ -647,8 +651,14 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
 
     // MapObject.sprite things: vines, checkpoint flags, signs.
     if (vinesOnly) {  // Vine: priority 14, below the main tile layer (15), so blocks and ground cover it
-        for (const VineLadder& v : b.vines)
-            for (int i = 0; i < v.length(); ++i) sprite("MapObject", v.frame(i), v.x(), v.rowY(i));
+        const auto& view = screenLayout();
+        for (const VineLadder& v : b.vines) {
+            if (v.right() < cx - T || v.left() > cx + view.worldW + T) continue;
+            // Keep a tile of overscan for sprite anchors and interpolation.
+            const int first = std::max(0, static_cast<int>(std::floor((cy - v.top()) / T)) - 1);
+            const int end = std::min(v.length(), static_cast<int>(std::ceil((cy + view.worldH - v.top()) / T)) + 1);
+            for (int i = first; i < end; ++i) sprite("MapObject", v.frame(i), v.x(), v.rowY(i));
+        }
         return;
     }
     // Each list in its Demo 2.1 band only (objBand_, LevelViewer.h): flags, signs, Thwomp / Podoboo (36) Low; enemies Enemy (59);

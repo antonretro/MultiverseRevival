@@ -30,6 +30,12 @@ public:
     bool swimming() const { return swimming_; }
     bool flyingType() const { return type_ == 3013 || type_ == 3014; }
     bool waitingToLeap() const { return flyingType() && !launched_ && !knocked_ && !gone_; }
+    // Direct placements wait for the camera. Generator spawns already chose a
+    // launch point, which may deliberately be below or beyond the view.
+    void markPlaced() { placed_ = true; }
+    bool awaitingView(float left, float top, float right, float bottom) const {
+        return placed_ && waitingToLeap() && (x_ < left || x_ > right || y_ < top || y_ > bottom + 104);
+    }
     void launch(float cameraCentre, unsigned offsetRoll, unsigned speedRoll);
     float vy() const { return vy_; }
     void knockAway(float fromX);
@@ -58,6 +64,7 @@ private:
     bool knocked_ = false;
     int knockAge_ = 0;
     bool gone_ = false;
+    bool placed_ = false;
 };
 
 }  // namespace mvr

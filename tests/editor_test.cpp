@@ -3717,6 +3717,21 @@ int main(int argc, char** argv) {
             saveAskShot(ed, r, dir);
             abilityCardsShot(ed, r, dir);
         }
+        viewer.newLevel("Restored palette");
+        viewer.addObject("MapObject", 1014, 64, 160);
+        viewer.addObject("Enemy", 3013, 144, 144);
+        viewer.addObject("Enemy", 3014, 192, 144);
+        viewer.addObject("EventObject", 6046, 240, 192);
+        const auto restoredPath = (saveDir / "Restored palette.mmr").string();
+        viewer.saveLevelAs(restoredPath);
+        const auto restored = loadLevel(restoredPath);
+        for (int type : {1014, 3013, 3014, 6046}) {
+            CHECK(paletteEntry(type) && objectStatus(type) == ObjectStatus::Done, "Restored object in the regular palette");
+            bool found = false;
+            for (const auto& obj : restored.objects)
+                if (obj.type == type && obj.group == (type == 1014 ? "MapObject" : type == 6046 ? "EventObject" : "Enemy")) found = true;
+            CHECK(found, "Restored object keeps its group and type through an MMR save");
+        }
     }
     fs::remove_all(saveDir);
     kit::shutdown();  // the kit's font textures go before the renderer (else: a crash at exit)

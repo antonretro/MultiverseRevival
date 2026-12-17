@@ -823,11 +823,19 @@ void LevelViewer::drawSnow(int cx, int cy) {
         SDL_UpdateTexture(flakeTex_, nullptr, px.data(), 32 * 4);
         SDL_SetTextureBlendMode(flakeTex_, SDL_BLENDMODE_BLEND);
     }
+    const auto& view = screenLayout();
+    int lastAlpha = -1;
     for (const Snow& s : snows_)
         for (const Snow::Flake& f : s.flakes()) {
+            // Keep simulating offscreen flakes. Their largest rounded sprite is 6px,
+            // so 8px covers rotation, fractional camera shift and pixel rounding.
+            if (f.x < cx - 8 || f.x > cx + view.worldW + 8 || f.y < cy - 8 || f.y > cy + view.worldH + 8) continue;
             const int size = std::max(1, static_cast<int>(std::lround(32 * f.scale)));
             SDL_Rect dst{worldScreenX(f.x - size / 2.0, cx), worldScreenY(f.y - size / 2.0, cy), size, size};
-            SDL_SetTextureAlphaMod(flakeTex_, static_cast<Uint8>(std::clamp(f.alpha, 0, 255)));
+            if (lastAlpha != f.alpha) {
+                SDL_SetTextureAlphaMod(flakeTex_, static_cast<Uint8>(std::clamp(f.alpha, 0, 255)));
+                lastAlpha = f.alpha;
+            }
             if (worldFree()) drawTextureEx(renderer_, flakeTex_, nullptr, &dst, f.rot, SDL_FLIP_NONE);  // free: shared shift
             else SDL_RenderCopyEx(renderer_, flakeTex_, nullptr, &dst, f.rot, nullptr, SDL_FLIP_NONE);
         }

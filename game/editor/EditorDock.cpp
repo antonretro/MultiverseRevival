@@ -390,6 +390,16 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
         return true;
     if (groupOfType(e.type) == ObjectGroup::Tile && e.type > 0 && viewer_.drawTile(static_cast<uint16_t>(e.type), x, y)) return true;
     const bool off = !placeable(e.type);
+    if (e.type == 6046 && !off) {
+        // The old palette has no snow cell. Draw a flake in the 16px picker.
+        fill(r_, {x + 1, y + 1, 14, 14}, 0x2878AA, 255);
+        fill(r_, {x + 7, y + 2, 2, 12}, 0xFFFFFF, 255);
+        for (int i = 0; i < 5; ++i) {
+            fill(r_, {x + 3 + 2*i, y + 3 + 2*i, 2, 2}, 0xFFFFFF, 255);
+            fill(r_, {x + 3 + 2*i, y + 11 - 2*i, 2, 2}, 0xFFFFFF, 255);
+        }
+        return true;
+    }
     if (e.type == 1027 && !off) {  // Solid: where the style's palette cell is blank, the icon is the tile the game draws
         paletteSheet();
         if (e.icon >= 0 && static_cast<size_t>(e.icon) < paletteSlotEmpty_.size() && paletteSlotEmpty_[static_cast<size_t>(e.icon)]) {

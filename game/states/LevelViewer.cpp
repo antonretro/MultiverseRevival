@@ -5896,7 +5896,11 @@ void LevelViewer::render(double alpha) {
     // decoration set (FUN_004930d0 @004930d0 [C]: 0x20-0x22, 0x36, 0x46-0x4f, 0x52, 0x53, 0x55, 0x57-0x5f, 0x62, 0x63, 0x65,
     // 0x67-0x6f) behind back pixel art and vines. Main tiles (ground, blocks) come after them.
     const bool solidsShown = !hideTiles_ && showSceneLayer(SceneLayer::Platforms);  // the Solid 1027 layer below draws
-    const bool drawVines = !hideObjects_ && showSceneLayer(SceneLayer::Objects) && !b1_.vines.empty();
+    const bool drawVines = !hideObjects_ && showSceneLayer(SceneLayer::Objects) &&
+        std::any_of(b1_.vines.begin(), b1_.vines.end(), [&](const VineLadder& v) {
+            return v.right() >= cx - T && v.left() <= cx + screenLayout().worldW + T &&
+                   v.y() >= cy - T && v.top() <= cy + screenLayout().worldH + T;
+        });
     enum class TilePass { Decorations, Guides, Platforms, Main };
     bool guidesVisible = false;
     auto tilePass = [&](TilePass pass) {
@@ -5915,6 +5919,7 @@ void LevelViewer::render(double alpha) {
             for (int tx = cx / T; tx <= (cx + screenLayout().worldW) / T; ++tx) {
                 if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
                 const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
+                if (id == 0) continue;  // empty cells never need layer, solid-cover or art checks
                 // Demo 2.1 draws vertical guide lines at 23, before vines (32). Tower and Fall
                 // has both in the same column. A line still uses its original tile and collision.
                 if (id == 145) {
@@ -5933,7 +5938,6 @@ void LevelViewer::render(double alpha) {
                 if (id != 0 && (CustomBlocks::isCustom(id) || !custom_.overrides.empty()) &&
                     drawTilePicture(id, tx * T - cx, ty * T - cy + bumpOffset(tx, ty)))
                     continue;
-                if (id == 0) continue;
                 // No picture in this sheet (past its end, like the Marimba Block 256 in a 16-row sheet, or a blank note-block
                 // cell): the fallback chain's (fallbackTile). Anthony: the NSMBU Marimba Block was invisible, so a hit showed nothing.
                 if (id >= maxId || (noteKind(static_cast<uint16_t>(id)) != NoteKind::None && !textures_->tileHasArt(theme_.tileImage, id))) {

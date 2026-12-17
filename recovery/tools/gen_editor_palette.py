@@ -46,7 +46,10 @@ seen = set()
 # Palette entries that are ours (not in MarioMapEditor's palette), appended to their panel. Pumpkin Head 9500 was added
 # by hand to the generated file once (ff20047) and dropped by the next regeneration: keep such entries here.
 EXTRA = {
-    "Helmets": [{"type": 9500, "name": "Pumpkin Head", "icon": 173}],
+    "Helmets": [{"type": 9500, "name": "Pumpkin Head", "icon": 173},
+                {"type": 9501, "name": "Santa Hat", "icon": 173}],
+    "Environments": [{"type": 6046, "name": "Snow", "icon": 102}],
+    "Decorations & etc": [{"type": 1014, "name": "River", "icon": 29}],
 }
 
 def split_button(button):
@@ -56,6 +59,9 @@ def split_button(button):
             continue
         groups.setdefault(group_key(v["type"]), []).append(v)
     for g in groups.values():
+        if any(v["type"] == 3011 for v in g):
+            g.extend([{"type": 3013, "name": "Leaping Cheep Cheep", "icon": 123},
+                      {"type": 3014, "name": "Leaping Red Cheep Cheep", "icon": 124}])
         seen.update(v["type"] for v in g)
     return list(groups.values())
 out = [
