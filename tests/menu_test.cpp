@@ -836,15 +836,12 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.uiAccent == 1 && o.config.toJson().find("\"UiAccent\"") != std::string::npos, "UiAccent is saved and loaded");
         }
-        o.update(press(&UiInput::down));  // Menu look (Modern / Classic)
-        CHECK(o.focusItem() == OptionsScreen::kMenuLook && !o.config.classicMenus, "Menu look is Modern by default");
-        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.classicMenus, "Right picks Classic");
-        {
+        {  // GH-55: no Menu look row (Classic is editor-only); a saved "Classic" is not read back, so game menus stay Modern
             GameConfig back;
-            back.fromJson(o.config.toJson());
-            CHECK(back.classicMenus && o.config.toJson().find("\"MenuLook\": \"Classic\"") != std::string::npos, "MenuLook is saved and loaded");
+            back.fromJson(R"({"MenuLook": "Classic"})");
+            CHECK(!back.classicMenus, "GH-55: a saved MenuLook Classic is ignored (game menus are always Modern)");
         }
-        o.update(press(&UiInput::down));  // Logo (Auto / Revival / Classic / Christmas / Halloween / New Year / Easter)
+        o.update(press(&UiInput::down));  // Logo (Menu look's row is gone, GH-55) (Auto / Revival / Classic / Christmas / Halloween / New Year / Easter)
         CHECK(o.focusItem() == OptionsScreen::kLogo && OptionsScreen::kind(OptionsScreen::kLogo) == OptionsScreen::Kind::Choice &&
                   o.label(OptionsScreen::kLogo) == "Logo" && o.config.logo == "Auto" && o.valueText(OptionsScreen::kLogo) == "Auto" &&
                   !o.changed(OptionsScreen::kLogo),

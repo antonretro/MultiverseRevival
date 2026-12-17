@@ -80,7 +80,8 @@ const std::vector<RowDef>& rowDefs() {
         {O::kHudStyle, O::kTabVideo, "LOOK"},
         {O::kRunMeter, O::kTabVideo, "LOOK"},
         {O::kAccent, O::kTabVideo, "LOOK"},
-        {O::kMenuLook, O::kTabVideo, "LOOK"},
+        // GH-55 (Anthony, Dec 16: "classic should just be the editor"): no Menu look row; game menus are always Modern and
+        // Classic is the editor's own look (its Preferences).
         {O::kLogo, O::kTabVideo, "LOOK"},
         {O::kShortStyleNames, O::kTabVideo, "LOOK"},
         {O::kClassicPause, O::kTabVideo, "LOOK"},
