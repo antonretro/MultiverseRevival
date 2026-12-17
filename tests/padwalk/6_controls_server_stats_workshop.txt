@@ -22,6 +22,7 @@ press Right
 press Right
 press Right
 press Right
+press Right
 press A
 until Options 200
 wait 30

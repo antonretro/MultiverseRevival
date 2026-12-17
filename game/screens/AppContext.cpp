@@ -977,7 +977,9 @@ void AppContext::applyWindow() {
     // Options > Display > VSync: on = the screen paces frames; off = a frame limiter at the Frame rate (applied live,
     // SDL_RenderSetVSync). 3DS / Wii U keep their VSync.
     loop.setOneFramePerTick(config.frameRate == mvr::GameConfig::Fps60);
-    loop.setLockstep(!args.recordFile.empty());  // --record: one tick per video frame
+    // A scripted press and release must never share an event poll. During a slow
+    // software-rendered frame several simulation ticks could otherwise consume both.
+    loop.setLockstep(!args.recordFile.empty() || padScript.active());
 #if !defined(__3DS__) && !defined(__WIIU__) && !defined(__WII__)
     const bool vsyncOn = config.vsync && window.setVSync(true);
     if (!config.vsync) window.setVSync(false);

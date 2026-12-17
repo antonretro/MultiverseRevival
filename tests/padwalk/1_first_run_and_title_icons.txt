@@ -36,6 +36,14 @@ wait 30
 press Up
 press Right
 press A
+until ThemePacks 120
+press B
+until Title 120
+wait 30
+
+press Up
+press Right
+press A
 until Gallery 120
 press Right
 press Down

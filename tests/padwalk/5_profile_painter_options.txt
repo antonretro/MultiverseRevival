@@ -24,10 +24,11 @@ press A
 until PickIcon 120
 wait 30
 shot pickicon
-press Up
+# Single-tick edges must survive slow frames in the software renderer.
+press Up 1
 wait 20
 shot pickicon_paint
-press A
+press A 1
 until Avatar 120
 wait 30
 shot painter
@@ -37,7 +38,7 @@ press Right
 hold A 30
 wait 10
 shot painted
-press Start
+press Start 1
 wait 60
 expect PickIcon
 shot after_paint
@@ -58,6 +59,7 @@ press Left
 press Left
 press Left
 press Left
+press Right
 press Right
 press Right
 press Right
