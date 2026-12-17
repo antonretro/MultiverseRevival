@@ -5,8 +5,10 @@
 #include <SDL_image.h>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
+#include "engine/platform/Teardown.h"
 #include "game/levels/Tutorial.h"
 #include "game/states/LevelViewer.h"
 
@@ -31,11 +33,28 @@ int main(int argc, char** argv) {
     if (failures) return 1;
 
     std::vector<std::string> dirs(argv + 2, argv + argc);
-    SDL_Init(SDL_INIT_VIDEO);
-    IMG_Init(IMG_INIT_PNG);
-    SDL_Window* win = SDL_CreateWindow("tutorial test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
-    SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
-    LevelViewer v(r, dirs);
+    if (SDL_Init(SDL_INIT_VIDEO) != 0 || !(IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG)) {
+        std::fprintf(stderr, "FAIL tutorial initialization: %s\n", SDL_GetError());
+        return 1;
+    }
+    struct Cleanup {
+        ~Cleanup() { IMG_Quit(); SDL_Quit(); }
+    } cleanup;
+    // The viewer owns textures. Destroy it before SDL destroys the renderer and its textures.
+    std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> win(
+        SDL_CreateWindow("tutorial test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
+    const auto closeRenderer = [](SDL_Renderer* r) {
+        shutdownBeforeRenderer();
+        SDL_DestroyRenderer(r);
+    };
+    std::unique_ptr<SDL_Renderer, decltype(closeRenderer)> renderer(
+        win ? SDL_CreateRenderer(win.get(), -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE) : nullptr,
+        closeRenderer);
+    if (!renderer) {
+        std::fprintf(stderr, "FAIL tutorial renderer setup: %s\n", SDL_GetError());
+        return 1;
+    }
+    LevelViewer v(renderer.get(), dirs);
     const size_t idx = v.addLevelFile(levelPath);
     v.newGame();
     v.setStopAtGoal(true);
@@ -74,8 +93,6 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < tracker.seen().size(); ++i)
         check(tracker.seen()[i] == static_cast<int>(i), "tips show in order");
 
-    SDL_DestroyRenderer(r);
-    SDL_DestroyWindow(win);
     std::printf(failures ? "tutorial tests: %d FAILED\n" : "tutorial tests passed\n", failures);
     return failures ? 1 : 0;
 }
