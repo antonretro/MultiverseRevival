@@ -14,6 +14,19 @@ import draw_compare as dc
 
 
 class EmbeddedPictures(unittest.TestCase):
+    def test_missing_draw_outside_view_is_still_a_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            png = Path(temp) / "tile.png"
+            Image.new("RGBA", (16, 16), (20, 40, 60, 255)).save(png)
+            tile = dict(pri=33, sprite="s", frame=0, x=32, flip=0,
+                        color=0xffffffff, src=[0, 0, 16, 16], anchor=[0, 0], scale=[1, 1])
+            orig = dict(cam=[0.5, 256, 416.5, 496], sprites={"s": {"png": str(png)}},
+                        draws=[dict(tile, y=48), dict(tile, y=47)])
+            diffs = dc.compare(orig, {"cam": [0.5, 64], "draws": []})
+            self.assertEqual([d["cat"] for d in diffs], ["camera", "missing", "missing"])
+            self.assertTrue(diffs[1]["outside_revival_view"])
+            self.assertNotIn("outside_revival_view", diffs[2])  # one pixel still visible
+
     def test_flip_anchors_and_vertical_mismatch(self):
         with tempfile.TemporaryDirectory() as temp:
             png = Path(temp) / "test.png"

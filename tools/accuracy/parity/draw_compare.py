@@ -172,6 +172,8 @@ def compare(o, r):
     diffs = []
     cam = o.get("cam") or [0, 0, 416, 240]
     rc = r.get("cam") or [0, 0]
+    # The dump records only the Revival origin. Both runs use the same view size.
+    revival_view = (rc[0], rc[1], rc[0] + (cam[2] - cam[0]), rc[1] + (cam[3] - cam[1]))
     if abs(cam[0] - rc[0]) > 0.5 or abs(cam[1] - rc[1]) > 0.5:
         diffs.append({"cat": "camera", "what": f"orig {cam[0]:.1f},{cam[1]:.1f} ours {rc[0]:.1f},{rc[1]:.1f}"})
     original = orig_items(o)
@@ -234,8 +236,13 @@ def compare(o, r):
             diffs.append({"cat": "flip", "what": a["what"], "at": [round(a["rect"][0]), round(a["rect"][1])]})
     for a in O:
         if not a.get("_m"):
-            diffs.append({"cat": "missing", "what": a["what"], "png": a["png"], "pri": a["pri"],
-                          "at": [round(a["rect"][0]), round(a["rect"][1])]})
+            missing = {"cat": "missing", "what": a["what"], "png": a["png"], "pri": a["pri"],
+                       "at": [round(a["rect"][0]), round(a["rect"][1])]}
+            # Keep the failure. A wholly offscreen reference needs another capture
+            # with aligned cameras before we can diagnose an absent sprite.
+            if not in_view(a["rect"], revival_view):
+                missing["outside_revival_view"] = True
+            diffs.append(missing)
     for ri, b in enumerate(R):
         if not used[ri]:
             diffs.append({"cat": "extra", "what": b["what"], "png": b["png"],
