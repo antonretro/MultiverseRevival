@@ -3208,10 +3208,34 @@ const SpriteSheet* LevelViewer::objectSheet(const std::string& name) {
     auto it = objectSheets_.find(name);
     if (it != objectSheets_.end()) return it->second.frames.empty() ? nullptr : &it->second;
     SpriteSheet sheet;
+    std::string primaryDir;
     for (const auto& dir : spriteDirs_) {
         if (!vfs::exists(fs::path(dir) / (name + ".sprite"))) continue;
         try { sheet = loadSprite(dir, name); } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", name.c_str(), ex.what()); }
+        primaryDir = dir;
         break;
+    }
+    // Sheet pairing (N-30 follow-up, coordinator: "real art with matching frames is the rule"): a themed sheet's picture
+    // (the old any-folder pick: SMO's ItemCapKingdom, SML2's EnemySpace only in the v7.8 / 2019 copies) is drawn with the
+    // frame table of ITS OWN folder, when that table has every animation of the first one (so no object loses its look).
+    pairedDir_.erase(name);
+    static const char* const kThemed[] = {"Enemy", "Item", "MapObject", "Effect", "Hud", "Helmet", "Vehicle"};
+    if (textures_ && !sheet.frames.empty() &&
+        std::any_of(std::begin(kThemed), std::end(kThemed), [&](const char* k) { return name == k; })) {
+        const TextureCache::Found pick = textures_->findThemed(name, theme_.suffixes(name), sheet.image);
+        const std::string dir = pick.image.empty() ? std::string() : textures_->dirOf(pick.image);
+        if (!dir.empty() && dir != primaryDir && vfs::exists(fs::path(dir) / (name + ".sprite"))) {
+            try {
+                SpriteSheet own = loadSprite(dir, name);
+                // Also at least as many frames: a few draws pick frames by number (flag pole 0-2, platform ends).
+                const bool covers = own.frames.size() >= sheet.frames.size() && std::all_of(sheet.animations.begin(), sheet.animations.end(),
+                                                                       [&](const auto& a) { return own.animations.count(a.first) > 0; });
+                if (covers) {
+                    sheet = std::move(own);
+                    pairedDir_[name] = dir;
+                }
+            } catch (const std::exception& ex) { SDL_Log("%s.sprite (%s): %s", name.c_str(), dir.c_str(), ex.what()); }
+        }
     }
     auto& slot = objectSheets_[name] = std::move(sheet);
     return slot.frames.empty() ? nullptr : &slot;
@@ -3689,8 +3713,10 @@ SDL_Texture* LevelViewer::themedTexture(const std::string& prefix, const SpriteS
         // N-30: a folder whose own <prefix>.sprite puts any frame of the table in use (`sheet`) somewhere else is left out:
         // its pictures follow another layout. Same rects (a style's v7.25 / v7.8 / 2019 copies, other file format) still fit.
         std::string usedDir;
-        for (const auto& dir : spriteDirs_)
-            if (vfs::exists(fs::path(dir) / (prefix + ".sprite"))) { usedDir = dir; break; }
+        if (auto p = pairedDir_.find(prefix); p != pairedDir_.end()) usedDir = p->second;  // sheet pairing: the picture's own table
+        else
+            for (const auto& dir : spriteDirs_)
+                if (vfs::exists(fs::path(dir) / (prefix + ".sprite"))) { usedDir = dir; break; }
         TextureCache::DirCheck fits;
         if (sheet && !usedDir.empty())
             fits = [this, prefix, sheet, usedDir](const std::string& dir) {
@@ -3744,7 +3770,9 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
         const SpriteSheet* sheet = objectSheet(p);
         if (!sheet) { r.sheets.push_back({p, {}, false}); continue; }
         themedTexture(p, sheet);
-        r.sheets.push_back({p, themedImages_[p], true, textures_->findThemed(p, theme_.suffixes(p), sheet->image)});
+        const auto pd = pairedDir_.find(p);
+        r.sheets.push_back({p, themedImages_[p], true, textures_->findThemed(p, theme_.suffixes(p), sheet->image),
+                            pd == pairedDir_.end() ? std::string() : pd->second});
     }
     r.hdTextures = textures_->hdCount();
     return r;

@@ -888,6 +888,12 @@ bool TextureCache::tileHasArt(const std::string& name, int tileId) {
     return it != exists_.end() && it->second;
 }
 
+std::string TextureCache::dirOf(const std::string& name) const {
+    for (const auto& dir : dirsFor(name))
+        if (vfs::exists(std::filesystem::path(dir) / (name + ".png"))) return dir;
+    return {};
+}
+
 SDL_Texture* TextureCache::get(const std::string& name) {
     if (auto it = cache_.find(name); it != cache_.end()) return it->second;
     static const bool timing = std::getenv("MVR_TIMING") != nullptr;  // log what a first use costs (decode + upload)

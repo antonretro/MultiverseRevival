@@ -46,6 +46,8 @@ public:
     void setSearchTiers(std::vector<std::vector<std::string>> tiers);
     // name without extension, e.g. "TileOverworld". Returns nullptr if not found.
     SDL_Texture* get(const std::string& name);
+    // The folder get(name) loads "<name>.png" from ("" if none): the first of dirsFor(name) that has it (sheet pairing).
+    std::string dirOf(const std::string& name) const;
     SDL_Texture* pipeTint(const std::string& name, int color);
     bool tileHasArt(const std::string& name, int tileId);
     // True when these tiles of the sheet hold no colour at all (a Game Boy style's pipe: it is never recoloured).

@@ -170,6 +170,7 @@ int main(int argc, char** argv) {
             for (const auto& sh : rep.sheets) {
                 sheets[sh.prefix] = {{"image", sh.found.image}, {"how", stepName(sh.found.step)}, {"tier", sh.found.tier}};
                 if (sh.anyFolder.image != sh.found.image) sheets[sh.prefix]["before"] = sh.anyFolder.image;  // N-30: changed
+                if (!sh.pairedDir.empty()) sheets[sh.prefix]["paired"] = sh.pairedDir;  // drawn with its own folder's frames
                 if ((!sh.sheetLoaded || sh.found.image.empty()) && sh.prefix != "Hud" && sh.prefix != "Helmet")
                     flags.push_back("missing " + sh.prefix + " sheet");
             }
