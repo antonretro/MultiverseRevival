@@ -306,10 +306,16 @@ int main(int argc, char** argv) {
             hub.loadMetaNow();
             std::string requested, started;
             bool cached = false;
-            hub.setPackHooks([&](const std::string& style) -> std::optional<LevelsHub::PackOffer> {
-                requested = style;
-                return LevelsHub::PackOffer{cached ? "TestPack" : LevelsHub::kCheckCatalog, "Test style", "", false, {}};
-            }, [&](const std::string& id) { started = id; return true; });
+            hub.setPackHooks([&](const std::vector<std::string>& styles) -> std::optional<LevelsHub::PackOffer> {
+                requested = styles.at(0);
+                LevelsHub::PackOffer offer{cached ? "TestPack" : LevelsHub::kCheckCatalog, "Test style", "", false};
+                if (cached) offer.ids = {"TestPack", "SubPack"};
+                return offer;
+            }, [&](const std::vector<std::string>& ids) {
+                started = ids.empty() ? LevelsHub::kCheckCatalog : ids.at(0);
+                if (cached) CHECK(ids == (std::vector<std::string>{"TestPack", "SubPack"}), "One confirmation downloads all offered styles");
+                return true;
+            });
             hub.update(press(&UiInput::confirm));
             hub.runAction("Play");
             CHECK(hub.popupOpen() && !requested.empty() && started.empty(), "Local play asks about the missing style before starting any transfer");
@@ -371,15 +377,15 @@ int main(int argc, char** argv) {
         CHECK(hub.shownCount() == 2 && !hub.themesButtonShown(), "TV box test: missing-style stages are listed and the switch is gone");
         {  // TV box test: Play on a missing-style stage offers ONE "Download <Title> (size) and play" button
             std::string started;
-            hub.setPackHooks([](const std::string& style) -> std::optional<LevelsHub::PackOffer> {
-                                 if (style != "SMB3") return std::nullopt;
-                                 return LevelsHub::PackOffer{"SuperMarioBros3", "Super Mario Bros. 3", "12.0 MB", false};
+            hub.setPackHooks([](const std::vector<std::string>& styles) -> std::optional<LevelsHub::PackOffer> {
+                                 if (styles.at(0) != "SMB3") return std::nullopt;
+                                 return LevelsHub::PackOffer{"SuperMarioBros3", "Super Mario Bros. 3", "12.0 MB", false, {"SuperMarioBros3"}};
                              },
-                             [&](const std::string& id) { started = id; return true; });
+                             [&](const std::vector<std::string>& ids) { started = ids.at(0); return true; });
             hub.setFocusRow(0);
             hub.update(press(&UiInput::confirm));
             hub.runAction("Play");
-            const LevelsHub::PackOffer offer{"SuperMarioBros3", "Super Mario Bros. 3", "26.5 MB", false, {"Super Mario Bros. 3", "Mario Core"}};
+            const LevelsHub::PackOffer offer{"SuperMarioBros3", "Super Mario Bros. 3", "26.5 MB", false, {"SuperMarioBros3"}, {"Super Mario Bros. 3", "Mario Core"}};
             const std::string dl = LevelsHub::downloadLabel(offer);
             CHECK(hub.popupOpen() && dl == "Download and play", "The extra-content question offers Download and play");
             CHECK(LevelsHub::offerLine(offer) == "Super Mario Bros. 3 + Mario Core \xC2\xB7 26.5 MB", "It names every pack and the real total");

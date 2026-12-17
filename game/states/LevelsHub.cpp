@@ -914,7 +914,17 @@ bool LevelsHub::askIfMissingTheme(const std::string& playLabel) {
     // TV box test (Anthony: "No one can get any levels then"): a style the signed pack list offers gets ONE button that
     // downloads the pack (and what it needs, e.g. Mario Core) and then plays the stage (packDone).
     if (packOffer_) {
-        if (const std::optional<PackOffer> o = packOffer_(name)) {
+        std::vector<std::string> styles{name};
+        if (tab_ != Tab::Online) {
+            const int at = indexOfRow(focus_);
+            if (at >= 0 && static_cast<size_t>(at) < shown_.size()) {
+                const auto& level = list()[shown_[at]];
+                for (const auto& sub : level.subStyles)
+                    if (!sub.empty() && std::find(styles.begin(), styles.end(), sub) == styles.end() && styleMissing(sub))
+                        styles.push_back(sub);
+            }
+        }
+        if (const std::optional<PackOffer> o = packOffer_(styles)) {
             offer_ = *o;
             popTitle_ = kNeedsContentTitle;
             uploadMsg_ = o->restart ? o->title + " is installed. Restart the game to use it." : offerLine(*o);
@@ -1736,7 +1746,7 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     }
     if (!offer_.packId.empty() && label == downloadLabel(offer_)) {  // "Download <Style> (xx MB) and play"
         closePopup();
-        if (!packStart_ || !packStart_(offer_.packId)) {
+        if (!packStart_ || !packStart_(offer_.ids)) {
             showToast("Another download is running. Try again when it is done.");
             return Action::None;
         }

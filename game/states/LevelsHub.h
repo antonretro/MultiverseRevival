@@ -188,6 +188,7 @@ public:
     struct PackOffer {
         std::string packId, title, size;  // size: the whole download (the pack and what it requires that is missing)
         bool restart = false;  // installed this run, but only the next start can use it
+        std::vector<std::string> ids;  // all requested root packs, dependencies resolved by PackFetch
         std::vector<std::string> names;  // every pack the download brings, short names ("Super Mario Bros. 3", "Mario Core")
     };
     static constexpr const char* kNeedsContentTitle = "This level needs extra content";
@@ -195,7 +196,7 @@ public:
     static constexpr const char* kCheckCatalog = ":check-catalog";
     static constexpr const char* kNeedsContentBadge = "Needs extra content";
     static std::string offerLine(const PackOffer& o);
-    void setPackHooks(std::function<std::optional<PackOffer>(const std::string& style)> offer, std::function<bool(const std::string& packId)> start) {
+    void setPackHooks(std::function<std::optional<PackOffer>(const std::vector<std::string>& styles)> offer, std::function<bool(const std::vector<std::string>& ids)> start) {
         packOffer_ = std::move(offer);
         packStart_ = std::move(start);
     }
@@ -402,8 +403,8 @@ private:
     bool askIfBroken(const std::string& playLabel);  // a Broken row: opens the question and returns true
     bool showMissing_ = true;  // stages that need a missing style are listed (never hidden by default; tests may turn it off)
     std::function<void(bool)> onShowMissing_;
-    std::function<std::optional<PackOffer>(const std::string&)> packOffer_;
-    std::function<bool(const std::string&)> packStart_;
+    std::function<std::optional<PackOffer>(const std::vector<std::string>&)> packOffer_;
+    std::function<bool(const std::vector<std::string>&)> packStart_;
     PackOffer offer_;  // the open missing-style question's pack (packId "" = the old question)
     struct PackWait {  // a "Download ... and play" in flight: what to play when it is done
         std::string packId, title, playLabel, actionPath;

@@ -13,6 +13,7 @@
 #include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
+#include "game/packs/LevelNeeds.h"
 #include "engine/platform/FileDialog.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
@@ -3449,6 +3450,41 @@ int main(int argc, char** argv) {
     std::vector<std::string> dirs(argv + 1, argv + argc);
     const fs::path saveDir = fs::temp_directory_path() / "mvr_editor_test";
     fs::remove_all(saveDir);
+    {   // #24: opening a level detaches its areas from level().raw before the pack prompt runs.
+        fs::create_directories(saveDir);
+        LevelViewer tv(r, dirs, true);
+        tv.openStyleSample("SMB", "Overworld");
+        auto doc = tv.documentForSave();
+        using J = nlohmann::json;
+        doc["GameTheme"] = "UnlistedMain24";
+        doc["SubStage"] = J::array({
+            J{{"Name","Sub1"},{"GameTheme","StyleA24"},{"Item",J::array({J{{"Type",2802}},J{{"Type",2803}}})}},
+            J{{"Name","Sub2"},{"GameTheme","StyleB24"}},
+            J{{"Name","Sub3"},{"GameTheme","StyleA24"}},
+            J{{"Name","Sub4"},{"GameTheme","StyleC24"}}
+        });
+        const auto file = saveDir / "MultiStyle.sfmb_map";
+        const auto bytes = encodeBJson(doc);
+        std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        CHECK(tv.openLevel(tv.addLevelFile(file.string())) && !tv.level().raw.contains("SubStage") &&
+              tv.subStagesView().size() == 4, "Pack prompt: real load detaches four areas");
+        packs::PackList list;
+        auto offer = [&](std::string id, std::string kind, std::vector<std::string> styles) {
+            packs::ListEntry e;
+            e.id = id; e.kind = kind; e.styles = styles;
+            list.packs.push_back(e);
+        };
+        offer("FirstPack", "style", {"StyleA24","StyleC24"});
+        offer("SecondPack", "style", {"StyleB24"});
+        offer("Costume001", "costume", {});
+        const auto needs = packs::levelNeeds(tv, {}, &list);
+        CHECK(needs.styles.size() == 3 && needs.unavailable == std::vector<std::string>{"UnlistedMain24"},
+              "Pack prompt: an unavailable main style does not hide downloadable subareas");
+        CHECK(needs.ids == (std::vector<std::string>{"FirstPack","SecondPack","Costume001"}),
+              "Pack prompt: one request per pack, including optional subarea costumes available on the server");
+        const auto offline = packs::levelNeeds(tv, {}, nullptr);
+        CHECK(offline.unavailable.size() == 4 && offline.styles.empty(), "Pack prompt: offline styles are not advertised as downloads");
+    }
     // b6-styledupe: a level saved with a merged pack's name ("SMB3 DEMO2") plays with the name it will be saved with. Unchanged:
     // the pack's; after a theme change (documentForSave then writes the entry's name): the entry's. Never one without the other.
     {
