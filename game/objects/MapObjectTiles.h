@@ -43,11 +43,12 @@ constexpr int kWallTop = 113, kWallBody = 114, kWaterTop = 85, kWaterBody = 101;
 constexpr int kWallRows = 13;
 
 // Cells of a Wall at tile (x, y), `width` wide.
-inline std::vector<MapCell> wallCells(int x, int y, int width) {
+inline std::vector<MapCell> wallCells(int x, int y, int width, int height = kWallRows, bool bodyOnly = false) {
     std::vector<MapCell> v;
     if (width < 1) width = 1;
-    for (int dy = 0; dy < kWallRows; ++dy)
-        for (int dx = 0; dx < width; ++dx) v.push_back({x + dx, y + dy, dy == 0 ? kWallTop : kWallBody, false});
+    if (height <= 0) height = kWallRows;
+    for (int dy = 0; dy < height; ++dy)
+        for (int dx = 0; dx < width; ++dx) v.push_back({x + dx, y + dy, dy == 0 && !bodyOnly ? kWallTop : kWallBody, false});
     return v;
 }
 

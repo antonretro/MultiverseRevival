@@ -359,6 +359,11 @@ static void mapTiles() {
     bool anySolid = false;
     for (const MapCell& c : wall) { top += c.tile == 113; body += c.tile == 114; anySolid = anySolid || c.solid; }
     CHECK(wall.size() == 26 && top == 2 && body == 24 && !anySolid, "Wall: Width x 13, a castle-head row (113) over castle bricks (114), passable scenery");
+    const auto shortWall = wallCells(10, 10, 3, 2);
+    CHECK(shortWall.size() == 6 && shortWall[2].tile == 113 && shortWall.back().tile == 114 &&
+          shortWall.back().tx == 12 && shortWall.back().ty == 11, "Skewer Sanctum wall ends at row 11");
+    const auto fill = wallCells(0, 0, 1, 1, true);
+    CHECK(fill.size() == 1 && fill.front().tile == 114 && !fill.front().solid, "Body-only wall has no head");
     std::vector<MapCell> cells;
     const WaterRect z = waterCells(4, 5, tileAt, cells);
     int tops = 0, bodies = 0;

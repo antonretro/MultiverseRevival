@@ -36,8 +36,9 @@ std::vector<PlatformCell> LevelViewer::platformCellsOf(const nlohmann::json& o, 
     if (type == 1021) cells = semiSolidCells(x, y, num("Width", 3), num("Height", 0), num("SubType", kSemiDefaultSubType), o.value("IsBodyPartOnly", false), stageH, tileAt);
     else if (type == 1016) cells = riverBridgeCells(x, y, num("Width", -1), tileAt);
     else if (type == 1027) cells = solidCells(x, y, num("Width", 3), num("Height", 3), num("SubType", 0), tileAt);
-    else if (type == 1019) cells = mushroomIslandCells(x, y, num("Width", 3), num("SubType", 0), stageH, tileAt, num("Height", 0));
-    else if (type == 1013) cells = islandCells(x, y, num("Width", 3), stageH, tileAt, num("Height", 0));
+    else if (type == 1019) cells = mushroomIslandCells(x, y, num("Width", 3), num("SubType", 0), stageH, tileAt,
+                                                       num("Height", 0), o.value("IsBodyPartOnly", false));
+    else if (type == 1013) cells = islandCells(x, y, num("Width", 3), stageH, tileAt, num("Height", 0), o.value("IsBodyPartOnly", false));
     return cells;
 }
 

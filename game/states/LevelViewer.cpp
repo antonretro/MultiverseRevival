@@ -2936,11 +2936,8 @@ void LevelViewer::drawFlagpole(int cx, int cy) {
     const SpriteFrame& pole = sheet->frames[0];
     for (int y = baseY; y > topY; y -= std::max(1, pole.h)) blit(0, px, y);
     blit(1, px, topY);
-    // Flag hangs off the left of the pole, starting just below the ball, and slides down with Mario.
-    const SpriteFrame& flag = sheet->frames[2];
-    SDL_Rect src{flag.x, flag.y, flag.w, flag.h};
-    SDL_Rect dst{px - flag.w - cx, topY + 4 + static_cast<int>(flagDrop_) - cy, flag.w, flag.h};
-    drawTexture(renderer_, tex, &src, &dst);
+    // Classic CommonExit queues the flag one cell below the ball, using the sheet's anchor.
+    blit(2, px, topY + T + static_cast<int>(flagDrop_));
     // Editor indicator when PlayerCanJumpOver == false: red X barrier above the flagpole top (matches MarioMapEditor).
     if (!playing_ && !flagCanJumpOver_) {
         SDL_SetRenderDrawColor(renderer_, 230, 45, 25, 255);

@@ -103,6 +103,14 @@ static void mushroomIsland() {
           "Mushroom Island: odd width stem at middle col (x+w/2), top 0x36, body 0x46");
     CHECK(cellAt(v3, 3, 5)->coll == PlatformCell::Coll::None, "Mushroom Island: stem is decoration");
     CHECK(cellAt(v3, 3, 10) == nullptr, "Mushroom Island: stops above ground");
+    const auto stem = mushroomIslandCells(11, 6, 3, 0, 20, tileAt, 4, true);
+    CHECK(stem.size() == 4 && stem.front().tx == 12 && stem.front().ty == 6 && stem.front().tile == 0x36 &&
+          stem.back().ty == 9 && stem.back().tile == 0x46, "IceBrosCave stem starts at Y and respects Height");
+    for (const auto& c : stem) CHECK(c.coll == PlatformCell::Coll::None, "No invisible floor above a stem");
+    const auto wide = mushroomIslandCells(2, 4, 4, 0, 20, tileAt, 1, true);
+    CHECK(wide.size() == 2 && wide[0].tile == 0x16 && wide[1].tile == 0x17, "Wide stem without cap");
+    const auto body = islandCells(2, 4, 3, 20, tileAt, 1, true);
+    CHECK(body.size() == 3 && body[0].tile == 0x47 && body[2].coll == PlatformCell::Coll::None, "Island without cap");
 
     // Even width = 4, subType = 1
     auto v4 = mushroomIslandCells(2, 4, 4, 1, 20, tileAt);

@@ -151,25 +151,27 @@ inline std::vector<PlatformCell> solidCells(int x, int y, int width, int height,
 //         = 0 = down to the ground). Rolla Koopa Lane: Height 5 stops the stem at the bridge; without it the stem ran on
 //         under the bridge into the poison (the light strip at the water's edge).
 inline std::vector<PlatformCell> mushroomIslandCells(int x, int y, int width, int subType, int stageHeightTiles,
-                                                     const std::function<int(int, int)>& tileAt, int heightProp = 0) {
+                                                     const std::function<int(int, int)>& tileAt, int heightProp = 0,
+                                                     bool bodyOnly = false) {
     if (width < 2) width = 2;
     subType = std::clamp(subType, 0, 2);
     if (heightProp > 0) stageHeightTiles = std::min(stageHeightTiles, y + heightProp);
     std::vector<PlatformCell> v;
-    // Cap row:
+    // IceBrosCave (Demo 2.1): a decoration-only stem starts at Y without a one-way floor.
     const int capBase = subType * 16;
-    for (int col = 0; col < width; ++col) {
+    for (int col = 0; !bodyOnly && col < width; ++col) {
         const int piece = (col == 0) ? 0x23 : (col == width - 1) ? 0x25 : 0x24;
         v.push_back({x + col, y, capBase + piece, PlatformCell::Coll::Semi});
     }
     // Stalk / stem rows:
     const bool odd = (width & 1) == 1;
-    for (int row = y + 1; row < stageHeightTiles; ++row) {
+    const int firstStem = bodyOnly ? y : y + 1;
+    for (int row = firstStem; row < stageHeightTiles; ++row) {
         if (odd) {
             const int sx = x + width / 2;
             const int t = tileAt(sx, row);
             if (heightProp <= 0 && (tileCollision(static_cast<uint16_t>(t)) != TileCollision::None || t == 0x31)) break;
-            const int tile = (row == y + 1) ? 0x36 : 0x46;
+            const int tile = (row == firstStem) ? 0x36 : 0x46;
             v.push_back({sx, row, tile, PlatformCell::Coll::None});
         } else {
             const int sx1 = x + width / 2 - 1;
@@ -179,8 +181,8 @@ inline std::vector<PlatformCell> mushroomIslandCells(int x, int y, int width, in
             const bool b1 = tileCollision(static_cast<uint16_t>(t1)) != TileCollision::None || t1 == 0x31;
             const bool b2 = tileCollision(static_cast<uint16_t>(t2)) != TileCollision::None || t2 == 0x31;
             if (heightProp <= 0 && b1 && b2) break;  // a set Height is not scanned (2.1 returns before the scan)
-            const int tile1 = (row == y + 1) ? 0x16 : 0x26;
-            const int tile2 = (row == y + 1) ? 0x17 : 0x27;
+            const int tile1 = (row == firstStem) ? 0x16 : 0x26;
+            const int tile2 = (row == firstStem) ? 0x17 : 0x27;
             v.push_back({sx1, row, tile1, PlatformCell::Coll::None});
             v.push_back({sx2, row, tile2, PlatformCell::Coll::None});
         }
@@ -195,17 +197,18 @@ inline std::vector<PlatformCell> mushroomIslandCells(int x, int y, int width, in
 //   Cap: row 0 left 0x37, mid 0x38, right 0x39, one-way semi-solid
 //   Body: rows below down to ground; left 0x47, mid 0x48, right 0x49, decoration
 inline std::vector<PlatformCell> islandCells(int x, int y, int width, int stageHeightTiles,
-                                             const std::function<int(int, int)>& tileAt, int heightProp = 0) {
+                                             const std::function<int(int, int)>& tileAt, int heightProp = 0,
+                                             bool bodyOnly = false) {
     if (width < 2) width = 2;
     if (heightProp > 0) stageHeightTiles = std::min(stageHeightTiles, y + heightProp);  // Height: as 1019 above
     std::vector<PlatformCell> v;
-    // Cap row:
-    for (int col = 0; col < width; ++col) {
+    // Body-only islands are background decoration, like the stems above.
+    for (int col = 0; !bodyOnly && col < width; ++col) {
         const int tile = (col == 0) ? 0x37 : (col == width - 1) ? 0x39 : 0x38;
         v.push_back({x + col, y, tile, PlatformCell::Coll::Semi});
     }
     // Body rows:
-    for (int row = y + 1; row < y + 0x100; ++row) {
+    for (int row = bodyOnly ? y : y + 1; row < y + 0x100; ++row) {
         int blocked = 0;
         for (int col = 0; col < width; ++col) {
             const int t = tileAt(x + col, row);

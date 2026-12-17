@@ -34,7 +34,13 @@ std::vector<MapCell> LevelViewer::batch2Cells(const nlohmann::json& o) const {
     const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0);
     auto tileAt = [this](int tx, int ty) { return tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ? 0 : static_cast<int>(level_.tileAt(tx, ty)); };
     std::vector<MapCell> cells;
-    if (type == 1020 || type == 1026) cells = wallCells(x, y, o.value("Width", 1));
+    if (type == 1020) cells = wallCells(x, y, o.value("Width", 1));
+    else if (type == 1026) {
+        // Demo 2.1 Skewer Sanctum defaults to three columns. Explicit height includes the head.
+        const int width = std::min(o.value("Width", 3), std::max(64, level_.widthTiles));
+        const int height = std::min(o.value("Height", -1), std::max(64, level_.heightTiles));
+        cells = wallCells(x, y, width, height, o.value("IsBodyPartOnly", false));
+    }
     else if (type == 1023) waterCells(x, y, tileAt, cells);
     else if (type == 1024) liquidCells(x, y, tileAt, cells, kPoisonTop, kPoisonBody);
     else if (type == 1025) liquidCells(x, y, tileAt, cells, kLavaTop, kLavaBody);
