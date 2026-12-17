@@ -63,8 +63,12 @@ def level_textures(level):
                         try:
                             raw = zlib.decompress(base64.b64decode(t["Data"]))
                             w, h = int(t["Width"]), int(t["Height"])
-                            if len(raw) >= w * h * 4:
-                                out.setdefault(t["ID"], ((w, h), raw[:w * h * 4]))
+                            if w > 0 and h > 0 and len(raw) >= w * h * 4:
+                                # SFMB stores embedded RGBA rows bottom first. Hash the displayed
+                                # rows just like a PNG, before applying the placed object's flips.
+                                stride = w * 4
+                                pixels = b"".join(raw[y:y + stride] for y in range((h - 1) * stride, -1, -stride))
+                                out.setdefault(t["ID"], ((w, h), pixels))
                         except Exception:  # noqa: BLE001
                             pass
                 stack.extend(v for v in x.values() if isinstance(v, (dict, list)))
@@ -77,10 +81,10 @@ def level_textures(level):
 
 
 def fnv_rect(png, rect, level=None):
-    key = (png, tuple(rect), level if png and png.startswith("CT_LO_") else None)
+    m = re.match(r"CT_LO_\d+_(.+)$", os.path.basename(png or ""))
+    key = (png, tuple(rect), level if m else None)
     if key in _HASH:
         return _HASH[key]
-    m = re.match(r"CT_LO_\d+_(.+)$", os.path.basename(png or ""))
     if m and level:
         png = f"{level}#{m.group(1)}"
         if png not in _PNG:
