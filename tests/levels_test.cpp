@@ -113,8 +113,7 @@ int main(int argc, char** argv) {
         saveLevel(sub, sp);
         LevelInfo li;
         li.path = sp;
-        CHECK(loadMeta(li) && li.subStyles == std::vector<std::string>{"SMBLL"}, "loadMeta: sub-area styles = {SMBLL}, got " +
-                                                                                  std::to_string(li.subStyles.size()));
+        CHECK(loadMeta(li) && li.subStyles == std::vector<std::string>{"SMBLL"}, "loadMeta: sub-area styles = {SMBLL}");
         LevelMetaCache cache;
         cache.load((root / "meta.json").string());
         cache.store(li);

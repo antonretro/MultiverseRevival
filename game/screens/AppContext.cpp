@@ -45,6 +45,7 @@
 #include "game/editor/Editor.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/PlayModes.h"
+#include "game/levels/WorldLabel.h"
 #include "game/levels/StageService.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/RoadmapHub.h"
@@ -1347,6 +1348,21 @@ void AppContext::startLevel(size_t index) {
     viewer.setPlaceholderDrawer(nullptr);
     if (!openLevelOrToast(index)) { backFromFailedLoad(); return; }  // missing / damaged file: a toast, back to the list
     loop.discardBacklog();  // N-32: the load time is not played as ticks (the clock / enemies never move unseen)
+    if (run == Run::None) {  // N-29: a stage of a pack / collection played on its own shows its place there ("1-3")
+        std::string label;
+        const std::string file = viewer.currentFile();
+        const std::string key = fs::path(file).lexically_normal().generic_string();
+        ensurePacks();
+        for (const auto& p : packs)
+            if (std::any_of(p.stages.begin(), p.stages.end(), [&](const std::string& s) { return fs::path(s).lexically_normal().generic_string() == key; })) {
+                const int at = mvr::worldlabel::packPosition(p, file, [](const std::string& f) {
+                    try { return mvr::loadLevel(f).raw.value("NextStageName", std::string()); } catch (...) { return std::string(); }
+                });
+                label = mvr::worldlabel::packLabel(fs::path(file).stem().string(), at);
+                break;
+            }
+        viewer.setHudWorldLabel(label.empty() ? std::string() : file, label);
+    }
     // Beta 7 missing-pack prompt (Anthony): each pack the level uses that is not installed, marked Needed (its style: the
     // level can't play without it) or Optional (a costume: looks only, the level plays without it, no costume shown).
     // Asked once per level file; Download fetches them from the server (PackFetch, mounted as each arrives).

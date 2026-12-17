@@ -180,6 +180,7 @@ add_library(mvr_game STATIC
     game/levels/ClearCondition.cpp
     game/levels/ImportOld.cpp
     game/levels/PlayModes.cpp
+    game/levels/WorldLabel.cpp
     game/levels/PackMaker.cpp
     game/packs/PackFetch.cpp
     game/packs/WelcomeBack.cpp
@@ -667,6 +668,12 @@ add_executable(mvr_gameloop_tests tests/gameloop_test.cpp)
 target_link_libraries(mvr_gameloop_tests PRIVATE mvr_engine)
 if(MINGW)
     target_link_options(mvr_gameloop_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The HUD's WORLD field (N-29: pack place, built-in number, title's world number, file name; Demo 2.1 layout): build/mvr_world_label_tests
+add_executable(mvr_world_label_tests tests/world_label_test.cpp)
+target_link_libraries(mvr_world_label_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_world_label_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Mario's hitbox per form, crouch and costume: build/mvr_hitbox_tests
 add_executable(mvr_hitbox_tests tests/hitbox_test.cpp)

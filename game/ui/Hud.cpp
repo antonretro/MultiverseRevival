@@ -3,6 +3,7 @@
 #include <SDL.h>
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
+#include "game/levels/WorldLabel.h"
 
 namespace mvr {
 
@@ -259,8 +260,7 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
 }
 
 // Original: FUN_00480030 (2019 build) — fixed 8 px Font, white, no shadow (ours, Beta 4: outlined, readable over any level). Status: positions
-// confirmed; the world-name formatting is simplified (the original pads 4-character names with
-// '&' and splits names of 5+ characters with "%ls\n%ls" — not reproduced yet).
+// confirmed; the world name follows Demo 2.1's layout (N-29, worldlabel::layout21: " %s", '&' + 4 characters, 5+ split "%s\n%s").
 void Hud::drawClassic(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int w) const {
     const int c = std::clamp(static_cast<int>(v.character), 0, 4);
     const auto put = [&](std::string_view s, int x, int y) {
@@ -270,7 +270,11 @@ void Hud::drawClassic(SDL_Renderer* r, TextureCache& tex, const HudValues& v, in
     put(digits(v.score, 6), 22, 24);
     put("$*" + digits(v.coins, 2), 88, 24);
     put("WORLD", w - 112, 14);
-    if (!v.worldName.empty()) put(" " + fit(v.worldName, 6), w - 112, 24);  // the slot is 56 px: 7 cells
+    if (!v.worldName.empty()) {  // N-29: " %s" / "&%s" (half a cell) / 5+ characters on two lines, as Demo 2.1 (FUN_005b1be0)
+        const worldlabel::Lines l = worldlabel::layout21(v.worldName);
+        put(fit(l.top, 6), w - 112 + l.indentHalves * 4, 24);  // the slot is 56 px: 7 cells of 8 px
+        if (!l.bottom.empty()) put(fit(l.bottom, 7), w - 112, 34);
+    }
     put("TIME", w - 56, 14);
     if (v.time >= 0 && v.time <= 999) {
         std::string t = std::to_string(v.time);
