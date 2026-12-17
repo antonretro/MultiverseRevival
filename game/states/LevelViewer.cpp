@@ -4646,7 +4646,13 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
                 useTex = es->tex;
             }
         }
-        if (useSheet == sheet) fi = e.frame(e.animTick(tick_));
+        if (useSheet == sheet) {
+            fi = e.frame(e.animTick(tick_));
+            // Older sheets (e.g. SMW 5.22) end before Galoomba 168-171. Resolve
+            // both the frame and its matching texture, just like Batch 3 enemies.
+            if (fi >= static_cast<int>(sheet->frames.size()) &&
+                !sheetWithFrame("Enemy", fi, useSheet, useTex)) continue;
+        }
         if (fi < 0 || fi >= static_cast<int>(useSheet->frames.size())) continue;
         const SpriteFrame& f = useSheet->frames[fi];
         // The placed flip mirrors the picture: left/right around X, upside down around the box's middle (the box stays).

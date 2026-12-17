@@ -371,6 +371,37 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(carried, "frozen custom enemy: Mario stands on its top every tick");
         }
 
+        // GH-9: the same enemy in the same water must bob in ice but stay put under a Clock.
+        for (bool ice : {true, false}) {
+            v.newLevel(ice ? "ice in water" : "clock in water");
+            v.levelData()["LiquidLayer"] = 2;
+            v.levelData()["LiquidLayerHeight"] = 6;
+            v.applySettings();
+            put(v, "Enemy", {{"Type", 3001}, {"X", 180.0}, {"Y", 208.0}, {"MVRFrozen", ice}, {"MVRFreezeTicks", ice ? 600 : 0}});
+            v.startPlaytest(60, 208);
+            if (!ice) v.addPreviewItem(Item::Kind::Clock, 3, 13, 0, 2028);
+            for (int i = 0; i < 60; ++i) {
+                v.tick();
+                if (ice || (!v.enemies().empty() && v.enemies()[0].clockStopped())) break;
+            }
+            const Enemy* e = enemyOfType(v, 3001);
+            CHECK(e && e->frozen() == ice && e->clockStopped() == !ice, "GH-9: ice and Clock are distinct states");
+            if (!e) continue;
+            const float x = e->x(), y = e->y();
+            if (ice) shot(r, target, v, shots, "gh9_ice_start");
+            for (int i = 0; i < 160; ++i) v.tick();
+            e = enemyOfType(v, 3001);
+            const float surface = (v.level().heightTiles - 6) * 16.0f - 8;
+            if (ice) {
+                CHECK(e && e->frozen() && e->y() < y - 20 && std::fabs(e->y() - e->height() / 2 - surface) < 6,
+                      "GH-9: ice rises from the floor to the waterline");
+            } else {
+                CHECK(e && e->clockStopped() && !e->frozen() && e->x() == x && e->y() == y,
+                      "GH-9: Clock leaves the enemy in place without an ice block");
+            }
+            shot(r, target, v, shots, ice ? "gh9_ice_surface" : "gh9_clock");
+        }
+
         // 7. Water (Anthony: "none of the themes' water works"). Every style: each underwater theme (whole stage water), a LiquidLayer 2
         // level (water at the bottom), placed water tiles. Mario dropped in mid-stage must be in the water, sink slowly (vy <= 2), and a
         // stroke must push him up.
@@ -992,6 +1023,60 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 if (c.content == 2002) CHECK(after == 5 && v.items().size() > items0, (m + ": the item pops out, then the used block").c_str());
                 if (c.tile == 0) CHECK(after == 0x79, (m + ": the shell only bounces").c_str());
             }
+        }
+
+        // GH-3 and GH-4: capture the SMW actors in motion. Direction comes from their actual
+        // displacement, so the screenshots can be checked independently of the sprite flip code.
+        {
+            v.newLevel("SMW walk and bounce");
+            v.levelData()["GameTheme"] = "SMW";
+            v.levelData()["Theme"] = "Overworld";
+            v.applySettings();
+            for (int tx : {5, 12}) v.editTile(tx, 12, 0x79);
+            put(v, "Enemy", {{"Type", 3022}, {"X", 128.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", 3043}, {"X", 240.0}, {"Y", 208.0}});
+            v.startPlaytest(40, 208);
+            SDL_Texture* icon = nullptr;
+            SDL_Rect src{};
+            CHECK(v.typeIconFrame(3043, icon, src) && icon && src.w > 0 && src.h > 0, "GH-3: Galoomba has an editor icon");
+            // Compare the same patch with and without objects. A missing frame still
+            // walks and collides, so position assertions alone miss an invisible enemy.
+            auto visibleAt = [&](int x) {
+                SDL_Rect area{x - 8, 192, 16, 16};
+                uint32_t pixels[2][256]{};
+                SDL_SetRenderTarget(r, target);
+                bool ok = true;
+                for (int i = 0; i < 2; ++i) {
+                    v.setHidden(false, i == 0);
+                    v.render(1.0);
+                    if (SDL_RenderReadPixels(r, &area, SDL_PIXELFORMAT_ARGB8888, pixels[i], 16 * 4) != 0) ok = false;
+                }
+                SDL_SetRenderTarget(r, nullptr);
+                int changed = 0;
+                for (int i = 0; i < 256; ++i) changed += pixels[0][i] != pixels[1][i];
+                return ok && changed > 16;
+            };
+            CHECK(visibleAt(128) && visibleAt(240), "GH-3: both SMW enemies are visible in play");
+            v.addPreviewItem(Item::Kind::Star, 6, 9, 0);
+            bool left = false, right = false, rising = false, fell = false, bounced = false;
+            for (int t = 0; t < 100; ++t) {
+                const Enemy* g = enemyOfType(v, 3043);
+                if (!g || v.batch3().bobombs.empty() || v.items().empty()) break;
+                const float gx = g->x(), bx = v.batch3().bobombs.front().x(), y = v.items().front().y();
+                v.tick();
+                g = enemyOfType(v, 3043);
+                if (!g || v.batch3().bobombs.empty() || v.items().empty()) break;
+                const float dx = v.batch3().bobombs.front().x() - bx;
+                if (dx < 0 && g->x() < gx) left = true;
+                if (dx > 0 && g->x() > gx) right = true;
+                const float dy = v.items().front().y() - y;
+                if (dy < 0) { rising = true; if (fell) bounced = true; }
+                if (dy > 0 && rising) fell = true;
+                if (!shots.empty() && t % 4 == 3)
+                    shot(r, target, v, shots, "gh3_4_smw_" + std::to_string(t + 1));
+            }
+            CHECK(left && right, "GH-3: SMW Bob-omb and Galoomba walk both directions at walls");
+            CHECK(bounced, "GH-4: SMW star rises, falls and rebounds");
         }
 
         // 21c. Walkers and walls (Anthony, ship 67: "Koopas don't understand walls"). A Goomba / Koopa / Buzzy walking left

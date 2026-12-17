@@ -101,8 +101,10 @@ bool LevelViewer::computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
             if (const SpriteAnimation* a = es->sheet.animation(e.animation(animated)); a && !a->frames.empty())
                 if (frameOf(&es->sheet, es->tex, a->frames.front())) return true;
         }
-        const SpriteSheet* sheet = objectSheet("Enemy");
-        return sheet && frameOf(sheet, themedTexture("Enemy", sheet), e.frame(0));
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* t = nullptr;
+        const int fi = e.frame(0);
+        return sheetWithFrame("Enemy", fi, sheet, t) && frameOf(sheet, t, fi);
     }
     if (type >= 2000 && type < 3000) {
         Item::Kind kind;
