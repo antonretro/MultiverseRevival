@@ -202,8 +202,11 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
         logoDirs = mvr::titlelogo::pictureDirs(args.dataDirs);
         { std::vector<std::string> sd; for (const fs::path& d : logoDirs) sd.push_back(d.generic_string()); statsScreen.setArtDirs(sd); }  // D3: Profile/stat_*.png
         bool card = false;
+        // Prefer complete sets so an old loose EditorCard from a previous release cannot mask the new art.
         for (const fs::path& d : logoDirs)
-            if (!card) card = title->loadEditorCard((d / "EditorCard.png").string());  // the user's Editor card picture
+            if (!card && vfs::exists(d / "MenuCards.png")) card = title->loadEditorCard((d / "EditorCard.png").string());
+        for (const fs::path& d : logoDirs)
+            if (!card) card = title->loadEditorCard((d / "EditorCard.png").string());
     }
     mvr::bugreport::installLogRing();  // the last 200 log lines for Report a bug (game/screens/BugReport.h)
 #ifdef MVR_BUILD

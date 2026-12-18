@@ -114,6 +114,8 @@ def entries(play, ours, only=None):
     yield ("text", "# Game data folders, newest first (3DS: next to this file on the SD card).\n" + "".join(x + "\n" for x in fill)
            + "\n".join(folders) + "\n"), APP + "/data_folders.txt"
     for f in ("TitleLogo.png", "EditorCard.png", "gamecontrollerdb.txt"):
+        if f == "EditorCard.png" and all(os.path.isfile(os.path.join(ours, name)) for name in ("EditorCard.png", "MenuCards.png")):
+            continue  # The complete set ships in Ours below.
         if os.path.exists(os.path.join(play, f)):
             yield os.path.join(play, f), APP + "/" + f
     trees = [(os.path.join(play, f), f) for f in folders] + [(ours, "Ours")]

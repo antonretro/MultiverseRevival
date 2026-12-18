@@ -63,6 +63,8 @@ def collect(src, ours, lst=None):
     if os.path.isdir(music):
         add_tree('Music', music)
     for f in ('TitleLogo.png', 'EditorCard.png', 'gamecontrollerdb.txt'):
+        if f == 'EditorCard.png' and 'ours/editorcard.png' in files and 'ours/menucards.png' in files:
+            continue  # Don't ship an obsolete loose card alongside the complete menu set.
         p = os.path.join(src, f)
         if os.path.isfile(p):
             add(f, p)

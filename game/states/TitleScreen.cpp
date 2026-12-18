@@ -131,29 +131,20 @@ bool TitleScreen::isMode(int item) const {
     return item == kNewGame || item == kStageSelect || item == kStagePack || item == kChallenge || item == kEditor;
 }
 
-// Tile pictures (100x64 on the Demo's / v7.8's Etc sheet), found by their sheet rectangle because the frame numbers differ
-// per build (v5.22: 10, 11, 12; Demo 2.1 and v7.8: 9, 10, 11, 12).
-// Stage Pack (33,94), Single Stage (134,94), Stage World (33,159): confirmed by Title.ui (v5.22).
-// Challenge (234,340): a 4th picture on Demo 2.1 / v7.8 only (rocket, "CHALLENGE" plate); that it belongs to the
-// Challenge entry is inferred from the picture. Adventure uses the Stage World picture, Levels the Single Stage one (ours).
+// MenuCards.png is a 2x2 atlas of original 100x64 illustrations. No dependency on a style's Etc sheet.
 int TitleScreen::sheetFrame(int item) const {
-    int x = -1, y = 0;
+    if (cardsPng_.empty()) return -1;
     switch (item) {
-    case kNewGame: x = 33; y = 159; break;
-    case kStageSelect: x = 134; y = 94; break;
-    case kStagePack: x = 33; y = 94; break;
-    case kChallenge: x = 234; y = 340; break;
+    case kNewGame: return 0;
+    case kStageSelect: return 1;
+    case kStagePack: return 2;
+    case kChallenge: return 3;
     default: return -1;
     }
-    for (size_t i = 0; i < cards_.frames.size(); ++i) {
-        const SpriteFrame& f = cards_.frames[i];
-        if (f.x == x && f.y == y && f.w == kCardW && f.h == kCardH) return static_cast<int>(i);
-    }
-    return -1;
 }
 
 void TitleScreen::preload(SDL_Renderer* r) const {
-    if (!cardsTex_ && !cards_.frames.empty()) cardsTex_ = vfs::loadTexture(r, cardsPng_);
+    if (!cardsTex_ && !cardsPng_.empty()) cardsTex_ = vfs::loadTexture(r, cardsPng_);
     if (!editorTex_ && !editorPng_.empty()) editorTex_ = vfs::loadTexture(r, editorPng_);
 }
 
@@ -161,10 +152,6 @@ void TitleScreen::load(const std::string& spriteDir, const std::string& logoDir)
     const std::string& dir = logoDir.empty() ? spriteDir : logoDir;
     etc_ = tryLoadSheet(dir, "Etc");
     imageLogo_ = false;
-    cards_ = tryLoadSheet(spriteDir, "Etc");  // tile pictures always come from the game's own sheet
-    cardsPng_ = spriteDir + "/" + (cards_.image.empty() ? std::string("Etc") : cards_.image) + ".png";
-    if (cardsTex_) SDL_DestroyTexture(cardsTex_);
-    cardsTex_ = nullptr;
     flags_ = tryLoadSheet(spriteDir, "WorldFlag");
     flagsPng_ = spriteDir + "/" + (flags_.image.empty() ? std::string("WorldFlag") : flags_.image) + ".png";
     if (flagsTex_) SDL_DestroyTexture(flagsTex_);
@@ -176,6 +163,10 @@ void TitleScreen::load(const std::string& spriteDir, const std::string& logoDir)
 
 bool TitleScreen::loadEditorCard(const std::string& pngPath) {
     if (!vfs::exists(pngPath)) return false;
+    const auto atlas = pngPath.substr(0, pngPath.find_last_of("/\\") + 1) + "MenuCards.png";
+    cardsPng_ = vfs::exists(atlas) ? atlas : "";
+    if (cardsTex_) SDL_DestroyTexture(cardsTex_);
+    cardsTex_ = nullptr;
     editorPng_ = pngPath;
     if (editorTex_) SDL_DestroyTexture(editorTex_);
     editorTex_ = nullptr;
@@ -589,22 +580,18 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         }
         return snapRect(FRect{art.cx() - dw / 2, art.cy() - dh / 2, dw, dh}, cs);
     };
-    if (item == kEditor && editorTex_) {  // EditorCard.png (ours), dimmed like the sheet pictures
+    if (fi >= 0 && !cardsTex_) cardsTex_ = vfs::loadTexture(r, cardsPng_);
+    if (item == kEditor && editorTex_) {
         SDL_SetTextureColorMod(editorTex_, mod, mod, mod);
         SDL_SetTextureAlphaMod(editorTex_, alpha);
         int tw = 0, th = 0;
         SDL_QueryTexture(editorTex_, nullptr, nullptr, &tw, &th);
         copyF(r, editorTex_, SDL_Rect{0, 0, tw, th}, pixelFit(editorTex_, tw, th));
-    } else if (fi >= 0) {
-        if (!cardsTex_) cardsTex_ = vfs::loadTexture(r, cardsPng_);
-        if (cardsTex_) {
-            const SpriteFrame& f = cards_.frames[static_cast<size_t>(fi)];
-            SDL_SetTextureColorMod(cardsTex_, mod, mod, mod);
-            SDL_SetTextureAlphaMod(cardsTex_, alpha);
-            copyF(r, cardsTex_, SDL_Rect{f.x, f.y, f.w, f.h}, pixelFit(cardsTex_, f.w, f.h));
-            SDL_SetTextureColorMod(cardsTex_, 0xFF, 0xFF, 0xFF);
-            SDL_SetTextureAlphaMod(cardsTex_, 0xFF);
-        }
+    } else if (fi >= 0 && cardsTex_) {
+        const SDL_Rect src{(fi % 2) * kCardW, (fi / 2) * kCardH, kCardW, kCardH};
+        SDL_SetTextureColorMod(cardsTex_, mod, mod, mod);
+        SDL_SetTextureAlphaMod(cardsTex_, alpha);
+        copyF(r, cardsTex_, src, pixelFit(cardsTex_, kCardW, kCardH));
     } else {
         // Ours: the Editor tile when there is no EditorCard.png (also the fallback when the Etc sheet has no picture):
         // a night-sky gradient, ground tiles and the mode's own icon.

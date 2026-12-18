@@ -3344,17 +3344,35 @@ void LevelViewer::drawRotorBlock(float x, float y, int cx, int cy) {
         SDL_SetRenderDrawColor(renderer_, color >> 16, (color >> 8) & 255, color & 255, 255);
         SDL_RenderFillRect(renderer_, &box);
     };
-    constexpr unsigned ink = 0x2a203c;
-    rect(-7, -11, 14, 11, ink);
-    rect(-6, -10, 12, 8, 0xe96132);
-    rect(-6, -10, 12, 2, 0xffba51);
-    rect(-1, -7, 2, 4, 0xfff4c1);
-    rect(-3, -6, 6, 1, 0xfff4c1);
-    rect(-2, -16, 4, 5, ink);
-    const int radius = (tick_ / (player_.spinning() ? 2 : 8)) % 2 ? 4 : 8;
-    rect(-radius, -15, 2 * radius, 3, ink);
-    rect(1 - radius, -14, 2 * radius - 2, 1, 0x6fe8ed);
-    rect(-1, -15, 2, 3, 0xffda57);
+    constexpr unsigned ink = 0x321c37, gold = 0xffca21, light = 0xffef94;
+    // Rounded orange casing with a recessed face and a highlight on the upper left.
+    rect(-7, -16, 14, 16, ink);
+    rect(-8, -15, 16, 14, ink);
+    rect(-7, -15, 14, 14, 0xad3c25);
+    rect(-7, -15, 13, 13, 0xe95c17);
+    rect(-6, -14, 11, 11, 0xff9022);
+    rect(-6, -15, 12, 1, gold);
+    rect(-6, -14, 3, 1, light);
+    rect(-7, -14, 1, 10, gold);
+    rect(-5, -3, 10, 1, 0xe95c17);
+    for (int left : {-4, 2}) {
+        rect(left, -11, 2, 6, ink);
+        rect(left, -11, 1, 1, 0xffffff);
+    }
+    // Foreshorten both blades as they pass through the depth axis.
+    static constexpr int radii[] = {10, 10, 8, 6, 4, 6, 8, 10};
+    const int phase = (tick_ / (player_.spinning() ? 1 : 5)) % 8;
+    const int radius = radii[phase];
+    rect(-2, -20, 4, 4, ink);
+    rect(-1, -19, 2, 3, 0x969bb7);
+    rect(-radius, -22, radius * 2, 4, ink);
+    rect(1 - radius, -21, radius * 2 - 2, 1, light);
+    rect(1 - radius, -20, radius * 2 - 2, 1, gold);
+    rect(-3, -22, 6, 4, ink);
+    rect(-2, -23, 4, 6, ink);
+    rect(-2, -21, 4, 2, 0xf77419);
+    rect(-1, -22, 2, 2, gold);
+    rect(-1, -22, 2, 1, light);
     SDL_SetRenderDrawColor(renderer_, r, g, b, a);
 }
 
