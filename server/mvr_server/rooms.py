@@ -1,0 +1,93 @@
+"""Short-lived, two-person WebRTC signaling. Only use behind HTTPS."""
+import secrets
+import threading
+import time
+from dataclasses import dataclass
+
+ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+TTL = 180
+MAX_ROOMS = 256
+MAX_BUCKETS = 4096
+PER_MINUTE = {"create": 5, "join": 10, "poll": 45, "close": 20, "answer": 20}
+
+
+@dataclass
+class Invite:
+    expires: float
+    host: str
+    offer: str
+    guest: str = ""
+    answer: str = ""
+
+
+class Rooms:
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.live = {}
+        self.buckets = {}
+        self.sweep = 0
+
+    def allow(self, action, ip):
+        # Avoid writing a database event for each waiting host. Bounded token
+        # buckets refill steadily so a minute boundary never doubles the burst.
+        with self.lock:
+            now = self.clock()
+            if now >= self.sweep:
+                self.buckets = {k: b for k, b in self.buckets.items() if b[1] > now - 60}
+                self.sweep = now + 10
+            key = (ip, action)
+            if key not in self.buckets and len(self.buckets) >= MAX_BUCKETS:
+                return False
+            limit = PER_MINUTE[action]
+            tokens, at = self.buckets.get(key, (limit, now))
+            tokens = min(limit, tokens + (now-at)*limit/60)
+            if tokens < 1:
+                return False
+            self.buckets[key] = (tokens-1, now)
+            return True
+
+    def code(self):
+        return "".join(secrets.choice(ALPHABET) for _ in range(10))
+
+    def exchange(self, action, payload):
+        # Each description includes all ICE candidates. The service never
+        # connects to addresses in them and has no game-data endpoint here.
+        description = payload.get("description")
+        if action in ("create", "answer"):
+            if not isinstance(description, str) or not description.startswith("v=0\r\n") or len(description) > 16384 or not description.isascii():
+                return 400, {"error": "Invalid session description."}
+        unavailable = 404, {"error": "Invite unavailable."}
+        with self.lock:
+            now = self.clock()
+            self.live = {k: v for k, v in self.live.items() if v.expires > now}
+            if action == "create":
+                if len(self.live) >= MAX_ROOMS:
+                    return 503, {"error": "Rooms busy. Try again later."}
+                code = self.code()
+                while code in self.live:
+                    code = self.code()
+                room = self.live[code] = Invite(now + TTL, secrets.token_urlsafe(32), description)
+                return 201, dict(code=code, token=room.host, expiresIn=TTL)
+            code = payload.get("code")
+            if not isinstance(code, str) or code not in self.live:
+                return unavailable
+            room = self.live[code]
+            if action == "join" and not room.guest:
+                room.guest = secrets.token_urlsafe(32)
+                return 200, dict(token=room.guest, description=room.offer)
+            token = payload.get("token")
+            if not isinstance(token, str) or not token or not token.isascii():
+                return unavailable
+            if secrets.compare_digest(token, room.host):
+                if action == "poll":
+                    return 200, dict(description=room.answer)
+                if action == "close":
+                    del self.live[code]
+                    return 200, dict(closed=True)
+            if action == "answer" and secrets.compare_digest(token, room.guest):
+                if room.answer and room.answer != description:
+                    return 409, {"error": "Answer already set."}
+                room.answer = description
+                return 200, dict(accepted=True)
+            return unavailable

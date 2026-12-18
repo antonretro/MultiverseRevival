@@ -8,6 +8,7 @@ import os
 
 from . import avatar as avatarmod, content, discord as discordmod, db as dbm, levelcode, names, proof as proofmod, thumb as thumbmod, version as versionmod
 from .db import Store
+from .rooms import Rooms
 
 MAX_BODY = 3 << 20  # raw HTTP body; a code is at most levelcode.MAX_CODE_CHARS
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
@@ -38,12 +39,14 @@ class Settings:
     auto_approve: bool = True
     update_needs_review: bool = True  # an update sends an approved level back to pending (stops approve-then-swap)
     require_proof: bool = True        # clear proof required on upload and update
+    friend_rooms: bool = False       # enable behind HTTPS with an encrypted game client
 
 
 def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust_proxy=False, settings=None, text_filter=None,
                 version_file=None, discord=None):
     store = store or Store()
     cfg = settings or Settings()
+    rooms = Rooms() if cfg.friend_rooms else None
     flt = text_filter or content.Filter()
     ver = versionmod.VersionFile(version_file) if version_file else None
     dsc = discord or discordmod.DiscordProxy(text_filter=flt)
@@ -87,13 +90,13 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                     return xf.split(",")[-1].strip()[:64]
             return self.client_address[0]
 
-        def _json(self):
+        def _json(self, limit=MAX_BODY):
             try:
                 n = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 self._err(400, "bad length")
                 return None
-            if n > MAX_BODY:
+            if n < 0 or n > limit:
                 self._err(413, "That is too big to upload.")
                 return None
             raw = self.rfile.read(n)
@@ -225,6 +228,15 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             u = urlparse(self.path)
             path = u.path[4:] if u.path.startswith("/api/") else u.path
             ip = self._ip()
+            if rooms is not None and path in ("/rooms/create", "/rooms/join", "/rooms/answer", "/rooms/poll", "/rooms/close"):
+                action = path.rsplit("/", 1)[1]
+                if not rooms.allow(action, ip):
+                    return self._err(429, "Slow down.")
+                payload = self._json(32768)
+                if payload is None:
+                    return
+                status, body = rooms.exchange(action, payload)
+                return self._send(status, body, headers={"Cache-Control": "no-store"})
             if path == "/levels":
                 return self._upload(ip, None)
             if path == "/stagepacks":
