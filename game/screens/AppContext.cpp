@@ -667,7 +667,10 @@ std::string AppContext::mountPacksAwaitingNeeds() {
         if (!missingPacks(it->needs).empty()) { ++it; continue; }  // still waiting (another download may bring it)
         if (missingPacks({it->id}).empty()) { it = packsAwaitingNeeds.erase(it); continue; }  // in use already (downloaded)
         // A data folder the needs brought that was missing at start is read only from the next start (packsNeedRestart).
-        if (!packsNeedRestart && packFetch.mountFile(it->dest, it->id, it->version)) ready.push_back(it->name);
+        if (!packsNeedRestart && packFetch.mountFile(it->dest, it->id, it->version)) {
+            ready.push_back(it->name);
+            if (it->id == "MarioCore") applyPackNotice();
+        }
         else restart.push_back(it->name);
         it = packsAwaitingNeeds.erase(it);
     }
@@ -790,6 +793,7 @@ void AppContext::tickPackFileJobs() {
             continue;
         }
         if (!r.waiting && packFetch.mountFile(r.dest, r.id, r.version)) {
+            if (r.id == "MarioCore") applyPackNotice();
             gameToasts.push("Installed " + r.name + " from file! It is ready to use.", false);
             continue;
         }
@@ -901,6 +905,14 @@ void AppContext::applyPackNotice() {
     packNoticeLang = langCode;
     std::vector<std::string> ids = mvr::packs::lastMount().mountedIds;  // open since the start...
     for (const std::string& id : packFetch.mountedIds()) ids.push_back(id);  // ...and downloaded since
+    if (title) {
+        const bool core = std::find(ids.begin(), ids.end(), "MarioCore") != ids.end();
+        std::string root = mvr::vfs::baseDir();
+        if (!root.empty() && root.back() != '/' && root.back() != '\\') root += '/';
+        for (const auto& p : mvr::packs::lastMount().packs)
+            if (!p.isPak && p.usable() && p.manifest.id == "MarioCore") root = p.path.generic_string() + "/";
+        title->setCoreCards(window.renderer(), core, root);
+    }
     std::vector<std::string> notices;
     std::vector<std::string> seen;
     for (const std::string& id : ids) {

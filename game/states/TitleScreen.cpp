@@ -87,6 +87,8 @@ TitleScreen::~TitleScreen() {
     if (logoTex_) SDL_DestroyTexture(logoTex_);
     if (cardsTex_) SDL_DestroyTexture(cardsTex_);
     if (editorTex_) SDL_DestroyTexture(editorTex_);
+    if (coreTex_) SDL_DestroyTexture(coreTex_);
+    if (coreEditorTex_) SDL_DestroyTexture(coreEditorTex_);
     if (flagsTex_) SDL_DestroyTexture(flagsTex_);
 }
 
@@ -171,6 +173,60 @@ bool TitleScreen::loadEditorCard(const std::string& pngPath) {
     if (editorTex_) SDL_DestroyTexture(editorTex_);
     editorTex_ = nullptr;
     return true;
+}
+
+void TitleScreen::setCoreCards(SDL_Renderer* renderer, bool mounted, const std::string& root) {
+    const auto editor = root + "ThemePacks/MarioCore/EditorCard.png";
+    auto clear = [&] {
+        if (coreTex_) SDL_DestroyTexture(coreTex_);
+        if (coreEditorTex_) SDL_DestroyTexture(coreEditorTex_);
+        coreTex_ = coreEditorTex_ = nullptr;
+        for (auto& frame : coreFrames_) frame = {};
+    };
+    if (!mounted || !vfs::exists(editor)) {
+        clear();
+        return;
+    }
+    if (!coreTex_) {
+        for (const char* version : {"Demo 2.1", "v7.8", "Classic 2019"}) {
+            const std::string dir = root + "Data/" + version + "/Resources/Sprite";
+            if (!vfs::exists(dir + "/Etc.sprite") || !vfs::exists(dir + "/Etc.png")) continue;
+            const auto sheet = tryLoadSheet(dir, "Etc");
+            if (sheet.frames.empty()) continue;
+            SDL_Texture* tex = vfs::loadTexture(renderer, dir + "/Etc.png");
+            if (!tex) continue;
+            int w = 0, h = 0;
+            SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
+            // The original sheets reuse the same rectangles but have different frame numbers.
+            for (const auto& f : sheet.frames) {
+                if (f.w != kCardW || f.h != kCardH || f.x > w - kCardW || f.y > h - kCardH) continue;
+                const int mode = f.x == 33 && f.y == 159 ? kNewGame :
+                                 f.x == 134 && f.y == 94 ? kStageSelect :
+                                 f.x == 33 && f.y == 94 ? kStagePack :
+                                 f.x == 234 && f.y == 340 ? kChallenge : -1;
+                if (mode < 0) continue;
+                coreFrames_[mode] = {f.x, f.y, kCardW, kCardH};
+            }
+            if (coreFrames_[kNewGame].w && coreFrames_[kStageSelect].w &&
+                coreFrames_[kStagePack].w && coreFrames_[kChallenge].w) {
+                coreTex_ = tex;
+                break;
+            }
+            for (auto& frame : coreFrames_) frame = {};
+            SDL_DestroyTexture(tex);
+        }
+    }
+    if (!coreEditorTex_) {
+        if (auto* tex = vfs::loadTexture(renderer, editor)) {
+            int w = 0, h = 0;
+            SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
+            if (w == kCardW && h == kCardH) {
+                coreEditorTex_ = tex;
+                coreFrames_[kEditor] = {0, 0, w, h};
+            } else SDL_DestroyTexture(tex);
+        }
+    }
+    if (!coreTex_ || !coreEditorTex_) clear();  // never mix the two sets
 }
 
 bool TitleScreen::loadImageLogo(const std::string& pngPath) {
@@ -581,7 +637,12 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         return snapRect(FRect{art.cx() - dw / 2, art.cy() - dh / 2, dw, dh}, cs);
     };
     if (fi >= 0 && !cardsTex_) cardsTex_ = vfs::loadTexture(r, cardsPng_);
-    if (item == kEditor && editorTex_) {
+    SDL_Texture* core = item == kEditor ? coreEditorTex_ : coreTex_;
+    if (core && item >= 0 && item < kItemCount && coreFrames_[item].w) {
+        SDL_SetTextureColorMod(core, mod, mod, mod);
+        SDL_SetTextureAlphaMod(core, alpha);
+        copyF(r, core, coreFrames_[item], pixelFit(core, kCardW, kCardH));
+    } else if (item == kEditor && editorTex_) {
         SDL_SetTextureColorMod(editorTex_, mod, mod, mod);
         SDL_SetTextureAlphaMod(editorTex_, alpha);
         int tw = 0, th = 0;

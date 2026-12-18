@@ -125,7 +125,7 @@ def left_out(kind, rel):
 # installed (by UI language; "en" when the language has none). The base game has no Nintendo line at all.
 # A pack whose content changed after its first upload gets a higher version, or installed copies never update (review:
 # Mario Core 1.0 had no notice; 1.1 adds it and the Classic icons). --version still sets every other pack's.
-PACK_VERSIONS = {'MarioCore': '1.1'}
+PACK_VERSIONS = {'MarioCore': '1.2'}
 
 
 def pack_version(pack_id, default):
@@ -619,7 +619,16 @@ def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
     if console:
         import make_3ds_data as m3
     from make_pack import optimize_png
+    # The fifth original title card is Anthony's standalone artwork. Verify the play copy
+    # before packaging so a new base-game pencil card cannot silently replace it.
+    if g.id == 'MarioCore':
+        with open(os.path.join(play, 'EditorCard.png'), 'rb') as f:
+            editor_card = f.read()
+        if hashlib.sha256(editor_card).hexdigest() != '88819eda02ebcca590343f916683bddf67493d8e56e44240e5c9c7cac8aa0ea9':
+            raise ValueError('MarioCore needs the original EditorCard.png from the play folder')
     w = PakWriter(out + '.part')
+    if g.id == 'MarioCore':
+        w.add('ThemePacks/MarioCore/EditorCard.png', 0, editor_card, len(editor_card))
     dropped, links, seen = [], 0, set()
     for rel_folder in g.folders:
         for rel, absp in walk(os.path.join(play, rel_folder), rel_folder):

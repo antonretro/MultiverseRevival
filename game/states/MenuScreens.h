@@ -63,8 +63,8 @@ protected:
 //   Release builds (v0.1.0 .. v7.8): Etc frames 0, 1, 2 = "MARIO" / "Multiverse" / "Super
 //     Fanmade Mario Bros.", anchored top-centre, drawn at y = 24, 66, 99. Confirmed.
 //   Demo 2.1: Etc frame 0 is the whole "Mario Singleverse" logo (205x85, anchor bottom-centre).
-// Picture tiles are the Etc sheet pictures of Title.ui (Stage Pack / Single Stage / Stage World, confirmed) and the
-// Demo's Challenge picture; the Editor tile is EditorCard.png or drawn by code (ours). The top bar, the tile row, the
+// MenuCards and the pencil are bundled. A complete Mario Core supplies four Etc pictures and Anthony's Editor card.
+// The top bar, the tile row, the
 // motion, the sounds and every hint line are ours (the 8 icons follow neoarc's later title; the Demo has none).
 // Icons whose feature needs the online service (Gallery, Music, Mail, Messages, Shop, Friends) are shown dimmed and
 // answer with a toast; Help opens Options, Exit closes the game, the chip opens the profile (all ours).
@@ -106,6 +106,8 @@ public:
     // The Editor tile's picture (EditorCard.png next to the exe, 100x64, the user's own art). Without it the tile is
     // drawn by code. False if the file does not exist.
     bool loadEditorCard(const std::string& pngPath);
+    // Refresh after a successful mount. An incomplete set keeps all five bundled cards.
+    void setCoreCards(SDL_Renderer* renderer, bool mounted, const std::string& root);
     // True when the loaded logo is the three-part release logo.
     bool releaseLogo() const;
     // Mouse / touch: (x, y) in UI pixels of the whole screen (the kit hit-tests rects it measured while drawing, so
@@ -177,7 +179,7 @@ private:
     bool tourOnSkip_ = false;  // the tour's focused button (D-pad Left / Right): Skip or Next (TV box test, N-6)
     mutable kit::FRect tourNextRect_{}, tourSkipRect_{};
     bool isMode(int item) const;
-    int sheetFrame(int item) const;  // Etc frame holding a mode's picture, or -1
+    int sheetFrame(int item) const;  // bundled MenuCards atlas slot or -1
     void step(int dir);              // moves the mode focus by dir over the enabled modes (wraps)
     Action activate();
     void drawTile(SDL_Renderer* r, int item, kit::FRect rc, float lit) const;
@@ -200,7 +202,10 @@ private:
     bool pendingAny_ = false, pendingClick_ = false, pendingMove_ = false;  // from pointer()
     int ptrX_ = -1, ptrY_ = -1;      // last pointer spot (UI px); -1 = none since the menu opened (a resting mouse doesn't steal focus)
     float hoverX_ = -1, hoverY_ = -1;  // the pointer in kit units (for hit tests), -1 = none
-    SpriteSheet cards_, flags_;      // the Demo's Etc sheet (spriteDir) for the tile pictures; WorldFlag
+    SpriteSheet flags_;
+    SDL_Texture* coreTex_ = nullptr;
+    SDL_Texture* coreEditorTex_ = nullptr;
+    SDL_Rect coreFrames_[kItemCount]{};
     std::string cardsPng_, flagsPng_;
     mutable SDL_Texture* cardsTex_ = nullptr;
     mutable SDL_Texture* flagsTex_ = nullptr;
