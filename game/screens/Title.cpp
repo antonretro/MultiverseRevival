@@ -2,11 +2,35 @@
 // D1b: was the `Title` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "game/screens/FriendPlay.h"
 #include "game/profile/AvatarPresets.h"
 
 namespace mvr::screens {
 
 bool Title::event(SDL_Event& e) {
+    if (friends) {
+        if (friends->browsing()) {
+            if (e.type == SDL_MOUSEWHEEL) { a.stageSelect.wheel(e.wheel.y); return true; }
+            if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
+                const MenuPointer p = menuPointer(e);
+                a.stageSelect.pointer(p.mx + screenLayout().menuX,p.my + screenLayout().menuY,p.click);
+                return true;
+            }
+            return false;
+        }
+        if (friends->racing() && (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && e.key.keysym.sym == SDLK_x)
+            return true;  // X runs here. In the title's menu input mapper it would also cancel.
+        if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) friends->pause();
+        if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
+            auto h = e;
+            a.window.toUi(h);
+            const bool motion = e.type == SDL_MOUSEMOTION;
+            const float k = screenLayout().uiScale / kit::scaleFor(screenLayout().outH);
+            friends->pointer((motion?h.motion.x:h.button.x)*k,(motion?h.motion.y:h.button.y)*k,!motion && h.button.button==SDL_BUTTON_LEFT);
+            return true;
+        }
+        return false;
+    }
     if (e.type == SDL_MOUSEWHEEL) { a.title->wheel(e.wheel.y > 0 ? -1 : 1); return true; }  // D2: wheel steps the tiles
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
         SDL_Event h = e;  // title picture menu: hover focuses, left click activates
@@ -27,6 +51,11 @@ bool Title::event(SDL_Event& e) {
 }
 
 bool Title::pad(const PadEvent& p) {
+    if (friends) {
+        if (!friends->racing()) return false;
+        if (p.down && !p.repeat && p.button == PadButton::Start) friends->pause();
+        return true;
+    }
     if (!p.down || p.repeat || a.title->pressStart()) return false;
     using namespace PadButton;
     if (p.button == Y && a.updateAvailable) { a.openUpdate(); return true; }
@@ -36,6 +65,10 @@ bool Title::pad(const PadEvent& p) {
 }
 
 void Title::update(const UiInput& in) {
+    if (friends) {
+        if (!friends->update(a,in)) { friends.reset(); a.title->showMenu(); }
+        return;
+    }
     // Beta 7 (Anthony): the menu tour, the first time the menu shows (Help > Menu tour plays it again).
     if (!a.config.menuTourDone && !a.title->pressStart() && !a.title->touring() && a.args.padScript.empty()) a.title->startTour();
     switch (const auto act = a.title->update(in); act) {
@@ -46,8 +79,7 @@ void Title::update(const UiInput& in) {
             }
             break;
         case mvr::TitleScreen::Action::NewGame:
-            a.askYesNo("Online co-op is in development. Play a level with a friend in a future update.",
-                       "OK", "", [&](bool) { a.screen = ScreenId::Title; }, mvr::kit::Icon::Friends);
+            friends = std::make_shared<FriendPlay>();
             break;
         case mvr::TitleScreen::Action::StagePack: a.endRun(); a.irisThrough([&] { a.openPackPicker(); }); break;
         case mvr::TitleScreen::Action::Challenge: a.endRun(); a.irisThrough([&] { a.openChallenge(); }); break;
@@ -115,10 +147,12 @@ void Title::music() {
 }
 
 const MenuScreenBase* Title::menu() {
+    if (friends) return friends->browsing() ? &a.stageSelect : nullptr;
     return a.title.get();
 }
 
 void Title::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
+    if (friends) { friends->draw(a,r); return; }
     a.musicScreen.prewarm(a.args.dataDirs);  // list the jukebox tracks in the background while the title is up
     if (a.avatarFaceOf != a.config.character) {  // the default face follows Options > Character
         a.avatarFaceOf = a.config.character;

@@ -78,6 +78,8 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "game/screens/Screens.h"
+#include "game/screens/FriendPlay.h"
 #include "engine/ui/Lang.h"
 #include "engine/assets/StyleCatalog.h"
 
@@ -220,7 +222,8 @@ void AppContext::tick() {
     }
     // b6-exithang: the LEVELS hub covers the whole screen, so the title stage does not run (or rotate: each new title stage
     // is a full blocking level load) behind it. A screen that shows the title stage loads it first if a stage left it stale.
-    if (overTitle && screen != ScreenId::Levels) {
+    const bool multiplayer = screen == ScreenId::Title && static_cast<screens::Title*>(screens.get(screen))->friends;
+    if (overTitle && screen != ScreenId::Levels && !multiplayer) {
         if (attractStale) openAttract();
         tickAttract();
     }
@@ -449,7 +452,8 @@ void AppContext::render(double alpha) {
 #ifdef __3DS__
     mvr::n3ds::mark(0);
 #endif
-    if (flags().makesThumbs && (thumbs->busy() || neoThumbs->busy())) {  // one level picture per frame, before the world pass
+    const auto* friends = screen == ScreenId::Title ? static_cast<screens::Title*>(screens.get(screen))->friends.get() : nullptr;
+    if ((flags().makesThumbs || (friends && friends->browsing())) && (thumbs->busy() || neoThumbs->busy())) {
         // previewOnly: no level list, and opening a level never touches the game's music / sounds. A full viewer loaded each
         // style's SoundFont and sound folders on this (UI) thread for every picture: GAME LEVELS froze the game for seconds.
         if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, args.dataDirs, /*previewOnly=*/true);
@@ -461,7 +465,8 @@ void AppContext::render(double alpha) {
     viewer.setPressToTalk(config.pressToTalk);           // Options > Game > Dialogue
     mvr::screenLayout().bottomBarUnits = viewer.hudBottomBarUnits();  // SMB3 bottom bar: the view ends above it (bug #114)
     window.beginWorld();
-    current().drawWorld(alpha);  // the level (AppScreen default); Intro / Result: black; Editor: its own
+    // Don't render a hidden third simulation behind the race.
+    if (!friends || !friends->inStage()) current().drawWorld(alpha);
     if (flags().attractFade)
         attractFx.draw(r, mvr::screenLayout().worldW, mvr::screenLayout().worldH);  // attract loop fade (world only)
     window.endWorld();

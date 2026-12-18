@@ -13,6 +13,7 @@ constexpr int INVALID_SOCKET = -1;
 #include <cstdio>
 #include <cstdlib>
 #include "game/net/PeerInputs.h"
+#include "game/net/PeerHello.h"
 
 using namespace mvr;
 #define REQUIRE(x) do { if (!(x)) { std::fprintf(stderr, "Failed at line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
@@ -73,7 +74,7 @@ static void play() {
     constexpr int frames = 360;
     for (int t = 0; t < 600 && (played[0] < frames || played[1] < frames); ++t) {
         for (int s : {0, 1}) {
-            if (queued[s] < frames && peers[s].queue(controls(s, queued[s]))) ++queued[s];
+            if (queued[s] < frames && peers[s].queue(controls(s, queued[s]),queued[s]%11==s)) ++queued[s];
             const auto p = peers[s].packet();
             if ((t+s)%13 == 0) delayed[s] = p;
             if ((t+s)%5 == 0 || (t >= 70 && t < 92)) continue;
@@ -84,8 +85,10 @@ static void play() {
         }
         for (int s : {0, 1}) {
             std::array<PlayerInput, 2> inputs;
-            while (peers[s].next(inputs)) {
+            std::array<bool,2> bubbles{};
+            while (peers[s].next(inputs,bubbles)) {
                 for (int i : {0, 1}) {
+                    REQUIRE(bubbles[i]==(played[s]%11==i));
                     const auto expected = controls(i, played[s]);
                     REQUIRE(inputMask(inputs[i]) == inputMask(expected) && inputs[i].spin == expected.spin);
                     worlds[s][i].tick(inputs[i], [](int, int y) {
@@ -107,6 +110,22 @@ static void play() {
 }
 
 int main() {
+    PeerHello host{0,0x01020304,55,{1},{2},{3},PeerPlatform::Windows};
+    auto guest=host;
+    guest.slot=1;
+    guest.device=PeerPlatform::Android;
+    auto wire=guest.packet();
+    PeerPlatform remote{};
+    REQUIRE(wire[3]==4 && wire[6]==1);
+    REQUIRE(host.check(wire.data(),wire.size(),remote)==PeerHello::Ready && remote==PeerPlatform::Android);
+    REQUIRE(guest.check(host.packet().data(),wire.size(),remote)==PeerHello::Ready && remote==PeerPlatform::Windows);
+    REQUIRE(host.check(wire.data(),wire.size()-1,remote)==PeerHello::BadProtocol && remote==PeerPlatform::Unknown);
+    REQUIRE(guest.check(wire.data(),wire.size(),remote)==PeerHello::BadProtocol);
+    for (unsigned i=0;i<wire.size();++i) {
+        wire[i]^=128;
+        REQUIRE(host.check(wire.data(),wire.size(),remote)!=PeerHello::Ready);
+        wire[i]^=128;
+    }
 #ifdef _WIN32
     WSADATA data{};
     REQUIRE(WSAStartup(MAKEWORD(2, 2), &data) == 0);

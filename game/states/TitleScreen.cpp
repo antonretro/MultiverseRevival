@@ -97,7 +97,7 @@ bool TitleScreen::adventureAvailable() { return gAdventure; }
 
 const char* TitleScreen::hint(int item) {
     switch (item) {  // ours
-    case kNewGame: return "Play a level with a friend (coming soon)";
+    case kNewGame: return "Local co-op or split-screen race";
     case kContinue: return "Carry on with a saved game";
     case kStageSelect: return "Your levels, game levels, online";
     case kStagePack: return gAdventure ? "Stage packs and Classic Adventure saves" : "Play a pack of stages";
@@ -671,16 +671,6 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
                              : item == kEditor ? kit::Icon::Pencil : kit::Icon::Play;
         const float q = art.h * 0.34f;
         kit::icon(r, ic, art.cx(), art.y + (gy - art.y) / 2, q, kit::mix(kit::argb(0x000000), kit::argb(0xFFFFFF), dim), true);
-    }
-    if (item == kNewGame) {
-        const float bh = std::max(5.0f, std::round(art.h * 0.17f));
-        const FRect band{art.x, art.y + std::round(art.h * 0.08f), art.w, bh};
-        kit::fill(r, {band.x, band.b(), band.w, 1.0f}, kit::argb(0x000000, 0x60));
-        kit::fill(r, band, kit::argb(0xF8D030));
-        const float ts = std::min(bh * 0.72f, 4.4f);
-        const float tw = kit::textW("COMING SOON", ts, kit::Weight::Heavy);
-        kit::textMid(r, "COMING SOON", band.cx(), band.y, bh, tw > band.w - 2 ? ts * (band.w - 2) / tw : ts, kit::argb(0x5A3000),
-                     kit::Align::Center, kit::Weight::Heavy);
     }
     // The name strip: solid in the mode's area colour, a darker 1 u lip under it, white heavy name (design pass).
     const kit::Argb col = tileColour(item);

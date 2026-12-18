@@ -16,6 +16,8 @@
 #include "game/player/Contact.h"
 #include "game/states/BgmChoice.h"
 #include "game/states/LevelViewer.h"
+#include "game/net/LocalCoop.h"
+#include "game/net/PeerInputs.h"
 #include "game/editor/CustomBlocksEdit.h"
 #include "engine/audio/Audio.h"
 #include "engine/platform/Screen.h"
@@ -93,6 +95,66 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
     SDL_Window* win = SDL_CreateWindow("contact test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
     SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+    {
+        LevelViewer v(r, dirs);
+        v.newLevel("Local co-op");
+        v.startPlaytest(100,208);
+        LocalCoop team;
+        team.start(v);
+        std::array<PlayerInput,2> players{};
+        players[1].right = true;
+        const float startX = team.companion().x();
+        for (int i=0;i<24;++i) team.tick(v,players,{});
+        CHECK(team.companion().x()>startX+4 && std::fabs(v.playerX()-100)<1,
+              "Co-op: P2 moves independently in P1's stage");
+        players = {};
+        team.tick(v,players,{false,true});
+        CHECK(team.inBubble()==1,"Co-op: P2 can bubble");
+        players[1].jump=true;
+        for (int i=0;i<16;++i) team.tick(v,players,{});
+        CHECK(team.inBubble()==-1,"Co-op: jump rejoins beside grounded partner");
+        players = {};
+        team.tick(v,players,{true,false});
+        CHECK(team.inBubble()==0,"Co-op: P1 can give P2 the camera");
+        for (int i=0;i<110;++i) team.tick(v,players,{});
+        CHECK(team.inBubble()==-1,"Co-op: automatic rescue restores both players");
+        v.testPlacePlayer(160,600);
+        CHECK(team.tick(v,players,{})==LocalCoop::Playing && team.inBubble()==1,"Co-op: falling player is rescued");
+        v.testPlacePlayer(160,600);
+        CHECK(team.tick(v,players,{})==LocalCoop::Lost,"Co-op: both players falling ends the attempt");
+    }
+    {
+        LevelViewer host(r,dirs), guest(r,dirs);
+        LocalCoop a,b;
+        for (auto* world : {&host,&guest}) {
+            world->newLevel("Friend input replay");
+            world->startPlaytest(100,208);
+        }
+        a.start(host);
+        b.start(guest);
+        PeerInputs one(false,112,334),two(true,112,334);
+        bool sync=true, rescued=false;
+        for (int i=0;i<180 && sync;++i) {
+            PlayerInput first{},second{};
+            first.right=i<65;
+            second.right=i<100;
+            second.jump=i>=20 && i<27;
+            sync=one.queue(first) && two.queue(second,i==76);
+            const auto p=one.packet(),q=two.packet();
+            std::array<PlayerInput,2> left{},right{};
+            std::array<bool,2> lb{},rb{};
+            sync=sync && one.receive(q.data(),q.size()) && two.receive(p.data(),p.size()) &&
+                 one.next(left,lb) && two.next(right,rb);
+            const auto result=a.tick(host,left,lb);
+            sync=sync && b.tick(guest,right,rb)==result && result==LocalCoop::Playing &&
+                 host.playerX()==guest.playerX() && host.playerY()==guest.playerY() &&
+                 a.companion().x()==b.companion().x() && a.companion().y()==b.companion().y() &&
+                 a.inBubble()==b.inBubble() && host.timeLeft()==guest.timeLeft();
+            if (i==76) rescued=a.inBubble()==1;
+        }
+        CHECK(sync && rescued && a.inBubble()==-1 && host.playerX()>100,
+              "Co-op: two separate level viewers agree on 180 network input frames including a rescue");
+    }
     {
         LevelViewer v(r, dirs);
         v.newLevel("Rotor");

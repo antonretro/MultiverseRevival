@@ -73,6 +73,7 @@ class TextureCache;
 // Loads real levels and lets you play them with small Mario (or fly the camera freely).
 // Keys: arrows move, Z/Space jump, X/Shift run, Tab = play / free camera, PageUp/PageDown = level, R = respawn.
 class LevelViewer {
+    friend class LocalCoop;  // local two-player prototype, one world and one object list
 public:
     // dataDirs: one or more original game folders (each containing Resources/). The first is the primary one
     // (shared sprites, HUD); levels and styles come from all of them, e.g. Demo 2.1 + the 2019 package.
