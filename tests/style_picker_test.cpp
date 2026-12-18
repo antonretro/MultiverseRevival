@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -171,5 +172,36 @@ int main(int argc, char** argv) {
     if (StyleCatalog::packFor("SMM") && cat.settings("MegaSMM").raw().is_object())
         CHECK(cat.winnerOf("MegaSMM") == "MegaSMM", "MegaSMM stays official (SMM's Yoshi and tiles are SMB's art copied in)");
     std::printf("%d styles listed\n", static_cast<int>(styles.size()));
+    // Two versions of a style. The first has SMB's exact definitions, so the second
+    // provides both gameplay and item sprites until a pack update changes SMB.
+    {
+        namespace fs = std::filesystem;
+        const auto tmp = fs::temp_directory_path() / ("mvr-picker-" + std::to_string(SDL_GetPerformanceCounter()));
+        if (!fs::create_directory(tmp)) return 1;
+        const auto newest = tmp / "new", older = tmp / "old";
+        auto write = [](const fs::path& root, const char* name, const char* theme) {
+            const auto path = root / "Resources" / "GameThemes" / name;
+            fs::create_directories(path / "Sprite");
+            std::ofstream(path / "ThemeSettings.json")
+                << R"({"ThemeVersion":2,"DefaultTheme":")" << theme
+                << R"(","GameThemeDefinitions":{"ThemeDefinition":[{"Name":")" << theme << R"("}]}})";
+            return (path / "Sprite").string();
+        };
+        write(newest, "SMB", "Valley");
+        const auto a = write(newest, "Fixture", "Valley");
+        const auto b = write(older, "Fixture", "Lake");
+        StyleCatalog fixture;
+        fixture.setDataDirs({newest.string(), older.string()});
+        auto matches = [&](const std::string& dir, const char* theme) {
+            return fixture.settingsSpriteDirs("Fixture") == std::vector<std::string>{dir} &&
+                fixture.settings("Fixture").raw().value("DefaultTheme", "") == theme;
+        };
+        CHECK(matches(b, "Lake"), "Item art follows the non-clone gameplay version");
+        write(newest, "SMB", "Snow");
+        CHECK(matches(b, "Lake"), "Cached gameplay and sprites stay together until a rescan");
+        fixture.rescan();
+        CHECK(matches(a, "Valley"), "Rescan invalidates both the SMB reference and the selected sprite folder");
+        fs::remove_all(tmp);
+    }
     return failures ? 1 : 0;
 }

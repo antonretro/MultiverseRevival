@@ -276,6 +276,7 @@ void StyleCatalog::rescan() {
     std::vector<std::string> dirs = given_.empty() ? dirs_ : given_;  // this catalog's own folders (review), pack folders included
     gPackScan.done = false;  // the next setDataDirs scans the pack folders again (PackInfo pointers are only held locally)
     settings_.clear();
+    smbDefinitions_.reset();
     own_.clear();
     extras_.clear();
     merged_.clear();
@@ -295,6 +296,7 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
         if (dirs_ == gPackScan.roots) return;
         dirs_ = gPackScan.roots;
         settings_.clear();
+        smbDefinitions_.reset();
         own_.clear();
         extras_.clear();
         merged_.clear();
@@ -380,6 +382,7 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
     gPackScan.roots = dirs_;
     gPackScan.done = true;
     settings_.clear();
+    smbDefinitions_.reset();
     own_.clear();
     extras_.clear();
     merged_.clear();
@@ -497,9 +500,12 @@ std::vector<std::pair<ThemeSettings, std::vector<std::string>>> StyleCatalog::ve
 // exactly. Its gameplay settings are then not used, its themes are (ours).
 bool StyleCatalog::smbClone(const ThemeSettings& s, const std::string& style) const {
     if (lower(style) == "smb" || s.legacy()) return false;
-    const auto smb = versions("SMB");
-    if (smb.empty()) return false;
-    std::vector<std::string> a = s.definitionNames(), b = smb.front().first.definitionNames();
+    if (!smbDefinitions_) {
+        const auto smb = versions("SMB");
+        smbDefinitions_ = smb.empty() ? std::vector<std::string>{} : smb.front().first.definitionNames();
+    }
+    const auto& b = *smbDefinitions_;
+    const auto a = s.definitionNames();
     if (a.size() != b.size() || a.empty()) return false;
     for (size_t i = 0; i < a.size(); ++i) if (lower(a[i]) != lower(b[i])) return false;
     return true;
@@ -529,15 +535,19 @@ std::string StyleCatalog::playStyle(const std::string& saved, const std::string&
 
 const ThemeSettings& StyleCatalog::rawSettings(const std::string& style) const {
     auto it = settings_.find(style);
-    if (it != settings_.end()) return it->second;
+    if (it != settings_.end()) return it->second.settings;
     auto all = versions(style);
-    ThemeSettings s;
+    ResolvedSettings resolved;
+    ThemeSettings& s = resolved.settings;
+    if (style == "SMB" && !smbDefinitions_)
+        smbDefinitions_ = all.empty() ? std::vector<std::string>{} : all.front().first.definitionNames();
     if (!all.empty()) {
         size_t primary = 0;
         if (all.size() > 1)
             for (size_t i = 0; i < all.size(); ++i)
                 if (!smbClone(all[i].first, style)) { primary = i; break; }
-        s = all[primary].first;
+        resolved.spriteDirs = all[primary].second;
+        s = std::move(all[primary].first);
         std::vector<std::string> have = s.legacy() ? s.themeNames(all[primary].second) : s.definitionNames();
         auto known = [&](const std::string& n) {
             return std::any_of(have.begin(), have.end(), [&](const std::string& h) { return lower(h) == lower(n); });
@@ -561,7 +571,7 @@ const ThemeSettings& StyleCatalog::rawSettings(const std::string& style) const {
             have = s.definitionNames();
         }
     }
-    return settings_.emplace(style, std::move(s)).first->second;
+    return settings_.emplace(style, std::move(resolved)).first->second.settings;
 }
 
 std::vector<std::string> StyleCatalog::spriteDirs(const std::string& style) const {
@@ -574,13 +584,9 @@ std::vector<std::string> StyleCatalog::spriteDirs(const std::string& style) cons
 }
 
 std::vector<std::string> StyleCatalog::settingsSpriteDirs(const std::string& style) const {
-    const auto all = versions(style);
-    if (all.empty()) return {};
-    size_t primary = 0;  // the same pick as rawSettings()
-    if (all.size() > 1)
-        for (size_t i = 0; i < all.size(); ++i)
-            if (!smbClone(all[i].first, style)) { primary = i; break; }
-    return all[primary].second;
+    // Use the very same version chosen for gameplay, including after a live pack rescan.
+    rawSettings(style);
+    return settings_.at(style).spriteDirs;
 }
 
 std::vector<std::string> StyleCatalog::own(const std::string& style) const {

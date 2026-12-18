@@ -1,6 +1,7 @@
 #pragma once
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -155,7 +156,13 @@ private:
     mutable bool smbHere_ = false, smbKnown_ = false;
     nlohmann::json fallbacks_ = nlohmann::json::object();
     mutable std::map<std::string, std::vector<std::string>> pictures_;  // style -> lower-case .png stems in familyDirs
-    mutable std::map<std::string, ThemeSettings> settings_;
+    struct ResolvedSettings {
+        ThemeSettings settings;
+        std::vector<std::string> spriteDirs;
+    };
+    mutable std::map<std::string, ResolvedSettings> settings_;
+    // Unmerged definition names from the newest SMB version, used to detect clone packs.
+    mutable std::optional<std::vector<std::string>> smbDefinitions_;
     mutable std::map<std::string, std::vector<std::string>> own_;
     mutable std::map<std::string, std::map<std::string, Extra>> extras_;
     mutable std::map<std::string, std::vector<std::string>> merged_;
