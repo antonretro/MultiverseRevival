@@ -1,3 +1,5 @@
+// Console builders enumerate every game .cpp. They use the offline stubs in the header.
+#ifdef MVR_FRIEND_ROOMS
 #include "game/net/FriendRoom.h"
 #include "engine/net/Http.h"
 #include <rtc/rtc.hpp>
@@ -356,3 +358,4 @@ bool FriendRoom::step(uint16_t buttons,Frame& out,uint32_t check) {
     return false;
 }
 } // namespace mvr
+#endif // MVR_FRIEND_ROOMS
