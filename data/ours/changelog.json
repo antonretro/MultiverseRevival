@@ -2,6 +2,20 @@
 	"Comment": "The game's own changelog. Newest first, one sentence per change (the game and the README wrap them). The game shows it in Options > What's new and once after an update; tools/make_readme.py (called by tools/make_release.ps1) writes the release README's What's new and Changelog from it.",
 	"Versions": [
 		{
+			"Version": "1.0 Beta 8",
+			"Date": "2026-12-18",
+			"Title": "Play together and create your own styles",
+			"Changes": [
+				"Pick a stage for local co-op or split-screen racing and choose each player's character.",
+				"Try experimental friend rooms for two to four players on Windows and Android using a compatible self-hosted server.",
+				"See required styles and optional costumes before playing a level.",
+				"Browse grouped styles with faster previews and improved recovery when a preview fails.",
+				"On Windows, import legacy theme folders and import or export images in the painters.",
+				"Explore all 58 Object Generator choices and view ability cards from Pause.",
+				"Vines respect solid blocks, swimming enemies avoid tile corners and one-way floors keep players grounded."
+			]
+		},
+		{
 			"Version": "1.0 Beta 7",
 			"Date": "2026-12-17",
 			"Title": "Modular themes: a small base game and Theme Packs",

@@ -47,7 +47,7 @@ jobs:
           key: win-${{ github.sha }}
           restore-keys: win-
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON -DMVR_FRIEND_ROOMS=ON
       - name: Build
         run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check && ccache -s
       - name: No-Nintendo audit
@@ -224,16 +224,18 @@ jobs:
             stage/cmake-arm64-v8a/_deps/*-src
           key: android-${{ github.sha }}
           restore-keys: android-
-      - name: libmain.so (arm64-v8a)
+      - name: Native libraries for phones and TV boxes
         run: |
-          cmake -S . -B stage/cmake-arm64-v8a -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON \
-            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=21 -DANDROID_STL=c++_static \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build stage/cmake-arm64-v8a -j 4 --target MultiverseRevival
-          mkdir -p stage/jniLibs/arm64-v8a stage/assets
-          "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded \
-            -o stage/jniLibs/arm64-v8a/libmain.so stage/cmake-arm64-v8a/libmain.so
+          for abi in arm64-v8a armeabi-v7a; do
+            cmake -S . -B "stage/cmake-$abi" -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON \
+              -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="$abi" -DANDROID_PLATFORM=21 -DANDROID_STL=c++_static -DMVR_FRIEND_ROOMS=ON \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+            cmake --build "stage/cmake-$abi" -j 4 --target MultiverseRevival
+            mkdir -p "stage/jniLibs/$abi" stage/assets
+            "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded \
+              -o "stage/jniLibs/$abi/libmain.so" "stage/cmake-$abi/libmain.so"
+          done
       - name: Placeholder TV banner / icon (the real ones come from game art, on Anthony's PC)
         run: |
           python3 -c "from PIL import Image, ImageDraw; im = Image.new('RGBA', (320, 120)); ImageDraw.Draw(im).text((10, 50), 'Multiverse Revival', fill=(255, 255, 255, 255)); im.save('stage/logo.png')"
@@ -246,7 +248,7 @@ jobs:
             "-PmvrVersionName=0.1.$count ($hash)"
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/MultiverseRevival-nodata.apk"
       - name: No-Nintendo audit
-        run: sh tools/ci/audit.sh MultiverseRevival-nodata.apk stage/jniLibs/arm64-v8a/libmain.so
+        run: sh tools/ci/audit.sh MultiverseRevival-nodata.apk stage/jniLibs/*/libmain.so
       - uses: actions/upload-artifact@v4
         with:
           name: android
