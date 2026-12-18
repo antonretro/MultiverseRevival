@@ -1591,10 +1591,13 @@ void vectorIcon(SDL_Renderer* r, Icon g, float cx, float cy, float s, Argb c) {
             circle(r, cx + p.x * k, cy + p.y * k, w / 2, c);                           // round caps and joins
         break;
     }
-    case Icon::Right:
-        line(r, cx - s * 0.10f, cy - s * 0.24f, cx + s * 0.14f, cy, t, c);
-        line(r, cx + s * 0.14f, cy, cx - s * 0.10f, cy + s * 0.24f, t, c);
+    case Icon::Left:
+    case Icon::Right: {
+        const float dx = g == Icon::Left ? -s : s;
+        line(r, cx - dx * 0.10f, cy - s * 0.24f, cx + dx * 0.14f, cy, t, c);
+        line(r, cx + dx * 0.14f, cy, cx - dx * 0.10f, cy + s * 0.24f, t, c);
         break;
+    }
     case Icon::Check:
         line(r, cx - s * 0.28f, cy, cx - s * 0.06f, cy + s * 0.22f, t * 1.3f, c);
         line(r, cx - s * 0.06f, cy + s * 0.22f, cx + s * 0.30f, cy - s * 0.20f, t * 1.3f, c);

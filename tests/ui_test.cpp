@@ -608,6 +608,19 @@ int main(int argc, char** argv) {
         SDL_Window* win = SDL_CreateWindow("ui test", 0, 0, 64, 64, SDL_WINDOW_HIDDEN);
         SDL_Renderer* r = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE) : nullptr;
         if (r) {
+            // An empty button still responds to clicks. Check the pixels as well as navigation.
+            for (const auto icon : {kit::Icon::Left, kit::Icon::Right}) {
+                SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                SDL_RenderClear(r);
+                kit::beginScaled(r, 1);
+                kit::icon(r, icon, 32, 32, 24, kit::argb(0xFFFFFF));
+                kit::end(r);
+                Uint32 pixels[64 * 64]{};
+                const bool read = SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, pixels, 64 * 4) == 0;
+                int lit = 0;
+                for (auto pixel : pixels) if (pixel & 0xFFFFFF) ++lit;
+                CHECK(read && lit > 4, icon == kit::Icon::Left ? "Previous arrow draws visible pixels" : "Next arrow draws visible pixels");
+            }
             kit::Layer layer;
             const bool began = layer.begin(r);
             if (began) layer.end(r, 1.0f, 1.0f, 0.0f);
