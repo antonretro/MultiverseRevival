@@ -1130,6 +1130,65 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             }
         }
 
+        // GH-34: sustained input against a one-way wall should give a single
+        // visual bump, without moving the blocking face or losing ground contact.
+        for (int dir : {0, 2}) {
+            v.newLevel("one-way wall feedback");
+            put(v, "EventObject", {{"Type", 6025}, {"X", 160.0}, {"Y", 208.0}, {"Direction", dir}});
+            v.startPlaytest(96, 208);
+            v.setTestInput(right);
+            int hits = 0;
+            bool moved = false;
+            for (int i = 0; i < 100; ++i) {
+                v.tick();
+                if (v.platforms().oneWayWalls.empty()) break;
+                const auto& wall = v.platforms().oneWayWalls.front();
+                if (wall.bumpX() && !moved) {
+                    ++hits;
+                    shot(r, target, v, shots, "gh34_impact");
+                    v.setReduceMotion(true);
+                    shot(r, target, v, shots, "gh34_reduced");
+                    v.setReduceMotion(false);
+                }
+                moved = wall.bumpX() != 0;
+            }
+            CHECK(v.platforms().oneWayWalls.size() == 1, "GH-34: the test level spawns the one-way wall");
+            if (dir == 2) {
+                CHECK(hits == 1 && !moved && v.player().onGround() &&
+                      std::fabs(v.playerX() + v.player().halfWidth() - 144) < 0.01f,
+                      "GH-34: leaning on a wall gives one bump and keeps feet grounded");
+                shot(r, target, v, shots, "gh34_settled");
+            } else CHECK(!hits && v.playerX() > 184, "GH-34: passing with the arrow leaves the wall still");
+            v.setTestInput({});
+        }
+
+        v.newLevel("one-way floor");
+        put(v, "EventObject", {{"Type", 6025}, {"X", 160.0}, {"Y", 176.0}, {"Direction", 3}});
+        v.startPlaytest(160, 100);
+        int landings = 0, offsetFrames = 0;
+        bool displaced = false, supported = true;
+        for (int i = 0; i < 120; ++i) {
+            v.tick();
+            if (v.platforms().oneWayWalls.empty()) break;
+            const auto& wall = v.platforms().oneWayWalls.front();
+            if (wall.bumpY()) {
+                ++offsetFrames;
+                if (!displaced) ++landings;
+            }
+            displaced = wall.bumpY() != 0;
+            if (landings) supported &= v.player().onGround() && v.player().vy() == 0;
+        }
+        CHECK(landings == 1 && offsetFrames == 6 && std::fabs(v.playerY() - 144) < 0.01f,
+              "GH-34: standing on the floor after landing never restarts its six-tick bump");
+        CHECK(supported && landings, "GH-34: exact top contact stays grounded on every tick");
+        PlayerInput wallJumpInput;
+        wallJumpInput.jump = true;
+        v.setTestInput(wallJumpInput);
+        for (int i = 0; i < 4; ++i) v.tick();
+        CHECK(!v.player().onGround() && v.playerY() < 144 && v.player().vy() < 0,
+              "GH-34: jumping from rest releases the one-way floor");
+        v.setTestInput({});
+
         // GH-37: a Goomba rebounds from a wall into a walker stored in a
         // different list. Both must reverse before their centres cross.
         for (const int type : {3022, 3025, 3039, 3035}) {

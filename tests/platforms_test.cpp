@@ -184,6 +184,28 @@ static void oneWayWall() {
     px = 100; py = 70; vx = 0; vy = 2;
     res = wUp.resolveMario(px, py, vx, vy, 8, 16, 100, 65);
     CHECK(res && py == 68 && vy == 0, "OneWayWall (Up): lands on top edge as semi-solid");
+
+    for (int dir = 0; dir < 4; ++dir) {
+        OneWayWall gate(100, 100, dir);
+        const int dx = dir == 0 ? -1 : dir == 2 ? 1 : 0;
+        const int dy = dir == 1 ? -1 : dir == 3 ? 1 : 0;
+        const float x = 100 - 24 * dx, y = 92 - 24 * dy;
+        px = x + dx; py = y + dy; vx = dx; vy = dy;
+        const bool blocked = gate.resolveMario(px, py, vx, vy, 8, 16, x, y);
+        gate.contact(blocked, dx, dy);
+        CHECK(blocked && px == x && py == y && gate.bumpX() == 3 * dx && gate.bumpY() == 3 * dy,
+              "GH-34: all four directions bump with the impact and keep the original contact plane");
+        for (int tick = 0; tick < 12; ++tick) gate.contact(true, dx, dy);
+        CHECK(!gate.bumpX() && !gate.bumpY(), "GH-34: continuous pressure does not repeat the bump");
+        gate.contact(false, 0, 0);
+        gate.contact(true, dx, dy);
+        CHECK(gate.bumpX() || gate.bumpY(), "GH-34: leaving and hitting again restarts the bump");
+        OneWayWall pass(100, 100, dir);
+        px = 100 + dx * 23; py = 92 + dy * 23; vx = -dx; vy = -dy;
+        const bool stopped = pass.resolveMario(px, py, vx, vy, 8, 16, px + dx, py + dy);
+        pass.contact(stopped, -dx, -dy);
+        CHECK(!stopped && !pass.bumpX() && !pass.bumpY(), "GH-34: allowed passage leaves the wall still");
+    }
 }
 
 static Lift make(int type, float x = 100, float y = 100, int len = 3, bool shortSz = false) {

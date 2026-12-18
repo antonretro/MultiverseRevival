@@ -40,6 +40,17 @@ public:
         return 0x45 + static_cast<int>((tick % 40) / 8);
     }
 
+    // GH-34, Revival feedback only. Displace the picture into the blocked side
+    // once per impact, never the collision box or the editor's saved coordinates.
+    void contact(bool blocked, float vx, float vy) {
+        if (bumpTicks_) --bumpTicks_;
+        const float inward = dir_ == 0 ? -vx : dir_ == 1 ? -vy : dir_ == 2 ? vx : vy;
+        if (blocked && !touching_ && inward > 0) bumpTicks_ = 6;
+        touching_ = blocked;
+    }
+    int bumpX() const { return (dir_ == 0 ? -1 : dir_ == 2 ? 1 : 0) * ((bumpTicks_ + 1) / 2); }
+    int bumpY() const { return (dir_ == 1 ? -1 : dir_ == 3 ? 1 : 0) * ((bumpTicks_ + 1) / 2); }
+
     // Resolves contact against Mario. Returns true if Mario was blocked / stood on.
     bool resolveMario(float& px, float& py, float& vx, float& vy, float hw, float h, float prevX, float prevY) const {
         float wl, wt, wr, wb;
@@ -83,6 +94,8 @@ public:
 private:
     float x_, y_;
     int dir_;
+    uint8_t bumpTicks_ = 0;
+    bool touching_ = false;
 };
 
 }  // namespace mvr

@@ -343,11 +343,20 @@ void LevelViewer::updatePlatforms() {
     // 6025 One-Way Wall: blocks opposite direction, allows pass-through
     if (dyingTicks_ == 0) {
         float px = player_.x(), py = player_.y(), vx = player_.vx(), vy = player_.vy();
-        for (const OneWayWall& w : plat_.oneWayWalls) {
+        for (OneWayWall& w : plat_.oneWayWalls) {
             // Beta 6.5 #33: the wall only moves Mario and stops his speed into it; it never resets his state. It used
             // to call spawn() + push(), which flag him airborne every tick he leans on a blocked side, so walking into
             // it showed the jump pose (and cleared his ground / skid / swim state).
-            if (w.resolveMario(px, py, vx, vy, player_.halfWidth(), player_.height(), prevPX_, prevPY_)) {
+            const float incomingX = vx, incomingY = vy;
+            // At rest the vertical step may apply gravity without moving the feet yet.
+            // Keep exact top contact grounded instead of alternating support every other
+            // tick. A jump or a step past the edge must still release the player.
+            const bool resting = w.direction() == 3 && vy >= 0 && py == w.y() - 32.0f && prevPY_ == py &&
+                                 px + player_.halfWidth() > w.x() - 16.0f && px - player_.halfWidth() < w.x() + 16.0f;
+            if (resting) vy = 0;
+            const bool blocked = resting || w.resolveMario(px, py, vx, vy, player_.halfWidth(), player_.height(), prevPX_, prevPY_);
+            w.contact(blocked, incomingX, incomingY);
+            if (blocked) {
                 switch (w.direction()) {
                     case 0:
                     case 2: player_.setFeetX(px); player_.slide(vx); break;  // sideways: x and vx only, y / ground kept
@@ -461,7 +470,9 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
             if (fi >= 0 && fi < static_cast<int>(mo->frames.size())) {
                 const SpriteFrame& f = mo->frames[static_cast<size_t>(fi)];
                 SDL_Rect src{f.x, f.y, f.w, f.h};
-                WorldDst dst = worldDst(w.x() - 16.0f, w.y() - 32.0f, 32, 32, cx, cy);
+                const bool animate = playing_ && !reduceMotion_;
+                WorldDst dst = worldDst(w.x() - 16.0f + (animate ? w.bumpX() : 0),
+                                        w.y() - 32.0f + (animate ? w.bumpY() : 0), 32, 32, cx, cy);
                 drawTextureEx(renderer_, moTex, &src, dst, w.angle(), SDL_FLIP_NONE);
             }
         }
