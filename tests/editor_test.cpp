@@ -445,6 +445,20 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             press("psearch");
             ed.handleEvent(keyDown(SDLK_ESCAPE));
         }
+        {
+            CHECK(press("psearch"), "GH-54: search for the air spin limit");
+            typeText(ed, "air spins");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            ed.renderUi();
+            const bool opened = press("prop:MVRAirSpins");
+            ed.renderUi();
+            const bool picked = press("pdrop:2");
+            CHECK(opened && picked && viewer.airSpinLimit() == 3, "GH-54: third dropdown item allows three spins");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(viewer.airSpinLimit() == 1, "GH-54: undo restores the single air spin default");
+            press("psearch");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+        }
         {  // Stage settings > Ability cards: a grid of card tiles; a click toggles the card's AbilityFlag bit (Anthony)
             CHECK(press("psearch"), "Properties: search for the ability cards");
             typeText(ed, "ability");

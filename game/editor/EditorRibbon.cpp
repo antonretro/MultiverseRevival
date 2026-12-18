@@ -58,7 +58,7 @@ std::string categoryOf(const std::string& key, bool stage) {
         if (key == "Environment" || key == "Gravity" || key.rfind("LiquidLayer", 0) == 0) return "Environment";
         if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP" || key == "PlayableCharacters") return "Advanced setting";
         if (key.rfind("MVRCC", 0) == 0) return "Clear condition";  // MM2-style goals (EditorClearCondition.cpp)
-        if (key == "AbilityFlag") return "Ability cards";          // the preset, then the card grid
+        if (key == "AbilityFlag" || key == "MVRAirSpins") return "Ability cards";
         return "Stage";
     }
     if (key.rfind("MVR", 0) == 0) return "Revival";
@@ -91,6 +91,7 @@ const char* tipFor(const std::string& key) {
         {"InitialLifeCount", "Lives at the start. -1: infinite."},
         {"RestartBGMMethod", "What the music does after Mario dies."},
         {"MaxHP", "Hit points (0: the classic power-up system)."},
+        {"MVRAirSpins", "Requires the Air Spin card. Press again after a twirl ends. Landing restores all spins."},
         {"MVRMusic", "A song from the music library; empty: the style's own music."},
         {"Length", "How long it is, in tiles."},
         {"Direction", "Which way it faces or moves."},

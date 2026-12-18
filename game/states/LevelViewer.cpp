@@ -1125,7 +1125,7 @@ void LevelViewer::respawn() {
     player_.setPMeter(0);
     player_.setSpinJump(false);
     flying_ = false;
-    airSpinUsed_ = false;
+    airSpinsUsed_ = 0;
     airSpinTicks_ = 0;
     jumpChain_ = 0;
     landedTick_ = -1000;
@@ -5498,18 +5498,19 @@ void LevelViewer::tick() {
             cc_.jumped = true;
         }
         // Air spin (card AirSpin 0x400): dedicated Spin button in mid-air (never hijacks normal Jump).
-        if (player_.onGround() || player_.swimming()) airSpinUsed_ = false;
+        if (player_.onGround() || player_.swimming()) airSpinsUsed_ = 0;
         if (airSpinTicks_ > 0) --airSpinTicks_;
         // Options > Mid-air spin key (Demo 2.1 "Key for Mid-air spin" [C help text]): 0 the Spin button, 1 Jump pressed in the
         // air, 2 either.
         const bool airSpinPress = (airSpinKeyType_ != 1 && input_.spin && !prevSpinHeld_) ||
                                   (airSpinKeyType_ >= 1 && input_.jump && !prevJumpHeld_);
         // GH-54: Demo 2.1's air-spin gate (FUN_005e7c80) excludes the spin-jump state (0x1b).
-        if (!player_.onGround() && !wasOnGround && !player_.spinJump() && airSpinPress && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
+        if (!player_.onGround() && !wasOnGround && !player_.spinJump() && airSpinPress && hasAbility(ability::AirSpin) &&
+            !player_.airSpinning() && airSpinsUsed_ < airSpinLimit() &&
             !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !pounding_ && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
             form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
-            airSpinUsed_ = true;
+            ++airSpinsUsed_;
             airSpinTicks_ = Player::kAirSpinTicks;  // the AirSpin frames show while state 0x11 lasts (18 ticks [C])
             player_.startAirSpin();                  // vy -0.5, then the state-0x11 float (Player.h)
             playSE("JumpSpinOnce");                  // state 0x11 entry sound (FUN_005d2b50 case 0x11 [C]); was "JumpSpin"
@@ -5763,6 +5764,30 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     drawWornHelmet(cx, cy);  // Anthony: the hat in front of Mario (it drew behind him: his cap showed through)
 }
 
+// Two short, staggered trails. Split each orbit at the sides so the back half passes behind the sprite.
+static void spinWind(SDL_Renderer* r, int cx, int cy, double x, double y, double height,
+                     int phase, int facing, double scale, bool front) {
+    static constexpr int xs[] = {12, 11, 8, 5, 0, -5, -8, -11, -12, -11, -8, -5, 0, 5, 8, 11};
+    static constexpr int ys[] = {0, 1, 2, 3, 3, 3, 2, 1, 0, -1, -2, -3, -3, -3, -2, -1};
+    SDL_BlendMode blend;
+    Uint8 red, green, blue, alpha;
+    SDL_GetRenderDrawBlendMode(r, &blend);
+    SDL_GetRenderDrawColor(r, &red, &green, &blue, &alpha);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    for (int ring = 0; ring < 2; ++ring) {
+        const double base = y - height * (ring ? 0.62 : 0.25);
+        for (int i = 0; i < 5; ++i) {
+            const int a = (phase + ring * 8 + i) % 16, b = (a + 1) % 16;
+            if ((a < 8) != front) continue;
+            SDL_SetRenderDrawColor(r, 192 + i * 15, 242, 255, 60 + i * 43);
+            drawWorldLine(r, x + facing * scale * xs[a], base + scale * ys[a],
+                          x + facing * scale * xs[b], base + scale * ys[b], cx, cy);
+        }
+    }
+    SDL_SetRenderDrawColor(r, red, green, blue, alpha);
+    SDL_SetRenderDrawBlendMode(r, blend);
+}
+
 void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     playerSpriteDrawn_ = false;
     playerPic_.valid = false;  // set again below when he is drawn (editor Replay records it)
@@ -5836,7 +5861,15 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     // Super jump charged (card SuperJump, SMB2): Mario flashes gold while the jump is ready.
     const bool flash = superCharged() && player_.onGround() && (tick_ / 3) % 2 == 0;
     if (flash) SDL_SetTextureColorMod(sheet, 255, 215, 60);
+    const bool wind = playing_ && dustEffects_ && !reduceMotion_ && !dyingTicks_ && !pipeEnterTicks_ && !pipeExitTicks_ &&
+                      !player_.onGround() && (player_.spinJump() || player_.airSpinning());
+    const auto trail = [&](bool front) {
+        spinWind(renderer_, cx, cy, dxDraw + ox * gs, py, player_.height(), static_cast<int>(tick_ % 16),
+                 flip ? -1 : 1, gs, front);
+    };
+    if (wind) trail(false);
     drawTextureEx(renderer_, sheet, &src, dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    if (wind) trail(true);
     if (flash) SDL_SetTextureColorMod(sheet, 255, 255, 255);
     // Debug overlay (MVR_SHOW_HITBOX=1): the player's collision box, magenta.
     if (showHitboxes()) {

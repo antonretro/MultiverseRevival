@@ -825,6 +825,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         {
             v.newLevel("spin jump with air spin");
             v.levelData()["AbilityFlag"] = 0x402;
+            v.levelData()["MVRAirSpins"] = 3;
             v.startPlaytest(60, 208);
             v.applyAbilities();
             v.setTestInput({}); v.tick();
@@ -869,6 +870,47 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.setTestInput({});
             CHECK(vyAfter < 0.0f && vyAfter > -1.0f, "air spin: a mid-air Spin gives a small hop (vy -0.5, state 0x11)");
             CHECK(vyBefore2 > 0.0f && vySecond >= vyBefore2, "air spin: only once per air time");
+        }
+
+        for (int limit : {2, 3}) {
+            v.newLevel("repeat air spin");
+            auto& raw = v.levelData();
+            raw["AbilityFlag"] = 0x400;
+            raw["MVRAirSpins"] = "3";
+            CHECK(v.airSpinLimit() == 1, "GH-54: invalid air spin data keeps the original limit");
+            raw["MVRAirSpins"] = 4;
+            CHECK(v.airSpinLimit() == 1, "GH-54: out-of-range limits cannot give endless spins");
+            raw["MVRAirSpins"] = limit;
+            v.startPlaytest(120, 60);
+            v.applyAbilities();
+            PlayerInput spin;
+            spin.spin = true;
+            v.setTestInput({}); v.tick();
+            for (int i = 0; i < limit; ++i) {
+                v.setTestInput(spin); v.tick();
+                CHECK(v.playerForTests().airSpinning(), "GH-54: fresh press starts an available twirl");
+                if (i == 1 && limit == 2) {
+                    shot(r, target, v, shots, "gh54_second_twirl");
+                    v.setReduceMotion(true);
+                    shot(r, target, v, shots, "gh54_reduced_motion");
+                    v.setReduceMotion(false);
+                }
+                v.setTestInput({}); v.tick();
+                v.setTestInput(spin); v.tick();
+                v.setTestInput({});
+                for (int t = 2; t < Player::kAirSpinTicks; ++t) v.tick();
+                CHECK(!v.playerForTests().airSpinning(), "GH-54: early presses cannot prolong a twirl");
+            }
+            v.setTestInput(spin); v.tick();
+            CHECK(!v.playerForTests().airSpinning() && !v.playerForTests().onGround(), "GH-54: airborne spin cap enforced");
+            v.setTestInput({});
+            for (int t = 0; t < 120 && !v.playerForTests().onGround(); ++t) v.tick();
+            PlayerInput jump;
+            jump.jump = true;
+            v.setTestInput(jump); v.tick();
+            v.setTestInput(spin); v.tick();
+            CHECK(v.playerForTests().airSpinning(), "GH-54: landing restores twirls");
+            v.setTestInput({});
         }
 
         // 18. Ground pound (card GroundPound 0x200): Down in the air stops him (vx 0) and drops him fast (up to 5.0); he lands.

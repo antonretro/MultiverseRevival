@@ -423,6 +423,7 @@ public:
     // uses the main stage's; a stage without it gets stageDefaultFlags()). applyAbilities re-reads the key (the
     // editor calls it after a checkbox change) and sets Mario's wall jump and water jump from it.
     int abilityFlags() const { return abilityFlags_; }
+    int airSpinLimit() const;
     // A key-less stage's flags: ability::defaultFlags (0) for an original level, ability::legacyDefaultFlags for ours.
     int stageDefaultFlags() const;
     bool hasAbility(int bit) const { return (abilityFlags_ & bit) == bit; }
@@ -941,7 +942,7 @@ private:
     int carryCooldown_ = 0;         // after a release: no pickup for 16 ticks (ControllableObject +0xc = 0x10 [C value])
     int kickPoseTicks_ = 0;         // "Kick" frame after a kick / throw
     int releasedEnemy_ = -1;        // the shell just let go: Mario does not touch it while carryCooldown_ runs
-    bool airSpinUsed_ = false;      // card AirSpin 0x400: one air spin per air time
+    int airSpinsUsed_ = 0;         // AirSpin card, reset on landing or swimming
     bool pounding_ = false, poundDownHeld_ = false;  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
     int poundTicks_ = 0, poundCooldown_ = 0;
     float poundVy_ = 0;

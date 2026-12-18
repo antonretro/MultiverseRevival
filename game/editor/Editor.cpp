@@ -2002,6 +2002,7 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"MVRMusic", "Music", Field::Music});  // music library song (ours); empty = the style's BGM
     // The theme's ground decorations (bushes, fences ...): on as in the original; off = none on this stage (ours, ship 62).
     f.push_back({"MVRThemeDecorations", "Theme decorations", Field::Bool});
+    f.push_back({"MVRAirSpins", "Air spins per jump", Field::Enum, {"1", "2", "3"}, {1, 2, 3}});
     // Ability cards: the original editor's "Select ability flags" dialog as rows. Its Presets list first (values from
     // MarioMapEditor v7.8 [C]; another mix shows as its number), then one checkbox per bit (engine/assets/AbilityFlag.h).
     f.push_back({"AbilityFlag", "Ability preset", Field::Enum,
@@ -2217,7 +2218,8 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
             return buf;
         }
         case Field::Enum: {
-            const int n = f.key == "AbilityFlag" ? abilityValue(data) : v.is_number() ? v.get<int>() : 0;
+            const int n = f.key == "MVRAirSpins" ? viewer_.airSpinLimit() :
+                          f.key == "AbilityFlag" ? abilityValue(data) : v.is_number() ? v.get<int>() : 0;
             for (size_t i = 0; i < f.options.size(); ++i)
                 if ((f.values.empty() ? static_cast<int>(i) : f.values[i]) == n) return f.options[i];
             return std::to_string(n);
@@ -2250,7 +2252,8 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
         }
         case Field::Enum: {
             if (f.options.empty()) break;
-            const int cur = f.key == "AbilityFlag" ? abilityValue(data) : v.is_number() ? v.get<int>() : 0;
+            const int cur = f.key == "MVRAirSpins" ? viewer_.airSpinLimit() :
+                            f.key == "AbilityFlag" ? abilityValue(data) : v.is_number() ? v.get<int>() : 0;
             int i = 0;
             for (size_t k = 0; k < f.options.size(); ++k)
                 if ((f.values.empty() ? static_cast<int>(k) : f.values[k]) == cur) i = static_cast<int>(k);

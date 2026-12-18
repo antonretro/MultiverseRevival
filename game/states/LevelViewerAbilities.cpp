@@ -338,6 +338,12 @@ int LevelViewer::stageDefaultFlags() const {
     return main.legacyAbilityDefault ? ability::legacyDefaultFlags(styleWallJump_) : ability::defaultFlags(styleWallJump_);
 }
 
+int LevelViewer::airSpinLimit() const {
+    const auto& raw = stage_ != 0 && !level_.raw.contains("MVRAirSpins") ? mainStage_.raw : level_.raw;
+    const auto it = raw.find("MVRAirSpins");
+    return it != raw.end() && it->is_number_integer() && *it >= 1 && *it <= 3 ? it->get<int>() : 1;
+}
+
 void LevelViewer::applyAbilities() {
     std::optional<int> f = ability::read(level_.raw);
     if (!f && stage_ != 0) f = ability::read(mainStage_.raw);  // a sub-stage without the key: the main stage's (ours) [I]
