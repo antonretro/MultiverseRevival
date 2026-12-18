@@ -14,6 +14,23 @@ beaten it once (LEVELS > your level > Clear check).
 
 Friends on the same network: start it with `--public` and give them the `http://<your-LAN-address>:8080` line it prints.
 
+### Optional friend rooms (experimental)
+
+Run `python run_server.py --friend-rooms` to enable the room signaling API on this server.
+The same flag works with run.py. In Docker Compose add `"--friend-rooms"` to the mvr
+service command array. Omit the flag to keep a level-only server.
+
+Check `/api/health` for `"friendRooms": 1`. On both devices open **Options > Server > Custom address**,
+enter the same base address without /api, and select **Test**. The multiplayer preview shows
+the selected host. Test checks reachability. The game client still needs the peer connection
+before a room can start gameplay.
+
+Only test on localhost over HTTP. Put remote signaling behind HTTPS. Anyone with the code
+can claim the guest slot, so share it privately. The server sees connection descriptions,
+which can include network addresses. They stay in memory, expire after three minutes and are
+cleared when the host closes the room. Use one process. A restart drops pending invites.
+Game traffic and relay hosting are separate from this service.
+
 ## 2. A real server on the internet
 You need a machine that is on all the time (a small VPS is plenty: levels are about 8 KB; 10,000 levels are well under 100 MB), a domain name
 and HTTPS. Plain `http://` works in the PC, 3DS and Wii U builds but **Android blocks it**, and anything on the internet should be https anyway.

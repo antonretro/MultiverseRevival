@@ -36,6 +36,7 @@ def main():
     p = argparse.ArgumentParser(description="Run a Multiverse Revival level server.")
     p.add_argument("--data", default=os.path.join(os.getcwd(), "mvr-data"), help="folder for the database and version.json (default ./mvr-data)")
     p.add_argument("--port", type=int, default=8080)
+    p.add_argument("--friend-rooms", action="store_true", help="enable experimental two-player room signaling (use HTTPS)")
     p.add_argument("--public", action="store_true", help="listen on all interfaces instead of only this computer")
     p.add_argument("--host", default=None, help="a specific address to listen on (overrides --public)")
     p.add_argument("--moderate", action="store_true", help="new levels wait for `admin.py approve` instead of going public at once")
@@ -49,7 +50,8 @@ def main():
     os.makedirs(a.data, exist_ok=True)
     db = os.path.join(a.data, "levels.db")
     host = a.host or ("0.0.0.0" if a.public else "127.0.0.1")
-    cfg = Settings(auto_approve=not a.moderate, require_proof=not a.no_proof, hide_after=a.hide_after, impossible_after=a.impossible_after)
+    cfg = Settings(auto_approve=not a.moderate, require_proof=not a.no_proof, hide_after=a.hide_after,
+                   impossible_after=a.impossible_after, friend_rooms=a.friend_rooms)
     srv, _ = make_server(host, a.port, Store(db), a.origin, a.trust_proxy, cfg, version_file=os.path.join(a.data, "version.json"))
 
     print("Multiverse Revival level server")

@@ -117,7 +117,7 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             q = parse_qs(u.query)
             ip = self._ip()
             if path == "/health":
-                return self._send(200, {"ok": True})
+                return self._send(200, {"ok": True, "friendRooms": 1} if rooms else {"ok": True})
             if u.path == "/version.json" or path == "/version":  # the update notice: a tiny file, no game files live here
                 body = ver.body() if ver else None
                 if not body:
