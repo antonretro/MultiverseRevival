@@ -3,6 +3,7 @@
 #include "game/screens/AppContext.h"
 #include "game/net/LocalCoop.h"
 #include "game/net/FriendRoom.h"
+#include "game/profile/Profile.h"
 #include "game/levels/ClearReplay.h"
 #include "game/packs/PackCrypto.h"
 #include "game/levels/ServerList.h"
@@ -18,7 +19,7 @@ namespace mvr::screens {
 // Local races deliberately use two independent simulations. Neither runner can
 // change a block, consume an item, or advance a checkpoint in the other lane.
 class FriendPlay {
-    enum Page { Modes, Levels, Setup, Size, Invite, Notice, Lobby, Countdown, Race, Paused, Result };
+    enum Page { Modes, Levels, Setup, Size, Invite, Notice, Lobby, Characters, Countdown, Race, Paused, Result };
     Page page = Modes;
     int choice = 0, action = 0, click = -1, countdown = 0;
     size_t course = 0;
@@ -81,6 +82,58 @@ class FriendPlay {
                 set(Lobby);
             });
     }
+    std::string stageHash;
+    std::vector<int> roster;
+    int picker=0;
+    std::array<int,4> picks=FriendRoom::defaults;
+    std::string playerName(int id) const {
+        const auto& name=profile::current().name;
+        return !name.empty() && (room || id==0)?name:"Player "+std::to_string(id+1);
+    }
+    void broadcast(bool ready) {
+        if(room) room->choose(stageHash,playerName(picker),picks[picker],ready);
+    }
+    void characterMenu() {
+        set(Characters);
+        action=1;
+        picker=room?info.slot:0;
+        picks=FriendRoom::defaults;
+        auto& v=*lanes[0];
+        roster={0};
+        for(int id:{1,3,2,4})
+            if((id!=4 || v.characterAvailable("Peach")) && team.available(v,id)) roster.push_back(id);
+        for(int id:costume::installed(v.dataDirs()))
+            if(id>=0 && id<=costume::kOursLast) roster.push_back(10000+id);
+        for(auto& id:picks) if(std::find(roster.begin(),roster.end(),id)==roster.end()) id=0;
+        broadcast(false);
+    }
+    void pickCharacter(const UiInput& in,int pressed) {
+        if(in.confirm || in.left || in.right || in.nextTab || in.prevTab || pressed>=0) action=1;
+        if(in.cancel) {
+            if(room) leave();
+            else if(picker) --picker;
+            else { release(); set(Setup); }
+            return;
+        }
+        if(room && info.ready[picker]) return;
+        const int direction=in.left || pressed==0?-1:in.right || pressed==2?1:0;
+        if(direction || in.prevTab || in.nextTab) {
+            auto& hero=picks[picker];
+            const int n=int(roster.size());
+            int i=int(std::find(roster.begin(),roster.end(),hero)-roster.begin());
+            const int step=direction?direction:in.prevTab?-8:8;
+            i=(i+step%n+n)%n;
+            for(int k=0;k<n;++k) {
+                if(team.available(*lanes[0],roster[i])) { hero=roster[i]; break; }
+                i=(i+(step<0?-1:1)+n)%n;
+            }
+            broadcast(false);
+        } else if(in.confirm || pressed==1) {
+            if(room) broadcast(true);
+            else if(picker==0) picker=1;
+            else { team.choose(picks); set(Countdown); countdown=180; }
+        }
+    }
     void updateRoom(AppContext& a) {
         info=room->view();
         if(!info.error.empty()) { leave(info.error); return; }
@@ -102,9 +155,10 @@ class FriendPlay {
             packs::Sha256 sha;
             sha.update(info.digest.data(),info.digest.size());
             sha.update(rules.data(),rules.size());
-            room->ready(sha.hex());
+            stageHash=sha.hex();
+            characterMenu();
         }
-        if(info.running) { set(Countdown); countdown=180; }
+        if(info.running) { team.choose(info.characters); set(Countdown); countdown=180; }
     }
     void onlineTick() {
         const auto pad=controls(0);
@@ -136,6 +190,7 @@ class FriendPlay {
     };
 
     void release() {
+        team.clearLooks();
         for (auto& v : lanes) v.reset();
         for (auto& t : targets) { if (t) SDL_DestroyTexture(t); t = nullptr; }
     }
@@ -276,8 +331,9 @@ public:
         if (art) SDL_DestroyTexture(art);
     }
     bool browsing() const { return page == Levels; }
+    bool choosing() const { return page==Characters; }
     bool onlinePlaying() const { return room && played>0; }
-    bool inStage() const { return lanes[0] && page!=Lobby; }
+    bool inStage() const { return lanes[0] && page!=Lobby && page!=Characters; }
     bool racing() const { return page == Countdown || page == Race; }
     void backDuringPlay() { if(room) leave(); else pause(); }
     void pause() { if (racing() && !room) set(Paused); }
@@ -298,6 +354,11 @@ public:
                 controllers();
                 set(choice==1?Size:Setup);
             }
+            return true;
+        }
+        if(choosing()) {
+            if(room) updateRoom(a);
+            if(choosing()) pickCharacter(in,pressed);
             return true;
         }
         if(room) {
@@ -336,7 +397,7 @@ public:
         } else if(page==Invite) invite(a);
         else if(page==Notice) set(Modes);
         else if(page==Size) { partySize=action+2; hostRoom(a); }
-        else if (page == Setup) { together = action == 0; start(a); }
+        else if (page == Setup) { together = action == 0; start(a); if(lanes[0]) characterMenu(); }
         else if (action == 1) browse(a);
         else if (page == Paused) { controllers(); set(Countdown); countdown = 120; }
         else { set(Setup); start(a); }
@@ -352,11 +413,11 @@ public:
                 if (vfs::exists(file) && (art = vfs::loadTexture(r, file.string()))) break;
             }
         }
-        if (lanes[0] && page!=Lobby) {
+        if (lanes[0] && page!=Lobby && page!=Characters) {
             auto* prior = SDL_GetRenderTarget(r);
             for (int i = 0; i < 2; ++i) {
                 if (lanes[i] && SDL_SetRenderTarget(r,targets[i]) == 0) {
-                    lanes[i]->render(1.0);
+                    team.render(*lanes[i],together?-1:i);
                     if (together) team.draw(*lanes[i],r);
                 }
             }
@@ -378,7 +439,7 @@ public:
             button(r,0x772200u+i,rect,title,i==action,{false,false,i==action,false},glyph);
         };
         hits = {};
-        if (lanes[0] && page!=Lobby) {
+        if (lanes[0] && page!=Lobby && page!=Characters) {
             const auto& sl = screenLayout();
             const float width = std::min((cv.w-12)/(together?1:2),(cv.h-48)*sl.worldW/sl.worldH);
             const float h = width*sl.worldH/sl.worldW;
@@ -418,7 +479,7 @@ public:
         FRect frame{x-w/2,y-hh/2+5,w,hh};
         panel(r,frame);
         const float top=frame.y, bottom=frame.b();
-        label(page==Setup?"Local play":page==Size?"Host a room":page==Invite?"Join a friend":page==Lobby?"Private room":"Multiplayer",
+        label(page==Characters?"Choose your character":page==Setup?"Local play":page==Size?"Host a room":page==Invite?"Join a friend":page==Lobby?"Private room":"Multiplayer",
               x,top+15,10,l.text,w-20);
         if (page==Modes) {
             const char* titles[]={"Local play","Host a room","Join a friend"};
@@ -449,6 +510,41 @@ public:
                   x,bottom-51,5.6f,message.empty()?l.textDim:l.warn,w-14);
             pill(0,{x-w*.43f,bottom-36,w*.43f-4,22},"Co-op",Icon::Friends);
             pill(1,{x+4,bottom-36,w*.43f-4,22},"Local race",Icon::Flag);
+        } else if(page==Characters) {
+            const int n=room?info.size:2;
+            const float cw=(w-20)/n;
+            const bool locked=room && info.ready[picker];
+            for(int i=0;i<n;++i) {
+                const bool mine=i==picker;
+                const bool ready=room?info.ready[i]:i<picker;
+                const int hero=room && !mine?info.characters[i]:picks[i];
+                const auto c=LocalCoop::color(i);
+                const auto tint=argb((int(c.r)<<16)|(int(c.g)<<8)|c.b);
+                FRect card{frame.x+13+i*cw,top+27,cw-6,hh-84};
+                roundFill(r,card,5,l.panelAlt);
+                const float mid=card.cx(), maxW=card.w-6;
+                if(mine) focusRing(r,card.inset(-2),6);
+                const auto who=room && !mine?info.names[i]:playerName(i);
+                const auto device=room && !mine?info.platforms[i]:localPlatform();
+                label("P"+std::to_string(i+1)+"  "+(who.empty()?"Joining...":who),mid,card.y+9,6.2f,tint,maxW);
+                label(mine && room?std::string("YOU  /  ")+platformLabel(device):platformLabel(device),mid,card.y+19,5,l.textDim,maxW);
+                SDL_Rect src{};
+                auto& v=*lanes[0];
+                if(auto* tex=team.portrait(v,hero,src);tex && src.w>0 && src.h>0) {
+                    const float scale=std::min((card.h-53)/src.h,(card.w-10)/src.w);
+                    image(tex,&src,{mid-src.w*scale*.5f,card.y+24+(card.h-53-src.h*scale)*.5f,src.w*scale,src.h*scale});
+                }
+                label(team.available(v,hero)?LocalCoop::heroName(hero):"Default (missing)",mid,card.b()-19,6.3f,l.text,maxW);
+                label(ready?"READY":mine?"CHOOSING":"WAITING",mid,card.b()-8,5.3f,ready?argb(0x30bc74):l.textDim,maxW);
+            }
+            if(locked) label("Ready! Waiting for friends...",x,bottom-28,7,l.text,w-20);
+            else {
+                const auto title=room?"Ready":picker?"Start":"P1 ready";
+                pill(0,{x-92,bottom-45,30,20},"",Icon::Left);
+                pill(1,{x-54,bottom-45,108,20},title,Icon::Play);
+                pill(2,{x+62,bottom-45,30,20},"",Icon::Right);
+                label("Left / Right   Change character     L / R   Skip 8",x,bottom-12,5.5f,l.textDim,w-16);
+            }
         } else if(page==Size) {
             label(a.viewer.levelLabel(course),x,top+hh*.25f,7,l.text,w-20);
             label("How many players, including you?",x,top+hh*.40f,6.5f,l.text,w-20);

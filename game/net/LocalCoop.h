@@ -1,5 +1,7 @@
 #pragma once
 #include <SDL.h>
+#include <map>
+#include "game/player/Character.h"
 
 #include "game/states/LevelViewer.h"
 #include "engine/platform/Screen.h"
@@ -57,7 +59,100 @@ class LocalCoop {
         leader=id;
     }
 
+    // Appearance is independent of the active physics player, including after
+    // a bubble rescue. Resolve only local sheet IDs, never a path from a peer.
+    struct Look {
+        SpriteSheet small,big;
+        std::array<costume::Sheet,2> costumeSheets{};
+        std::map<int,SpriteSheet> forms;
+        bool custom=false,missing=false;
+    };
+    std::map<int,Look> looks;
+    std::array<int,4> ids{0,1,3,2};
+    uint64_t generation=0;
+    void refresh(LevelViewer& v) {
+        if(generation!=v.texturesGen_) { looks.clear(); generation=v.texturesGen_; }
+    }
+    Look& lookFor(LevelViewer& v,int id) {
+        refresh(v);
+        auto [it,added]=looks.try_emplace(id);
+        auto& art=it->second;
+        if(!added) return art;
+        if(id>=10000 && id<=10000+costume::kOursLast) {
+            const int n=id-10000;
+            if(costume::load(v.dataDirs_,n,art.costumeSheets[0])) {
+                art.small=art.costumeSheets[0].sheet;
+                art.custom=true;
+                int alt=costume::sheetFor(n,true);
+                if(alt!=n) costume::load(v.dataDirs_,alt,art.costumeSheets[1]);
+            }
+        } else if(id>=0 && id<character::kCount) {
+            const auto* name=character::kNames[id];
+            art.small=v.loadCharacterSheet("MarioSmall",name);
+            art.big=v.loadCharacterSheet("MarioBig",name);
+        }
+        art.missing=art.small.frames.empty() || !v.textures_->get(art.small.image);
+        if(id>0 && id<character::kCount && !art.missing) {
+            const auto& basic=lookFor(v,0);
+            if(art.small.image==basic.small.image) art.missing=true;
+        }
+        if(art.missing) {
+            art.custom=false;
+            art.small=v.mario_;
+            art.big=v.marioBig_;
+        }
+        if(art.big.frames.empty()) art.big=art.small;
+        return art;
+    }
 public:
+    void clearLooks() { looks.clear(); }
+    static std::string heroName(int id) {
+        if(id>=10000 && id<=10000+costume::kOursLast) return costume::name(id-10000);
+        return id>=0 && id<character::kCount?character::displayName(character::kNames[id]):"Player";
+    }
+    bool available(LevelViewer& v,int id) { return !lookFor(v,id).missing; }
+    void choose(const std::array<int,4>& selected) { ids=selected; }
+    SDL_Texture* portrait(LevelViewer& v,int id,SDL_Rect& src) {
+        const auto& s=lookFor(v,id).small;
+        if(s.frames.empty()) return nullptr;
+        const auto* idle=s.animation("Idle");
+        int index=idle && !idle->frames.empty()?idle->frames.front():0;
+        if(index<0 || index>=int(s.frames.size())) return nullptr;
+        const auto& f=s.frames[index];
+        src={f.x,f.y,f.w,f.h};
+        return v.textures_->get(s.image);
+    }
+    void render(LevelViewer& v,int slot=-1) {
+        const int id=ids[slot<0?leader:slot];
+        auto& art=lookFor(v,id);
+        // Save and restore the single-player renderer's sheets. No setCharacter()
+        // here: that also changes the character-specific hitbox and jump rules.
+        if(art.custom) {
+            const int prior=v.roadmapCharacter_;
+            std::swap(v.characterSheets_,art.costumeSheets);
+            v.roadmapCharacter_=1;
+            v.render(1.0);
+            v.roadmapCharacter_=prior;
+            std::swap(v.characterSheets_,art.costumeSheets);
+            return;
+        }
+        SpriteSheet* form=nullptr;
+        const int f=int(v.form_);
+        if(f && !art.missing && id>=0 && id<character::kCount) {
+            v.formSheet();
+            auto [it,added]=art.forms.try_emplace(f);
+            if(added) it->second=v.loadCharacterSheet(powerup::sheetName(v.form_),character::kNames[id]);
+            if(!it->second.frames.empty()) form=&it->second;
+        }
+        auto change=[&] {
+            std::swap(v.mario_,art.small);
+            std::swap(v.marioBig_,art.big);
+            if(form) std::swap(v.formSheets_[f],*form);
+        };
+        change();
+        v.render(1.0);
+        change();
+    }
     enum Outcome { Playing, Win, Lost };
     void start(LevelViewer& v,int size=2) {
         held = {};
@@ -198,11 +293,11 @@ public:
         constexpr SDL_Color colors[]={{255,128,108,255},{98,207,255,255},{114,238,136,255},{255,211,73,255}};
         return colors[slot];
     }
-    void draw(LevelViewer& v, SDL_Renderer* r) const {
+    void draw(LevelViewer& v, SDL_Renderer* r) {
         for(int i=0;i<count;++i) if(i!=leader) drawMember(v,r,i);
     }
 private:
-    void drawMember(LevelViewer& v,SDL_Renderer* r,int slot) const {
+    void drawMember(LevelViewer& v,SDL_Renderer* r,int slot) {
         const auto& [partner,bubble,grace]=members[slot];
         const int cx=int(std::lround(v.camX_)), cy=int(std::lround(v.camY_));
         SDL_BlendMode blend;
@@ -224,7 +319,9 @@ private:
             }
             SDL_RenderDrawLine(r,bx-7,by-8,bx-4,by-10);
         }
-        const auto& sheet=partner.big() && !bubble && !v.marioBig_.frames.empty()?v.marioBig_:v.mario_;
+        auto& art=lookFor(v,ids[slot]);
+        const auto& sheet=art.custom && partner.facing()<0 && !art.costumeSheets[1].sheet.frames.empty()
+                          ?art.costumeSheets[1].sheet:partner.big() && !bubble?art.big:art.small;
         if (auto* tex=v.textures_->get(sheet.image)) {
             auto* anim=sheet.animation(bubble || !partner.onGround()?"Jump":std::fabs(partner.vx())>.1f?"Walk":"Idle");
             if (!anim || anim->frames.empty()) anim=sheet.animation("Idle");
@@ -233,7 +330,7 @@ private:
             Uint8 tr,tg,tb;
             SDL_GetTextureColorMod(tex,&tr,&tg,&tb);
             const auto tint=color(slot);
-            if(slot) SDL_SetTextureColorMod(tex,Uint8(155+tint.r*100/255),Uint8(155+tint.g*100/255),Uint8(155+tint.b*100/255));
+            if(art.missing || ids[leader]==ids[slot]) SDL_SetTextureColorMod(tex,Uint8(155+tint.r*100/255),Uint8(155+tint.g*100/255),Uint8(155+tint.b*100/255));
             v.drawFrame(&sheet,tex,frame,x,y,cx,cy,partner.facing()<0);
             SDL_SetTextureColorMod(tex,tr,tg,tb);
         }

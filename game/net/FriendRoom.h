@@ -9,10 +9,14 @@ namespace mvr {
 class FriendRoom {
 public:
     struct State;
+    static constexpr std::array<int,4> defaults{0,1,3,2};
     struct View {
         std::string code, level, digest, error, status;
         int size=0, slot=0, connected=0;
         std::array<PeerPlatform,4> platforms{};
+        std::array<int,4> characters=defaults;
+        std::array<std::string,4> names{};
+        std::array<bool,4> ready{};
         bool linked=false, running=false;
     };
     using Frame=std::array<uint16_t,4>;
@@ -23,6 +27,7 @@ public:
     void join(std::string url,std::string code);
     View view();
     void ready(const std::string& digest);
+    void choose(const std::string& digest,const std::string& name,int hero,bool ready);
     // Enqueue at most one input per tick and return a complete ordered frame when available.
     bool step(uint16_t buttons, Frame& frame, uint32_t check=0);
 private:
@@ -39,6 +44,7 @@ inline FriendRoom::View FriendRoom::view() {
     View v; v.error="This build does not include WebRTC."; return v;
 }
 inline void FriendRoom::ready(const std::string&) {}
+inline void FriendRoom::choose(const std::string&,const std::string&,int,bool) {}
 inline bool FriendRoom::step(uint16_t,Frame&,uint32_t) { return false; }
 }
 #endif

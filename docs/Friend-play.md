@@ -14,6 +14,9 @@ last player standing wins. Start pauses. Change stage returns to the list.
 | Bubble in co-op | R | T | Left shoulder |
 
 A single pad controls player 2. With two pads, the first controls player 1.
+After picking co-op or race, choose both looks in turn. Left and Right cycle through
+installed characters and costumes. The shoulder buttons skip eight. Confirm player 1,
+then choose player 2 and select Start. Back returns to the previous choice.
 Jump while your partner is grounded to rejoin, or wait for automatic rescue. If both players
 fall before the rescue, retry. The camera follows the survivor when the lead player bubbles.
 Companion support is experimental. Special forms, moving platforms, scripted hazards, mounts,
@@ -32,7 +35,12 @@ HTTPS support is required for internet rooms. Use a signaling service you trust.
    four players including the host. Share the ten-character code privately.
 3. Guests choose Multiplayer → Join a friend → Enter room code. Each receives one player
    slot. The game checks for the same locally installed stage and style settings.
-4. Players use their first controller or the player 1 keyboard layout. Back leaves the session.
+4. Choose a character and select Ready. Each friend sees your profile name, system, character
+   and ready status. The countdown starts when everyone is ready. The defaults are Mario,
+   Luigi, Yellow Toad and Blue Toad when installed. Peach depends on the style. Costumes use
+   local numeric IDs. A missing sheet displays the stage's default look on that device.
+   The selection is visual only and does not change movement or hitboxes.
+5. Players use their first controller or the player 1 keyboard layout. Back leaves the session.
    Start a fresh room to retry. There is no host migration, mid-game join or reconnection yet.
 
 The server exchanges one complete SDP offer and answer per guest. Codes expire after three

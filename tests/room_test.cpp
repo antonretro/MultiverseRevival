@@ -30,6 +30,7 @@ int main(int argc,char** argv) {
     if(std::string(argv[3])=="host") room.host(argv[1],count,"Test/1",digest);
     else room.join(argv[1],argv[3]);
     bool printed=false;
+    int picks=0;
     FriendRoom::View v;
     auto end=std::chrono::steady_clock::now()+45s;
     for(;;) {
@@ -38,13 +39,18 @@ int main(int argc,char** argv) {
         if(!printed && !v.code.empty()) { std::cout<<v.code<<std::endl; printed=true; }
         if(v.linked) {
             if(v.size!=count || v.level!="Test/1" || v.digest!=digest) return 4;
-            room.ready(digest);
+            if(picks==0) room.choose(digest,"Guest"+std::to_string(v.slot),0,false);
+            if(picks==3) room.choose(digest,"Guest"+std::to_string(v.slot),v.slot==0?1:v.slot==1?0:FriendRoom::defaults[v.slot],true);
+            ++picks;
         }
         if(v.running) break;
         if(std::chrono::steady_clock::now()>end) return 5;
         std::this_thread::sleep_for(10ms);
     }
-    for(int i=0;i<count;++i) if(v.platforms[i]!=localPlatform()) return 6;
+    for(int i=0;i<count;++i)
+        if(v.platforms[i]!=localPlatform() || !v.ready[i] || v.names[i]!="Guest"+std::to_string(i) ||
+           v.characters[i]!=(i==0?1:i==1?0:FriendRoom::defaults[i])) return 6;
+    team.choose(v.characters);
     FriendRoom::Frame frame{};
     unsigned hash=0;
     bool rescued=false;
@@ -61,7 +67,7 @@ int main(int argc,char** argv) {
             if(team.advance(world,inputs,bubbles)!=LocalCoop::Playing) return 7;
             if(team.bubbled(count-1)) rescued=true;
             hash=hash*31+team.check(world);
-            if(i%50==0) {world.render(1.0);team.draw(world,renderer);}
+            if(i%50==0) {team.render(world);team.draw(world,renderer);}
             ++i;
         }
         if(auto s=room.view();!s.error.empty()){ std::cerr<<s.error<<std::endl;return 8; }

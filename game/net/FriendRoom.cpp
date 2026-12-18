@@ -72,7 +72,6 @@ struct FriendRoom::State {
     std::array<Link,4> links;
     std::string url;
     std::string localDigest;
-    std::array<bool,4> acknowledged{};
     bool sent=false;
     Clock::time_point last=Clock::now();
     struct Input { uint16_t buttons; uint32_t check; };
@@ -174,13 +173,13 @@ struct FriendRoom::State {
                 wait(until);
             }
             if(hosting) {
-                const auto msg=Json{{"version",1},{"level",data.level},{"digest",data.digest},{"size",data.size}}.dump();
+                const auto msg=Json{{"version",2},{"level",data.level},{"digest",data.digest},{"size",data.size}}.dump();
                 for(int i=1;i<data.size;++i) links[i].send(msg);
             } else {
                 std::string s;
                 while((s=links[0].read()).empty()) wait(until);
                 auto j=Json::parse(s);
-                require(j.at("version")==1 && j.at("size")==data.size);
+                require(j.at("version")==2 && j.at("size")==data.size);
                 std::lock_guard guard(lock);
                 data.level=j.at("level").get<std::string>();
                 data.digest=j.at("digest").get<std::string>();
@@ -197,37 +196,62 @@ struct FriendRoom::State {
         if(hosting && !auth.is_null() && !data.linked) try { exchange("close",auth); } catch(...) {}
         finished=true;
     }
+    static std::string nameFor(std::string s,int slot) {
+        std::erase_if(s,[](unsigned char c){return c<32 || c==127;});
+        if(s.empty() || s.size()>64) return "Player "+std::to_string(slot+1);
+        return s;
+    }
+    Json entry(int i) const {
+        return Json::array({data.names[i],int(data.platforms[i]),data.characters[i],data.ready[i]});
+    }
+    void receiveEntry(int i,const Json& e) {
+        require(e.is_array() && e.size()==4);
+        const int hero=e.at(2).get<int>();
+        require((hero>=0 && hero<=4) || (hero>=10000 && hero<=11999));
+        data.names[i]=nameFor(e.at(0).get<std::string>(),i);
+        data.platforms[i]=platform(e.at(1).get<int>());
+        data.characters[i]=hero;
+        data.ready[i]=e.at(3).get<bool>();
+    }
     void lobby() {
         if(!data.linked || data.running || !data.error.empty()) return;
-        require(Clock::now()-last<60s,"Stage check timed out.");
+        require(Clock::now()-last<180s,"Character selection timed out.");
         if(localDigest.empty()) return;
         if(data.slot) {
             if(!sent) {
-                links[0].send(Json{{"ready",localDigest},{"platform",int(localPlatform())}}.dump());
+                links[0].send(Json{{"stage",localDigest},{"pick",entry(data.slot)}}.dump());
                 sent=true;
             }
-            auto s=links[0].read();
+            const auto s=links[0].read();
             if(s.empty()) return;
             const auto j=Json::parse(s);
-            require(j.at("ready")==localDigest,"Different stage or game settings.");
-            auto list=j.at("platforms");
+            require(j.at("stage")==localDigest,"Different stage or game settings.");
+            const auto& list=j.at("players");
             require(int(list.size())==data.size);
-            for(int i=0;i<data.size;++i) data.platforms[i]=platform(list.at(i).get<int>());
+            for(int i=0;i<data.size;++i) if(i!=data.slot && !list[i].is_null()) receiveEntry(i,list[i]);
+            if(!j.at("start").get<bool>()) return;
+            require(data.ready[data.slot] && list[data.slot]==entry(data.slot));
         } else {
-            Json roster=Json::array({int(localPlatform())});
+            bool changed=!sent, all=data.ready[0];
             for(int i=1;i<data.size;++i) {
-                if(!acknowledged[i]) {
-                    auto s=links[i].read();
-                    if(s.empty()) return;
-                    const auto j=Json::parse(s);
-                    require(j.at("ready")==localDigest,"Different stage or game settings.");
-                    data.platforms[i]=platform(j.at("platform").get<int>());
-                    acknowledged[i]=true;
+                if(!data.ready[i]) {
+                    const auto s=links[i].read();
+                    if(!s.empty()) {
+                        auto j=Json::parse(s);
+                        require(j.at("stage")==localDigest,"Different stage or game settings.");
+                        receiveEntry(i,j.at("pick"));
+                        changed=true;
+                    }
                 }
-                roster.push_back(int(data.platforms[i]));
+                all=all && data.ready[i];
             }
-            const auto msg=Json{{"ready",localDigest},{"platforms",roster}}.dump();
+            if(!changed) return;
+            Json list=Json::array();
+            for(int i=0;i<data.size;++i) list.push_back(data.names[i].empty()?Json(nullptr):entry(i));
+            const auto msg=Json{{"stage",localDigest},{"players",list},{"start",all}}.dump();
             for(int i=1;i<data.size;++i) links[i].send(msg);
+            sent=true;
+            if(!all) return;
         }
         data.running=true;
         data.status="Ready";
@@ -309,7 +333,20 @@ FriendRoom::View FriendRoom::view() {
     catch(...) { v.error="Incompatible room."; }
     return v;
 }
-void FriendRoom::ready(const std::string& digest) { state->localDigest=digest; }
+void FriendRoom::choose(const std::string& digest,const std::string& name,int hero,bool ready) {
+    std::lock_guard guard(state->lock);
+    auto& data=state->data;
+    if(!data.linked || data.running || data.ready[data.slot]) return;
+    state->localDigest=digest;
+    data.names[data.slot]=State::nameFor(name,data.slot);
+    data.characters[data.slot]=hero;
+    data.ready[data.slot]=ready;
+    state->sent=false;
+}
+void FriendRoom::ready(const std::string& digest) {
+    const int slot=view().slot;
+    choose(digest,"",defaults[slot],true);
+}
 bool FriendRoom::step(uint16_t buttons,Frame& out,uint32_t check) {
     auto& v=state->data;
     if(!state->finished || !v.running || !v.error.empty()) return false;

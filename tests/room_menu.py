@@ -5,6 +5,7 @@ Arguments: executable, test config.json, new output directory, client count, dat
 from pathlib import Path
 import os
 import queue
+import json
 import shutil
 import subprocess
 import sys
@@ -36,7 +37,9 @@ def run(exe, config, root, count, dirs):
         wd.mkdir()
         game = wd / Path(exe).name
         shutil.copyfile(exe, game)
-        shutil.copyfile(config, wd / "config.json")
+        settings=json.loads(Path(config).read_text(encoding="utf-8-sig"))
+        settings.setdefault("Profile",{})["Name"]=("Sky","Ash","River","Jo")[index]
+        (wd / "config.json").write_text(json.dumps(settings),encoding="utf-8")
         (wd / "data_folders.txt").write_text("\n".join(dirs)+"\n", encoding="utf-8")
         commands = ["until Title 900", "press A", "wait 60", "press Left", "wait 25", "press A", "wait 20"]
         if index==0:
@@ -45,7 +48,16 @@ def run(exe, config, root, count, dirs):
         else:
             commands += ["press Left", "press A", "wait 12", "press A", "until Keyboard 90",
                          "text "+code, "wait 4", "key Return", "wait 20", "shot joining"]
-        commands += ["until FriendPlaying 2400", "wait 6", "shot playing", "hold Right 30", "wait 8",
+        commands += ["until CharacterSelect 2400", "wait 35", "shot roster"]
+        if index==0:
+            commands += ["press Right", "wait 20", "shot picked"]
+            if count==4:
+                commands += ["press Left", "wait 35", "shot ready"]
+        elif index==1:
+            commands += ["press Left", "wait 10", "shot picked"]
+            if count==4:
+                commands += ["press Right"]
+        commands += ["press A", "until FriendPlaying 2400", "wait 6", "shot playing", "hold Right 30", "wait 8",
                      "expect FriendPlaying", "shot moving", "wait 90"]
         script = wd / "pad.txt"
         script.write_text("\n".join(commands)+"\n", encoding="ascii")
