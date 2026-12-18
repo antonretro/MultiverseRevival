@@ -3,6 +3,7 @@
 #include "game/screens/AppContext.h"
 #include "game/net/LocalCoop.h"
 #include "game/net/FriendRoom.h"
+#include "game/net/CharacterPicker.h"
 #include "game/profile/Profile.h"
 #include "game/levels/ClearReplay.h"
 #include "game/packs/PackCrypto.h"
@@ -115,24 +116,15 @@ class FriendPlay {
             else { release(); set(Setup); }
             return;
         }
-        if(room && info.ready[picker]) return;
         const int direction=in.left || pressed==0?-1:in.right || pressed==2?1:0;
-        if(direction || in.prevTab || in.nextTab) {
-            auto& hero=picks[picker];
-            const int n=int(roster.size());
-            int i=int(std::find(roster.begin(),roster.end(),hero)-roster.begin());
-            const int step=direction?direction:in.prevTab?-8:8;
-            i=(i+step%n+n)%n;
-            for(int k=0;k<n;++k) {
-                if(team.available(*lanes[0],roster[i])) { hero=roster[i]; break; }
-                i=(i+(step<0?-1:1)+n)%n;
-            }
-            broadcast(false);
-        } else if(in.confirm || pressed==1) {
-            if(room) broadcast(true);
-            else if(picker==0) picker=1;
-            else { team.choose(picks); set(Countdown); countdown=180; }
-        }
+        const int step=direction?direction:in.prevTab?-8:in.nextTab?8:0;
+        characterInput(roster,picks[picker],room && info.ready[picker],step,in.confirm || pressed==1,
+            [&](int id){return team.available(*lanes[0],id);},
+            [&](bool ready){
+                if(room || !ready) broadcast(ready);
+                else if(picker==0) picker=1;
+                else { team.choose(picks); set(Countdown); countdown=180; }
+            });
     }
     void updateRoom(AppContext& a) {
         info=room->view();

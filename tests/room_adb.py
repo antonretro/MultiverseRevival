@@ -45,7 +45,12 @@ def test(count, url, pc, android, android_host=False):
             rosters.add(tuple(lines[-count-1:-1]))
         assert slots == set(range(count)) and len(hashes) == 1 and len(rosters) == 1
         roster = rosters.pop()
-        assert any("Android" in x for x in roster) and any("Windows" in x for x in roster)
+        changes = ("Mario -> Luigi", "Luigi -> Mario", "YellowToad -> Toad", "Toad -> YellowToad")
+        assert len(roster) == count
+        assert sum("Android" in x for x in roster) == 1
+        assert sum("Windows" in x for x in roster) == count - 1
+        assert ("Android" in roster[0]) == android_host
+        assert all(line.endswith(changes[i] + " ready") for i, line in enumerate(roster))
         print("PASS", ", ".join(roster), "360 simulation frames, checksum", hashes.pop(), flush=True)
     finally:
         for child in children:
@@ -80,7 +85,7 @@ def run(pc, binary, adb):
         device("push", binary, remote)
         device("shell", "chmod", "700", remote)
         url = f"http://127.0.0.1:{server.server_port}"
-        for n, host in ((2, False), (3, False), (4, False), (3, True)):
+        for n, host in ((2, False), (3, False), (4, False), (2, True), (3, True), (4, True)):
             test(n, url, [pc], [adb, "shell", remote], android_host=host)
     finally:
         try:

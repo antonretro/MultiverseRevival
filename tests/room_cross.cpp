@@ -1,5 +1,7 @@
 // A minimal physics peer for mixed Windows / Android checks. No assets or save data.
 #include "game/net/FriendRoom.h"
+#include "game/net/CharacterPicker.h"
+#include "game/player/Character.h"
 #include "game/levels/ClearReplay.h"
 #include <chrono>
 #include <iostream>
@@ -29,6 +31,11 @@ int main(int argc,char** argv) {
     else room.join(argv[1],argv[3]);
     auto deadline=std::chrono::steady_clock::now()+65s;
     bool printed=false;
+    const std::vector<int> roster{0,1,3,2};
+    const int expected[]={1,0,2,3};
+    auto name=[](int i){return "Peer"+std::to_string(i+1);};
+    enum { Initial, Waiting, Changed, Locked } phase=Initial;
+    int hero=0;
     FriendRoom::View v;
     for(;;) {
         v=room.view();
@@ -36,15 +43,40 @@ int main(int argc,char** argv) {
         if(!printed && !v.code.empty()) {std::cout<<v.code<<std::endl;printed=true;}
         if(v.linked) {
             if(v.digest!=digest || v.level!="Motion" || v.size!=count) return 4;
-            room.ready(digest);
+            const int me=v.slot;
+            auto publish=[&](bool ready){room.choose(digest,name(me),hero,ready);};
+            bool joined=true, matched=true, guestsReady=true;
+            for(int i=0;i<count;++i) {
+                joined &= v.names[i]==name(i);
+                matched &= v.characters[i]==expected[i];
+                if(i) guestsReady &= v.ready[i];
+            }
+            if(v.running) {
+                if(phase!=Locked || !joined || !matched || !guestsReady || !v.ready[0]) return 8;
+                break;
+            }
+            // The host changes first, then waits for all guests to confirm.
+            if(phase==Initial) {
+                hero=FriendRoom::defaults[me];
+                publish(false);
+                phase=Waiting;
+            } else if(phase==Waiting && joined && (!me || v.characters[0]==expected[0])) {
+                characterInput(roster,hero,v.ready[me],me%2?-1:1,false,[](int){return true;},publish);
+                if(hero!=expected[me]) return 9;
+                phase=Changed;
+            } else if(phase==Changed && joined && matched && (me || guestsReady)) {
+                characterInput(roster,hero,v.ready[me],0,true,[](int){return true;},publish);
+                phase=Locked;
+            }
         }
-        if(v.running) break;
         if(std::chrono::steady_clock::now()>deadline) return 5;
         std::this_thread::sleep_for(15ms);
     }
     std::array<Player,4> players;
     for(int i=0;i<count;++i) {
-        std::cout<<"P"<<i+1<<" "<<platformLabel(v.platforms[i])<<std::endl;
+        std::cout<<"P"<<i+1<<" "<<platformLabel(v.platforms[i])<<" "
+                 <<character::kNames[FriendRoom::defaults[i]]<<" -> "
+                 <<character::kNames[v.characters[i]]<<" ready"<<std::endl;
         players[i].spawn(48.f+i*24,208);
     }
     uint32_t hash=2166136261u;
