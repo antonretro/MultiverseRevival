@@ -27,7 +27,11 @@ int main(int argc,char** argv) {
     if(count<2 || count>4) return 2;
     FriendRoom room;
     const std::string digest(64,'b');
-    if(std::string(argv[3])=="host") room.host(argv[1],count,"Motion",digest);
+    const bool lan=std::string(argv[1])=="loopback";
+    const bool watch=std::string(argv[3])=="watch";
+    if(lan && std::string(argv[3])=="host") room.hostLan(count,"Motion",digest,true);
+    else if(lan) room.findLan(watch,true);
+    else if(std::string(argv[3])=="host") room.host(argv[1],count,"Motion",digest);
     else room.join(argv[1],argv[3]);
     auto deadline=std::chrono::steady_clock::now()+65s;
     bool printed=false;
@@ -39,6 +43,7 @@ int main(int argc,char** argv) {
     FriendRoom::View v;
     for(;;) {
         v=room.view();
+        if(v.found) room.acceptLan();
         if(!v.error.empty()) {std::cerr<<v.error<<std::endl;return 3;}
         if(!printed && !v.code.empty()) {std::cout<<v.code<<std::endl;printed=true;}
         if(v.linked) {
@@ -52,8 +57,18 @@ int main(int argc,char** argv) {
                 if(i) guestsReady &= v.ready[i];
             }
             if(v.running) {
-                if(phase!=Locked || !joined || !matched || !guestsReady || !v.ready[0]) return 8;
+                if(v.watching!=watch || (!watch && phase!=Locked) || !joined || !matched || !guestsReady || !v.ready[0]) return 8;
                 break;
+            }
+            if(watch) {
+                if(phase==Initial) {
+                    room.ready(digest);
+                    std::cout<<"WATCHING"<<std::endl;
+                    phase=Waiting;
+                }
+                if(std::chrono::steady_clock::now()>deadline) return 5;
+                std::this_thread::sleep_for(15ms);
+                continue;
             }
             // The host changes first, then waits for all guests to confirm.
             if(phase==Initial) {
@@ -84,7 +99,7 @@ int main(int argc,char** argv) {
     for(int t=0;t<360;) {
         FriendRoom::Frame controls{};
         uint16_t mask=(t<190?2:1) | ((t+v.slot*13)%72<9?32:0) | (t<90?16:0);
-        if(room.step(mask,controls,hash)) {
+        if(room.step(watch?511:mask,controls,hash)) {
             for(int i=0;i<count;++i) {
                 auto& p=players[i];
                 p.tick(inputFromMask(uint8_t(controls[i])),[](int,int y){
@@ -101,6 +116,6 @@ int main(int argc,char** argv) {
         std::this_thread::sleep_for(16ms);
     }
     if(!jumps) return 7;
-    std::cout<<"PASS "<<v.slot<<" "<<hash<<std::endl;
+    std::cout<<"PASS "<<(watch?-1:v.slot)<<" "<<hash<<std::endl;
     std::this_thread::sleep_for(1s);
 }

@@ -188,6 +188,8 @@ void AppContext::tick() {
         if (!*over && screen==ScreenId::Title) {
             const auto& session=static_cast<screens::Title*>(screens.get(screen))->friends;
             if(session && session->choosing()) over="CharacterSelect";
+            if(session && session->foundLan()) over="LanFound";
+            if(session && session->watchingLan()) over="LanWatching";
             if(session && session->onlinePlaying()) over="FriendPlaying";
         }
         if (padScript.step(screen, over)) quit = true;

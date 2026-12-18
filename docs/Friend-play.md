@@ -22,6 +22,33 @@ fall before the rescue, retry. The camera follows the survivor when the lead pla
 Companion support is experimental. Special forms, moving platforms, scripted hazards, mounts,
 alternate exits and some clear conditions still need two-player handling.
 
+## LAN play and spectators (development build after Beta 8)
+
+This mode is for a trusted home network. It is off by default. LAN sessions
+are unencrypted and anyone with local access can join or watch an open room.
+Use the private online mode instead on shared or public networks.
+
+1. In Multiplayer choose Host a room, select the stage, then switch Network
+   from Online to LAN before choosing 2, 3 or 4 players.
+2. Spectators select Join a friend → Watch LAN and confirm the host address.
+   Up to four spectators can join before the final player connects.
+3. Players select Join a friend → Join LAN and confirm the host address.
+   Discovery stops when player slots fill. Pick characters and ready up.
+4. Everyone needs the same stage and compatible packs. Each device simulates
+   the same inputs. Viewers cannot send actions or block a player from moving.
+   Back disconnects the viewer without closing the room.
+
+The host answers IPv4 broadcast discovery and accepts direct connections
+on port 47628 (UDP and TCP). There is no external room service or need to
+forward ports. The first host to reply is shown for confirmation. If several
+hosts are available, start one at a time. Network isolation can block discovery.
+Run `python tests/room_lan.py <mvr_cross_test>` to test loopback. Set
+`MVR_TEST_LAN=1` for the SDL game walkthrough in `tests/room_menu.py`.
+
+The LAN discovery and spectating ideas were inspired by
+[grayskidevlab's desktop LAN project](https://github.com/grayskidevlab/MultiverseRevival/tree/feature/lan-coop).
+This implementation uses the Revival room input protocol.
+
 ## Private co-op rooms
 
 For a desktop or Android build use `-DMVR_FRIEND_ROOMS=ON` at CMake configure time.

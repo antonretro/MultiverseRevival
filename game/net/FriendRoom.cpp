@@ -1,5 +1,6 @@
 // Console builders enumerate every game .cpp. They use the offline stubs in the header.
 #ifdef MVR_FRIEND_ROOMS
+#include "game/net/LanChannel.h"
 #include "game/net/FriendRoom.h"
 #include "engine/net/Http.h"
 #include <rtc/rtc.hpp>
@@ -22,6 +23,7 @@ void require(bool ok,const char* reason="Incompatible multiplayer data.") {
     if (!ok) throw Issue{reason};
 }
 struct Link {
+    std::unique_ptr<lan::Channel> channel;
     std::shared_ptr<rtc::PeerConnection> pc;
     std::shared_ptr<rtc::DataChannel> dc;
     void create(const std::string& stun) {
@@ -41,10 +43,12 @@ struct Link {
         dc=pc->createDataChannel("mvr-coop-1",options);
     }
     void send(const std::string& msg) {
+        if(channel) return channel->write(msg);
         require(dc && dc->isOpen() && dc->bufferedAmount()<65536,"Friend disconnected.");
         dc->send(reinterpret_cast<const rtc::byte*>(msg.data()),msg.size());
     }
     std::string read() {
+        if(channel) return channel->read();
         require(dc && dc->isOpen(),"Friend disconnected.");
         auto m=dc->receive();
         if (!m) return {};
@@ -105,6 +109,88 @@ struct FriendRoom::State {
         auto desc=link.pc->localDescription();
         require(desc.has_value(),"No connection candidates.");
         return std::string(*desc);
+    }
+    std::vector<std::unique_ptr<lan::Channel>> viewers;
+    std::atomic<bool> accepted{false};
+    void share(const std::string& packet) {
+        // Viewers have no input path and never participate in the simulation barrier.
+        std::erase_if(viewers,[&](auto& ch){
+            try { ch->write(packet); return false; }
+            catch(...) { return true; }
+        });
+    }
+    void lanConnect(bool host,bool loopback) {
+        try {
+            const auto deadline=Clock::now()+180s;
+            lan::Socket discovery;
+            discovery.open(false,host,loopback);
+            if(host) {
+                lan::Socket listener;
+                listener.open(true,true,loopback);
+                { std::lock_guard guard(lock); data.status="Open on LAN. Viewers join before the last player."; data.code="LAN"; }
+                int next=1;
+                while(next<data.size) {
+                    discovery.discover(true);
+                    auto ch=std::make_unique<lan::Channel>();
+                    if(!ch->acceptFrom(listener)) { wait(deadline); continue; }
+                    try {
+                        std::string hello;
+                        const auto end=Clock::now()+2s;
+                        while((hello=ch->read()).empty() && Clock::now()<end) wait(deadline);
+                        bool watch=hello=="MVR8-watch";
+                        if((!watch && hello!="MVR8-play") || (watch && viewers.size()>=4)) continue;
+                        ch->write(Json{{"v",1},{"level",data.level},{"hash",data.digest},
+                                       {"size",data.size},{"slot",watch?0:next}}.dump());
+                        if(watch) viewers.push_back(std::move(ch));
+                        else links[next++].channel=std::move(ch);
+                        std::lock_guard guard(lock);
+                        data.connected=next;
+                        data.status=std::to_string(viewers.size())+" watching. Waiting for players...";
+                    } catch(const std::runtime_error&) { /* incomplete handshake */ }
+                    wait(deadline);
+                }
+            } else {
+                uint32_t ip=0;
+                auto retry=Clock::now();
+                while(!ip) {
+                    if(Clock::now()>=retry) {
+                        discovery.query(loopback);
+                        retry=Clock::now()+800ms;
+                    }
+                    ip=discovery.discover(false);
+                    wait(deadline);
+                }
+                { std::lock_guard guard(lock);
+                  data.code=std::to_string(ip>>24)+"."+std::to_string(ip>>16&255)+"."+
+                            std::to_string(ip>>8&255)+"."+std::to_string(ip&255);
+                  data.status="Found a LAN host. Confirm only on trusted networks.";
+                  data.found=true; }
+                while(!accepted) wait(deadline);
+                auto& ch=links[0].channel;
+                ch=std::make_unique<lan::Channel>();
+                auto until=Clock::now()+8s;
+                ch->dial(ip,[&]{wait(until);});
+                ch->write(data.watching?"MVR8-watch":"MVR8-play");
+                std::string hello;
+                while((hello=ch->read()).empty()) wait(until);
+                auto j=Json::parse(hello);
+                const int size=j.at("size"), slot=j.at("slot");
+                require(j.at("v")==1 && size>=2 && size<=4 && slot<size && (data.watching?slot==0:slot>0));
+                std::lock_guard guard(lock);
+                data.level=j.at("level").get<std::string>();
+                data.digest=j.at("hash").get<std::string>();
+                require(data.level.size()<=512 && data.digest.size()==64);
+                data.size=size;data.slot=slot;data.found=false;
+            }
+            std::lock_guard guard(lock);
+            data.linked=true;
+            data.connected=data.size;
+            data.status=data.watching?"Watching. Waiting for players to start...":"Choosing characters...";
+            data.platforms[data.slot]=localPlatform();
+            last=Clock::now();
+        } catch(const Issue& e) { fail(e.what); }
+          catch(...) { fail("LAN unavailable. Check Wi-Fi and try again."); }
+        finished=true;
     }
     void connect(bool hosting) {
         Json auth;
@@ -219,8 +305,8 @@ struct FriendRoom::State {
         if(!data.linked || data.running || !data.error.empty()) return;
         require(Clock::now()-last<180s,"Character selection timed out.");
         if(localDigest.empty()) return;
-        if(data.slot) {
-            if(!sent) {
+        if(data.slot || data.watching) {
+            if(!data.watching && !sent) {
                 links[0].send(Json{{"stage",localDigest},{"pick",entry(data.slot)}}.dump());
                 sent=true;
             }
@@ -230,9 +316,11 @@ struct FriendRoom::State {
             require(j.at("stage")==localDigest,"Different stage or game settings.");
             const auto& list=j.at("players");
             require(int(list.size())==data.size);
-            for(int i=0;i<data.size;++i) if(i!=data.slot && !list[i].is_null()) receiveEntry(i,list[i]);
+            for(int i=0;i<data.size;++i) if((data.watching || i!=data.slot) && !list[i].is_null()) receiveEntry(i,list[i]);
             if(!j.at("start").get<bool>()) return;
-            require(data.ready[data.slot] && list[data.slot]==entry(data.slot));
+            if(data.watching) {
+                for(int i=0;i<data.size;++i) require(data.ready[i]);
+            } else require(data.ready[data.slot] && list[data.slot]==entry(data.slot));
         } else {
             bool changed=!sent, all=data.ready[0];
             for(int i=1;i<data.size;++i) {
@@ -254,6 +342,7 @@ struct FriendRoom::State {
             for(int i=1;i<data.size;++i) links[i].send(msg);
             sent=true;
             if(!all) return;
+            share(msg);
         }
         data.running=true;
         data.status="Ready";
@@ -279,7 +368,7 @@ struct FriendRoom::State {
         }
         const auto local=pending.front();
         out={};
-        if(data.slot) {
+        if(data.slot || data.watching) {
             const auto s=links[0].read();
             if(s.empty()) return false;
             require(s.size()==8u+4u*data.size && get(s,0)==frame);
@@ -289,7 +378,7 @@ struct FriendRoom::State {
                 require(mask<=511);
                 out[i]=uint16_t(mask);
             }
-            require(out[data.slot]==local.buttons);
+            if(!data.watching) require(out[data.slot]==local.buttons);
         } else {
             out[0]=local.buttons;
             for(int i=1;i<data.size;++i) {
@@ -304,6 +393,7 @@ struct FriendRoom::State {
             put(s,frame); put(s,local.check);
             for(int i=0;i<data.size;++i) put(s,out[i]);
             for(int i=1;i<data.size;++i) { links[i].send(s); received[i].clear(); }
+            share(s);
         }
         ++frame;
         pending.pop_front();
@@ -327,6 +417,18 @@ void FriendRoom::join(std::string url,std::string code) {
     state->data.status="Joining room...";
     std::thread([s=state]{s->connect(false);}).detach();
 }
+void FriendRoom::hostLan(int size,std::string label,std::string digest,bool loopback) {
+    auto& v=state->data;
+    if(size<2 || size>4) {v.error="Choose two to four players.";return;}
+    v.lan=true;v.size=size;v.connected=1;v.level=std::move(label);v.digest=std::move(digest);
+    std::thread([s=state,loopback]{s->lanConnect(true,loopback);}).detach();
+}
+void FriendRoom::findLan(bool watch,bool loopback) {
+    auto& v=state->data;
+    v.lan=true;v.watching=watch;v.status="Looking for a LAN host...";
+    std::thread([s=state,loopback]{s->lanConnect(false,loopback);}).detach();
+}
+void FriendRoom::acceptLan() {state->accepted=true;}
 FriendRoom::View FriendRoom::view() {
     std::lock_guard guard(state->lock);
     auto& v=state->data;
@@ -340,6 +442,7 @@ void FriendRoom::choose(const std::string& digest,const std::string& name,int he
     auto& data=state->data;
     if(!data.linked || data.running || data.ready[data.slot]) return;
     state->localDigest=digest;
+    if(data.watching) return;
     data.names[data.slot]=State::nameFor(name,data.slot);
     data.characters[data.slot]=hero;
     data.ready[data.slot]=ready;

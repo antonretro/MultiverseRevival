@@ -18,6 +18,7 @@ public:
         std::array<std::string,4> names{};
         std::array<bool,4> ready{};
         bool linked=false, running=false;
+        bool lan=false, watching=false, found=false;
     };
     using Frame=std::array<uint16_t,4>;
     FriendRoom();
@@ -25,6 +26,9 @@ public:
     FriendRoom(const FriendRoom&)=delete;
     void host(std::string url,int size,std::string label,std::string digest);
     void join(std::string url,std::string code);
+    void hostLan(int size,std::string label,std::string digest,bool loopback=false);
+    void findLan(bool watch,bool loopback=false);
+    void acceptLan();
     View view();
     void ready(const std::string& digest);
     void choose(const std::string& digest,const std::string& name,int hero,bool ready);
@@ -40,6 +44,9 @@ inline FriendRoom::FriendRoom()=default;
 inline FriendRoom::~FriendRoom()=default;
 inline void FriendRoom::host(std::string,int,std::string,std::string) {}
 inline void FriendRoom::join(std::string,std::string) {}
+inline void FriendRoom::hostLan(int,std::string,std::string,bool) {}
+inline void FriendRoom::findLan(bool,bool) {}
+inline void FriendRoom::acceptLan() {}
 inline FriendRoom::View FriendRoom::view() {
     View v; v.error="This build does not include WebRTC."; return v;
 }
