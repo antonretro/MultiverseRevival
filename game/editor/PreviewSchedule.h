@@ -27,6 +27,27 @@ struct Budget {
     int maxSaves = 8;           // new pictures being encoded / written at once (the drawing waits when they pile up)
 };
 
+// A slow device can run several simulation ticks between two rendered frames.
+// Only count time inside preview work, not the physics or input between ticks.
+struct FrameWork {
+    double spentMs = 0;
+    int idleFrames = 0;
+    int framesSinceDraw = 1000;
+    bool drew = false;
+    void rendered() {
+        spentMs = 0;
+        if (drew) framesSinceDraw = 0;
+        if (framesSinceDraw < 1000) ++framesSinceDraw;
+        drew = false;
+        if (idleFrames < 4) ++idleFrames;
+    }
+    void input() { idleFrames = 0; }
+    bool scrolling() const { return idleFrames < 4; }
+    bool available(const Budget& b, double currentMs = 0) const {
+        return !drew && spentMs + currentMs < b.frameMs;
+    }
+};
+
 // What to do with the job at the front of the line.
 enum class Step {
     Load,  // a saved picture: decode it on a worker thread

@@ -381,8 +381,7 @@ void Editor::openThemeMenu() {
     themeScroll_ = std::clamp(themeCard_ / layout.cols - layout.rows / 2, 0, lastPage);
     themeLog("theme menu: open #%u steps: style lists %u ms, focused style's themes %u ms", gThemeOpens, tLists,
              SDL_GetTicks() - gThemeOpenT0 - tLists);
-    ticksSinceDraw_ = 1000;
-    drawnSinceRender_ = false;
+    previewFrame_ = {};
     mode_ = Mode::Theme;
     playSE(MenuSound::Confirm);
 }
@@ -709,6 +708,17 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
 // first, then the style icons), then other styles' theme lists.
 void Editor::tickThemeMenu() {
     if (themeStyles_.empty()) return;
+    ++themeIdle_;
+    if (!warm_.key.empty()) ++warm_.ticks;
+    if (!previewFrame_.available(previewBudget_)) return;
+    struct Timer {
+        previewsched::FrameWork& frame;
+        Uint64 start = SDL_GetPerformanceCounter();
+        double toMs = 1000.0 / SDL_GetPerformanceFrequency();
+        double elapsed() const { return (SDL_GetPerformanceCounter() - start) * toMs; }
+        ~Timer() { frame.spentMs += elapsed(); }
+    } timer{previewFrame_};
+    auto spentMs = [&] { return previewFrame_.spentMs + timer.elapsed(); };
     const std::string& cur = themeStyles_[static_cast<size_t>(themeStyle_)];
     if (!styleThemes_.count(cur)) {
         styleThemes_[cur] = viewer_.previewThemes(cur);
@@ -737,7 +747,6 @@ void Editor::tickThemeMenu() {
     // takes well under a millisecond, so those go on a 3 ms budget. A fresh drawing (sample stage + readback) is tens of
     // milliseconds, so it only starts while the player is not scrolling or typing (the shimmer keeps animating), and
     // never more than one per frame.
-    ++themeIdle_;
     trimPreviews();
     {  // b55: the spinner while theme pictures are made (b6-pickerperf: only ones on screen; not the idle fill's off-screen ones)
         bool waiting = !previewLoads_.empty();
@@ -746,10 +755,18 @@ void Editor::tickThemeMenu() {
         syncPreviewWait(waiting);
     }
     for (auto it = previewLoads_.begin(); it != previewLoads_.end();) {  // decoded pictures: only the upload is here
+        if (!previewFrame_.available(previewBudget_, timer.elapsed())) return;
         if (it->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { ++it; continue; }
         const std::string k = it->first;
         SDL_Surface* sfc = preview::finish(it->second);
         it = previewLoads_.erase(it);
+        if (!previewSeen_.count(k)) {
+            // Scrolled out while decoding. Do not allocate a GPU texture just to evict it.
+            if (sfc) SDL_FreeSurface(sfc);
+            previewUnchecked_.erase(k);
+            previewQueued_.erase(k);  // eligible for a fresh request when it scrolls back
+            continue;
+        }
         if (sfc) {
             if (auto* texture = SDL_CreateTextureFromSurface(r_, sfc)) {
                 previews_[k] = texture;
@@ -763,16 +780,12 @@ void Editor::tickThemeMenu() {
             if (const auto st = k.substr(0, bar); previewOnDisk_.count(st)) previewOnDisk_[st].erase(k.substr(bar + 1));
         }
     }
+    if (!previewFrame_.available(previewBudget_, timer.elapsed())) return;
     checkPreviews();
-    const Uint64 start = SDL_GetPerformanceCounter();
-    const double freq = static_cast<double>(SDL_GetPerformanceFrequency());
-    auto spentMs = [&] { return (SDL_GetPerformanceCounter() - start) / freq * 1000.0; };
     // b6-pickerperf (previewsched, game/editor/PreviewSchedule.h): saved pictures decode on worker threads and never wait
     // behind one that must be drawn; a drawing first has its style's sheets decoded on the prefetch workers ("warm-up"),
     // then draws when they are ready, at most one per few frames and only with budget left in this frame.
     bool made = false;
-    ++ticksSinceDraw_;
-    if (!warm_.key.empty()) ++warm_.ticks;
     const char* did = "";
     bool drawCandidate = false;  // only the first picture to draw in the order is warmed / drawn
     std::vector<size_t> doneIdx;
@@ -795,19 +808,20 @@ void Editor::tickThemeMenu() {
             doneIdx.push_back(i);
             continue;
         }
+        if (!previewFrame_.available(previewBudget_, timer.elapsed())) break;
         const bool known = hashKnown(style), redraw = previewRedraw_.count(k) > 0;
         const bool cached = !redraw && (known ? previewOnDisk(style, theme) : pngExists(style, theme));
         if (!cached && drawCandidate) continue;
         previewsched::State st;
-        st.idleTicks = themeIdle_;
-        st.ticksSinceDraw = ticksSinceDraw_;
+        st.idleTicks = previewFrame_.scrolling() ? 0 : themeIdle_;
+        st.ticksSinceDraw = previewFrame_.framesSinceDraw;
         st.spentMs = spentMs();
         st.loadsInFlight = static_cast<int>(previewLoads_.size());
         st.savesInFlight = static_cast<int>(previewSaves_.size());
         st.warming = !cached && warm_.key == k;
         st.warmTicks = warm_.ticks;
         st.warmPending = st.warming ? prefetch::pending(warm_.files) : 0;
-        st.drawnSinceRender = drawnSinceRender_;
+        st.drawnSinceRender = previewFrame_.drew;
         const previewsched::Step step = previewsched::decide(previewBudget_, st, {cached, known});
         if (!cached && known) drawCandidate = true;
         if (step == previewsched::Step::Stop) break;
@@ -843,8 +857,7 @@ void Editor::tickThemeMenu() {
         doneIdx.push_back(i);
         makePreview(style, theme, true);
         previewHeldStyle_ = style;
-        ticksSinceDraw_ = 0;
-        drawnSinceRender_ = true;
+        previewFrame_.drew = true;
         endWarmUp();
         made = true;
         did = "draw";
@@ -855,7 +868,7 @@ void Editor::tickThemeMenu() {
     // (previewSeen_ is cleared when the picker renders, Editor::renderUi, not here: with several ticks per frame the order
     // would flip between ticks)
     if (const double ms = spentMs(); ms >= 8.0 && themeTiming()) themeLog("theme menu: picture work took %.1f ms in one frame (%s)", ms, did);
-    if (made) return;
+    if (made || previewFrame_.scrolling() || spentMs() >= 2.0) return;
     {  // other styles' theme lists (their icons need the first theme): as many as fit in ~2 ms, not one per frame (b6-themespeed)
         // b6-pickerperf: only the styles the list shows (a list can cost a ThemeSettings parse, 25-50 ms; all 36 of them
         // were the stutter of the first second after opening). Scrolling the list brings the next ones.
@@ -993,7 +1006,10 @@ void Editor::tickBackgroundPreviews() {
 }
 
 void Editor::handleThemeEvent(const SDL_Event& e) {
-    if (e.type != SDL_MOUSEMOTION || e.motion.xrel || e.motion.yrel) themeIdle_ = 0;
+    if (e.type != SDL_MOUSEMOTION || e.motion.xrel || e.motion.yrel) {
+        themeIdle_ = 0;
+        previewFrame_.input();
+    }
     const bool kitLook = modern();
     const ThemeLayout l = themeLayout(kitLook, kitLook && themeList_, static_cast<bool>(morePacks_));
     const int nStyles = static_cast<int>(themeStyles_.size());
@@ -1262,10 +1278,10 @@ void Editor::drawThemeMenu() {
     };
     // Snap to whole real pixels so nearest-neighbour pictures stay sharp.
     auto snap = [&](float v) { return std::floor(v * sc + 0.5f) / sc; };
-    auto picture = [&](SDL_Texture* tex, SDL_FRect rc, bool smooth = false) {
+    auto picture = [&](SDL_Texture* tex, SDL_FRect rc, const std::string& pictureStyle) {
         rc = {snap(rc.x), snap(rc.y), rc.w, rc.h};
         if (!tex) { loading(rc); return; }
-        SDL_SetTextureScaleMode(tex, smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);  // an HD style's preview is smooth (hd-ui-art)
+        SDL_SetTextureScaleMode(tex, StyleCatalog::isHdStyle(viewer_.dataDirs(), pictureStyle) ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);  // an HD style's preview is smooth (hd-ui-art)
         SDL_RenderCopyF(r_, tex, nullptr, &rc);
     };
     auto slimBar = [&](UiRect track, int first, int visible, int total) {  // a 3-unit rounded track and thumb
@@ -1300,7 +1316,7 @@ void Editor::drawThemeMenu() {
         const float iw = static_cast<float>(kPrevW / 2) / sc, ih = static_cast<float>(kPrevH / 2) / sc;  // half-size picture
         const float iconW = std::min(iw, 34.0f), iconH = iconW * kPrevH / kPrevW;
         (void)ih;
-        picture(styleIcon(st), {static_cast<float>(row.x + 3), y + (kStyleRow - 2 - iconH) / 2, iconW, iconH}, StyleCatalog::isHdStyle(viewer_.dataDirs(), st));
+        picture(styleIcon(st), {static_cast<float>(row.x + 3), y + (kStyleRow - 2 - iconH) / 2, iconW, iconH}, st);
         const unsigned on = f && !themeGrid_ ? edlook::accentText() : f ? edlook::focus() : edlook::text();
         const unsigned dim = f && !themeGrid_ ? edlook::accentText() : edlook::textDim();
         const int tx = row.x + 3 + static_cast<int>(iconW) + 6;
@@ -1354,7 +1370,7 @@ void Editor::drawThemeMenu() {
                 if (f) edlook::fill(r_, {card.x - 2, card.y - 2, card.w + 4, card.h + 4}, L.accent, 0x50);  // glow
                 edlook::fill(r_, card, f || hover ? L.hover : L.panelAlt);
                 const float px = card.x + (card.w - l.picW) / 2.0f;
-                picture(previewFor(style, themes[static_cast<size_t>(i)]), {px, card.y + 3.0f, l.picW, l.picH}, StyleCatalog::isHdStyle(viewer_.dataDirs(), style));
+                picture(previewFor(style, themes[static_cast<size_t>(i)]), {px, card.y + 3.0f, l.picW, l.picH}, style);
                 if (current) {
                     edlook::frame(r_, {static_cast<int>(px) - 1, card.y + 2, static_cast<int>(l.picW) + 2, static_cast<int>(l.picH) + 2}, L.selection);
                     const int bw = uiTextW("Current", 7) + 8;
@@ -1389,7 +1405,7 @@ void Editor::drawThemeMenu() {
             const std::string& th = themes[static_cast<size_t>(fi)];
             edlook::fill(r_, {l.pane.x - 7, l.pane.y, 1, l.pane.h}, L.border);
             const float px = l.pane.x + (l.pane.w - l.paneW) / 2.0f;
-            picture(previewFor(style, th), {px, static_cast<float>(l.pane.y + 2), l.paneW, l.paneH}, StyleCatalog::isHdStyle(viewer_.dataDirs(), style));
+            picture(previewFor(style, th), {px, static_cast<float>(l.pane.y + 2), l.paneW, l.paneH}, style);
             int y = l.pane.y + 2 + static_cast<int>(l.paneH) + 8;
             uiText(friendlyTheme(th), l.pane.x + 4, y, edlook::text(), BitmapFont::Align::Left, false, 10);
             y += 14;
@@ -1496,7 +1512,7 @@ void Editor::drawThemeKit() {
 
     const int shimmer = static_cast<int>(ticks_ % 40);
     auto snap = [&](float v) { return std::floor(v * sc + 0.5f) / sc; };
-    auto picture = [&](SDL_Texture* tex, kit::FRect rc, bool smooth = false) {
+    auto picture = [&](SDL_Texture* tex, kit::FRect rc, const std::string& pictureStyle) {
         rc = {snap(rc.x), snap(rc.y), rc.w, rc.h};
         if (!tex) {  // not made yet: a soft light band sweeps across
             kit::fill(r_, rc, K.panelAlt);
@@ -1505,7 +1521,7 @@ void Editor::drawThemeKit() {
             if (x1 > x0) kit::fill(r_, {x0, rc.y, x1 - x0, rc.h}, K.hover);
             return;
         }
-        SDL_SetTextureScaleMode(tex, smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+        SDL_SetTextureScaleMode(tex, StyleCatalog::isHdStyle(viewer_.dataDirs(), pictureStyle) ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
         const SDL_FRect d{rc.x, rc.y, rc.w, rc.h};
         SDL_RenderCopyF(r_, tex, nullptr, &d);
     };
@@ -1597,7 +1613,7 @@ void Editor::drawThemeKit() {
         } else if (hot) kit::roundFill(r_, row, kit::rCard, kit::withAlpha(K.hover, 0.6f));
         const float iconW = l.styles.w < 120 ? 25.0f : 34.0f, iconH = iconW * kPrevH / kPrevW;
         const kit::FRect pic{row.x + 4, y + (row.h - iconH) / 2, iconW, iconH};
-        picture(styleIcon(st), pic, StyleCatalog::isHdStyle(viewer_.dataDirs(), st));
+        picture(styleIcon(st), pic, st);
         kit::roundFrame(r_, pic, 1, 0.5f, kit::withAlpha(K.border, 0.8f));
         const kit::Argb on = f && !themeGrid_ ? K.accentText : K.text;
         const kit::Argb dim = f && !themeGrid_ ? kit::withAlpha(K.accentText, 0.8f) : K.textDim;
@@ -1662,7 +1678,6 @@ void Editor::drawThemeKit() {
         const std::string& style = themeStyles_[static_cast<size_t>(themeStyle_)];
         const std::string curStyle = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
         const std::vector<std::string> themes = themeCards();
-        const bool smooth = StyleCatalog::isHdStyle(viewer_.dataDirs(), style);
         const int focusedIndex = themes.empty() ? -1 : std::clamp(themeCard_, 0, static_cast<int>(themes.size()) - 1);
         section(l.grid, StyleCatalog::displayName(style), styleThemes_.count(style)
                     ? std::to_string(themes.size()) + (themes.size() == 1 ? " theme" : " themes") : "");
@@ -1687,7 +1702,7 @@ void Editor::drawThemeKit() {
                     kit::roundFill(r_, card, kit::rCard, f || hot ? K.hover : themeList_ ? K.panel : K.panelAlt);
                     if (themeList_) {  // row: picture, name, style, Current
                         const kit::FRect pic{card.x + 3, card.y + (card.h - l.picH) / 2, l.picW, l.picH};
-                        picture(previewFor(style, th), pic, smooth);
+                        picture(previewFor(style, th), pic, style);
                         const float tx = pic.x + pic.w + 6;
                         const float textRoom = card.x + card.w - tx - (current ? kit::textW("Current", kTiny, kit::Weight::Bold) + 16 : 4);
                         const std::string title = kit::fit(name, kTxt, textRoom, kit::Weight::Bold);
@@ -1706,7 +1721,7 @@ void Editor::drawThemeKit() {
                     } else {  // card: scene, status, then one or two lines of text
                         const float px = card.x + (card.w - l.picW) / 2.0f;
                         const kit::FRect pic{px, card.y + 3.0f, l.picW, l.picH};
-                        picture(previewFor(style, th), pic, smooth);
+                        picture(previewFor(style, th), pic, style);
                         if (current) {
                             kit::roundFrame(r_, pic, 1, 1, K.accent, 0.5f);
                             const float bw = kit::textW("Current", kTiny, kit::Weight::Bold) + 6;
@@ -1755,7 +1770,7 @@ void Editor::drawThemeKit() {
                 kit::roundFrame(r_, details, kit::rCard, 0.5f, K.border);
                 const float px = l.pane.x + (l.pane.w - l.paneW) / 2.0f;
                 const kit::FRect big{px, l.pane.y + 5.0f, l.paneW, l.paneH};
-                picture(previewFor(style, th), big, smooth);
+                picture(previewFor(style, th), big, style);
                 float y = big.y + big.h + 7;
                 kit::text(r_, kit::fit(friendlyTheme(th), 8, l.pane.w - 12.0f, kit::Weight::Bold), l.pane.x + 6.0f, y, 8, K.textBright, kit::Align::Left,
                           kit::Weight::Bold);

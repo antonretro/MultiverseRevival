@@ -3896,6 +3896,29 @@ int main(int argc, char** argv) {
             ed.tick();
             key(ed, SDLK_t, KMOD_LCTRL);
             const char* dir = std::getenv("MVR_STYLE_TAB_SHOTS");
+            if (width == 400 && std::getenv("MVR_PICKER_BENCH")) {
+                // Exercise a slow display with three simulation ticks per render. Record
+                // CPU times separately so the software rasterizer is not attributed to the queue.
+                auto cycle = [&](const char* phase, bool scroll) {
+                    for (int frame = 0; frame < 90; ++frame) {
+                        const Uint64 start = SDL_GetPerformanceCounter();
+                        if (scroll && frame % 3 == 0)
+                            ed.handleEvent(keyDown((frame / 15) % 2 ? SDLK_UP : SDLK_DOWN));
+                        for (int i = 0; i < 3; ++i) ed.tick();
+                        const Uint64 mid = SDL_GetPerformanceCounter();
+                        anim::tick(1.0f / 20);
+                        ed.renderUi();
+                        const Uint64 end = SDL_GetPerformanceCounter();
+                        const double ms = 1000.0 / SDL_GetPerformanceFrequency();
+                        std::printf("picker-ms %s %d %.4f %.4f\n", phase, frame, (mid - start) * ms, (end - mid) * ms);
+                    }
+                };
+                cycle("scroll", true);
+                cycle("idle", false);
+                cycle("return", true);
+                ed.handleEvent(keyDown(SDLK_ESCAPE));
+                key(ed, SDLK_t, KMOD_LCTRL);
+            }
             for (int i = 0; i < (dir ? (width == 320 ? 540 : 300) : 2); ++i) {
                 ed.tick();
                 if (i % 5 == 0) { anim::tick(1.0f / 60); ed.renderUi(); }

@@ -4451,7 +4451,7 @@ void Editor::drawUi() {
         // The pictures this frame shows (previewFor fills it): kept until the next render, so every tick between two
         // renders (GameLoop runs up to 5) works in the same order (b6-pickerperf review: it was cleared each tick).
         previewSeen_.clear();
-        drawnSinceRender_ = false;
+        previewFrame_.rendered();
         if (modern()) { drawThemeKit(); return; }
         edlook::fill(r_, {0, 0, uiW(), uiH()}, L().bg);
         drawThemeMenu();

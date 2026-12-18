@@ -571,8 +571,7 @@ private:
         int ticks = 0;
     } warm_;
     void endWarmUp();                               // forgets the decoded sheets nobody took
-    int ticksSinceDraw_ = 1000;
-    bool drawnSinceRender_ = false;                 // one drawing per rendered frame, however many ticks it holds
+    previewsched::FrameWork previewFrame_;
     previewsched::Budget previewBudget_;
     struct PendingSave {                            // a new picture being encoded and written on a worker thread
         std::string style, theme, png;

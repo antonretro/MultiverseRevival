@@ -33,6 +33,22 @@ static void check(bool ok, const char* what) {
 
 static void rules() {
     const Budget b;
+    FrameWork frame;
+    frame.spentMs = 1.75;
+    check(frame.available(b, 1) && !frame.available(b, 1.25),
+          "two ticks share one upload and drawing budget until render");
+    frame.drew = true;
+    check(!frame.available(b), "no extra uploads after a sample stage draw in the same frame");
+    frame.rendered();
+    check(frame.spentMs == 0 && frame.available(b), "render renews the preview budget");
+    check(frame.framesSinceDraw == 1, "catch-up ticks do not consume the gap between expensive draws");
+    frame.input();
+    for (int i = 0; i < 3; ++i) frame.rendered();
+    check(frame.scrolling(), "nine catch-up ticks over three frames cannot trigger a new drawing while scrolling");
+    frame.rendered();
+    check(!frame.scrolling(), "drawing can resume after four rendered frames without input");
+    frame.input();
+    check(frame.scrolling(), "a new scroll event restarts the quiet period");
     State s;
     s.idleTicks = 0;
     check(decide(b, s, {true, false}) == Step::Load, "a saved picture loads at once, even while scrolling and before its check");
