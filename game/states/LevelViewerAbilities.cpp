@@ -196,7 +196,7 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
         return;
     }
     if (!downEdge || wasOnGround || player_.onGround() || !hasAbility(ability::GroundPound) || holding() || poundCooldown_ > 0) return;
-    if (player_.swimming() || player_.inWater() || b1_.vine >= 0 || flying_ || form_ == powerup::Form::Propeller) return;
+    if (player_.swimming() || player_.inWater() || b1_.vine >= 0 || flying_ || propellerEquipped()) return;
     pounding_ = true;
     poundTicks_ = 0;
     poundVy_ = stageGravity_ < 0.3f ? -(stageGravity_ / 0.3f) * 0.5f : -0.5f;  // FUN_005d2b50 case 0xe (DAT_00c329bc -0.5) [C]

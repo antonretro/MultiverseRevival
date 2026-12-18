@@ -95,6 +95,21 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
     SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
     {
         LevelViewer v(r, dirs);
+        v.newLevel("Rotor");
+        for (int x : {200, 264}) put(v, "Helmet", {{"Type", 9004}, {"X", x}, {"Y", 208.0}});
+        v.startPlaytest(200, 208);
+        for (int i = 0; i < 3; ++i) v.tick();
+        CHECK(v.batch3().helmetWorn == 0 && v.batch3().helmets[0].kind() == ShellHelmet::Kind::Propeller,
+              "Propeller Block: loaded and worn on contact");
+        PlayerInput boost{};
+        boost.up = boost.jump = true;
+        v.setTestInput(boost);
+        for (int i = 0; i < 12; ++i) v.tick();
+        CHECK(v.player().spinning() && v.player().vy() < 0, "Propeller Block: Up + Jump boosts without a suit");
+        shot(r, target, v, shots, "propeller_block");
+    }
+    {
+        LevelViewer v(r, dirs);
         v.setStopAtGoal(true);
         PlayerInput right;
         right.right = true;

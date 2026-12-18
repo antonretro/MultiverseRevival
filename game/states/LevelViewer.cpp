@@ -1065,7 +1065,7 @@ void LevelViewer::loadBlockContents() {
         for (const auto& o : *it) {
             if (!o.is_object()) continue;
             const int type = o.value("Type", 0);
-            if (type != 9001 && type != 9002 && type != 9500 && type != 9501) continue;
+            if (!ShellHelmet::supported(type)) continue;
             tryContain(static_cast<float>(o.value("X", 0.0)), static_cast<float>(o.value("Y", 0.0)), type);
         }
     }
@@ -1461,11 +1461,10 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell, int hitterType) {
             b3_.yoshis.emplace_back(cx, topY, col);
             return;
         }
-        if (itemType == 9001 || itemType == 9002 || itemType == 9500 || itemType == 9501) {
+        if (ShellHelmet::supported(itemType)) {
             playSE("ItemPop");
             spawnEffect(FxKind::Twinkle, cx, topY - 4.0f);
-            const auto hk = itemType == 9002 ? ShellHelmet::Kind::Spiny : itemType == 9500 ? ShellHelmet::Kind::Pumpkin
-                          : itemType == 9501 ? ShellHelmet::Kind::Santa : ShellHelmet::Kind::Buzzy;
+            const auto hk = static_cast<ShellHelmet::Kind>(itemType);
             b3_.helmets.emplace_back(cx, topY, hk);
             return;
         }
@@ -5407,7 +5406,8 @@ void LevelViewer::tick() {
             // Ground pound states 0xe / 0xf / 0x10 read no direction, jump or run (FUN_005dbfa0 / 005dc4a0 / 005dc560 [C]): vx stays 0.
             if (pounding_ || poundLandAge_ >= 0) in = PlayerInput{};
             // The propeller jump needs empty hands (+0x44 == 0 [C]): carrying, Up + Jump is a normal jump.
-            if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
+            player_.setPropeller(propellerEquipped());
+            if (propellerEquipped() && holding() && !player_.swimming()) in.up = false;
             // Mega Mushroom: the blocks in this tick's path break first, so the wall never stops him (row 175).
             megaSmash(player_.vx() + (in.right ? 1.0f : in.left ? -1.0f : 0.0f), std::min(player_.vy(), 0.0f));
             // Boss Bridge top (N-16): Demo 2.1's bridge box is x - 8 .. x - 8 + 16 * Length, y - 15 .. y (FUN_004da490: top =
@@ -5446,7 +5446,7 @@ void LevelViewer::tick() {
         // Options > Spin-jump key (Demo 2.1 "Key for Spin-Jump" [C help text]): 1 = Up held as a ground jump starts makes it the
         // spin jump, 2 = that or the Spin button, 0 = the Spin button only. The propeller keeps its own Up + Jump.
         const bool upSpinJump = spinJumpKeyType_ >= 1 && input_.up && hasAbility(ability::SpinJump) && !holding() &&
-                                !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller;
+                                !hasAbility(ability::NoJump) && !propellerEquipped();
         if (player_.swimming() || player_.inWater()) {
             player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
@@ -5488,12 +5488,12 @@ void LevelViewer::tick() {
                 jumpChain_ = 0;
             }
             // Propeller jump (Up + Jump, state 0x1f): its entry plays "PropellerFly" instead of the jump sound (Demo 2.1 [C]).
-            if (player_.spinning() && form_ == powerup::Form::Propeller) playSE("PropellerFly");
+            if (player_.spinning() && propellerEquipped()) playSE("PropellerFly");
             else if (player_.weird()) playSE("JumpWeird");  // Weird jump state 0x1e entry (Demo 2.1 FUN_005d2b50 [C])
             else playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
         } else if (spinJumpKeyType_ != 1 && player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
-                   !holding() && !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller) {
+                   !holding() && !hasAbility(ability::NoJump) && !propellerEquipped()) {
             // Dedicated Spin button on the ground: Spin Jump (state 0x1b, vy -4.0, JumpSpin) without hijacking normal Jump.
             player_.setSpinJump(true);
             player_.push(player_.vx(), -4.0f);
@@ -5512,7 +5512,7 @@ void LevelViewer::tick() {
             !player_.airSpinning() && airSpinsUsed_ < airSpinLimit() &&
             !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !pounding_ && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
-            form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
+            !propellerEquipped() && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
             ++airSpinsUsed_;
             airSpinTicks_ = Player::kAirSpinTicks;  // the AirSpin frames show while state 0x11 lasts (18 ticks [C])
             player_.startAirSpin();                  // vy -0.5, then the state-0x11 float (Player.h)

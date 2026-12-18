@@ -467,7 +467,10 @@ private:
 // Original: Helmet classes (case 9001 / 0x2329, case 9002 / 0x232a, HelmetPumpkin @005b2000 type 0x251c = 9500, Helmet.sprite frames 8..11).
 class ShellHelmet {
 public:
-    enum class Kind { Buzzy = 9001, Spiny = 9002, Pumpkin = 9500, Santa = 9501 };
+    enum class Kind { Buzzy = 9001, Spiny = 9002, Propeller = 9004, Pumpkin = 9500, Santa = 9501 };
+    static bool supported(int id) {
+        return id == 9001 || id == 9002 || id == 9004 || id == 9500 || id == 9501;
+    }
 
     ShellHelmet(float x, float y, Kind kind = Kind::Buzzy)
         : x_(x), y_(y), kind_(kind) {}

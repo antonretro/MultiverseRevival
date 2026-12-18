@@ -997,6 +997,10 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
         if (!rows_[i].installed) {
             checked_[i] = !checked_[i];
             sound_ = MenuSound::Confirm;
+        } else if (busy_.empty() && rows_[i].kind == "style") {
+            copyId_ = rows_[i].id;
+            sound_ = MenuSound::Confirm;
+            return Action::CopyStyle;
         }
         return Action::None;
     }
@@ -1092,7 +1096,8 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const FRect pic{box.r() + 4, rc.cy() - ps / 2, ps, ps};
                 kit::roundFill(r, pic, 1.5f, kit::withAlpha(lk.panelAlt, 0.8f));
                 drawIcon(r, row.id, pic);
-                const std::string right = row.outdated ? "Update " + sizeText(row.size) : row.fromFile ? std::string("From file")
+                const std::string right = row.installed && row.kind == "style" ? "Make copy"
+                                        : row.outdated ? "Update " + sizeText(row.size) : row.fromFile ? std::string("From file")
                                         : row.installed ? std::string("Installed") : sizeText(row.size);
                 const float rw = kit::textW(right, kSmall, kit::Weight::Bold);
                 kit::textMid(r, right, rc.r() - 5, rc.y, rc.h, kSmall, row.installed ? lk.ok : lk.textDim, kit::Align::Right, kit::Weight::Bold);

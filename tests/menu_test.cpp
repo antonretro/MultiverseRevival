@@ -89,6 +89,13 @@ int main(int, char**) {
         CHECK(nearestInDirection(it, 11, NavDir::Up) == -1 && nearestInDirection(it, 0, NavDir::Down) == 3,
               "FocusNav: hidden items are skipped and never a start");
     }
+    {
+        ThemePacksScreen tp;
+        tp.open();
+        tp.setList({{"Local", "style", "Local", "", 1, true}}, {{"style", "Styles"}}, "");
+        CHECK(tp.update(press(&UiInput::confirm)) == ThemePacksScreen::Action::CopyStyle && tp.copyId() == "Local",
+              "Theme Packs: confirm on an installed style requests an editable copy");
+    }
     {  // N-12 (TV box test): Theme Packs' tabs and footer buttons are reachable with a remote (no Y / L / R)
         ThemePacksScreen tp;
         tp.open();
@@ -700,6 +707,9 @@ int main(int, char**) {
             CHECK(std::string(hints::collect(cfg, 0, F::Fire, false, false, true).entries[0].label) == "Tongue",
                   "A mount takes over the attack button");
             CHECK(collect(ability::SpinJump, F::Propeller).count == 1, "Propeller replaces spin jump");
+            const auto rotor = hints::collect(cfg, ability::SpinJump, F::Fire, false, false, false, false, false, true);
+            CHECK(rotor.count == 2 && std::string(rotor.entries[1].label) == "Propeller",
+                  "Propeller Block keeps the suit attack and replaces the spin hint");
             CHECK(collect(ability::ItemBox, F::Fire).count == 2, "Power-up and card prompts coexist");
             cfg.buttonHints = 3;
             CHECK(collect(0).count == 7 && collect(ability::NoJump | ability::NoAccel).count == 5, "Basic controls respect stage restrictions");

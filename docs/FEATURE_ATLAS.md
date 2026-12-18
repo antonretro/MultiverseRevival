@@ -150,7 +150,8 @@ Physics: 89 player constants found in Mario.exe (68 strong, 21 weak); 68 of the 
 | Angry Sun 3061 | 2.1 / 7.8 editor | done (own design) | [C] |
 | Items 2043 Thunder Flower, 2044 Mini, 2045 Wide shroom | 2.1 editor | missing | [C] |
 | Events 6049 Track, 6055 Environment Switcher, 6057 Dummy SolidBox, 6058 Teleporter | 2.1 editor | missing | [C] |
-| Helmets 9003/9004, bullets 4013-4015 | 2.1 editor | missing | [C] |
+| Helmet 9003, bullets 4013-4015 | 2.1 editor | missing | [C] |
+| Helmet 9004 | 2.1 editor | playable with inferred controls and custom rotor art | [I] |
 | Styles Sonic (moves coded in 2.1: SpinDash, DropDash, Glide, Roll), SML, GOOBERTOWN, MarioBros | 2.1 style list | missing (Sonic pack disabled 11-30; SML covered by own SML1) | [C] |
 | States ChallengeMode/ChallengeSummary (2.1 table), ShowUserList, ManageDevice (2.1 names) | 2.1 state table | see D | [C] |
 

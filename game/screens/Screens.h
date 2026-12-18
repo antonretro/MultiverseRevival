@@ -292,6 +292,8 @@ private:
         std::mutex mu;
         bool ready = false;
         std::vector<ThemePackRow> rows;
+        bool copying = false;
+        std::string copied, copyError;
         std::vector<ThemePacksScreen::Tab> tabs;
         std::string error;
         std::vector<std::pair<std::string, std::string>> icons;  // pack id, picture file: fetched after the list shows

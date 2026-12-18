@@ -349,7 +349,8 @@ All rows here are named in the demo editor with no code, unless marked otherwise
 | Event 6055 Environment Switcher | Missing | [C] | — |
 | Event 6057 Dummy SolidBox | Missing | [C] | — |
 | Event 6058 Teleporter | Missing | [C] 0 hits | — |
-| Helmet 9003 ItemBlock, 9004 PropellerBlock | Missing | [C] | — |
+| Helmet 9003 ItemBlock | Missing | [C] | — |
+| Helmet 9004 PropellerBlock | Approximate | [I] | Wear on touch, Up + Jump, one hit, custom rotor art. Original behavior unverified. |
 | Bullet 4013 ClownCarFire, 4014 ClownCarBigFire | Missing | [C] Clown Car fire variant not built | `game/objects/Vehicles.h` |
 | Bullet 4015 YoshiBabyTongue | Missing | [C] | — |
 | Snow 6046 (class coded, no palette entry, 0 levels) | Missing | [C] parity_beta5 section 5 | `game/objects/Snow.h` |

@@ -109,6 +109,10 @@ bool isPackFileName(std::string_view name);
 // The entries of a .pak file (its index paths, as stored), without mounting it. False when it is not a valid MVRPACK1 file.
 bool pakEntries(const std::filesystem::path& pak, std::vector<std::string>& out);
 
+// Creates a new loose style under dir. Returns its folder name or an empty string on failure.
+std::string copyStyle(const Installed& source, const Installed* core, const std::filesystem::path& dir,
+                      std::string& error);
+
 // Installs a .mvrpack file from anywhere (double-click / "Open with" / a file given on the command line).
 //   1. Copies it first, to "<dir>/.from-file-<n>.file.part" in the first ThemePacks folder that takes it (the game folder
 //      can be read-only: then the user folder). Every check reads that copy, never the source (no check-then-copy race).

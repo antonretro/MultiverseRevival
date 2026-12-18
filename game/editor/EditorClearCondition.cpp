@@ -69,7 +69,7 @@ void Editor::clearCondObjects(Type t, std::vector<std::string>& labels, std::vec
             break;
         case Type::Wearing:
             labels = {"Any helmet", "Buzzy Shell", "Spiny Shell"};
-            values = {0, 9001, 9002};
+            values = {0, 9001, 9002, 9004};
             break;
         case Type::Holding:  // carriable so far: Koopa and Buzzy shells (the carried shell's enemy type)
             labels = {"Any shell", "Green Koopa shell", "Red Koopa shell", "Buzzy Beetle shell"};

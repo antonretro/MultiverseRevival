@@ -1701,7 +1701,14 @@ private:
     bool yoshiAbsorbHit();  // hurtPlayer hook: a mounted Yoshi takes the hit and runs away
     bool yoshiTongueReaches(float x, float y) const;  // the tongue tip is near this point (items are pulled in)
     void updateVehicles();  // Goomba's Shoe 8004 and Clown Car 8003: mount on landing, ride, dismount (LevelViewerBatch3.cpp)
-    void updateHelmets();   // Buzzy / Spiny shell helmets 9001 / 9002: touch to wear (LevelViewerBatch3.cpp)
+    void updateHelmets();
+    bool propellerEquipped() const {
+        const int i = b3_.helmetWorn;
+        return form_ == powerup::Form::Propeller ||
+               (i >= 0 && i < static_cast<int>(b3_.helmets.size()) && b3_.helmets[i].worn() &&
+                b3_.helmets[i].kind() == ShellHelmet::Kind::Propeller);
+    }
+    void drawRotorBlock(float x, float y, int cx, int cy);
     bool wearableAbsorbHit();  // hurtPlayer hook after yoshiAbsorbHit: a ridden car / shoe or a worn helmet takes one hit
     bool wearingSpinyHelmet() const;  // a worn Spiny helmet lets Mario stomp Spiny enemies
     void drawBatch3(int cx, int cy);

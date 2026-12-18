@@ -19,6 +19,7 @@ void Player::spawn(float feetX, float feetY) {
     onGround_ = false;
     skidState_ = jumpState_ = swimming_ = false;
     holdTicks_ = airTicks_ = swimTicks_ = 0;
+    spinTicks_ = 0;
     airSpinT_ = -1;
     weirdJump_ = weirdTop_ = false;  // a new stage / respawn starts out of the Weird jump state
     headHit_ = false;  // a bump from the same tick as a pipe / door / death must not hit blocks of the next stage
@@ -350,6 +351,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     } else if (water) {
         // Jump / fall state in water -> swim state (005dbcb0, 005ddbc0 -> state 0x15). Confirmed.
         if (!swimming_) swimTicks_ = 0;
+        spinTicks_ = 0;
         swimming_ = true;
         jumpState_ = false;
         weirdJump_ = false;  // the swim state ends the Weird jump: leaving the water is a fall, not a float (review)
@@ -599,6 +601,7 @@ void Player::moveY(const SolidFn& collisionAt) {
             headCount_ = 0;
             headTy_ = ty;
             headHit_ = true;
+            spinTicks_ = 0;  // don't drive into the same ceiling on every tick of the boost
             if (classicPack_) {
                 headTiles_[headCount_++] = contactTx;
             } else {

@@ -940,6 +940,23 @@ int main() {
                     rProp, aProp, rSpin, aSpin);
         CHECK(rProp == rPlain && std::fabs(aProp - aPlain) < 0.001f, "Propeller: a plain jump is the normal jump");
         CHECK(rSpin >= 25 && aSpin < aPlain, "Propeller: Up + Jump spins upward for a while");
+        Player p;
+        p.spawn(100, 320);
+        p.setPropeller(true);
+        PlayerInput press{};
+        for (int i = 0; i < 2; ++i) p.tick(press, floorAt, 0.33f);
+        press.up = press.jump = true;
+        p.tick(press, floorAt, 0.33f);
+        CHECK(p.spinning(), "Propeller: boost started");
+        auto respawn = p;
+        respawn.spawn(100, 160);
+        CHECK(!respawn.spinning(), "Propeller: no boost after respawn");
+        auto damaged = p;
+        damaged.setPropeller(false);
+        CHECK(!damaged.spinning(), "Propeller: losing suit ends boost");
+        auto roof = [&](int x, int y) { return y == 16 ? TileCollision::Solid : floorAt(x, y); };
+        for (int i = 0; i < 30 && p.spinning(); ++i) p.tick(press, roof, 0.33f);
+        CHECK(!p.spinning() && p.vy() >= 0, "Propeller: ceiling stops thrust");
     }
     {
         // Air spin (Demo 2.1 state 0x11): vy -0.5, no gravity for 13 ticks, gravity x0.25 to tick 18, then the fall.

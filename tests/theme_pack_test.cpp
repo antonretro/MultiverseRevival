@@ -42,7 +42,10 @@ static void writePak(const fs::path& p, const std::vector<std::pair<std::string,
     for (const auto& [path, data] : files) {
         std::string blob = data;
         uint8_t method = 0;
-        if (zipAll) {
+        if (data.starts_with("@link:")) {
+            method = 2;
+            blob = data.substr(6);
+        } else if (zipAll) {
             mz_ulong n = mz_compressBound(static_cast<mz_ulong>(data.size()));
             std::vector<unsigned char> buf(n);
             mz_compress(buf.data(), &n, reinterpret_cast<const unsigned char*>(data.data()), static_cast<mz_ulong>(data.size()));
@@ -55,7 +58,7 @@ static void writePak(const fs::path& p, const std::vector<std::pair<std::string,
         index += path;
         put(index, off, 8);
         put(index, blob.size(), 8);
-        put(index, data.size(), 8);
+        put(index, method == 2 ? 0 : data.size(), 8);
         index.push_back(static_cast<char>(method));
     }
     const uint64_t indexOff = out.size();
@@ -191,6 +194,39 @@ int main() {
 
     const Installed* smb3 = find(all, "SMB3.pak");
     CHECK(smb3 && smb3->isPak && smb3->usable() && smb3->manifest.id == "SMB3", "good pak is usable");
+    if (smb3) {
+        std::string err;
+        const auto dest = dir / ".creator";
+        fs::create_directory(dest);
+        const auto name = copyStyle(*smb3, nullptr, dest, err);
+        CHECK(name == "My SMB3" && err.empty(), "copy a compressed game style");
+        CHECK(copyStyle(*smb3, nullptr, dest, err) == "My SMB3 2", "a second copy leaves the first alone");
+        const auto copies = scan(dest, opt);
+        const auto* first = find(copies, "My SMB3");
+        CHECK(first && first->usable() && first->manifest.kind == Kind::Legacy &&
+              first->manifest.styles == std::vector<std::string>{"My SMB3"}, "editable style rescans with its own identity");
+        const auto src = dir / ".templates";
+        fs::create_directory(src);
+        writePak(src / "core.pak", {{"ThemePacks/MarioCore/pack.json", R"({"format":1,"id":"MarioCore","kind":"core"})"},
+                                     {"Data/base/test.png", "pixels"}}, true);
+        writePak(src / "fan.pak", {{"ThemePacks/Fan/pack.json", R"({"format":1,"id":"Fan","credits":["A"]})"},
+            {"Data/Styles/Fan/ThemeSettings.json", "{}"}, {"Data/Styles/Fan/Sprite/test.png", "@link:Data/base/test.png"},
+            {"Data/Styles/Fan/pack.json", R"({"mergedInto":"A","style":"Old"})"}, {"Data/Styles/Fan/run.exe", "skip"}});
+        writePak(src / "bad.pak", {{"ThemePacks/Bad/pack.json", R"({"format":1,"id":"Bad"})"},
+            {"Data/Styles/Bad/ThemeSettings.json", "{}"}, {"Data/Styles/Bad/../escaped.png", "bad"}});
+        const auto templates = scan(src, opt);
+        const auto* fan = find(templates, "fan.pak");
+        const auto* bad = find(templates, "bad.pak");
+        CHECK(fan && copyStyle(*fan, nullptr, dest, err).empty() && !fs::exists(dest / "My Fan"), "missing link leaves no copy");
+        CHECK(fan && copyStyle(*fan, find(templates, "core.pak"), dest, err) == "My Fan", "copy links from core");
+        const auto result = scan(dest, opt);
+        const auto* custom = find(result, "My Fan");
+        std::vector<uint8_t> pixels;
+        CHECK(custom && custom->manifest.credits.size() == 1 && readPackFile(*custom, "Sprite/test.png", pixels) &&
+              std::string(pixels.begin(), pixels.end()) == "pixels" && !fs::exists(dest / "My Fan/run.exe"), "loose files, credits, no executable");
+        CHECK(bad && copyStyle(*bad, nullptr, dest, err).empty() && !fs::exists(dest / "escaped.png") &&
+              !fs::exists(dest / "My Bad"), "unsafe paths do not escape or leave a partial style");
+    }
     CHECK(smb3 && smb3->manifestPath == "ThemePacks/SMB3/pack.json" && smb3->bytes > 0, "pak manifest path + size");
     std::vector<uint8_t> bytes;
     CHECK(smb3 && readPackFile(*smb3, "icon.png", bytes) && std::string(bytes.begin(), bytes.end()) == icon, "icon read from a zlib pak");

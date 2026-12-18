@@ -213,9 +213,13 @@ static void drawButtonHints(SDL_Renderer* r, AppContext& a, int age) {
     if (!a.config.buttonHints || a.run == Run::Tutorial || a.viewer.goalSequenceRunning() ||
         a.viewer.dialogueBlocking() || a.viewer.talkPrompt().on || a.viewer.dyingTicksForTests()) return;
     const bool touch = Display(a).touchVisible();
+    const auto& gear = a.viewer.batch3();
+    const int worn = gear.helmetWorn;
+    const bool rotor = worn >= 0 && worn < static_cast<int>(gear.helmets.size()) &&
+                       gear.helmets[worn].kind() == ShellHelmet::Kind::Propeller;
     const auto list = hints::collect(a.config, a.viewer.abilityFlags(), static_cast<powerup::Form>(a.viewer.playerForm()),
                                      a.viewer.holding(), a.viewer.alwaysRunActive(), a.viewer.yoshiMounted(),
-                                     a.viewer.player().inWater(), touch);
+                                     a.viewer.player().inWater(), touch, rotor);
     if (!list.count) return;
     const bool pad = PadPrompts::active && a.config.usePad;
     // One small prompt at a time, clear of the HUD, reserve box and goal counters.

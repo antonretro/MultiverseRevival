@@ -115,7 +115,8 @@ struct ThemePackRow {
 };
 class ThemePacksScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Back, Install, Retry };
+    enum class Action { None, Back, Install, Retry, CopyStyle };
+    const std::string& copyId() const { return copyId_; }
     struct Tab { std::string kind, label; };
     void open();  // "Loading..." until setList
     void setList(const std::vector<ThemePackRow>& rows, const std::vector<Tab>& tabs, const std::string& error);
@@ -143,6 +144,7 @@ private:
     void setFocus(int i);
     int installedIn(const std::string& kind, int* total) const;
     std::vector<ThemePackRow> rows_;
+    std::string copyId_;
     std::vector<bool> checked_;
     std::vector<Tab> tabs_;
     int tab_ = 0, filter_ = 0;  // filter: 0 all, 1 installed, 2 not installed

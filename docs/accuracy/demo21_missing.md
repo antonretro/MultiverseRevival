@@ -97,7 +97,7 @@ name in the editor's table. That makes them new work, not restoration [C]:
   Revival already built 3061 Angry Sun (its art comes from v7.25 SML2).
 - Items 2043 Thunder Flower, 2044 Mini shroom, 2045 Wide shroom.
 - Events 6049 Track, 6055 Environment Switcher, 6057 Dummy SolidBox, 6058 Teleporter.
-- Helmets 9003 ItemBlock and 9004 PropellerBlock. Bullets 4013/4014 Clown Car fire and 4015 Baby Yoshi tongue.
+- Helmet 9003 ItemBlock. Bullets 4013/4014 Clown Car fire and 4015 Baby Yoshi tongue. Helmet 9004 now works with inferred controls.
 - Correction to `docs/hidden_content.md`: no Classic 2019 or v7.8 level uses 2043-2046 or 6049 (grep of every text map). [C]
 
 ## Top 10 for Anthony

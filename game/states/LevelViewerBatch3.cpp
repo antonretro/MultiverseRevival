@@ -321,7 +321,7 @@ bool LevelViewer::isBatch3Object(const std::string& group, int type) {
                type == 8004 || type == 8003;
     }
     if (group == "Helmet") {
-        return type == 9001 || type == 9002 || type == 9500 || type == 9501;
+        return ShellHelmet::supported(type);
     }
     return group == "EventObject" && (type == 6012 || type == 6035 || type == 6004 || type == 6014 ||
                                       type == 6015 || type == 6028 || type == 6030 || type == 6024 ||
@@ -526,10 +526,7 @@ void LevelViewer::spawnBatch3() {
             const int type = o.value("Type", 0);
             const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
             if (isHiddenInContainerBlock(x, y, type)) continue;  // #53: inside ?/brick block
-            if (type == 9001) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Buzzy);
-            else if (type == 9002) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Spiny);
-            else if (type == 9500) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Pumpkin);
-            else if (type == 9501) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Santa);
+            if (ShellHelmet::supported(type)) b3_.helmets.emplace_back(x, y, static_cast<ShellHelmet::Kind>(type));
         }
     }
 
@@ -1475,6 +1472,7 @@ bool LevelViewer::wearableAbsorbHit() {
     if (b3_.helmetWorn >= 0 && b3_.helmetWorn < static_cast<int>(b3_.helmets.size())) {
         b3_.helmets[b3_.helmetWorn].breakOff();
         b3_.helmetWorn = -1;
+        player_.setPropeller(propellerEquipped());
         invincibleTicks_ = 90;
         playSE("PowerDownHelmet");
         return true;
@@ -3087,6 +3085,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const SpriteSheet* s = helmSheet;
         SDL_Texture* t = helmTex;
         if (hm.worn()) continue;  // drawn over the player (drawWornHelmet)
+        if (hm.kind() == ShellHelmet::Kind::Propeller) {
+            drawRotorBlock(hm.x(), hm.y(), cx, cy);
+            continue;
+        }
         if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, hm.x(), hm.y(), cx, cy);
     }
 
@@ -3318,6 +3320,10 @@ void LevelViewer::drawWornHelmet(int cx, int cy) {
     if (!playerSpriteDrawn_ || b3_.helmetWorn < 0 || b3_.helmetWorn >= static_cast<int>(b3_.helmets.size())) return;
     const ShellHelmet& hm = b3_.helmets[static_cast<size_t>(b3_.helmetWorn)];
     if (!hm.worn() || hm.broken()) return;
+    if (hm.kind() == ShellHelmet::Kind::Propeller) {
+        drawRotorBlock(helmetAtX_, helmetAtY_ - 2, cx, cy);
+        return;
+    }
     const bool pumpkin = hm.kind() == ShellHelmet::Kind::Pumpkin;
     // Frames base + 0 Right, + 1 Back, + 2 Left, + 3 Front (Demo FUN_006084a0 / FUN_00608780 [C]): the facing side's frame.
     const int fi = (hm.kind() == ShellHelmet::Kind::Spiny ? 4 : pumpkin ? 8 : hm.kind() == ShellHelmet::Kind::Santa ? 12 : 0) +
@@ -3325,6 +3331,31 @@ void LevelViewer::drawWornHelmet(int cx, int cy) {
     const SpriteSheet* s = nullptr;
     SDL_Texture* t = nullptr;
     if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, helmetAtX_, helmetAtY_, cx, cy);
+}
+
+// 9004 has no dedicated frames in the supplied helmet sheets. Use the same compact rotor
+// on the ground and at the character's helmet anchor, without requiring another data pack.
+void LevelViewer::drawRotorBlock(float x, float y, int cx, int cy) {
+    Uint8 r, g, b, a;
+    SDL_GetRenderDrawColor(renderer_, &r, &g, &b, &a);
+    auto rect = [&](int dx, int dy, int w, int h, unsigned color) {
+        const auto dst = worldDst(x + dx, y + dy, w, h, cx, cy);
+        const SDL_Rect box{dst.ix, dst.iy, dst.iw, dst.ih};
+        SDL_SetRenderDrawColor(renderer_, color >> 16, (color >> 8) & 255, color & 255, 255);
+        SDL_RenderFillRect(renderer_, &box);
+    };
+    constexpr unsigned ink = 0x2a203c;
+    rect(-7, -11, 14, 11, ink);
+    rect(-6, -10, 12, 8, 0xe96132);
+    rect(-6, -10, 12, 2, 0xffba51);
+    rect(-1, -7, 2, 4, 0xfff4c1);
+    rect(-3, -6, 6, 1, 0xfff4c1);
+    rect(-2, -16, 4, 5, ink);
+    const int radius = (tick_ / (player_.spinning() ? 2 : 8)) % 2 ? 4 : 8;
+    rect(-radius, -15, 2 * radius, 3, ink);
+    rect(1 - radius, -14, 2 * radius - 2, 1, 0x6fe8ed);
+    rect(-1, -15, 2, 3, 0xffda57);
+    SDL_SetRenderDrawColor(renderer_, r, g, b, a);
 }
 
 void LevelViewer::drawDarkness(int cx, int cy) {

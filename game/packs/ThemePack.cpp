@@ -346,6 +346,16 @@ const char* statusName(Status s) {
     return "broken";
 }
 
+static bool deviceName(std::string_view name) {
+    std::string base = lower(name.substr(0, name.find('.')));
+    while (!base.empty() && base.back() == ' ') base.pop_back();
+    if (base == "con" || base == "prn" || base == "aux" || base == "nul" || base == "conin$" || base == "conout$") return true;
+    if (!base.starts_with("com") && !base.starts_with("lpt")) return false;
+    const auto number = base.substr(3);
+    return (number.size() == 1 && number[0] >= '1' && number[0] <= '9') ||
+           number == "\xc2\xb9" || number == "\xc2\xb2" || number == "\xc2\xb3";
+}
+
 bool validId(std::string_view id) {
     if (id.empty() || id.size() > 48 || id == "." || id == "..") return false;
     if (id.front() == ' ' || id.back() == ' ' || id.back() == '.') return false;  // Windows drops trailing dots / spaces
@@ -354,14 +364,7 @@ bool validId(std::string_view id) {
         if (!(std::isalnum(u) || c == ' ' || c == '.' || c == '_' || c == '-' || c == '+')) return false;
     }
     // Windows device names (CON, NUL, COM1 ...), also with an extension ("nul.txt"): the id becomes a file name.
-    std::string base = lower(id.substr(0, id.find('.')));
-    while (!base.empty() && base.back() == ' ') base.pop_back();
-    static const char* const kDevices[] = {"con", "prn", "aux", "nul"};
-    for (const char* d : kDevices)
-        if (base == d) return false;
-    if (base.size() == 4 && (base.compare(0, 3, "com") == 0 || base.compare(0, 3, "lpt") == 0) && base[3] >= '1' && base[3] <= '9')
-        return false;
-    return true;
+    return !deviceName(id);
 }
 
 const std::vector<std::string>& knownFeatures() {
@@ -429,6 +432,120 @@ bool isPackFileName(std::string_view name) {
     const std::string l = lower(name);
     auto ends = [&](std::string_view ext) { return l.size() > ext.size() && l.compare(l.size() - ext.size(), ext.size(), ext) == 0; };
     return ends(".mvrpack") || ends(".pak");
+}
+
+std::string copyStyle(const Installed& source, const Installed* core, const fs::path& dir, std::string& error) {
+    error = "Could not read this style pack.";
+    if (!source.usable() || !source.isPak || source.manifest.kind != Kind::Style || !validId(source.manifest.id)) return {};
+    std::ifstream file(source.path, std::ios::binary), shared;
+    std::vector<PakEntry> entries, sharedEntries;
+    if (!file || !readIndex(file, entries)) return {};
+
+    // A pack can include several historical versions and add-ons. Prefer the main style, then
+    // the most complete single folder. Mixing versions can mismatch sprite sheets and frame data.
+    std::map<std::string, size_t> counts;
+    std::vector<std::string> candidates;
+    for (const auto& e : entries) {
+        if (!e.path.starts_with("Data/")) continue;
+        constexpr std::string_view fan = "Data/Styles/", official = "/Resources/GameThemes/";
+        const auto pos = e.path.find(official);
+        if (!e.path.starts_with(fan) && pos == std::string::npos) continue;
+        const auto slash = e.path.find('/', e.path.starts_with(fan) ? fan.size() : pos + official.size());
+        if (slash == std::string::npos) continue;
+        const auto prefix = e.path.substr(0, slash + 1);
+        ++counts[prefix];
+        const auto leaf = lower(e.path.substr(slash + 1));
+        if (leaf == "themesettings.json" || leaf == "themesettings.sfmb_theme") candidates.push_back(prefix);
+    }
+    if (candidates.empty()) { error = "No editable style folder in this pack."; return {}; }
+    const auto& m = source.manifest;
+    const auto main = "/" + lower(m.styles.empty() ? m.id : m.styles.front()) + "/";
+    auto score = [&](const std::string& prefix) { return std::pair{lower(prefix).ends_with(main), counts.at(prefix)}; };
+    const auto prefix = *std::max_element(candidates.begin(), candidates.end(),
+        [&](const auto& a, const auto& b) { return score(a) < score(b); });
+
+    error = "Could not write the theme folder. Check free space and permissions.";
+    std::error_code ec;
+    const auto stage = dir / (".style-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    if (!fs::create_directory(stage, ec)) return {};
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() { if (!path.empty()) { std::error_code ignored; fs::remove_all(path, ignored); } }
+    } cleanup{stage};
+    auto write = [&](const fs::path& path, const auto& bytes) {
+        fs::create_directories(path.parent_path(), ec);
+        if (ec || fs::exists(path, ec) || ec) return false;
+        std::ofstream out(path, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        out.close();
+        return out.good();
+    };
+    nlohmann::json meta = nlohmann::json::object();
+    std::map<std::string, const PakEntry*> links;
+    size_t remaining = 512u << 20;
+    for (const auto& e : entries) {
+        if (!e.path.starts_with(prefix)) continue;
+        const auto rel = e.path.substr(prefix.size());
+        if (!safeRel(rel) || rel.find_first_of("\\<>\"|?*") != std::string::npos || rel.find("//") != std::string::npos ||
+            std::any_of(rel.begin(), rel.end(), [](unsigned char c) { return c < 32; })) return {};
+        const fs::path path(std::u8string(reinterpret_cast<const char8_t*>(rel.data()), rel.size()));
+        for (const auto& part : path) {
+            const auto name = pathText(part);
+            if (name.empty() || name.back() == ' ' || name.back() == '.' || deviceName(name)) return {};
+        }
+        const std::string ext = lower(pathText(path.extension()));
+        static const std::string allowed = " .png .jpg .jpeg .bmp .webp .sprite .sfmb_theme .json .txt .wav .ogg .mp3 .flac .mid .midi .sf2 .mod .xm .it .s3m .ini .xml .csv .ttf .otf ";
+        if (ext.empty() || ext.find(' ') != std::string::npos || allowed.find(" " + ext + " ") == std::string::npos) continue;
+        std::vector<uint8_t> bytes;
+        const PakEntry* data = &e;
+        if (e.method == 2) {
+            // Resolve shared files only against the installed core index, never against loose disk paths.
+            if (!shared.is_open()) {
+                if (!core || !core->usable() || !core->isPak || core->manifest.id != "MarioCore") {
+                    error = "Install MarioCore before copying this style.";
+                    return {};
+                }
+                shared.open(core->path, std::ios::binary);
+                if (!shared || !readIndex(shared, sharedEntries)) return {};
+                for (const auto& item : sharedEntries) links.emplace(item.path, &item);
+            }
+            if (e.stored > 4096) return {};
+            PakEntry link = e;
+            link.method = 0;
+            link.raw = e.stored;
+            if (!readEntry(file, link, bytes, 4096)) return {};
+            auto it = links.find(std::string(bytes.begin(), bytes.end()));
+            if (it == links.end()) { error = "Missing shared style files. Update MarioCore."; return {}; }
+            data = it->second;
+        }
+        if (!readEntry(data == &e ? file : shared, *data, bytes, std::min<size_t>(remaining, 64u << 20))) return {};
+        remaining -= bytes.size();
+        if (iequals(rel, "pack.json")) {
+            meta = nlohmann::json::parse(bytes, nullptr, false);
+            if (!meta.is_object()) return {};
+        } else if (!write(stage / path, bytes)) return {};
+    }
+    if (!hasThemeSettings(stage)) return {};
+    for (const auto* field : {"format", "mergedInto", "styles", "requires", "gameVersion", "features"}) meta.erase(field);
+    meta["source"] = m.id;
+    meta["version"] = "1.0";
+    if (!m.notice.empty()) meta["notice"] = m.notice;
+    if (!m.credits.empty()) {
+        meta["credits"] = nlohmann::json::array();
+        for (const auto& c : m.credits) meta["credits"].push_back({{"name", c.name}, {"role", c.role}});
+    }
+    for (int i = 1; i <= 999; ++i) {
+        const auto id = "My " + m.id.substr(0, 39) + (i == 1 ? "" : " " + std::to_string(i));
+        if (!validId(id) || fs::exists(dir / id, ec) || fs::exists(dir / (id + ".mvrpack"), ec)) continue;
+        meta["id"] = meta["name"] = meta["style"] = id;
+        if (!write(stage / "pack.json", meta.dump(2))) return {};
+        fs::rename(stage, dir / id, ec);
+        if (ec) return {};
+        cleanup.path.clear();
+        error.clear();
+        return id;
+    }
+    return {};
 }
 
 bool pakEntries(const fs::path& pak, std::vector<std::string>& out) {

@@ -33,7 +33,9 @@ void ThemePacks::startList() {
     const std::vector<fs::path> dirs = packs::themePacksDirs();
     std::vector<ThemePackRow> local;  // in use and installed from a .mvrpack file (main thread: lastMount is not shared)
     for (const packs::Installed& p : packs::lastMount().packs) {
-        if (!p.usable() || !p.isPak || !packs::installedFromFile(p.path)) continue;
+        if (!p.usable() || !p.isPak) continue;
+        const bool fromFile = packs::installedFromFile(p.path);
+        if (!fromFile && p.manifest.kind != packs::Kind::Style) continue;
         ThemePackRow r;
         r.id = p.manifest.id;
         r.kind = packs::kindName(p.manifest.kind);
@@ -41,7 +43,8 @@ void ThemePacks::startList() {
         if (r.id == "SMWVanilla" && r.name == r.id) r.name = "SMW Vanilla (SMWFix)";
         r.description = p.manifest.description;
         r.size = static_cast<uint64_t>(p.bytes);
-        r.installed = r.fromFile = true;
+        r.installed = true;
+        r.fromFile = fromFile;
         local.push_back(std::move(r));
     }
     // An installed pack's "notice" (Mario Core: the Nintendo trademark notice) ends its info text, in the UI language.
@@ -85,7 +88,7 @@ void ThemePacks::startList() {
         for (const ThemePackRow& lr : local) {
             auto it = std::find_if(rows.begin(), rows.end(), [&](const ThemePackRow& x) { return x.id == lr.id; });
             if (it == rows.end()) rows.push_back(lr);
-            else if (it->installed || it->outdated) it->fromFile = true;
+            else if (it->installed || it->outdated) it->fromFile = lr.fromFile;
         }
         {
             std::lock_guard<std::mutex> lock(st->mu);
@@ -134,6 +137,19 @@ bool ThemePacks::pad(const PadEvent& p) {
 void ThemePacks::update(const UiInput& in) {
     {
         std::lock_guard<std::mutex> lock(list_->mu);
+        if (list_->copying) {
+            a.themePacksScreen.setBusy("Creating editable theme...");
+            return;
+        }
+        if (!list_->copied.empty()) {
+            a.packsNeedRestart = true;
+            a.gameToasts.push("Created ThemePacks/" + list_->copied + ". Restart to use it.", true);
+            list_->copied.clear();
+        }
+        if (!list_->copyError.empty()) {
+            a.gameToasts.push(list_->copyError, false);
+            list_->copyError.clear();
+        }
         if (list_->ready) {
             list_->ready = false;
             a.themePacksScreen.setList(list_->rows, list_->tabs, list_->error);
@@ -175,6 +191,39 @@ void ThemePacks::update(const UiInput& in) {
             a.screen = ScreenId::Title;
             break;
         case ThemePacksScreen::Action::Retry: startList(); break;
+        case ThemePacksScreen::Action::CopyStyle: {
+            const auto id = a.themePacksScreen.copyId();
+            packs::Installed source, core;
+            for (const auto& pack : packs::lastMount().packs) {
+                if (!pack.usable() || !pack.isPak) continue;
+                if (pack.manifest.id == id) source = pack;
+                if (pack.manifest.id == "MarioCore") core = pack;
+            }
+            if (source.path.empty()) {
+                a.gameToasts.push("Restart to load the style pack before copying it.", false);
+                break;
+            }
+            a.askYesNo("Create an editable copy of " + id + " in ThemePacks? The original stays installed.",
+                       "Cancel", "Make copy", [st = list_, source, core](bool yes) {
+                if (!yes) return;
+                const auto dest = source.path.parent_path();
+                std::lock_guard<std::mutex> lock(st->mu);
+                st->copying = true;
+                std::thread([st, source, core, dest] {
+                    std::string error, name;
+                    try {
+                        name = packs::copyStyle(source, &core, dest, error);
+                    } catch (const std::exception&) {
+                        error = "Could not create the theme folder.";
+                    }
+                    std::lock_guard<std::mutex> done(st->mu);
+                    st->copied = name;
+                    st->copyError = error;
+                    st->copying = false;
+                }).detach();
+            }, mvr::kit::Icon::Reset, true);
+            break;
+        }
         case ThemePacksScreen::Action::Install:
             if (!a.packFetch.start(a.themePacksScreen.toInstall())) a.gameToasts.push("A download is already running.", false);
             break;

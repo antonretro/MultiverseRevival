@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "engine/platform/Vfs.h"
+#include "engine/assets/StyleCatalog.h"
 #include "game/packs/Beta6Data.h"
 #include "game/packs/PackMount.h"
 
@@ -103,6 +104,13 @@ int main() {
 
     ScanOptions opt;
     opt.gameVersion = "1.0 Beta 7";
+    const auto src = base / "templates";
+    writePak(src / "Ink.mvrpack", {{"ThemePacks/Ink/pack.json", manifest("Ink")},
+                                    {"Data/Styles/Ink/ThemeSettings.json", "{}"}});
+    const auto templates = scan(src, opt);
+    std::string error;
+    CHECK(templates.size() == 1 && copyStyle(templates.front(), nullptr, packsDir, error) == "My Ink",
+          "create a loose copy before launch");
     const MountResult r = mountInstalled({packsDir, userPacks, base / "missing"}, base, opt);
     for (const Installed& p : r.packs)
         std::printf("  %-16s %-8s %s %s\n", p.path.filename().string().c_str(), kindName(p.manifest.kind), statusName(p.status),
@@ -111,7 +119,7 @@ int main() {
     for (const std::string& id : r.mountedIds) ids += id + " ";
     std::printf("  mounted: %s\n", ids.c_str());
 
-    CHECK(r.mountedIds.size() == 4, "OldFan, Zcore, Aaa, Loose joined");
+    CHECK(r.mountedIds.size() == 5, "OldFan, My Ink, Zcore, Aaa, Loose joined");
     CHECK(ids.find("Zcore") < ids.find("Aaa"), "core mounted before the pack that requires it");
     std::string text;
     CHECK(mvr::vfs::readText(base / "Data" / "Shared" / "a.txt", text) && text == "from Aaa", "later pack's file wins");
@@ -136,6 +144,9 @@ int main() {
 
     const std::vector<std::string> dirs = {(base / "Data" / "Demo 2.1").string(), (base / "Data" / "v7.8").string()};
     const std::vector<std::string> with = withFolderPacks(dirs, base.string(), r.folderPacks);
+    mvr::StyleCatalog catalog;
+    catalog.setDataDirs(with);
+    CHECK(mvr::StyleCatalog::packFor("My Ink") != nullptr, "custom copy is visible to the style picker after launch");
     CHECK(with.size() == 3 && fs::path(with[1]) == packsDir / "Loose" / "Data" / "v7.8" && with[2] == dirs[1],
           "folder pack's Data/v7.8 goes in front of Data/v7.8");
     CHECK(withFolderPacks(dirs, base.string(), {}) == dirs, "no folder packs: unchanged");

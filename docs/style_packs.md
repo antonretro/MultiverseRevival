@@ -5,6 +5,21 @@ community one. Code: `engine/assets/StyleCatalog.cpp`.
 
 ## Two kinds of style data
 
+### Make an editable copy in the game
+
+1. Open **Theme Packs → Styles**. Install a style and its required packs. Restart if prompted.
+2. Select the installed style marked **Make copy** and confirm. This also works with a controller.
+3. Look beside the original pack in `ThemePacks/My <pack ID>/`. Each additional copy gets a number.
+4. Edit your loose files there. Keep sprite sheets aligned with their frame definitions. You can change
+   the display name in `pack.json`. Keep the ID and style stable once you have saved levels that use it.
+5. Restart the game and choose the copy in the editor's community styles.
+
+The copy uses one style folder from the pack, preferring the main style and then the folder with the most files.
+It keeps the source settings format, including binary `.sfmb_theme` files. Shared files need MarioCore installed.
+Keep the original credits and only redistribute material you have permission to share.
+
+### Style locations
+
 **1. Official version data** — the game folders from the real releases. Each one is a "data folder" with
 `Resources\GameThemes\<Style>\` inside (Demo 2.1, v7.8, v7.25, v5.22 / Classic 2019, and our own SM64 / SML1 / SML2Color
 builds). They are listed in `data_folders.txt` next to the exe, newest first:

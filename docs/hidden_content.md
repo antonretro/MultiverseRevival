@@ -57,7 +57,7 @@ Level use was counted over the demo's 94 `.sfmb_map` files and v5.22's 290 `.map
 | Enemies | 3038 Bloober Baby, 3040 Anger, 3050 SpikeTopGuide (Collision), 3052 Cooligan, 3053 Red Bullet Bill, 3055 Sumo Bro, 3057 Spike, 3058 Spike Ball, 3059 "UNUSED_3059", 3061 Angry Sun, 3062 Blue Koopa, 3063 Yellow Koopa, 3065 Mecha Koopa, 3066 Fire Snake, 3067 Object Holder |
 | Items | 2043 Thunder Flower, 2044 Mini shroom, 2045 Wide shroom, 2046 Unknown shroom |
 | Events | 6049 Track, 6051 Custom Object, 6055 Environment Switcher, 6057 Dummy SolidBox, 6058 Teleporter |
-| Helmets | 9003 ItemBlock, 9004 PropellerBlock |
+| Helmets | 9003 ItemBlock |
 | Bullets | 4013 ClownCarFire, 4014 ClownCarBigFire, 4015 YoshiBabyTongue |
 
 Note: 33 of the 290 v5.22 levels (mostly CandyNights and NSMBWiiSuperWorld) use ids 3048, 3054, 3056, 3064, 2040–2047 and 6043–6050.

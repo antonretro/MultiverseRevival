@@ -24,7 +24,7 @@ struct List {
 };
 
 inline List collect(const C& c, int flags, F form, bool holding, bool alwaysRun,
-                    bool mounted = false, bool inWater = false, bool touch = false) {
+                    bool mounted = false, bool inWater = false, bool touch = false, bool rotor = false) {
     List result;
     if (!c.buttonHints) return result;
     const bool jump = !(flags & ability::NoJump);
@@ -45,15 +45,16 @@ inline List collect(const C& c, int flags, F form, bool holding, bool alwaysRun,
         if (jump) result.add({"Hold to float", C::kJump});
         break;
     case F::Cloud: if (jump) result.add({"Jump again", C::kJump}); break;
-    case F::Propeller: if (jump) result.add({"Propeller", C::kUp, C::kJump}); break;
     case F::Weird: if (jump) result.add({"High jump", C::kJump}); break;
     case F::Frog: result.add({"Swim", C::kJump}); break;
     default: break; // No extra button for a mushroom or star.
     }
+    const bool propeller = rotor || form == F::Propeller;
+    if (propeller && jump && !holding && !mounted && !inWater) result.add({"Propeller", C::kUp, C::kJump});
     if (c.buttonHints < 2) return result;
     if (flags & ability::ItemBox) result.add({"Use item", C::kItem});
     if (flags & ability::CarryObject) result.add({holding ? "Release to throw" : "Hold to carry", C::kRun});
-    const bool canSpin = jump && !mounted && !holding && !inWater && form != F::Propeller;
+    const bool canSpin = jump && !mounted && !holding && !inWater && !propeller;
     if (canSpin && (flags & ability::SpinJump))
         result.add(c.spinJumpKeyType == 1 || (touch && c.spinJumpKeyType == 2)
                        ? Hint{"Spin jump", C::kUp, C::kJump} : Hint{"Spin jump", C::kSpin});

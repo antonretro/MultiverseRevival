@@ -62,7 +62,10 @@ public:
     void setExtraJumps(int n) { extraJumps_ = extraJumpsMax_ = n; }
     //   Propeller: Up + Jump starts a spin that carries Mario up for kSpinTicks ticks (trigger [C] Demo 2.1 state 0x1f;
     //   rise numbers ours [I]). A plain jump is the normal jump.
-    void setPropeller(bool on) { propeller_ = on; }
+    void setPropeller(bool on) {
+        propeller_ = on;
+        if (!on) spinTicks_ = 0;
+    }
     static constexpr int kSpinTicks = 45;
     static constexpr float kSpinRiseSpeed = -1.5f;
     bool spinning() const { return spinTicks_ > 0; }
