@@ -4,7 +4,7 @@
 		{
 			"Version": "1.0 Beta 8",
 			"Date": "2026-12-18",
-			"Title": "Play together and create your own styles",
+			"Title": "Play Together",
 			"Changes": [
 				"Pick a stage for local co-op or split-screen racing and choose each player's character.",
 				"Try experimental friend rooms for two to four players on Windows and Android using a compatible self-hosted server.",
@@ -18,7 +18,7 @@
 		{
 			"Version": "1.0 Beta 7",
 			"Date": "2026-12-17",
-			"Title": "Modular themes: a small base game and Theme Packs",
+			"Title": "Make It Yours",
 			"Changes": [
 				"The base game has no Nintendo files: it comes with our own Candy Arcade (the default) and Stickman looks.",
 				"Every Mario style is now a Theme Pack you install in the game, from themes.antonretro.com.",
@@ -42,7 +42,7 @@
 		{
 			"Version": "1.0 Beta 6",
 			"Date": "2026-12-07",
-			"Title": "Stickman style, camera zoom and new enemies",
+			"Title": "Beyond the Pixels",
 			"Changes": [
 				"New style: Stickman, a pen-and-paper look with its own enemies, an apple power-up and a level to play.",
 				"Camera zoom: the play view keeps the original's height at any window size, with a Zoom slider and the Original camera by default.",
@@ -66,7 +66,7 @@
 		{
 			"Version": "1.0 Beta 5",
 			"Date": "2026-12-03",
-			"Title": "Ability cards, the world map shop and a lot of polish",
+			"Title": "Power Up!",
 			"Changes": [
 				"Ability cards: carry shells, ground pound, spin jump, air spin, super jump and an item box; levels can allow them and the editor has a card grid.",
 				"Real run meter and Raccoon / Tanooki flight, as in Demo 2.1.",
@@ -93,7 +93,7 @@
 		{
 			"Version": "1.0 Beta 4",
 			"Date": "2026-11-25",
-			"Title": "Classic Adventure, Super Mario 64 style and much more",
+			"Title": "Adventure Awaits",
 			"Changes": [
 				"NEW GAME is now Classic Adventure: play the Classic pack world by world, 1-1 to 8-4.",
 				"3 save slots keep your name, avatar, world, lives, score, power-up, coins and time played.",
@@ -124,7 +124,7 @@
 		{
 			"Version": "1.0 Beta 3",
 			"Date": "2026-11-24",
-			"Title": "Online everywhere",
+			"Title": "Play Anywhere",
 			"Changes": [
 				"Online levels on Windows, Android and Wii U.",
 				"Options > Server checks the level server.",
@@ -137,7 +137,7 @@
 		{
 			"Version": "1.0 Beta 2",
 			"Date": "2026-11-24",
-			"Title": "Online levels",
+			"Title": "Share Your World",
 			"Changes": [
 				"Online levels at levels.antonretro.com: browse, search, download, like and report from the ONLINE tab.",
 				"Upload your own levels from the editor after a clear check.",
@@ -148,7 +148,7 @@
 		{
 			"Version": "1.0 Beta",
 			"Date": "2026-11-23",
-			"Title": "First beta",
+			"Title": "The Revival",
 			"Changes": [
 				"The first public build: over 600 levels from Demo 2.1, Classic 2019 and v7.8, with the level editor built in.",
 				"Windows, Android (phones and TV boxes) and Wii U.",
