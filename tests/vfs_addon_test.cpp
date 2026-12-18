@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -95,6 +96,34 @@ int main() {
     int wonder = 0;
     for (const vfs::Entry& e : vfs::list(dir / "Data")) wonder += e.full.filename() == "Wonder" && e.dir;
     CHECK(wonder == 1, "the add-on's top folder is listed once under Data");
+
+    const auto loose = dir / "Data/Main/sub";
+    fs::create_directories(loose / "More sheets");
+    std::ofstream(loose / "B.txt") << "shadowed";
+    std::ofstream(loose / "zero.png");
+    std::ofstream(loose / "tile name.png", std::ios::binary) << "abc";
+    auto listing = vfs::list(loose);
+    auto contains = [&](const char* name, bool folder, int64_t size) {
+        for (const auto& e : listing)
+            if (e.path() == loose / name && e.is_directory() == folder && e.file_size() == size) return true;
+        return false;
+    };
+    CHECK(listing.size() == 5 && contains("b.txt", false, 6) && contains("c.txt", false, 8) &&
+          contains("More sheets", true, 0) && contains("zero.png", false, 0) && contains("tile name.png", false, 3),
+          "Loose entries keep names, types and sizes without shadowing a packed file");
+    std::ofstream(loose / "tile name.png", std::ios::binary) << "abcdef";
+    listing = vfs::list(loose);
+    CHECK(contains("tile name.png", false, 6), "The next listing sees a replaced loose sheet");
+    if (std::getenv("MVR_PICKER_BENCH")) {
+        for (int i = 0; i < 512; ++i) std::ofstream(loose / ("Layer" + std::to_string(i) + ".png")) << "pixels";
+        for (int i = 0; i < 10; ++i) {
+            const auto start = std::chrono::steady_clock::now();
+            listing = vfs::list(loose);
+            const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start);
+            std::printf("list-ms %d %.3f\n", i, ms.count());
+            CHECK(listing.size() == 517 && contains("Layer511.png", false, 6), "All loose sheets listed");
+        }
+    }
 
     CHECK(vfs::mountAddons(dir / "missing", dir) == 0, "a missing add-on folder is silent");
     {  // An add-on replacing many files of an earlier pack (an old main pak that still has the add-on's folder): every

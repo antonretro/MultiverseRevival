@@ -743,14 +743,43 @@ static std::vector<Entry> listUncached(const fs::path& dir) {
                     names.insert(lower(c.name));
                 }
     }
-    std::error_code ec;
-    for (fs::directory_iterator d(dir, ec), end; !ec && d != end; d.increment(ec)) {
-        const std::string n = d->path().filename().string();
-        if (names.count(lower(n))) continue;
-        std::error_code e2;
-        const bool isD = d->is_directory(e2);
-        out.push_back({d->path(), isD, isD ? 0 : static_cast<int64_t>(d->file_size(e2))});
-        names.insert(lower(n));
+    bool listed = false;
+#ifdef _WIN32
+    // MinGW's directory_entry::file_size can reopen every loose sprite. Windows
+    // returns both the size and the type in the directory enumeration already.
+    if (!dir.empty()) {
+        WIN32_FIND_DATAW data{};
+        struct Search {
+            HANDLE handle;
+            ~Search() { if (handle != INVALID_HANDLE_VALUE) FindClose(handle); }
+        } search{FindFirstFileW((dir / L"*").c_str(), &data)};
+        if (search.handle != INVALID_HANDLE_VALUE) {
+            do {
+                const fs::path leaf(data.cFileName);
+                if (leaf == L"." || leaf == L".." || !names.insert(lower(leaf.string())).second) continue;
+                fs::path path = dir / leaf;
+                bool isDir = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+                int64_t size = (static_cast<int64_t>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+                if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+                    // Keep following links, just as the portable iterator does.
+                    std::error_code ec;
+                    isDir = fs::is_directory(path, ec);
+                    if (!isDir) size = static_cast<int64_t>(fs::file_size(path, ec));
+                }
+                out.push_back({std::move(path), isDir, isDir ? 0 : size});
+            } while (FindNextFileW(search.handle, &data));
+            listed = GetLastError() == ERROR_NO_MORE_FILES;
+        }
+    }
+#endif
+    if (!listed) {
+        std::error_code ec;
+        for (fs::directory_iterator d(dir, ec), end; !ec && d != end; d.increment(ec)) {
+            if (!names.insert(lower(d->path().filename().string())).second) continue;
+            std::error_code e2;
+            const bool isD = d->is_directory(e2);
+            out.push_back({d->path(), isD, isD ? 0 : static_cast<int64_t>(d->file_size(e2))});
+        }
     }
     if (!redirects().empty()) {  // a redirected file the folder itself lacks (a merged pack fills the gap) is listed there too
         const std::string here = redirectKey(dir / "x");
