@@ -29,7 +29,7 @@ bool Options::pad(const PadEvent& p) {
 
 bool Options::event(SDL_Event& e) {
     if (e.type == SDL_MOUSEWHEEL) {
-        a.options.wheel(e.wheel.y);
+        a.options.wheel(a.options.wheelRows(e.wheel));
         return true;
     }
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {

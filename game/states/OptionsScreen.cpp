@@ -230,7 +230,7 @@ OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: case kUiSize: case kViewZoom: case kEditorSize: return Kind::Slider;
     case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kLogo: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: case kPauseMusic:
-    case kButtonHints: return Kind::Choice;
+    case kButtonHints: case kPixelPerfect: return Kind::Choice;
     case kShowInputsType: case kShowInputsPos: case kSpinJumpKey: case kAirSpinKey: case kRoughMovement: case kLimitSprites: case kObjectShadow: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: case kPackFiles: case kPackFilesOff: return Kind::Go;
@@ -415,6 +415,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kDialogue: return {"Press to talk", "Automatic (original)"};
     case kPauseMusic: return {"Lower", "Off", "Keep playing"};  // GameConfig::PauseMusicMode order
     case kButtonHints: return {kHintLabels.begin(), kHintLabels.end()};
+    case kPixelPerfect: return {"Retro", "Smooth"};
     case kShowInputsType: return {"NES pad", "SNES pad", "SNES pad (2x)"};  // ShowInputsType 0, 1, 2 (Demo 2.1)
     case kShowInputsPos: return {"Below player", "Above player", "Bottom left", "Bottom centre", "Bottom right"};  // ShowInputsPosition 0-4
     case kSpinJumpKey: return {"Spin button", "Up + Jump", "Both"};       // SpinJumpKeyType 0, 1, 2 (Demo 2.1)
@@ -462,6 +463,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kDialogue: return config.pressToTalk ? 0 : 1;
     case kPauseMusic: return std::clamp(config.pauseMusic, 0, 2);
     case kButtonHints: return std::clamp(config.buttonHints, 0, 3);
+    case kPixelPerfect: return config.pixelPerfect ? 0 : 1;
     case kShowInputsType: return std::clamp(config.showInputsType, 0, 2);
     case kShowInputsPos: return std::clamp(config.showInputsPosition, 0, 4);
     case kSpinJumpKey: return std::clamp(config.spinJumpKeyType, 0, 2);
@@ -600,8 +602,8 @@ std::string OptionsScreen::description(int item) const {
     case kShake: return "How hard the screen shakes for a POW block, a ground pound or a heavy landing. Off: no shake at all.";
     case kHelper: return "Bloq, a friendly ?-block, pops up now and then with a tip about the setting you are on.";
     case kPixelPerfect:
-        return config.pixelPerfect ? "Retro: everything sits on the game's own pixels, like an old TV."
-                                   : "Smooth: things move between pixels and fill the window.";
+        return config.pixelPerfect ? "Retro keeps whole pixels. Choose Smooth for smooth scrolling."
+                                   : "Smooth scrolling lets the camera and sprites move between pixels.";
     case kFrameRate:
         return config.frameRate == GameConfig::Fps60          ? "60 frames a second, like the original."
                : config.frameRate == GameConfig::FpsUnlimited ? "As fast as your PC can draw. The game itself still runs at 60."
@@ -652,8 +654,11 @@ std::vector<int> OptionsScreen::visibleItems() const {
     std::vector<int> v;
     if (!query_.empty()) {
         const std::string q = lower(query_);
-        for (const RowDef& d : rowDefs())
-            if (lower(labels_[static_cast<size_t>(d.item)]).find(q) != std::string::npos) v.push_back(d.item);
+        for (const RowDef& d : rowDefs()) {
+            std::string terms = lower(labels_[static_cast<size_t>(d.item)]);
+            if (d.item == kPixelPerfect) terms += " retro smooth scrolling smooth camera";
+            if (terms.find(q) != std::string::npos) v.push_back(d.item);
+        }
         return v;
     }
     for (const RowDef& d : rowDefs())
@@ -744,7 +749,6 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kRealtimeTimer: config.showRealtimeTimer = !config.showRealtimeTimer; break;
         case kShowInputs: config.showInputs = !config.showInputs; break;
         case kSimpleTitle: config.simpleTitleText = !config.simpleTitleText; break;
-        case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kVSync: config.vsync = !config.vsync; break;
         case kPerformance: config.performanceMode = !config.performanceMode; break;
         case kShowFps: config.showFps = !config.showFps; break;
@@ -783,6 +787,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kDialogue: config.pressToTalk = next == 0; break;
         case kPauseMusic: config.pauseMusic = std::clamp(next, 0, 2); break;
         case kButtonHints: config.buttonHints = std::clamp(next, 0, 3); break;
+        case kPixelPerfect: config.pixelPerfect = next == 0; break;
         case kShowInputsType: config.showInputsType = std::clamp(next, 0, 2); break;
         case kShowInputsPos: config.showInputsPosition = std::clamp(next, 0, 4); break;
         case kSpinJumpKey: config.spinJumpKeyType = std::clamp(next, 0, 2); break;
@@ -920,7 +925,7 @@ void OptionsScreen::pointer(int x, int y, bool click) {
     }
 }
 
-void OptionsScreen::wheel(int dy) {
+void OptionsScreen::wheel(float dy) {
     if (dy == 0) return;
     scroll_ = std::clamp(scroll_ - dy * kRowH, 0.0f, std::max(0.0f, contentH_ - viewH_));
     scrollToFocus_ = false;

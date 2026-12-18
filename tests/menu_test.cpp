@@ -721,6 +721,30 @@ int main(int, char**) {
                   o.valueText(OptionsScreen::kPixelPerfect) == "Smooth",
               "Confirm turns Pixel grid off (Smooth)");
         {
+            OptionsScreen search;
+            search.open();
+            search.setQuery("Smooth scrolling");
+            search.typeKey(SDLK_RETURN, false);
+            CHECK(search.focusItem() == OptionsScreen::kPixelPerfect &&
+                  search.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !search.config.pixelPerfect,
+                  "GH-54: smooth scrolling search reaches the working video option");
+            CHECK(search.choiceIndex(OptionsScreen::kPixelPerfect) == 1 &&
+                  search.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && search.config.pixelPerfect &&
+                  search.choiceIndex(OptionsScreen::kPixelPerfect) == 0 &&
+                  search.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && !search.config.pixelPerfect,
+                  "GH-54: Left selects Retro and Right selects Smooth");
+            SDL_MouseWheelEvent wheel{};
+            wheel.y = -1;
+            CHECK(OptionsScreen::wheelRows(wheel) == -1, "Options keeps whole wheel steps");
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+            wheel.y = 0;
+            wheel.preciseY = 0.25f;
+            CHECK(OptionsScreen::wheelRows(wheel) == 0.25f, "Options keeps fractional trackpad movement");
+            wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
+            CHECK(OptionsScreen::wheelRows(wheel) == -0.25f, "Options normalizes reversed wheel events");
+#endif
+        }
+        {
             GameConfig back;
             back.fromJson(o.config.toJson());
             CHECK(!back.pixelPerfect && o.config.toJson().find("\"PixelGrid\"") != std::string::npos, "PixelGrid is saved and loaded");

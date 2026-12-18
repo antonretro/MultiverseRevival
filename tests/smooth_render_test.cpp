@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 #include "engine/core/Interp.h"
+#include "engine/platform/Teardown.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "game/states/LevelViewer.h"
@@ -187,6 +188,23 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
 
         // A Smooth frame at a fractional camera on a blank level: the two ground rows have no background pixels.
         LevelViewer s(r, dirs);
+        s.newLevel("smooth scrolling");
+        s.levelData()["AutoScroll"] = 3;  // one world pixel per tick
+        s.startPlaytest(160, 208);
+        for (int t = 0; t < 20; ++t) s.tick();
+        bool halfStep = false;
+        for (int attempt = 0; attempt < 4 && !halfStep; ++attempt) {
+            const double before = s.cameraX();
+            s.tick();
+            const double after = s.cameraX();
+            // Draw immediately after tick. Render treats a >50 ms OS stall as a pause.
+            drawFrame(r, s, smooth, true, 0.5);
+            const auto& draw = s.lastPlayerDraw();
+            halfStep = draw.valid && std::fabs(after - before - 1.0) < 0.001 &&
+                       std::fabs(draw.camExact - before - 0.5) < 0.001;
+            if (halfStep) std::printf("      scrolling camera %.2f -> %.2f -> %.2f\n", before, draw.camExact, after);
+        }
+        CHECK(halfStep, "GH-54: smooth scrolling draws a half-pixel camera step between auto-scroll ticks");
         s.newLevel("smoothseams");
         s.startPlaytest();
         for (int t = 0; t < 30; ++t) s.tick();
@@ -249,6 +267,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
     }
     SDL_DestroyTexture(retro.tex);
     SDL_DestroyTexture(smooth.tex);
+    shutdownBeforeRenderer();
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
 }

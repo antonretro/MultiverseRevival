@@ -445,7 +445,14 @@ public:
     void resume() { sound_.clear(); }
     // Pointer in UI-canvas units (the whole canvas, not the 416x240 menu area).
     void pointer(int x, int y, bool click);
-    void wheel(int dy);
+    void wheel(float dy);
+    static float wheelRows(const SDL_MouseWheelEvent& e) {
+        float rows = static_cast<float>(e.y);
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+        if (e.preciseY != 0.0f) rows = e.preciseY;
+#endif
+        return e.direction == SDL_MOUSEWHEEL_FLIPPED ? -rows : rows;
+    }
     // Search typing: typeText for SDL_TEXTINPUT while searching(); typeKey for key-downs (Ctrl+F, '/', Backspace,
     // Enter, Esc, Down). Both return true when they used the key.
     bool searching() const { return zone_ == Zone::Search; }

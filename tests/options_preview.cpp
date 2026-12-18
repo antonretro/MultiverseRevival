@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 #include "engine/platform/Screen.h"
+#include "engine/platform/Teardown.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
@@ -185,6 +186,13 @@ int main(int argc, char** argv) {
                         for (int i = 0; i < 4; ++i) o.update(UiInput{false, true});  // Pixel grid, off (Smooth)
                         settle(50);
                         save("pixelgrid-off");
+                        if (std::string(style) == "SMW") {
+                            o.setQuery("Smooth scrolling");
+                            o.typeKey(SDLK_RETURN, false);
+                            settle(40);
+                            if (o.focusItem() != OptionsScreen::kPixelPerfect) rc = 1;
+                            save("smooth-search");
+                        }
                     }
                     SDL_SetRenderTarget(r, nullptr);
                     SDL_DestroyTexture(world);
@@ -193,6 +201,7 @@ int main(int argc, char** argv) {
             }
         }
     }
+    shutdownBeforeRenderer();
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     SDL_Quit();
