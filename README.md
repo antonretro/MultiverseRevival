@@ -2,6 +2,8 @@
 
 # Mario Multiverse Revival
 
+[Latest release](https://github.com/antonretro/MultiverseRevival/releases/latest) · [Roadmap](ROADMAP.md) · [Issue board](ROADMAP.md#issue-board) · [Contribute](CONTRIBUTING.md)
+
 **Free download, open source.** The revival of neoarc's **Mario Multiverse** fan game and level editor: play, build and share Mario levels in 28 game styles on Windows, macOS, Linux, Android, 3DS, Wii U and Wii.
 
 A preservation and reconstruction project for **Mario Multiverse** (internal name *SFMB*, by neoarc).
@@ -94,6 +96,14 @@ Thanks to neoarc for the original game.
 
 ## Roadmap
 
+[Beta 8 — Play Together](https://github.com/antonretro/MultiverseRevival/releases/tag/v1.0-beta8) is available.
+Next we’re testing multiplayer across networks, improving performance on lower-powered devices and checking older levels.
+
+[Read the public roadmap](ROADMAP.md) · [Issue board](ROADMAP.md#issue-board) · [Find a task](ROADMAP.md#how-to-help)
+
+<details>
+<summary>Original development goals</summary>
+
 1. Recover: Ghidra exports of 2019 + Demo 2.1, class/struct layouts, subsystem map.
 2. Core rebuild: engine core, player physics/movement, collision, level loading (`.map`/`.sfmb_map`). Goal: first level playable, checked against the original.
 3. Content: enemies, items, map objects, game states; all 34 themes; convert 2019 levels.
@@ -105,6 +115,8 @@ Thanks to neoarc for the original game.
   original version must load and play exactly as in the version that made them. Each format version gets a loader plus tests
   that round-trip real files. Our own saves stay readable by the original where the format allows.
 - **Faithful mode first:** physics/movement must match the original. Improvements go behind options.
+
+</details>
 
 ## Online level server
 
