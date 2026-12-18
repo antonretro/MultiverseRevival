@@ -3860,7 +3860,12 @@ int main(int argc, char** argv) {
         UiSkin skin = UiSkin::load(tex, spriteDir);
         LevelViewer viewer(r, roots, true);
         viewer.newLevel("Style groups");
-        Editor ed(r, viewer, skin, saveDir.string());
+        // The earlier editor suite intentionally builds a preview cache. Isolate the
+        // sidebar benchmark when measuring a new player's first visit.
+        const bool cold = std::getenv("MVR_PICKER_COLD") != nullptr;
+        const auto pickerSave = cold ? saveDir / "ColdPicker" / "Levels" : saveDir;
+        if (cold) fs::create_directories(pickerSave);
+        Editor ed(r, viewer, skin, pickerSave.string());
         ed.setBackgroundPreviews(false);
         ed.open();
         ed.setClassicLayout(false);
@@ -3946,6 +3951,8 @@ int main(int argc, char** argv) {
             key(ed, SDLK_t, KMOD_LCTRL);
             const char* dir = std::getenv("MVR_STYLE_TAB_SHOTS");
             if (width == 400 && std::getenv("MVR_PICKER_BENCH")) {
+                const auto cache = pickerSave.parent_path() / "ThemePreviews";
+                if (cold) CHECK(!fs::exists(cache), "Style tabs: cold benchmark starts without thumbnails");
                 // Exercise a slow display with three simulation ticks per render. Record
                 // CPU times separately so the software rasterizer is not attributed to the queue.
                 auto cycle = [&](const char* phase, bool scroll) {
@@ -3965,6 +3972,14 @@ int main(int argc, char** argv) {
                 cycle("scroll", true);
                 cycle("idle", false);
                 cycle("return", true);
+                if (cold) {
+                    ed.waitPreviewSaves();
+                    bool icon = false;
+                    if (fs::exists(cache))
+                        for (const auto& e : fs::recursive_directory_iterator(cache))
+                            if (e.path().extension() == ".png" && e.path().parent_path().filename() != "SMB") icon = true;
+                    CHECK(icon, "Style tabs: cold sidebar produces a preview outside the selected style");
+                }
                 ed.handleEvent(keyDown(SDLK_ESCAPE));
                 key(ed, SDLK_t, KMOD_LCTRL);
             }

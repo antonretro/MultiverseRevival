@@ -542,6 +542,8 @@ private:
     void drawThemeMenu();
     void applyTheme(const std::string& style, const std::string& theme);
     SDL_Texture* previewFor(const std::string& style, const std::string& theme);  // nullptr while it is being made
+    SDL_Texture* styleIcon(const std::string& style);
+    const std::string* cachedIconTheme(const std::string& style) const;
     // via: the viewer that draws it (default: previewViewer(), never the open stage's viewer).
     bool makePreview(const std::string& style, const std::string& theme, bool keep, LevelViewer* via = nullptr);
     // Background theme pictures (ours, Anthony 2026-11-30: "takes such a long time to load"): while the editor sits idle

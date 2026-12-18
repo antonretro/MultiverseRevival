@@ -521,6 +521,29 @@ void Editor::checkPreviews() {
     }
 }
 
+// Only the validated disk index can stand in for a theme list, never the
+// unchecked directory listing. The focused style still resolves its full list.
+const std::string* Editor::cachedIconTheme(const std::string& style) const {
+    const auto it = previewOnDisk_.find(style);
+    if (it == previewOnDisk_.end()) return nullptr;
+    for (const auto& theme : it->second) {
+        if (theme.empty() || theme.find_first_of("|/\\:") != std::string::npos) continue;
+        const auto k = key(style, theme);
+        if (!previewRedraw_.count(k) && !previewFailed_.count(k)) return &theme;
+    }
+    return nullptr;
+}
+
+SDL_Texture* Editor::styleIcon(const std::string& style) {
+    if (const auto* theme = cachedIconTheme(style)) return previewFor(style, *theme);
+    const auto it = styleThemes_.find(style);
+    if (it == styleThemes_.end()) return nullptr;
+    // One pending picture per style. A failed first theme falls through on the next frame.
+    for (const auto& theme : it->second)
+        if (!previewFailed_.count(key(style, theme))) return previewFor(style, theme);
+    return nullptr;
+}
+
 SDL_Texture* Editor::previewFor(const std::string& style, const std::string& theme) {
     const std::string k = key(style, theme);
     previewSeen_.insert(k);
@@ -887,7 +910,21 @@ void Editor::tickThemeMenu() {
         for (size_t si = first; si < last; ++si)
             if (const std::string& s = themeStyles_[si]; !styleThemes_.count(s)) {
                 const double before = spentMs();
-                styleThemes_[s] = viewer_.previewThemes(s);
+                // Most sidebar entries only need a saved thumbnail. Keep the directory
+                // scan and hash check in the frame budget, outside the render loop.
+                if (!previewOnDisk_.count(s)) {
+                    if (!hashKnown(s)) {
+                        // A 3DS or a failed worker computes the hash synchronously.
+                        if (spentMs() >= 2.0) return;
+                        continue;
+                    }
+                    previewOnDisk(s, "");
+                    if (themeTiming() && cachedIconTheme(s)) themeLog("theme menu: cached icon for %s", s.c_str());
+                    if (spentMs() >= 2.0) return;
+                }
+                if (cachedIconTheme(s)) continue;
+                // The viewer that will warm and draw this card can reuse the parsed settings.
+                styleThemes_[s] = previewViewer().previewThemes(s);
                 listed = true;
                 if (const double ms = spentMs() - before; ms >= 8.0 && themeTiming())
                     themeLog("theme menu: %s's theme list took %.1f ms", s.c_str(), ms);
@@ -1298,18 +1335,6 @@ void Editor::drawThemeMenu() {
         const int th = std::max(10, track.h * visible / total), ty = track.y + (track.h - th) * first / std::max(1, total - visible);
         edlook::fill(r_, {track.x, ty, 4, th}, L.scrollbar);
     };
-    // A style's icon: the first of its themes whose picture could be made (a theme that fails falls through).
-    auto styleIcon = [&](const std::string& st) -> SDL_Texture* {
-        auto t = styleThemes_.find(st);
-        if (t == styleThemes_.end()) return nullptr;
-        int tried = 0;
-        for (const std::string& th : t->second) {
-            if (previewFailed_.count(st + "|" + th)) continue;
-            if (SDL_Texture* tex = previewFor(st, th)) return tex;
-            if (++tried == 2) break;  // the next one is being made
-        }
-        return nullptr;
-    };
 
     // --- styles: icon, short code, full name ---
     const int visible = l.styles.h / kStyleRow;
@@ -1540,17 +1565,6 @@ void Editor::drawThemeKit() {
         kit::roundFill(r_, {x + 1, y, 2, h}, 1, K.border);
         const float th = std::max(10.0f, h * visible / total), ty = y + (h - th) * first / std::max(1, total - visible);
         kit::roundFill(r_, {x, ty, 4, th}, 2, K.textDim);
-    };
-    auto styleIcon = [&](const std::string& st) -> SDL_Texture* {  // the first theme of the style with a picture
-        auto t = styleThemes_.find(st);
-        if (t == styleThemes_.end()) return nullptr;
-        int tried = 0;
-        for (const std::string& th : t->second) {
-            if (previewFailed_.count(st + "|" + th)) continue;
-            if (SDL_Texture* tex = previewFor(st, th)) return tex;
-            if (++tried == 2) break;
-        }
-        return nullptr;
     };
 
     // --- styles: picture, short code, full name ---
