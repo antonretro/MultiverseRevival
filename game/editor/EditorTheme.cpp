@@ -624,8 +624,6 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
                                                                 ScreenLayout::kWorldW, ScreenLayout::kWorldH);
         if (!previewTarget_) { previewFailed_.insert(k); return false; }
         // setupLevel names the window after the stage it sets up: the sample stage must not leave its name there.
-        SDL_Window* win = SDL_RenderGetWindow(r_);
-        const std::string title = win ? SDL_GetWindowTitle(win) : "";
         bool rendered = false;
         try {
             LevelViewer& pv = via ? *via : previewViewer();
@@ -638,7 +636,6 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
         } catch (...) {
             SDL_Log("theme picture %s / %s failed", style.c_str(), theme.c_str());
         }
-        if (win) SDL_SetWindowTitle(win, title.c_str());
         if (!rendered) { previewFailed_.insert(k); return false; }
         drew = true;
         const double drawMs = msSince(t0);

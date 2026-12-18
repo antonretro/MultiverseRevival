@@ -706,21 +706,23 @@ void LevelViewer::setupLevel() {
     laps.lap("tile");
     // Per-style HUD (game/ui/StyleHud, Beta 5): the style's own Hud sheet, the theme's HudSprite picture and the
     // style's HUDTextWidth pitch; Options > Display > HUD style picks the original arrangement or the real game's.
-    if (hudLoaded_) {
+    // Theme cards render only the world. On a shared viewer endPreview() runs setupLevel
+    // again without preview_, restoring the stage's HUD, music and window title.
+    if (hudLoaded_ && !preview_) {
         styleHud_.setShared(&hud_, hudTextures_.get());
         styleHud_.configure(renderer_, roots, style, theme_.suffixes("Hud"), theme_.suffixes("Tile"));
     }
     // Music library (ours): the style picks the SoundFont a MIDI song plays through; the stage's own song, if any.
     laps.lap("hud");
-    if (!previewOnly_) {  // the editor's hidden picture viewer leaves the game's music alone
+    if (!previewOnly_ && !preview_) {
         Audio::get().setMusicStyle(style, roots);
         refreshStageMusic();
     }
     laps.lap("music");
-    const auto bgmDirs = SoundLibrary::styleDirs(roots, style, base, "BGM");
+    const auto bgmDirs = preview_ ? std::vector<std::string>{} : SoundLibrary::styleDirs(roots, style, base, "BGM");
     // Sounds and music: same order as the sprites (style, BaseTheme, SMB, then shared), per data folder.
     if (!reuseStyle) {
-    if (!previewOnly_) Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"), bgmDirs);
+    if (!previewOnly_ && !preview_) Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"), bgmDirs);
     objectSheets_.clear();
     hdSheetPicks_.clear();  // the style's own sheets / sibling folders, looked up again (sheetWithFrame hdOnly)
     themedImages_.clear();
@@ -730,7 +732,7 @@ void LevelViewer::setupLevel() {
     else if (stageCharacter() != character_) loadPlayerSprites();  // same style, but this stage limits the characters (F37)
     laps.lap("playerSprites");
     // A theme with no track in any data folder gets the closest one (SoundLibrary::resolveBgm): never silence (ours).
-    {
+    if (!preview_) {
         SoundLibrary lib;
         const std::string bgm = lib.resolveBgm(theme_.bgm, bgmDirs);
         if (!bgm.empty() && bgm != theme_.bgm) {
@@ -785,7 +787,7 @@ void LevelViewer::setupLevel() {
                    });
     // A-139: the HUD's light-sky outline judges what is really behind it, the back-most picture when it covers the top
     // (SML1's cream: ColorSky says blue, so its white HUD stayed bare), else ColorSky. Claude's pick, Anthony can change it.
-    hudSky_ = textures_ ? backdrop_.topColour(*textures_, static_cast<unsigned>(theme_.bgColor)) : static_cast<unsigned>(theme_.bgColor);
+    if (!preview_) hudSky_ = textures_ ? backdrop_.topColour(*textures_, static_cast<unsigned>(theme_.bgColor)) : static_cast<unsigned>(theme_.bgColor);
     // Wonder's live 3D far background (Beta 5.5): an EXTRA file next to the theme's original-format 2D files. The original
     // game ignores Backdrop3D/, so shared themes / levels still load there; the FarBackground<Theme>.png layers are never
     // changed, they simply are not drawn while the 3D layer is (and are the fallback when the file is missing or 3D is off).
@@ -829,6 +831,7 @@ void LevelViewer::setupLevel() {
     findSpawn();
     respawn();
     laps.lap("spawn");
+    if (preview_) return;
 
     // The window keeps the plain game name. It used to add status() ("[1/400] <level> (SMB/Athletic, 400x16 tiles)"), a debug
     // line Anthony saw at the top-left edge over the boot loading screen (the viewer opens its first level at boot 40 %);
