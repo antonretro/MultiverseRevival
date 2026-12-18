@@ -18,6 +18,7 @@ namespace mvr {
 //   hold <Button> <frames>    down for that long (the d-pad repeat, painting...)
 //   stick <x> <y> <frames>    left stick (-1..1) for that long, then centred (the editor cursor)
 //   wait <frames>
+//   text <value>              one SDL text event for the on-screen keyboard (up to 31 bytes)
 //   expect <Screen>           FAIL unless the current screen is <Screen> (Title, Levels, Options, MyLevels, Editor ...)
 //                             or the overlay over it (Keyboard, Stats, Workshop, KitDemo)
 //   until <Screen> <frames>   wait up to that long for <Screen> (fades, irises); FAIL when it never comes

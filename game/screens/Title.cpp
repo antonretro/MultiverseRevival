@@ -53,6 +53,7 @@ bool Title::event(SDL_Event& e) {
 bool Title::pad(const PadEvent& p) {
     if (friends) {
         if (!friends->racing()) return false;
+        if (p.down && !p.repeat && p.button == PadButton::Back) { friends->backDuringPlay(); return true; }
         if (p.down && !p.repeat && p.button == PadButton::Start) friends->pause();
         return true;
     }

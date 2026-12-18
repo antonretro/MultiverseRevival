@@ -20,13 +20,14 @@ Run `python run_server.py --friend-rooms` to enable the room signaling API on th
 The same flag works with run.py. In Docker Compose add `"--friend-rooms"` to the mvr
 service command array. Omit the flag to keep a level-only server.
 
-Check `/api/health` for `"friendRooms": 1`. On both devices open **Options > Server > Custom address**,
-enter the same base address without /api, and select **Test**. The multiplayer preview shows
-the selected host. Test checks reachability. The game client still needs the peer connection
-before a room can start gameplay.
+Check `/api/health` for `"friendRooms": 2` and `"maxPlayers": 4`. Everyone opens
+**Options > Server > Custom address**, enters the same base address without /api and
+selects **Test**. Test checks reachability. With WebRTC enabled, choose Multiplayer →
+Host a room, pick a stage and choose two to four players. Friends select Join a friend
+and type the code. Everyone needs the same stage installed.
 
 Only test on localhost over HTTP. Put remote signaling behind HTTPS. Anyone with the code
-can claim the guest slot, so share it privately. The server sees connection descriptions,
+can claim an open guest slot, so share it privately. The server sees connection descriptions,
 which can include network addresses. They stay in memory, expire after three minutes and are
 cleared when the host closes the room. Use one process. A restart drops pending invites.
 Game traffic and relay hosting are separate from this service.
@@ -91,7 +92,10 @@ a `servers.json` placed next to the game's `config.json` adds entries for just t
 A level is stored as the game's level code (`MVR2-...`) plus its checked metadata; the server never runs level content. Only the IP of a
 visitor is used for limits and one-like-per-level; no accounts, cookies or tracking exist.
 
-## 6. Lobbies (online play)
-Room lobbies and the UDP rendezvous for online matches live in the multiplayer work (`server/mvr_server/rooms.py`, `run.py --udp-port`).
-They are plain routes on the same server and keep rooms in memory only, so any server running this code can host matches too: open the
-UDP port you pass to `--udp-port` and the game uses the server address you picked. That code is not merged into this branch yet.
+## 6. Connecting over the internet
+
+Set the server environment variable MVR_FRIEND_STUN to a STUN URI you operate or have
+permission to use, such as `stun:stun.example.com:3478`. Without STUN or TURN the peers
+only gather local candidates. For networks that block direct connections, provision a
+separate TURN UDP service and set MVR_TURN on clients using short-lived credentials.
+See [Friend play](../docs/Friend-play.md).

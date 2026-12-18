@@ -414,6 +414,12 @@ if(APPLE)
     set_target_properties(MultiverseRevival PROPERTIES MACOSX_BUNDLE ON)
 endif()
 
+option(MVR_FRIEND_ROOMS "Enable encrypted WebRTC friend rooms" OFF)
+if(MVR_FRIEND_ROOMS)
+    add_subdirectory(game/net)
+    target_link_libraries(MultiverseRevival PRIVATE mvr_rooms)
+    set_property(SOURCE game/screens/AppFrame.cpp game/screens/Title.cpp APPEND PROPERTY COMPILE_DEFINITIONS MVR_FRIEND_ROOMS=1)
+endif()
 if(ANDROID)
     return()  # the APK needs only libmain.so
 endif()

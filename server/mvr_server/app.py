@@ -117,7 +117,13 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             q = parse_qs(u.query)
             ip = self._ip()
             if path == "/health":
-                return self._send(200, {"ok": True, "friendRooms": 1} if rooms else {"ok": True})
+                info = {"ok": True}
+                if rooms:
+                    info.update(friendRooms=2, maxPlayers=4)
+                    stun = os.environ.get("MVR_FRIEND_STUN", "")
+                    if re.fullmatch(r"stun:[A-Za-z0-9.-]{1,253}:[0-9]{1,5}", stun):
+                        info["stun"] = stun
+                return self._send(200, info)
             if u.path == "/version.json" or path == "/version":  # the update notice: a tiny file, no game files live here
                 body = ver.body() if ver else None
                 if not body:
@@ -232,7 +238,7 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                 action = path.rsplit("/", 1)[1]
                 if not rooms.allow(action, ip):
                     return self._err(429, "Slow down.")
-                payload = self._json(32768)
+                payload = self._json(65536 if action == "create" else 32768)
                 if payload is None:
                     return
                 status, body = rooms.exchange(action, payload)

@@ -12,6 +12,24 @@ SDP = "v=0\r\ns=example\r\n"
 
 
 class InviteTests(unittest.TestCase):
+    def test_party_sizes(self):
+        rooms = Rooms()
+        for n in range(2,5):
+            offers = [SDP+str(i) for i in range(1,n)]
+            _, host = rooms.exchange("create", dict(offers=offers))
+            code = host["code"]
+            with ThreadPoolExecutor(6) as pool:
+                replies = list(pool.map(lambda _: rooms.exchange("join", dict(code=code)), range(6)))
+            guests = [g for status, g in replies if status == 200]
+            self.assertEqual(sorted(g["slot"] for g in guests), list(range(1,n)))
+            for g in guests:
+                self.assertEqual(g["players"], n)
+                self.assertEqual(g["description"], offers[g["slot"]-1])
+                self.assertEqual(rooms.exchange("answer", dict(code=code, token=g["token"], description=g["description"]))[0], 200)
+            self.assertEqual(rooms.exchange("poll", host)[1]["answers"], offers)
+        for offers in ([], [SDP]*4, "bad", [None]):
+            self.assertEqual(rooms.exchange("create", dict(offers=offers))[0], 400)
+
     def test_bounded_polling(self):
         now = [0]
         rooms = Rooms(lambda: now[0])
@@ -58,6 +76,9 @@ class InviteTests(unittest.TestCase):
 
     def test_exchange(self):
         self.serve(True)
+        with urllib.request.urlopen(self.url.replace("/rooms/", "/health"), timeout=3) as response:
+            info = json.load(response)
+            self.assertEqual((info["friendRooms"], info["maxPlayers"]), (2, 4))
         self.send("create", 400, description="invalid")
         host = self.send("create", 201, description=SDP)
         code = host["code"]

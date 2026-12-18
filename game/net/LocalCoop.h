@@ -1,4 +1,5 @@
 #pragma once
+#include <SDL.h>
 
 #include "game/states/LevelViewer.h"
 #include "engine/platform/Screen.h"
@@ -12,18 +13,22 @@ namespace mvr {
 // same terrain and live object lists. Player numbers stay tied to the devices
 // even when the camera changes hands during a rescue.
 class LocalCoop {
-    Player partner;
-    int leader = 0, bubble = 0, grace = 0;
-    std::array<bool,2> held{};
-    void spawnBeside(LevelViewer& v) {
+    struct Member { Player body; int bubble=0, grace=0; };
+    std::array<Member,4> members{};
+    int leader=0, count=2;
+    std::array<bool,4> held{};
+    void spawnBeside(LevelViewer& v,int id) {
+        auto& [partner,bubble,grace]=members[id];
         const auto& p = v.player_;
         partner = p;
         partner.setBig(false);
         float x = p.x();
-        for (float dx : {18.f,-18.f}) {
+        for (float dx : {18.f,-18.f,36.f,-36.f,54.f,-54.f}) {
             const float candidate = p.x()+dx;
             if (candidate < 8 || candidate > v.level_.widthTiles*16-8) continue;
             bool clear = true;
+            for(int i=0;i<count;++i)
+                if(i!=id && i!=leader && !members[i].bubble && std::fabs(members[i].body.x()-candidate)<16) clear=false;
             for (float edge : {-partner.halfWidth(),partner.halfWidth()})
                 for (float y : {p.y()-1,p.y()-partner.height()+1})
                     if (v.collisionFor(int((candidate+edge)/16),int(y/16),v.kMoverPlayer)==TileCollision::Solid)
@@ -38,7 +43,8 @@ class LocalCoop {
         bubble = 0;
         grace = 60;
     }
-    void transfer(LevelViewer& v) {
+    void transfer(LevelViewer& v,int id) {
+        auto& partner=members[id].body;
         v.dropCarry();
         v.clearForm();
         v.player_ = partner;
@@ -47,38 +53,75 @@ class LocalCoop {
         v.dyingTicks_ = 0;
         v.deathReported_ = false;
         v.invincibleTicks_ = 90;
-        leader = 1-leader;
-        bubble = 1;
+        members[leader].bubble=1;
+        leader=id;
     }
 
 public:
     enum Outcome { Playing, Win, Lost };
-    void start(LevelViewer& v) {
+    void start(LevelViewer& v,int size=2) {
         held = {};
         leader = 0;
-        spawnBeside(v);
+        count=std::clamp(size,2,4);
+        for(auto& m:members) m.bubble=1;
+        members[0].bubble=0;
+        for(int i=1;i<count;++i) spawnBeside(v,i);
     }
-    const Player& companion() const { return partner; }
-    int inBubble() const { return bubble ? 1-leader : -1; }
-    Outcome tick(LevelViewer& v, const std::array<PlayerInput,2>& input, std::array<bool,2> request) {
-        const int other = 1-leader;
-        const auto& p = input[other];
-        const auto previous = held;
-        held = request;
+    const Player& companion() const { return members[1-leader].body; } // two-player tests
+    int inBubble() const {
+        for(int i=0;i<count;++i) if(members[i].bubble) return i;
+        return -1;
+    }
+    int cameraPlayer() const { return leader; }
+    std::string rules(const LevelViewer& v) const { return v.themeSettings_.raw().dump(); }
+    uint32_t check(const LevelViewer& v) const {
+        uint32_t hash=2166136261u;
+        auto mix=[&](int x){hash=(hash^uint32_t(x))*16777619u;};
+        mix(leader); mix(v.timeLeft()); mix(v.coins_); mix(v.score_);
+        for(int i=0;i<count;++i) {
+            const auto& p=player(v,i);
+            mix(members[i].bubble);
+            if(!bubbled(i)) { mix(int(std::lround(p.x()*16))); mix(int(std::lround(p.y()*16))); mix(p.big()); }
+        }
+        return hash;
+    }
+    bool bubbled(int id) const { return members[id].bubble!=0; }
+    const Player& player(const LevelViewer& v,int id) const { return id==leader?v.player():members[id].body; }
+    Outcome tick(LevelViewer& v,const std::array<PlayerInput,2>& input,std::array<bool,2> request) {
+        return advance(v,{input[0],input[1]},{request[0],request[1]});
+    }
+    Outcome advance(LevelViewer& v,const std::array<PlayerInput,4>& input,std::array<bool,4> request) {
+        const auto previous=held;
+        held=request;
         v.setTestInput(input[leader]);
-        if (v.dialogueBlocking() && (input[leader].jump || p.jump)) v.advanceDialogue();
+        if (v.dialogueBlocking() && std::any_of(input.begin(),input.begin()+count,[](auto& p){return p.jump;})) v.advanceDialogue();
         v.tick();
         const auto event = v.takeEvent();
         if (event==LevelViewer::Event::Cleared || v.goalSequenceRunning()) return Win;
         if (event==LevelViewer::Event::TimeUp) return Lost;
         const bool down = v.dyingTicks_>0 || event==LevelViewer::Event::Died || event==LevelViewer::Event::GameOver;
-        if (down && bubble) return Lost;
         if (!down && v.dialogueBlocking()) return Playing;
-        if (!down && (v.pipeEnterTicks_ || v.pipeExitTicks_)) { bubble=1; return Playing; }
+        if (!down && (v.pipeEnterTicks_ || v.pipeExitTicks_)) {
+            for(int i=0;i<count;++i) if(i!=leader) members[i].bubble=1;
+            return Playing;
+        }
+        int survivor=-1;
+        for(int i=0;i<count;++i) if(i!=leader) {
+            if(down && members[i].bubble) continue;
+            if(stepMember(v,i,input[i],request[i] && !previous[i])) return Win;
+            if(!members[i].bubble && survivor<0) survivor=i;
+        }
+        if(down && survivor<0) return Lost;
+        if(survivor>=0 && (down || (request[leader] && !previous[leader]))) transfer(v,survivor);
+        return Playing;
+    }
+private:
+    bool stepMember(LevelViewer& v,int id,const PlayerInput& p,bool request) {
+        auto& [partner,bubble,grace]=members[id];
         if (bubble) {
             ++bubble;
-            if (v.player_.onGround() && (bubble>=90 || (bubble>12 && p.jump))) spawnBeside(v);
-            return Playing;
+            if (v.player_.onGround() && (bubble>=90 || (bubble>12 && p.jump))) spawnBeside(v,id);
+            return false;
         }
 
         const float prevY = partner.y();
@@ -105,9 +148,8 @@ public:
             hit=false;
         }
         if (fell || hit) {
-            if (down) return Lost;
             bubble=1;
-            return Playing;
+            return false;
         }
         for (auto& it : v.items_) {
             if (!it.collectable()) continue;
@@ -139,9 +181,8 @@ public:
             if (v.coins_>=100) { v.coins_-=100; ++v.lives_; playSE("1UP"); }
         }
         if (v.flagX_>=0 && std::fabs(x-v.flagX_)<half+1 && (!v.flagCanJumpOver_ || y>v.flagBaseY_-160) && v.goalAllowed())
-            return Win;
-        if (down || (request[leader] && !previous[leader])) transfer(v);
-        else if (request[other] && !previous[other]) bubble=1;
+            return true;
+        if (request) bubble=1;
         else {
             // Keep the trailing player visible while there is room for both.
             const double right = x - sl.worldW*.72;
@@ -149,17 +190,27 @@ public:
                 v.panCamera(std::min<double>(right,v.playerX()-32),v.camY_);
             if (x>v.camX_+sl.worldW-half) partner.setFeetX(float(v.camX_)+sl.worldW-half);
         }
-        return Playing;
+        return false;
     }
 
+public:
+    static SDL_Color color(int slot) {
+        constexpr SDL_Color colors[]={{255,128,108,255},{98,207,255,255},{114,238,136,255},{255,211,73,255}};
+        return colors[slot];
+    }
     void draw(LevelViewer& v, SDL_Renderer* r) const {
+        for(int i=0;i<count;++i) if(i!=leader) drawMember(v,r,i);
+    }
+private:
+    void drawMember(LevelViewer& v,SDL_Renderer* r,int slot) const {
+        const auto& [partner,bubble,grace]=members[slot];
         const int cx=int(std::lround(v.camX_)), cy=int(std::lround(v.camY_));
         SDL_BlendMode blend;
         Uint8 red,green,blue,alpha;
         SDL_GetRenderDrawBlendMode(r,&blend);
         SDL_GetRenderDrawColor(r,&red,&green,&blue,&alpha);
         SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
-        const float x=bubble ? v.playerX() : partner.x();
+        const float x=bubble ? v.playerX()+((slot-leader+count)%count-count*.5f)*28.f : partner.x();
         const float y=bubble ? v.playerY()-v.playerHeight()-17+2*std::sin(bubble*.09f) : partner.y();
         const int bx=int(std::lround(x))-cx, by=int(std::lround(y))-cy-8;
         if (bubble) {
@@ -181,19 +232,20 @@ public:
             if (anim && !anim->frames.empty()) frame=anim->frames[(v.tick_/std::max(1,anim->delay))%anim->frames.size()];
             Uint8 tr,tg,tb;
             SDL_GetTextureColorMod(tex,&tr,&tg,&tb);
-            if (!leader) SDL_SetTextureColorMod(tex,115,220,255);
+            const auto tint=color(slot);
+            if(slot) SDL_SetTextureColorMod(tex,Uint8(155+tint.r*100/255),Uint8(155+tint.g*100/255),Uint8(155+tint.b*100/255));
             v.drawFrame(&sheet,tex,frame,x,y,cx,cy,partner.facing()<0);
             SDL_SetTextureColorMod(tex,tr,tg,tb);
         }
         auto marker=[&](int id,int px,int py) {
             for (int d=4;d>=0;--d) {
                 if (d==4) SDL_SetRenderDrawColor(r,18,29,51,255);
-                else SDL_SetRenderDrawColor(r,id?98:255,id?207:128,id?255:108,255);
+                else { const auto c=color(id); SDL_SetRenderDrawColor(r,c.r,c.g,c.b,255); }
                 SDL_RenderDrawLine(r,px-d,py-d,px+d,py-d);
             }
         };
         marker(leader,int(std::lround(v.playerX()))-cx,int(std::lround(v.playerY()-v.playerHeight()))-cy-3);
-        marker(1-leader,bx,by-(bubble?16:int(partner.height())-5));
+        marker(slot,bx,by-(bubble?16:int(partner.height())-5));
         SDL_SetRenderDrawColor(r,red,green,blue,alpha);
         SDL_SetRenderDrawBlendMode(r,blend);
     }

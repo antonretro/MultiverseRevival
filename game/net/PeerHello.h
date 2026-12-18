@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <cstddef>
 #include <algorithm>
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -61,7 +62,7 @@ struct PeerHello {
         return out;
     }
 
-    Status check(const uint8_t* bytes, size_t n, PeerPlatform& remote) const {
+    Status check(const uint8_t* bytes, std::size_t n, PeerPlatform& remote) const {
         remote=PeerPlatform::Unknown;
         if (!bytes || n!=Packet{}.size() || bytes[0]!=1 || bytes[1]!=1-slot ||
             bytes[2]>static_cast<uint8_t>(PeerPlatform::Switch)) return BadProtocol;

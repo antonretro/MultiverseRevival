@@ -115,6 +115,16 @@ bool PadScript::step(ScreenId current, const char* overlay) {
     std::istringstream in(line);
     std::string cmd;
     in >> cmd;
+    if (cmd == "text") {
+        std::string value;
+        std::getline(in >> std::ws,value);
+        SDL_Event event{};
+        event.type=SDL_TEXTINPUT;
+        if(value.size()>=sizeof(event.text.text)) { ++failed_; say("  FAIL  text input too long"); return false; }
+        SDL_strlcpy(event.text.text,value.c_str(),sizeof(event.text.text));
+        SDL_PushEvent(&event);
+        return false;
+    }
     if (cmd == "press" || cmd == "hold") {
         std::string name;
         int frames = cmd == "press" ? 4 : 30;

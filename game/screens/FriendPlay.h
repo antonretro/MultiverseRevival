@@ -2,7 +2,9 @@
 
 #include "game/screens/AppContext.h"
 #include "game/net/LocalCoop.h"
-#include "game/net/PeerHello.h"
+#include "game/net/FriendRoom.h"
+#include "game/levels/ClearReplay.h"
+#include "game/packs/PackCrypto.h"
 #include "game/levels/ServerList.h"
 #include "engine/platform/Screen.h"
 #include "engine/platform/Vfs.h"
@@ -16,7 +18,7 @@ namespace mvr::screens {
 // Local races deliberately use two independent simulations. Neither runner can
 // change a block, consume an item, or advance a checkpoint in the other lane.
 class FriendPlay {
-    enum Page { Modes, Levels, Setup, Preview, Countdown, Race, Paused, Result };
+    enum Page { Modes, Levels, Setup, Size, Invite, Notice, Lobby, Countdown, Race, Paused, Result };
     Page page = Modes;
     int choice = 0, action = 0, click = -1, countdown = 0;
     size_t course = 0;
@@ -30,6 +32,103 @@ class FriendPlay {
     std::array<SDL_JoystickID, 2> pads{-1,-1};
     bool loaded = false;
 
+    std::unique_ptr<FriendRoom> room;
+    FriendRoom::View info;
+    int partySize=2;
+    bool stageReady=false;
+    int stall=0;
+    unsigned played=0;
+    static std::string server(const AppContext& a) {
+        if(!a.args.padScript.empty())
+            if(const char* test=std::getenv("MVR_ONLINE_SERVER");test && *test) return test;
+        return a.onlineCfg.onlineServer;
+    }
+    std::string digest(AppContext& a) const {
+        std::vector<uint8_t> bytes;
+        if(course>=a.viewer.levelCount() || !vfs::read(a.viewer.levelPath(course),bytes) || bytes.empty()) return {};
+        packs::Sha256 sha;
+        sha.update(bytes.data(),bytes.size());
+        return sha.hex();
+    }
+    void leave(std::string reason={}) {
+        room.reset();
+        info={};
+        stageReady=false;
+        played=0;
+        stall=0;
+        release();
+        set(reason.empty()?Modes:Notice);
+        message=std::move(reason);
+    }
+    void hostRoom(AppContext& a) {
+        const auto hash=digest(a);
+        if(hash.empty()){ leave("Cannot read this stage."); return; }
+        room=std::make_unique<FriendRoom>();
+        room->host(server(a),partySize,a.viewer.levelLabel(course),hash);
+        set(Lobby);
+    }
+    void invite(AppContext& a) {
+        a.osk.open("Enter a room code","",12,OnScreenKeyboard::Kind::Code,
+            [this,&a](std::string code) {
+                std::erase(code,'-');
+                for(auto& c:code) if(c>='a' && c<='z') c=char(c-'a'+'A');
+                if(code.size()!=10 || code.find_first_not_of("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")!=std::string::npos) {
+                    leave("Enter the ten characters shown by the host.");
+                    return;
+                }
+                room=std::make_unique<FriendRoom>();
+                room->join(server(a),code);
+                set(Lobby);
+            });
+    }
+    void updateRoom(AppContext& a) {
+        info=room->view();
+        if(!info.error.empty()) { leave(info.error); return; }
+        if(!info.linked) return;
+        if(!stageReady) {
+            if(info.slot) {
+                // Never open a guest-supplied path. Only use files already in our stage list.
+                course=0;
+                while(course<a.viewer.levelCount() && a.viewer.levelLabel(course)!=info.level) ++course;
+            }
+            if(digest(a)!=info.digest) { leave("Install the same stage pack as your host."); return; }
+            together=true;
+            partySize=info.size;
+            start(a);
+            if(!lanes[0]) { leave(message.empty()?"Stage unavailable.":message); return; }
+            set(Lobby);
+            stageReady=true;
+            const auto rules=team.rules(*lanes[0]);
+            packs::Sha256 sha;
+            sha.update(info.digest.data(),info.digest.size());
+            sha.update(rules.data(),rules.size());
+            room->ready(sha.hex());
+        }
+        if(info.running) { set(Countdown); countdown=180; }
+    }
+    void onlineTick() {
+        const auto pad=controls(0);
+        FriendRoom::Frame masks{};
+        const uint16_t mask=inputMask(pad) | (pad.spin?128:0) | (bubbleKey(0)?256:0);
+        if(!room->step(mask,masks,team.check(*lanes[0]))) {
+            ++stall;
+            const auto error=room->view().error;
+            if(!error.empty()) leave(error);
+            return;
+        }
+        stall=0;
+        std::array<PlayerInput,4> input{};
+        std::array<bool,4> bubbles{};
+        for(int i=0;i<info.size;++i) {
+            input[i]=inputFromMask(uint8_t(masks[i]));
+            input[i].spin=(masks[i]&128)!=0;
+            bubbles[i]=(masks[i]&256)!=0;
+        }
+        const auto result=team.advance(*lanes[0],input,bubbles);
+        ++played;
+        if(result!=LocalCoop::Playing) leave(result==LocalCoop::Win?"Team cleared!":"Team out. Start a new room to retry.");
+    }
+
     struct Practice {
         bool prior = stats::frozen();
         Practice() { stats::setFrozen(true); }
@@ -42,7 +141,7 @@ class FriendPlay {
     }
     void set(Page next) {
         page = next;
-        action = next == Setup && !together ? 1 : 0;
+        action = next==Size ? partySize-2 : next == Setup && !together ? 1 : 0;
         click = -1;
         hits = {};
         message.clear();
@@ -70,6 +169,7 @@ class FriendPlay {
         p.spin = keys[i ? SDL_SCANCODE_J : SDL_SCANCODE_C];
         p.item = keys[i ? SDL_SCANCODE_Y : SDL_SCANCODE_V];
 #if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)
+        if (room && pads[0]<0) i=1;
         if (pads[i] != -1) {
             if (auto* pad = SDL_GameControllerFromInstanceID(pads[i])) {
                 auto held = [&](SDL_GameControllerButton b) { return SDL_GameControllerGetButton(pad,b) != 0; };
@@ -101,11 +201,12 @@ class FriendPlay {
     }
     bool bubbleKey(int i) const {
 #if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)
+        if (room && pads[0]<0) i=1;
         if (pads[i] >= 0)
             if (auto* p = SDL_GameControllerFromInstanceID(pads[i]))
                 if (SDL_GameControllerGetButton(p, SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) return true;
 #endif
-        return SDL_GetKeyboardState(nullptr)[i ? SDL_SCANCODE_T : SDL_SCANCODE_R];
+        return SDL_GetKeyboardState(nullptr)[i && !room ? SDL_SCANCODE_T : SDL_SCANCODE_R];
     }
     void start(AppContext& a) {
         if (course >= a.viewer.levelCount()) { message = "Install a stage pack to play."; return; }
@@ -132,13 +233,14 @@ class FriendPlay {
         } catch (const std::exception&) {
             release(); message = "Could not start this stage."; return;
         }
-        if (together) team.start(*lanes[0]);
+        if (together) team.start(*lanes[0],room?partySize:2);
         controllers();
         set(Countdown);
         countdown = 180;
     }
     void tickRace() {
         Practice guard;
+        if(room) { onlineTick(); return; }
         if (together) {
             auto result = team.tick(*lanes[0], {controls(0), controls(1)}, {bubbleKey(0), bubbleKey(1)});
             if (result != LocalCoop::Playing) {
@@ -174,9 +276,11 @@ public:
         if (art) SDL_DestroyTexture(art);
     }
     bool browsing() const { return page == Levels; }
-    bool inStage() const { return lanes[0] != nullptr; }
+    bool onlinePlaying() const { return room && played>0; }
+    bool inStage() const { return lanes[0] && page!=Lobby; }
     bool racing() const { return page == Countdown || page == Race; }
-    void pause() { if (racing()) set(Paused); }
+    void backDuringPlay() { if(room) leave(); else pause(); }
+    void pause() { if (racing() && !room) set(Paused); }
     void pointer(float x, float y, bool down) {
         for (int i = 0; i < 3; ++i) if (hits[i].w && hits[i].contains(x,y)) {
             (page == Modes ? choice : action) = i;
@@ -192,37 +296,46 @@ public:
             else if (event == StageSelectScreen::Action::Play && a.stageSelect.selected() >= 0) {
                 course = static_cast<size_t>(a.stageSelect.selected());
                 controllers();
-                set(Setup);
+                set(choice==1?Size:Setup);
             }
             return true;
+        }
+        if(room) {
+            if(in.cancel || (page==Lobby && pressed>=0)) { leave(); return true; }
+            if(page==Lobby) { updateRoom(a); return true; }
         }
         if (in.cancel) {
             if (page == Modes) return false;
             if (racing()) pause();
-            else if (page == Paused || page == Result || page == Setup) browse(a);
+            else if (page == Paused || page == Result || page == Setup || page == Size) browse(a);
             else set(Modes);
             return true;
         }
         if (racing()) {
             auto before = pads;
             controllers();
-            if (pads != before) { pause(); return true; }
+            if (!room && pads != before) { pause(); return true; }
             if (page == Countdown) { if (--countdown <= 0) set(Race); }
             else tickRace();
             return true;
         }
         if (page == Setup) controllers();
         int& selected = page == Modes ? choice : action;
-        const int count = page == Preview ? 1 : page == Modes ? 3 : 2;
+        const int count = page == Invite || page == Notice ? 1 : page == Modes || page == Size ? 3 : 2;
         if (in.left || in.up) selected = (selected + count - 1) % count;
         if (in.right || in.down) selected = (selected + 1) % count;
         if (pressed >= 0) selected = pressed;
         const bool confirm = in.confirm || pressed >= 0;
         if (!confirm) return true;
         if (page == Modes) {
-            if (!choice) browse(a);
-            else set(Preview);
-        } else if (page == Preview) set(Modes);
+#ifndef MVR_FRIEND_ROOMS
+            if(choice) { leave("Online play requires a WebRTC build."); return true; }
+#endif
+            if (choice<2) browse(a);
+            else set(Invite);
+        } else if(page==Invite) invite(a);
+        else if(page==Notice) set(Modes);
+        else if(page==Size) { partySize=action+2; hostRoom(a); }
         else if (page == Setup) { together = action == 0; start(a); }
         else if (action == 1) browse(a);
         else if (page == Paused) { controllers(); set(Countdown); countdown = 120; }
@@ -239,7 +352,7 @@ public:
                 if (vfs::exists(file) && (art = vfs::loadTexture(r, file.string()))) break;
             }
         }
-        if (lanes[0]) {
+        if (lanes[0] && page!=Lobby) {
             auto* prior = SDL_GetRenderTarget(r);
             for (int i = 0; i < 2; ++i) {
                 if (lanes[i] && SDL_SetRenderTarget(r,targets[i]) == 0) {
@@ -265,7 +378,7 @@ public:
             button(r,0x772200u+i,rect,title,i==action,{false,false,i==action,false},glyph);
         };
         hits = {};
-        if (lanes[0]) {
+        if (lanes[0] && page!=Lobby) {
             const auto& sl = screenLayout();
             const float width = std::min((cv.w-12)/(together?1:2),(cv.h-48)*sl.worldW/sl.worldH);
             const float h = width*sl.worldH/sl.worldW;
@@ -275,13 +388,21 @@ public:
                 const auto tint = argb(i?0x62cfff:0xff806c);
                 roundFrame(r,box.inset(-1),1,1,tint);
                 image(targets[i],nullptr,box);
-                if (together) {
+                if(room) {
+                    const float part=std::min(100.f,(cv.w-52)/info.size);
+                    for(int j=0;j<info.size;++j) {
+                        const auto c=LocalCoop::color(j);
+                        std::string id=(j==info.slot?"YOU   P":"P")+std::to_string(j+1)+"   "+platformLabel(info.platforms[j]);
+                        label(id,x+part*(j-(info.size-1)*.5f),box.y-11,6.5f,
+                              argb((int(c.r)<<16)|(int(c.g)<<8)|c.b),part-5);
+                    }
+                } else if (together) {
                     label("PLAYER 1",x-42,box.y-11,7,tint,80);
                     label("PLAYER 2",x+42,box.y-11,7,argb(0x62cfff),80);
                 } else label(i?"PLAYER 2":"PLAYER 1",box.cx(),box.y-11,7,tint,width);
             }
             if (racing()) {
-                label(page==Countdown ? std::to_string((countdown+59)/60) : together ? "Bubble: R / T or L shoulder     Jump to return" : "First to the goal wins. One life each.",
+                label(page==Countdown ? std::to_string((countdown+59)/60) : room ? (stall>30?"Waiting for a friend...":"R / L shoulder to bubble    Jump to return    Back to leave") : together ? "Bubble: R / T or L shoulder     Jump to return" : "First to the goal wins. One life each.",
                       x,y+h/2+14,page==Countdown ? 11 : 6,argb(0xffffff),cv.w-20);
             } else {
                 panel(r,{x-94,y-32,188,64});
@@ -297,11 +418,11 @@ public:
         FRect frame{x-w/2,y-hh/2+5,w,hh};
         panel(r,frame);
         const float top=frame.y, bottom=frame.b();
-        label(page==Setup?"Local play":page==Preview?(choice==1?"Host a room":"Join a friend"):"Multiplayer",
+        label(page==Setup?"Local play":page==Size?"Host a room":page==Invite?"Join a friend":page==Lobby?"Private room":"Multiplayer",
               x,top+15,10,l.text,w-20);
         if (page==Modes) {
             const char* titles[]={"Local play","Host a room","Join a friend"};
-            const char* detail[]={"Choose a level for co-op or a split-screen race","Online hosting is in development","Online invites are in development"};
+            const char* detail[]={"Choose a level for co-op or a split-screen race","Host a private stage for 2 to 4 players","Join with a private room code"};
             const float cw=(w-36)/3, ch=hh-64, side=std::min(cw-6,ch-22);
             for(int i=0;i<3;++i) {
                 const bool focus=i==choice;
@@ -328,13 +449,34 @@ public:
                   x,bottom-51,5.6f,message.empty()?l.textDim:l.warn,w-14);
             pill(0,{x-w*.43f,bottom-36,w*.43f-4,22},"Co-op",Icon::Friends);
             pill(1,{x+4,bottom-36,w*.43f-4,22},"Local race",Icon::Flag);
-        } else {
-            const SDL_Rect src{choice*80,0,80,80};
+        } else if(page==Size) {
+            label(a.viewer.levelLabel(course),x,top+hh*.25f,7,l.text,w-20);
+            label("How many players, including you?",x,top+hh*.40f,6.5f,l.text,w-20);
+            const float part=(w-28)/3;
+            for(int i=0;i<3;++i) {
+                const std::string title=std::to_string(i+2)+" players";
+                pill(i,{x+(i-1.5f)*part+3,top+hh*.52f,part-6,24},title.c_str(),Icon::Friends);
+            }
+            label("Direct connections share network addresses with friends.",x,bottom-37,5.6f,l.textDim,w-16);
+            label("Options > Server   /   "+serverHost(server(a)),x,bottom-19,6,l.text,w-18);
+        } else if(page==Lobby) {
+            label(info.status,x,top+hh*.25f,6.5f,l.text,w-22);
+            std::string code=info.code;
+            if(code.size()==10) code.insert(5," - ");
+            label(code.empty()?"...":code,x,top+hh*.41f,13,l.text,w-22);
+            const std::string count=std::to_string(info.connected)+" / "+std::to_string(info.size)+" players";
+            label(info.size?count:"Connecting...",x,top+hh*.57f,7,l.text,w-20);
+            label(serverHost(server(a)),x,top+hh*.69f,5.8f,l.textDim,w-20);
+            pill(0,{x-54,bottom-32,108,19},"Leave room",Icon::Back);
+        } else if(page==Invite) {
+            const SDL_Rect src{160,0,80,80};
             image(art,&src,{x-23,top+27,46,46});
-            label("Online play is in development",x,top+hh*.48f,7,l.text,w-18);
-            label(choice==1?"Choose a stage and share a private room code.":"Enter a friend's code and check the required packs.",
-                  x,top+hh*.58f,5.7f,l.textDim,w-18);
-            label("Options > Server   /   "+serverHost(a.onlineCfg.onlineServer),x,top+hh*.70f,5.7f,l.text,w-18);
+            label("Use the same server as your host.",x,top+hh*.48f,6.6f,l.text,w-18);
+            label("Options > Server   /   "+serverHost(server(a)),x,top+hh*.59f,6,l.text,w-18);
+            label("Direct connections share network addresses with friends.",x,top+hh*.70f,5.6f,l.textDim,w-18);
+            pill(0,{x-64,bottom-32,128,19},"Enter room code",Icon::Door);
+        } else {
+            label(message,x,y,7,l.text,w-22);
             pill(0,{x-54,bottom-32,108,19},"Back to modes",Icon::Back);
         }
         backButton(r,{},true);

@@ -19,35 +19,55 @@ fall before the rescue, retry. The camera follows the survivor when the lead pla
 Companion support is experimental. Special forms, moving platforms, scripted hazards, mounts,
 alternate exits and some clear conditions still need two-player handling.
 
-## Online development
+## Private co-op rooms
 
-Host and Join are previews. PeerHello checks the session, seed, opposite slot and matching
-level, rules and pack fingerprints. Its platform field supplies the display name. The client
-still needs to compute the resolved fingerprints and connect the lobby to gameplay.
+For a desktop or Android build use `-DMVR_FRIEND_ROOMS=ON` at CMake configure time.
+This pulls pinned libdatachannel and Mbed TLS sources and links the RTC transport statically.
+Keep the switch off for targets without these dependencies. A compatible HTTP client with
+HTTPS support is required for internet rooms. Use a signaling service you trust. See
+[Self hosting](../server/SELF_HOSTING.md).
 
-The server has an opt-in signaling prototype (Settings.friend_rooms). Keep it disabled in
-production until the encrypted transport is ready. A host POSTs a complete offer to
-/api/rooms/create and shares only the returned code. A guest claims /api/rooms/join once and
-POSTs /api/rooms/answer. The host polls /api/rooms/poll every three seconds then calls
-/api/rooms/close. Stop on expiry, cancellation or connection. No game ticks use the levels service.
-Each side keeps its own token private. Use HTTPS. Codes expire in three minutes. The service
-holds descriptions in memory and does not run the simulation. Use a single server process
-until room storage is shared. Run python -m unittest discover -s tests from server.
+1. Everyone chooses the same server in Options → Server.
+2. The host opens Multiplayer → Host a room, selects the level and chooses two, three or
+   four players including the host. Share the ten-character code privately.
+3. Guests choose Multiplayer → Join a friend → Enter room code. Each receives one player
+   slot. The game checks for the same locally installed stage and style settings.
+4. Players use their first controller or the player 1 keyboard layout. Back leaves the session.
+   Start a fresh room to retry. There is no host migration, mid-game join or reconnection yet.
 
-Build mvr_peer_tests on desktop and run the executable. It creates two UDP endpoints bound to loopback. Each advances a separate pair of Player instances on a flat floor, using the same ordered controls. The test deliberately interrupts traffic for 22 updates and also injects loss, duplicates and stale packets. The test runs simulation ticks as fast as possible. It does not measure network latency.
+The server exchanges one complete SDP offer and answer per guest. Codes expire after three
+minutes. A WebRTC data channel connects each guest to the host. The host sends one ordered
+input frame for the whole team. The game waits for all inputs before advancing, so slow peers
+can stall play. There is a ten-input queue and a delayed checksum over player positions, bubble
+state, size, team score, coins and time. On a mismatch play stops. This does not cover the
+entire simulation. The working protocol uses reliable ordered SCTP and is independent of
+the earlier two-player UDP loss/reordering test in PeerInputs.
 
-PeerInputs queues up to 16 inputs. Send a packet every tick, including while stalled and while draining the final inputs. When queue returns false, retry the same simulation frame. Drain next in order. The first version waits for both players. It makes no predictions.
+A server may advertise a STUN URI via MVR_FRIEND_STUN. A local MVR_STUN overrides it.
+Clients can set MVR_TURN to a TURN UDP URI with temporary credentials and MVR_RELAY_ONLY=1
+to require a relay. A relay is a separate service and consumes bandwidth. Direct peers learn
+each other's network addresses. A server operator can see connection descriptions. No assets,
+game saves or absolute filesystem paths are sent.
 
-The 37-byte packet uses little-endian integers. Bytes 0 and 1 identify protocol version 2 and the player slot. Four 32-bit fields identify the session, level fingerprint, first included frame and next expected remote frame. The count at offset 18 selects up to 16 masks at offset 19. Controls match clear replay with an additional spin bit at 128. Bytes 35 and 36 carry one bubble bit per frame, low bit first. Existing clear replay files are unchanged. New attempts use new sessions. These tags catch mismatches and provide no authentication. Keep the raw test sockets local.
+## Checks
 
-## Remaining work before online release
+* Run `python -m unittest discover -s tests` from server.
+* Build mvr_room_tests and run `python tests/room_clients.py <path-to-mvr_room_tests>` from
+  the repository root. Set MVR_ROOM_DATA to the local game data folder. Set SDL_VIDEODRIVER
+  and SDL_AUDIODRIVER to dummy for headless tests. This creates a temporary loopback service
+  and launches 2, 3 and 4 clients using a real LevelViewer with a flat test stage.
+* For Android, configure game/net as a standalone CMake project with the Android toolchain,
+  MVR_JSON_INCLUDE pointing to the nlohmann include directory and ANDROID_STL=c++_static.
+  Build mvr_cross_test on desktop and Android. On a device authorized for testing, run
+  `python tests/room_adb.py <pc-binary> <android-binary> <adb>`. The native Android test
+  uses localhost signaling through ADB, the engine socket backend and the same RTC and Player
+  code. It does not install or launch the APK. Check the installed game's Java HTTP bridge,
+  touch controls and real network path separately.
 
-1. Extract per-player state from LevelViewer. Run two local controllers first. Each player owns movement, vine attachment, power-ups, damage, death and respawn. Both share one stage clock, object list, switches and goal. Resolve contested objects in stable slot order. Start with a shared camera and respawn at the surviving player on safe ground.
-2. Give the simulation a fixed 60 Hz clock and seeded randomness. Serialize the state needed for a restart and replay. Verify hashes every 60 frames against recorded inputs on Windows and Android. Investigate differing physics before enabling cross-platform rooms. Exclude audio, camera and particles from hashes.
-3. Add Multiplayer → Host level and Join friend. Verify protocol version, build, complete level and sublevel digests, physics settings, required pack versions and seed before Ready. Show missing pack names and let users return to Theme Packs. Exchange identifiers only. Disable ranked clears, uploads and progression for test sessions.
-4. Use the level service for short-lived room invites and authenticated signaling. Connect through an encrypted WebRTC data channel using ICE, with TURN relay when direct connection fails. Bind identities to player slots, expire invites and limit failed joins. Offer relay-only connections for players who want to conceal their address from other peers. Never expose the loopback test transport.
-5. Start with a small negotiated input delay. Measure stalls, round-trip time and jitter. Add bounded rollback after restores match across platforms. Replay without duplicating sound, rewards or effects. Pause on a persistent mismatch and allow a clean restart. On disconnect, pause briefly for reconnection, then offer a return to the lobby.
+## Beta 8 release checks
 
-## Readiness checks
-
-Require two real machines to finish, retry and leave a level over both direct and relay paths. Test one-way platforms, pipes, simultaneous item grabs, pause, death, checkpoints and goal transitions. Simulate packet bursts, a suspended Android app, a wrong pack and an expired invite. Measure frame times and snapshot memory on slower hardware before enabling additional platforms.
+Verify complete levels on separate networks using direct and relayed connections. Check
+different aspect ratios and frame rates, scripted stage transitions, special forms, moving
+platforms, simultaneous collectibles, death, retry and clear conditions. Add comprehensive
+state and sublevel fingerprints before relying on compatibility across different game builds.
+Test interruptions, cancellation, expired codes, missing assets and Android suspend/resume.

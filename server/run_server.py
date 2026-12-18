@@ -36,7 +36,7 @@ def main():
     p = argparse.ArgumentParser(description="Run a Multiverse Revival level server.")
     p.add_argument("--data", default=os.path.join(os.getcwd(), "mvr-data"), help="folder for the database and version.json (default ./mvr-data)")
     p.add_argument("--port", type=int, default=8080)
-    p.add_argument("--friend-rooms", action="store_true", help="enable experimental two-player room signaling (use HTTPS)")
+    p.add_argument("--friend-rooms", action="store_true", help="enable two-to-four-player room signaling (use HTTPS)")
     p.add_argument("--public", action="store_true", help="listen on all interfaces instead of only this computer")
     p.add_argument("--host", default=None, help="a specific address to listen on (overrides --public)")
     p.add_argument("--moderate", action="store_true", help="new levels wait for `admin.py approve` instead of going public at once")

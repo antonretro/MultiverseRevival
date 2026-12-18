@@ -10,7 +10,7 @@ from mvr_server.db import Store  # noqa: E402
 p = argparse.ArgumentParser()
 p.add_argument("--host", default="127.0.0.1")
 p.add_argument("--port", type=int, default=8080)
-p.add_argument("--friend-rooms", action="store_true", help="enable experimental two-player room signaling (use HTTPS)")
+p.add_argument("--friend-rooms", action="store_true", help="enable two-to-four-player room signaling (use HTTPS)")
 p.add_argument("--db", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "levels.db"))
 p.add_argument("--origin", default="*", help="CORS Access-Control-Allow-Origin")
 p.add_argument("--trust-proxy", action="store_true", help="use X-Forwarded-For (only behind Caddy)")

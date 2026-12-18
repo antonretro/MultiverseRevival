@@ -185,6 +185,10 @@ void AppContext::tick() {
     }
     if (padScript.active()) {  // --pad-script: one step a tick; the walk over -> quit
         const char* over = osk.active() ? "Keyboard" : workshop.active() ? "Workshop" : kitDemo.active() ? "KitDemo" : "";
+        if (!*over && screen==ScreenId::Title) {
+            const auto& session=static_cast<screens::Title*>(screens.get(screen))->friends;
+            if(session && session->onlinePlaying()) over="FriendPlaying";
+        }
         if (padScript.step(screen, over)) quit = true;
     }
     // The touch overlay's ITEM button: only in a stage with the Item Box card (or while play-testing one in the editor).
