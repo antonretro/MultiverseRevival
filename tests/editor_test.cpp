@@ -108,8 +108,7 @@ static int homeButtonX(const UiSkin& skin, const char* label) {
 }
 static SDL_Renderer* gDragShotR = nullptr;  // set (with the folder) when MVR_EDITOR_SHOTS is: the drag-painted coin row is saved as a picture
 static SDL_Renderer* gPipeShotR = nullptr;  // the test's renderer, for the pipe-handle proof shot
-static void modernShot(Editor& ed, SDL_Renderer* r, const std::string& name) {
-    const char* dir = std::getenv("MVR_EDITOR_SHOTS");
+static void modernShot(Editor& ed, SDL_Renderer* r, const std::string& name, const char* dir = std::getenv("MVR_EDITOR_SHOTS")) {
     if (!r || !dir) return;
     constexpr int W = 1280, H = 720;
     SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
@@ -3838,14 +3837,22 @@ int main(int argc, char** argv) {
     {   // GH-44: an installed fan pack and an experimental fan pack. Keep these
         // fixtures last because the catalog registers pack directories globally.
         const auto packs = saveDir / "PickerPacks";
-        for (const std::string id : {"GardenTest", "CloudTest", "SMWVanilla"}) {
+        const char* landData = std::getenv("MVR_LAND_DATA");
+        for (const std::string id : {"GardenTest", "CloudTest", "SMWVanilla", "SML2DX", "Gameboy sml"}) {
+            if (landData && (id == "SML2DX" || id == "Gameboy sml")) continue;
             fs::create_directories(packs / id);
             std::ofstream(packs / id / "pack.json") << nlohmann::json{{"style", id}, {"name", id}, {"author", "Test"}};
             std::ofstream(packs / id / "ThemeSettings.json") << nlohmann::json{
                 {"DefaultTheme", "Overworld"}, {"MvrExperimental", id == "CloudTest"}};
         }
+        const auto legacy = packs / "Resources" / "GameThemes" / "SML2Color";
+        if (!landData) {
+            fs::create_directories(legacy);
+            std::ofstream(legacy / "ThemeSettings.json") << R"({"DefaultTheme":"Overworld"})";
+        }
         StyleCatalog::addPackDir(packs.string());
         auto roots = dirs;
+        if (landData) roots.push_back((fs::path(landData) / "SML2Color").string());
         roots.push_back(packs.string());
         TextureCache tex(r);
         const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
@@ -3867,9 +3874,14 @@ int main(int argc, char** argv) {
         };
         CHECK(ed.themeGroupForTests() == 0 && containsStyle("SMB") && !containsStyle("GardenTest") && !containsStyle("CloudTest"),
               "Style tabs: built-in excludes both kinds of fan pack");
+        CHECK(containsStyle("SML2DX") && StyleCatalog::fanMade("SML2DX") &&
+              !containsStyle("Gameboy sml") && !containsStyle("SML2Color"),
+              "Land: installed DX is featured without losing its pack identity");
         ed.handleEvent(keyDown(SDLK_PAGEDOWN));
         CHECK(ed.themeGroupForTests() == 1 && containsStyle("GardenTest") && !containsStyle("CloudTest") && !containsStyle("SMB"),
               "Style tabs: RB reaches only nonexperimental fan packs");
+        CHECK(!containsStyle("SML2DX") && containsStyle("Gameboy sml") && containsStyle("SML2Color"),
+              "Land: v1.2 and legacy Color stay accessible separately from DX");
         ed.handleEvent(keyDown(SDLK_e));
         CHECK(ed.themeGroupForTests() == 2 && containsStyle("CloudTest") && !containsStyle("GardenTest"),
               "Style tabs: experimental takes precedence over fan-made");
@@ -3889,6 +3901,29 @@ int main(int argc, char** argv) {
         CHECK(ed.themeGroupForTests() == 1 && ed.pickerStyleSelected() == "SMWVanilla", "Style tabs: SMWFix finds the existing fan pack");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
         CHECK(viewer.documentForSave().value("GameTheme", std::string()) == before, "Style tabs: browsing preserves the saved style ID");
+        for (const std::string id : {"SML2Color", "SML2DX", "Gameboy sml"}) {
+            ed.switchStyle(id);
+            ed.tick();
+            key(ed, SDLK_t, KMOD_LCTRL);
+            CHECK(ed.themeGroupForTests() == (id == "SML2DX" ? 0 : 1) && ed.pickerStyleSelected() == id,
+                  "Land: reopening the picker selects the existing style and tab");
+            if (const auto* shots = std::getenv("MVR_LAND_SHOTS")) {
+                const bool reduced = anim::reduceMotion();
+                anim::setReduceMotion(true);
+                const auto originalLayout = screenLayout();
+                screenLayout().update(1280, 720);
+                for (int i = 0; i < 450; ++i) {
+                    ed.tick();
+                    anim::tick(1.0f / 60);
+                    if (i % 3 == 0) ed.renderUi();
+                }
+                modernShot(ed, r, "picker-" + id + ".png", shots);
+                screenLayout() = originalLayout;
+                anim::setReduceMotion(reduced);
+            }
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            CHECK(viewer.documentForSave().value("GameTheme", std::string()) == id, "Land: browsing never converts a saved style");
+        }
         ed.switchStyle("GardenTest");
         ed.tick();
         key(ed, SDLK_t, KMOD_LCTRL);

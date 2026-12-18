@@ -165,6 +165,11 @@ std::string friendlyTheme(const std::string& id) {
 // A picker row's second line (row 109): a fan pack says so (and who made it); an official style shows its other name (the
 // short code under a full name, or the full name under a code when Options > Short style names is on).
 std::string styleSubLine(const std::string& id) {
+    if (id == "SML2Color") return "Legacy color version";
+    if (id == "SML2DX") {
+        const auto* p = StyleCatalog::packFor(id);
+        if (p && p->author.rfind("not stated in the pack", 0) == 0) return "Community pack";
+    }
     if (const StyleCatalog::PackInfo* p = StyleCatalog::packFor(id))
         return p->author.empty() ? std::string("Fan made") : "Fan made - " + p->author;
     return StyleCatalog::secondaryName(id);
@@ -338,9 +343,16 @@ void Editor::openThemeMenu() {
     // Group the existing IDs. An experimental fan pack appears only under Experimental.
     for (auto& group : themeGroups_) group.clear();
     for (auto& hit : themeTabHits_) hit = {};
-    for (const auto& st : viewer_.styleNames()) {
+    const auto styles = viewer_.styleNames();
+    const bool hasDX = std::any_of(styles.begin(), styles.end(), [](const auto& id) { return lowerTheme(id) == "sml2dx"; });
+    for (const auto& st : styles) {
+        // Prefer installed DX in the main list. Keep pack provenance, level IDs and
+        // downloads independent of the picker tab. Color alone stays where it was.
+        const auto id = lowerTheme(st);
+        const bool community = (id != "sml2dx" && StyleCatalog::fanMade(st)) ||
+                               id == "gameboy sml" || (hasDX && id == "sml2color");
         const int group = styleExperimental(viewer_.catalog(), st) ? ExperimentalStyles
-                        : StyleCatalog::fanMade(st) ? FanStyles : BuiltInStyles;
+                        : community ? FanStyles : BuiltInStyles;
         themeGroups_[group].push_back(st);
     }
     // Beta 7 (review item a): what the server offers and this copy lacks, under the installed styles (kit look only).
@@ -623,7 +635,6 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
         if (!previewTarget_) previewTarget_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET,
                                                                 ScreenLayout::kWorldW, ScreenLayout::kWorldH);
         if (!previewTarget_) { previewFailed_.insert(k); return false; }
-        // setupLevel names the window after the stage it sets up: the sample stage must not leave its name there.
         bool rendered = false;
         try {
             LevelViewer& pv = via ? *via : previewViewer();
@@ -1320,6 +1331,8 @@ void Editor::drawThemeMenu() {
         std::string full = styleSubLine(st);
         std::string shown = StyleCatalog::displayName(st);
         const int textW = row.x + row.w - tx - 2;
+        if (uiTextW(shown, 9) > textW && (st == "SML2DX" || st == "Gameboy sml"))
+            shown = st == "SML2DX" ? "SML2 DX" : "SML v1.2";
         // A full name too long for the row (most "Super Mario ..." names) wraps onto the second line instead of being cut to
         // "Super Mario..." on every row (row 109); an official style's code line gives way to it.
         std::string second;
@@ -1616,7 +1629,9 @@ void Editor::drawThemeKit() {
         const kit::Argb dim = f && !themeGrid_ ? kit::withAlpha(K.accentText, 0.8f) : K.textDim;
         const float tx = pic.x + iconW + 5;
         const float textW = row.x + row.w - tx - 3;
-        const std::string name = StyleCatalog::displayName(st);
+        std::string name = StyleCatalog::displayName(st);
+        if ((st == "SML2DX" || st == "Gameboy sml") && kit::textW(name, kTxt, kit::Weight::Bold) > textW)
+            name = st == "SML2DX" ? "SML2 DX" : "SML v1.2";
         if (l.styles.w < 120 && !StyleCatalog::fanMade(st) && st != name) {
             kit::textMid(r_, kit::fit(st, kTxt, textW, kit::Weight::Bold), tx, y, row.h, kTxt, on, kit::Align::Left, kit::Weight::Bold);
             continue;

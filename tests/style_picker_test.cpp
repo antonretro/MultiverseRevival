@@ -140,11 +140,15 @@ int main(int argc, char** argv) {
         if (std::find(styles.begin(), styles.end(), p.style) != styles.end()) { copyListed = true; std::printf("  copy listed: %s\n", p.style.c_str()); }
         if (lower(cat.canonical(p.id, "").style) != lower(base)) { copyListed = true; std::printf("  pack folder name %s does not open as %s\n", p.id.c_str(), base.c_str()); }
         if (cat.pickReason(base).empty()) pickMissing = true;
-        // Review: a level saved with the pack's name plays exactly as before the merge: whatever folder draws it, its gameplay
-        // keys are the pack's own file's (read here straight from the pack folder, not through the catalog). Each theme the
-        // pack lists, opened the way LevelViewer opens it.
+        // Content twins retain their own gameplay. Explicit mergedInto packs adopt the
+        // destination's gameplay, including when a stage still names the old pack.
         ThemeSettings file;
         file.load(p.folder);
+        const auto& expected = p.mergedInto.empty() ? file.raw() : cat.settings(base).raw();
+        if (!p.mergedInto.empty() && (lower(p.mergedInto) != lower(base) || !expected.is_object())) {
+            gameplay = true;
+            std::printf("  invalid merge target for %s: %s\n", p.style.c_str(), base.c_str());
+        }
         for (const std::string& t : file.themeNames(cat.spriteDirs(p.style))) {
             const StyleCatalog::Pair c = cat.canonical(p.style, t);
             const std::string drawn = cat.real(c.style, c.theme).style;
@@ -152,8 +156,8 @@ int main(int argc, char** argv) {
             const std::string play = cat.playStyle(p.style, c.style, c.theme);
             if (play != drawn) s.takeGameplay(cat.settings(play));
             const nlohmann::json& a = s.raw();
-            const nlohmann::json& b = file.raw();
-            std::string bad;
+            const nlohmann::json& b = expected;
+            std::string bad = lower(play) == lower(p.mergedInto.empty() ? p.style : base) ? "" : "gameplay source";
             for (auto it = b.begin(); b.is_object() && it != b.end(); ++it)
                 if (!ThemeSettings::isArtKey(it.key()) && (!a.contains(it.key()) || a[it.key()] != *it)) bad = it.key();
             for (auto it = a.begin(); a.is_object() && it != a.end(); ++it)
@@ -168,7 +172,7 @@ int main(int argc, char** argv) {
     }
     CHECK(!copyListed, "No pack that is a copy of an official style is listed beside it; its saved names open that style");
     CHECK(!pickMissing, "Every merged style has a pick reason");
-    CHECK(!gameplay, "A level saved with a folded pack's name plays with that pack's own gameplay keys, on every theme");
+    CHECK(!gameplay, "Every theme uses the saved pack's gameplay for content twins and the destination's for explicit merges");
     if (StyleCatalog::packFor("SMM") && cat.settings("MegaSMM").raw().is_object())
         CHECK(cat.winnerOf("MegaSMM") == "MegaSMM", "MegaSMM stays official (SMM's Yoshi and tiles are SMB's art copied in)");
     std::printf("%d styles listed\n", static_cast<int>(styles.size()));

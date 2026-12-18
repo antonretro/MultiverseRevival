@@ -215,7 +215,7 @@ std::string StyleCatalog::fullName(const std::string& id) {
         {"WL2", "Wario Land 2"},               {"WarioLand", "Wario Land"},            {"MegaSMM", "Mega Super Mario Maker"},
         {"MarioArcade", "Mario Bros. Arcade"}, {"MarioInKA", "Mario in Kaizo Land"},   {"CandyArcade", "Candy Arcade"},
         {"City", "City"},                      {"ASMB", "All-Stars SMB"},              {"Wonder", "Super Mario Bros. Wonder"},
-        {"SML2Color", "Super Mario Land 2 Color"}, {"Stickman", "Stickman"}};
+        {"SML2Color", "Super Mario Land 2 Color"}, {"Gameboy sml", "Super Mario Land v1.2"}, {"Stickman", "Stickman"}};
     for (const auto& [c, n] : kNames)
         if (lower(id) == lower(c)) return n;
     if (const PackInfo* p = packFor(id); p && !p->name.empty() && p->name != id) return p->name;
