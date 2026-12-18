@@ -99,10 +99,28 @@ int main(int argc, char** argv) {
             v.applySettings();
             v.startPlaytest(40, 208);
             for (int i = 0; i < 5; ++i) v.tick();
+            PlayerInput up;
+            up.up = true;
+            v.setTestInput(up);
+            for (int i = 0; i < 12; ++i) v.tick();
+            const auto pose = v.marioPose();
+            std::printf("GH-54 %s: %s frame %d\n", style.c_str(), pose.anim.c_str(), pose.frame);
+            CHECK(pose.frame >= 0 && (pose.anim == "LookUp" || pose.anim == "Idle"),
+                  "GH-54: stationary Up shows an available frame");
+            v.setTestInput({});
+            v.tick();
+            CHECK(v.marioPose().anim == "Idle", "GH-54: back to idle on release");
             const bool same = v.marioSameSpeedAnim();
             const Measure w = measure(v, false);
             const Measure ru = measure(v, true);
-            auto expect = [&](const Measure& m) { return 60.0 / (m.delay * (same ? 1 : playeranim::walkPeriod(m.vx))); };
+            // Some styles specify the distance of one loop in pixels (SM64 has a
+            // 15 px stride). Count changes over the same 120 stable-speed ticks.
+            const float stride = cat.settings(style).rawValue("MvrWalkStridePx", 0.0f);
+            auto expect = [&](const Measure& m) {
+                if (!same && stride > 0)
+                    return 60.0 * m.vx * m.frames / (stride * m.delay);
+                return 60.0 / (m.delay * (same ? 1 : playeranim::walkPeriod(m.vx)));
+            };
             auto old = [](const Measure& m) { return 60.0 * std::max(0.15, m.vx * 0.12); };
             std::printf("%-12s %-7s %7.1f %6.1f %5d | %-7s %7.1f %6.1f %5d   vx %.2f / %.2f%s\n", style.c_str(), w.anim.c_str(), w.fps, old(w), w.delay,
                         ru.anim.c_str(), ru.fps, old(ru), ru.delay, w.vx, ru.vx, same ? "  same-speed" : "");

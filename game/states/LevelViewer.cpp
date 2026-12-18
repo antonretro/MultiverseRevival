@@ -5688,6 +5688,14 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (player_.crouching()) return "Crouch";
     if (player_.skidding()) return "Skid";
     if (std::fabs(player_.vx()) > 0.05f) return playeranim::groundAnim(player_.vx(), input_.run || alwaysRunActive(), marioMinRun_);
+    // GH-54: use the active sheet, including user costumes. A partial animation
+    // must never disappear halfway through a held pose.
+    if (input_.up && !input_.down && goal_ == Goal::None) {
+        const SpriteAnimation* up = look.animation("LookUp");
+        if (up && !up->frames.empty() && std::all_of(up->frames.begin(), up->frames.end(), [&](int frame) {
+                return frame >= 0 && static_cast<size_t>(frame) < look.frames.size();
+            })) return "LookUp";
+    }
     return "Idle";
 }
 

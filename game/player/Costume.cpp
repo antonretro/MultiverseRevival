@@ -323,7 +323,7 @@ std::string animationFor(const std::string& a) {
     if (a == "CarryJump") return "Jump";
     if (a == "CarryCrouch") return "Crouch";
     if (a == "CarrySwim") return "Swim";
-    for (const char* same : {"Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "Swim", "SwimIdle", "Climb", "ClimbIdle", "Victory"})
+    for (const char* same : {"Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "LookUp", "Swim", "SwimIdle", "Climb", "ClimbIdle", "Victory"})
         if (a == same) return a;
     return "Idle";
 }

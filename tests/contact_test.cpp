@@ -1130,6 +1130,53 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             }
         }
 
+        // GH-54: a stationary player looks up using the active style's own sheet.
+        int upCases = 0;
+        for (const std::string style : {"SMB", "SMB2", "SMB3", "SMW", "NSMBU"}) {
+            v.newLevel("look up");
+            v.levelData()["GameTheme"] = style;
+            v.applySettings();
+            v.startPlaytest(128, 208);
+            v.setTestInput({});
+            for (int i = 0; i < 8; ++i) v.tick();
+            const auto idle = v.marioPose();
+            if (idle.anim != "Idle" || idle.frame < 0) continue;  // optional style data
+            ++upCases;
+            shot(r, target, v, shots, "gh54_idle_" + style);
+            PlayerInput up;
+            up.up = true;
+            v.setTestInput(up);
+            for (int i = 0; i < 20; ++i) v.tick();
+            const auto looking = v.marioPose();
+            CHECK(looking.frame >= 0 && (looking.anim == "LookUp" || looking.anim == "Idle"),
+                  "GH-54: actual style always retains a visible standing pose");
+            std::printf("GH-54 %s: %s %d -> %s %d\n", style.c_str(), idle.anim.c_str(), idle.frame, looking.anim.c_str(), looking.frame);
+            shot(r, target, v, shots, "gh54_up_" + style);
+            SpriteSheet sample;
+            sample.frames.resize(2);
+            CHECK(v.playerAnimName(sample) == "Idle", "GH-54: a missing look-up animation preserves Idle");
+            sample.animations["LookUp"].frames.clear();
+            CHECK(v.playerAnimName(sample) == "Idle", "GH-54: an empty look-up animation preserves Idle");
+            sample.animations["LookUp"].frames = {1, 99};
+            CHECK(v.playerAnimName(sample) == "Idle", "GH-54: an invalid look-up frame never hides the player");
+            sample.animations["LookUp"].frames = {1};
+            CHECK(v.playerAnimName(sample) == "LookUp", "GH-54: holding Up uses a valid look-up animation");
+            v.setTestInput({});
+            v.tick();
+            CHECK(v.marioPose().anim == "Idle", "GH-54: releasing Up restores Idle");
+            up.right = true;
+            v.setTestInput(up);
+            for (int i = 0; i < 8; ++i) v.tick();
+            CHECK(v.playerX() > 128 && v.playerAnimName(sample) != "LookUp", "GH-54: movement has priority over looking up");
+            up.jump = true;
+            v.setTestInput(up);
+            for (int i = 0; i < 3; ++i) v.tick();
+            CHECK(!v.player().onGround() && v.playerAnimName(sample) != "LookUp", "GH-54: jump has priority over looking up");
+            v.setTestInput({});
+        }
+
+        CHECK(upCases > 0, "GH-54: exercised the player pose in a loaded style");
+
         // GH-34: sustained input against a one-way wall should give a single
         // visual bump, without moving the blocking face or losing ground contact.
         for (int dir : {0, 2}) {

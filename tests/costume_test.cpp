@@ -170,6 +170,7 @@ static void tableChecks() {
             CHECK(same, "Yumetaro's frames share one box, the feet anchor is the same in every frame and centred (flips in place)");
         }
     }
+    CHECK(costume::animationFor("LookUp") == "LookUp", "GH-54: a costume's own LookUp pose is preserved");
     CHECK(costume::animationFor("Walk") == "Walk" && costume::animationFor("Run") == "Run" && costume::animationFor("RunMax") == "Run" &&
               costume::animationFor("DieFreeze") == "Idle",
           "Mario's animation names map onto the costume sheet's");
