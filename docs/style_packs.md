@@ -1,5 +1,16 @@
 # Style packs
 
+## Import an older style on Windows
+
+1. Extract the ZIP first. Keep the settings, sprites, sounds and music together in the same folder structure.
+2. Open **Theme Packs** and choose **Import style**. The shortcuts are O on a keyboard and X on a controller.
+3. Select **ThemeSettings.sfmb_theme** or **ThemeSettings.json** inside the style folder and confirm.
+4. Restart and look in **Style & Theme**. For an original GameThemes folder named SMB, look for **My SMB**.
+
+The game copies supported files to a new editable folder in ThemePacks. Existing names get a number.
+Keep the original folder for backup. A style that references shared files still needs those files installed.
+Loading settings successfully does not guarantee that every original effect or sprite is present.
+
 How the game finds styles (looks like Super Mario Bros, Super Mario World, Super Mario Land...), and how to add a
 community one. Code: `engine/assets/StyleCatalog.cpp`.
 

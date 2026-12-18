@@ -698,7 +698,7 @@ bool inTab(const std::string& rowKind, const std::string& tabKind) {
 
 struct TPL {
     Frame f;
-    FRect strip, list, detail, back, all, select, install, retry;
+    FRect strip, list, detail, back, all, select, install, retry, importStyle;
     bool wide = false;
     float rowH = 16;
 };
@@ -722,6 +722,9 @@ TPL tpLayout(const kit::Canvas& cv) {
     s.select = {s.install.x - 6 - sw, s.install.y, sw, bh};
     s.all = {s.select.x - 6 - aw, s.install.y, aw, bh};
     s.retry = s.install;
+#ifdef _WIN32
+    s.importStyle = {s.f.foot.x + kEdge, s.install.y, btnW("Import style", true), bh};
+#endif
     return s;
 }
 
@@ -734,6 +737,7 @@ std::string sizeText(uint64_t b) {
 }  // namespace
 
 void ThemePacksScreen::open() {
+    importClicked_ = false;
     rows_.clear();
     checked_.clear();
     loading_ = true;
@@ -835,6 +839,7 @@ ThemePacksScreen::Hits ThemePacksScreen::hits() const {
     h.list = s.list;
     h.back = s.back;
     h.rowH = s.rowH;
+    h.importStyle = s.importStyle;
     if (!error_.empty() && rows_.empty()) {
         h.retry = s.retry;
         return h;
@@ -874,7 +879,8 @@ void ThemePacksScreen::pointer(int x, int y, bool click) {
     const Hits h = hits();
     hoverRow_ = -1;
     auto in = [&](const FRect& r) { return r.w > 0 && r.contains(ptrX_, ptrY_); };
-    hoverBtn_ = in(h.back) ? 0 : in(h.all) ? 1 : in(h.select) ? 2 : in(h.install) ? 3 : in(h.retry) ? 4 : -1;
+    hoverBtn_ = in(h.back) ? 0 : in(h.all) ? 1 : in(h.select) ? 2 : in(h.install) ? 3 : in(h.retry) ? 4 : in(h.importStyle) ? 5 : -1;
+    if (hoverBtn_ == 5) { if (click) pressImport(); return; }
     if (hoverBtn_ >= 0) {
         if (click) (hoverBtn_ == 0 ? backClicked_ : hoverBtn_ == 1 ? allClicked_ : hoverBtn_ == 2 ? selectClicked_ : hoverBtn_ == 3 ? installClicked_ : retryClicked_) = true;
         return;
@@ -903,6 +909,8 @@ void ThemePacksScreen::wheel(int dy) {
 }
 
 ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
+    const bool import = importClicked_;
+    importClicked_ = false;
     const bool back = backClicked_, inst = installClicked_, all = allClicked_, sel = selectClicked_, retry = retryClicked_;
     const int toggle = toggleRow_, tab = tabClicked_, filt = filterClicked_;
     backClicked_ = installClicked_ = allClicked_ = selectClicked_ = retryClicked_ = false;
@@ -914,6 +922,11 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
         if (back) sound_ = MenuSound::Confirm;
         return Action::Back;  // a download carries on in the background (the toast says when it is done)
     }
+#ifdef _WIN32
+    if (import && busy_.empty()) return Action::ImportStyle;
+#else
+    (void)import;
+#endif
     if (retry || (in.confirm && !loading_ && rows_.empty() && !error_.empty())) {
         sound_ = MenuSound::Confirm;
         return Action::Retry;
@@ -939,13 +952,14 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
     } else if (zone_ == 1) {  // the footer buttons
         if (in.down) { zone_ = 2; sound_ = MenuSound::Move; return Action::None; }
         if (in.left || in.right) {
-            const int nb = std::clamp(btnFocus_ + (in.left ? -1 : 1), 1, 3);
+            const int nb = std::clamp(btnFocus_ + (in.left ? -1 : 1), hits().importStyle.w > 0 ? 0 : 1, 3);
             if (nb != btnFocus_) { btnFocus_ = nb; sound_ = MenuSound::Move; }
             return Action::None;
         }
         if (in.up) { zone_ = 0; sound_ = MenuSound::Move; return Action::None; }
         if (in.confirm) {
-            if (btnFocus_ == 2) selectClicked_ = true;
+            if (btnFocus_ == 0) pressImport();
+            else if (btnFocus_ == 2) selectClicked_ = true;
             else if (btnFocus_ == 1) allClicked_ = true;
             else installClicked_ = true;
             const Action a = update(UiInput{});  // the same path as a click on that button
@@ -1151,6 +1165,12 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // ---- footer
     {
         float left = s.f.foot.x + kEdge;
+        if (s.importStyle.w > 0) {
+            auto st = bi(hoverBtn_ == 5, false, !busy_.empty());
+            st.focused = zone_ == 1 && btnFocus_ == 0;
+            kit::button(r, anim::id("tp.importStyle"), s.importStyle, "Import style", false, st, Icon::Folder);
+            left = s.importStyle.r() + 6;
+        }
         if (!error_.empty() && rows_.empty()) {
             kit::button(r, anim::id("tp.retry"), s.retry, "Try again", true, bi(hoverBtn_ == 4, true), Icon::Reset);
         } else if (!loading_) {

@@ -14,6 +14,13 @@
 #include <nlohmann/json.hpp>
 
 #include "engine/ui/Lang.h"
+#include "engine/assets/Theme.h"
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include "game/update/UpdateCheck.h"
 
 namespace fs = std::filesystem;
@@ -434,6 +441,98 @@ bool isPackFileName(std::string_view name) {
     return ends(".mvrpack") || ends(".pak");
 }
 
+static bool styleAsset(const fs::path& path) {
+    const auto ext = lower(pathText(path.extension()));
+    static const std::string allowed = " .png .jpg .jpeg .bmp .webp .sprite .sfmb_theme .json .txt .wav .ogg .mp3 .flac .mid .midi .sf2 .mod .xm .it .s3m .ini .xml .csv .ttf .otf ";
+    return !ext.empty() && ext.find(' ') == std::string::npos && allowed.find(" " + ext + " ") != std::string::npos;
+}
+
+std::string importStyle(const fs::path& settings, const fs::path& dir, std::string& error) {
+    const auto leaf = lower(pathText(settings.filename()));
+    error = "Choose ThemeSettings.sfmb_theme or ThemeSettings.json inside the style folder.";
+    if (leaf != "themesettings.sfmb_theme" && leaf != "themesettings.json") return {};
+    std::error_code ec;
+    const auto src = fs::canonical(settings.parent_path(), ec);
+    if (ec || !fs::is_regular_file(settings, ec) || fs::is_symlink(settings, ec)) return {};
+    error = "Could not write to ThemePacks.";
+    fs::create_directories(dir, ec);
+    if (ec) return {};
+    const auto dest = fs::canonical(dir, ec);
+    if (ec) return {};
+    for (auto p = dest; ; p = p.parent_path()) {
+        if (fs::equivalent(src, p, ec)) { error = "Choose a separate style folder."; return {}; }
+        if (p == p.parent_path()) break;
+    }
+    const auto temp = dest / (".import-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    if (!fs::create_directory(temp, ec)) return {};
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() { if (!path.empty()) { std::error_code ignored; fs::remove_all(path, ignored); } }
+    } cleanup{temp};
+    error = "Could not copy the style. Check the files and free space.";
+    uintmax_t remaining = 512u << 20;
+    unsigned count = 0;
+    for (fs::recursive_directory_iterator it(src, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto path = it->path();
+        if (++count > 20000 || it.depth() > 16) { error = "Style folder is too large."; return {}; }
+        bool link = it->is_symlink(ec);
+#ifdef _WIN32
+        link = link || (GetFileAttributesW(path.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT);
+#endif
+        if (link) { it.disable_recursion_pending(); continue; }
+        const auto name = lower(pathText(path.filename()));
+        if (it->is_directory(ec)) {
+            if (name.starts_with('.') || (it.depth() == 0 && name != "sprite" && name != "sound" && name != "bgm" &&
+                name != "soundfont" && name != "themeaddons" && name != "background" && name != "font" && name != "music"))
+                it.disable_recursion_pending();
+            continue;
+        }
+        if (!it->is_regular_file(ec) || !styleAsset(path)) continue;
+        if (it.depth() == 0 && (name == "themesettings.json" || name == "themesettings.sfmb_theme") && name != leaf) continue;
+        const auto size = it->file_size(ec);
+        if (ec || size > remaining || size > (64u << 20)) { error = "Style exceeds the file or folder size limit."; return {}; }
+        remaining -= size;
+        const auto target = temp / path.lexically_relative(src);
+        fs::create_directories(target.parent_path(), ec);
+        if (ec || !fs::copy_file(path, target, fs::copy_options::none, ec)) return {};
+    }
+    if (ec) return {};
+    error = "Unsupported or damaged ThemeSettings file.";
+    ThemeSettings parsed;
+    parsed.load(temp.string());
+    if (!parsed.raw().is_object() || parsed.raw().empty()) return {};
+    auto id = pathText(src.filename());
+    if (!validId(id) || id.starts_with('.')) id = "Imported style";
+    // SMB is always reserved by StyleCatalog. Original GameThemes directories may
+    // share names with installed game styles; keep their editable copies distinct.
+    if (iequals(id, "SMB") || iequals(pathText(src.parent_path().filename()), "GameThemes"))
+        id = "My " + id.substr(0, 45);
+    nlohmann::json meta = nlohmann::json::object();
+    if (fs::exists(temp / "pack.json")) {
+        std::string text;
+        if (!readSmallFile(temp / "pack.json", text, kMaxManifest)) return {};
+        meta = nlohmann::json::parse(text, nullptr, false);
+        if (!meta.is_object()) { error = "Invalid pack.json in the style folder."; return {}; }
+        for (auto key : {"format", "mergedInto", "styles", "requires", "gameVersion", "features"}) meta.erase(key);
+    }
+    error = "Could not save the imported style.";
+    for (int i = 1; i <= 999; ++i) {
+        const auto name = i == 1 ? id : id.substr(0, 42) + " " + std::to_string(i);
+        if (fs::exists(dest / name) || fs::exists(dest / (name + ".mvrpack")) || fs::exists(dest / (name + ".pak"))) continue;
+        meta["id"] = meta["style"] = meta["name"] = name;
+        std::ofstream out(temp / "pack.json", std::ios::binary);
+        out << meta.dump(2);
+        out.close();
+        if (!out.good()) return {};
+        fs::rename(temp, dest / name, ec);
+        if (ec) return {};
+        cleanup.path.clear();
+        error.clear();
+        return name;
+    }
+    return {};
+}
+
 std::string copyStyle(const Installed& source, const Installed* core, const fs::path& dir, std::string& error) {
     error = "Could not read this style pack.";
     if (!source.usable() || !source.isPak || source.manifest.kind != Kind::Style || !validId(source.manifest.id)) return {};
@@ -493,9 +592,7 @@ std::string copyStyle(const Installed& source, const Installed* core, const fs::
             const auto name = pathText(part);
             if (name.empty() || name.back() == ' ' || name.back() == '.' || deviceName(name)) return {};
         }
-        const std::string ext = lower(pathText(path.extension()));
-        static const std::string allowed = " .png .jpg .jpeg .bmp .webp .sprite .sfmb_theme .json .txt .wav .ogg .mp3 .flac .mid .midi .sf2 .mod .xm .it .s3m .ini .xml .csv .ttf .otf ";
-        if (ext.empty() || ext.find(' ') != std::string::npos || allowed.find(" " + ext + " ") == std::string::npos) continue;
+        if (!styleAsset(path)) continue;
         std::vector<uint8_t> bytes;
         const PakEntry* data = &e;
         if (e.method == 2) {

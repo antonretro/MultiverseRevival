@@ -115,7 +115,8 @@ struct ThemePackRow {
 };
 class ThemePacksScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Back, Install, Retry, CopyStyle };
+    enum class Action { None, Back, Install, Retry, CopyStyle, ImportStyle };
+    void pressImport() { importClicked_ = true; }
     const std::string& copyId() const { return copyId_; }
     struct Tab { std::string kind, label; };
     void open();  // "Loading..." until setList
@@ -135,7 +136,7 @@ public:
 
 private:
     struct Hits {
-        kit::FRect list, back, all, select, install, retry;
+        kit::FRect list, back, all, select, install, retry, importStyle;
         std::vector<kit::FRect> tabs, filters;
         float rowH = 20;
     };
@@ -157,6 +158,7 @@ private:
     int zone_ = 0, btnFocus_ = 3;
     float scroll_ = 0;
     bool backClicked_ = false, installClicked_ = false, allClicked_ = false, selectClicked_ = false, retryClicked_ = false;
+    bool importClicked_ = false;
     int toggleRow_ = -1, tabClicked_ = -1, filterClicked_ = -1;
     float ptrX_ = -1, ptrY_ = -1;
     int lastX_ = -1, lastY_ = -1;

@@ -112,6 +112,8 @@ bool pakEntries(const std::filesystem::path& pak, std::vector<std::string>& out)
 // Creates a new loose style under dir. Returns its folder name or an empty string on failure.
 std::string copyStyle(const Installed& source, const Installed* core, const std::filesystem::path& dir,
                       std::string& error);
+// Import a legacy GameThemes folder by selecting its settings file. Never modifies the source.
+std::string importStyle(const std::filesystem::path& settings, const std::filesystem::path& dir, std::string& error);
 
 // Installs a .mvrpack file from anywhere (double-click / "Open with" / a file given on the command line).
 //   1. Copies it first, to "<dir>/.from-file-<n>.file.part" in the first ThemePacks folder that takes it (the game folder

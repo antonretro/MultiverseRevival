@@ -60,7 +60,7 @@ static std::string manifest(const std::string& id, const std::string& extra = ""
     return "{\"format\":1,\"id\":\"" + id + "\"" + extra + "}";
 }
 
-int main() {
+int main(int argc, char** argv) {
     const fs::path base = fs::temp_directory_path() / "mvr_theme_pack_mount_test";
     std::error_code ec;
     fs::remove_all(base, ec);
@@ -181,6 +181,34 @@ int main() {
         CHECK(mvr::vfs::readText(base / "Data" / "LooseDir" / "l.txt", t) && t == "loose on disk", "fill-only: a loose Data folder wins");
     }
 
+    const auto incoming = base / "imports";
+    const auto custom = base / "original" / "Paint";
+    writeFile(custom / "ThemeSettings.json", R"({"DefaultTheme":"Ground","ThemeVersion":2})");
+    writeFile(custom / "Sprite" / "Tile.png", "art");
+    writeFile(custom / "Sprite" / "extra.exe", "skip");
+    CHECK(importStyle(custom / "ThemeSettings.json", incoming, error) == "Paint", "legacy JSON style imports");
+    CHECK(importStyle(custom / "ThemeSettings.json", incoming, error) == "Paint 2", "import never overwrites");
+    CHECK(fs::exists(incoming / "Paint/Sprite/Tile.png") && !fs::exists(incoming / "Paint/Sprite/extra.exe") &&
+          fs::exists(custom / "Sprite/Tile.png"), "copy only style data and leave source intact");
+    writeFile(custom / "ThemeSettings.json", "corrupt");
+    CHECK(importStyle(custom / "ThemeSettings.json", incoming, error).empty() && !fs::exists(incoming / "Paint 3"),
+          "reject invalid settings before exposing a style");
+    mvr::StyleCatalog::addPackDir(incoming.string());
+    for (int i = 1; i < argc; ++i) {
+        const fs::path original = argv[i];
+        const auto id = importStyle(original, incoming, error);
+        std::printf("Import %s -> %s %s\n", argv[i], id.c_str(), error.c_str());
+        CHECK(!id.empty(), "real original settings accepted");
+        if (id.empty()) continue;
+        catalog.rescan();
+        const auto themes = catalog.themes(id);
+        const auto sprites = catalog.spriteDirs(id);
+        std::printf("%s: %zu themes, %zu sprite directories\n", id.c_str(), themes.size(), sprites.size());
+        CHECK(mvr::StyleCatalog::packFor(id) && !themes.empty() && !sprites.empty(), "editor catalog finds imported style");
+        mvr::ThemeSettings before;
+        before.load(original.parent_path().string());
+        CHECK(before.raw() == catalog.settings(id).raw(), "original settings survived import");
+    }
     if (failures == 0) std::printf("theme pack mount tests passed\n");
     return failures == 0 ? 0 : 1;
 }

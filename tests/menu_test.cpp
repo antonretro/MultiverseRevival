@@ -93,6 +93,14 @@ int main(int, char**) {
         ThemePacksScreen tp;
         tp.open();
         tp.setList({{"Local", "style", "Local", "", 1, true}}, {{"style", "Styles"}}, "");
+#ifdef _WIN32
+        tp.pressImport();
+        CHECK(tp.update({}) == ThemePacksScreen::Action::ImportStyle, "import from the pack list");
+        tp.setList({}, {}, "Offline");
+        tp.pressImport();
+        CHECK(tp.update({}) == ThemePacksScreen::Action::ImportStyle, "import works offline");
+        tp.setList({{"Local", "style", "Local", "", 1, true}}, {{"style", "Styles"}}, "");
+#endif
         CHECK(tp.update(press(&UiInput::confirm)) == ThemePacksScreen::Action::CopyStyle && tp.copyId() == "Local",
               "Theme Packs: confirm on an installed style requests an editable copy");
     }

@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "engine/platform/GamePad.h"
+#include "engine/platform/FileDialog.h"
 #include "engine/platform/Relaunch.h"
 #include "engine/platform/Vfs.h"
 #include "engine/ui/Lang.h"
@@ -112,6 +113,12 @@ void ThemePacks::startList() {
 }
 
 bool ThemePacks::event(SDL_Event& e) {
+#ifdef _WIN32
+    if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_o && !e.key.repeat) {
+        a.themePacksScreen.pressImport();
+        return true;
+    }
+#endif
     if (e.type == SDL_MOUSEWHEEL) {
         a.themePacksScreen.wheel(e.wheel.y);
         return true;
@@ -129,6 +136,9 @@ bool ThemePacks::event(SDL_Event& e) {
 }
 
 bool ThemePacks::pad(const PadEvent& p) {
+#ifdef _WIN32
+    if (p.down && !p.repeat && p.button == PadButton::X) { a.themePacksScreen.pressImport(); return true; }
+#endif
     if (!p.down || p.repeat || p.button != PadButton::Y) return false;
     a.themePacksScreen.pressInstall();
     return true;
@@ -191,6 +201,31 @@ void ThemePacks::update(const UiInput& in) {
             a.screen = ScreenId::Title;
             break;
         case ThemePacksScreen::Action::Retry: startList(); break;
+        case ThemePacksScreen::Action::ImportStyle: {
+#ifdef _WIN32
+            static constexpr char filter[] = "Style settings (ThemeSettings)\0ThemeSettings.sfmb_theme;ThemeSettings.json\0";
+            const auto picked = openFileDialog("Choose ThemeSettings inside your unzipped style folder", std::string(filter, sizeof filter));
+            if (picked.empty()) break;
+            const fs::path settings(std::u8string(reinterpret_cast<const char8_t*>(picked.data()), picked.size()));
+            const auto dest = fs::path(vfs::userDir()) / "ThemePacks";
+            a.askYesNo("Import the style and its artwork from " + packs::pathText(settings.parent_path().filename()) +
+                       "? The original folder stays unchanged.", "Cancel", "Import", [st = list_, settings, dest](bool yes) {
+                if (!yes) return;
+                std::lock_guard<std::mutex> lock(st->mu);
+                st->copying = true;
+                std::thread([st, settings, dest] {
+                    std::string error, name;
+                    try { name = packs::importStyle(settings, dest, error); }
+                    catch (const std::exception&) { error = "Could not import this style folder."; }
+                    std::lock_guard<std::mutex> done(st->mu);
+                    st->copied = name;
+                    st->copyError = error;
+                    st->copying = false;
+                }).detach();
+            }, mvr::kit::Icon::Folder, true);
+#endif
+            break;
+        }
         case ThemePacksScreen::Action::CopyStyle: {
             const auto id = a.themePacksScreen.copyId();
             packs::Installed source, core;
