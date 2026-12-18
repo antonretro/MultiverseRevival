@@ -36,6 +36,7 @@ public:
 #endif
     // The on-screen touch controls, on the window's own pixels (after endUi).
     void drawTouchOverlay(SDL_Renderer* r, const ScreenFlags& flags);
+    bool touchVisible() const;
     // The secondary screen's frame (3DS bottom screen: the HUD, the editor's touch copy, Options, the stats cards).
     void drawSecondary(SDL_Renderer* r, const ScreenFlags& flags);
 

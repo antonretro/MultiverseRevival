@@ -67,6 +67,7 @@ struct GameConfig {
     // "SpinJumpKeyType" / "AirSpinKeyType" 0 the Spin button / 1 Up + Jump (in the air: Jump) / 2 both (InputConfig
     // spinJumpType / airSpinType; 0 here, the Revival Spin button as before).
     bool showInputs = false;
+    int buttonHints = 0;  // 0 off, 1 power-ups, 2 also ability cards, 3 all controls
     int showInputsType = 0;
     int showInputsPosition = 0;
     int spinJumpKeyType = 0;

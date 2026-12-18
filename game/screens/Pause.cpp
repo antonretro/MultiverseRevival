@@ -57,7 +57,7 @@ void Pause::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] in
     const UiSkin& s = a.playSkin();
     // A kit window over the whole canvas. The style's own UIElement art only with Options > Classic pause menus (Anthony, Beta 6: the
     // modern menu is the default in every style); the style skin `s` still gives the area colour either way.
-    a.pause.draw(r, s, a.config.classicPauseMenus && &s != &a.skin, a.viewer.abilityFlags(), &a.intro.abilitySheet());
+    a.pause.draw(r, s, a.config.classicPauseMenus && &s != &a.skin, a.viewer.abilityFlags(), &a.intro.abilitySheet(), &a.config);
 }
 
 }  // namespace mvr::screens

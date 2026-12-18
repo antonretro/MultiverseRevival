@@ -16,6 +16,7 @@
 #include "game/ui/TitleLogos.h"
 
 namespace mvr {
+static constexpr std::array<const char*, 4> kHintLabels{"Off", "Power-ups", "Cards + power-ups", "All controls"};
 
 namespace {
 using kit::FRect;
@@ -99,6 +100,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kSpinJumpKey, O::kTabControls, "CONTROLLER HELPER"},  // Demo 2.1 MarioConfig "Controller Helper" group
         {O::kAirSpinKey, O::kTabControls, "CONTROLLER HELPER"},
         {O::kShowInputs, O::kTabControls, "CONTROLLER HELPER"},
+        {O::kButtonHints, O::kTabControls, "CONTROLLER HELPER"},
         {O::kShowInputsType, O::kTabControls, "CONTROLLER HELPER"},
         {O::kShowInputsPos, O::kTabControls, "CONTROLLER HELPER"},
         {O::kProfile, O::kTabOnline, "ACCOUNT"},
@@ -210,6 +212,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kTutorial] = "Tutorial";
     labels_[kControls] = "Controls and bindings";
     labels_[kShowInputs] = "Show inputs";
+    labels_[kButtonHints] = "Button hints";
     labels_[kShowInputsType] = "Inputs picture";
     labels_[kShowInputsPos] = "Inputs position";
     labels_[kSpinJumpKey] = "Spin-jump key";
@@ -227,6 +230,7 @@ OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: case kUiSize: case kViewZoom: case kEditorSize: return Kind::Slider;
     case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kLogo: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: case kPauseMusic:
+    case kButtonHints: return Kind::Choice;
     case kShowInputsType: case kShowInputsPos: case kSpinJumpKey: case kAirSpinKey: case kRoughMovement: case kLimitSprites: case kObjectShadow: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: case kPackFiles: case kPackFilesOff: return Kind::Go;
@@ -343,6 +347,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kAccent: return kit::accentName(c.uiAccent);
     case kControls: return "Keyboard and pads";
     case kProfile: return "Name, flag, avatar";
+    case kButtonHints: return kHintLabels[std::clamp(c.buttonHints, 0, 3)];
     case kShowInputs: return c.showInputs ? "On" : "Off";
     case kSimpleTitle: return c.simpleTitleText ? "On" : "Off";
     case kShowInputsType: {  // the same words as choices()
@@ -409,6 +414,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kMenuFont: return {"Auto", "HD", "Pixel"};
     case kDialogue: return {"Press to talk", "Automatic (original)"};
     case kPauseMusic: return {"Lower", "Off", "Keep playing"};  // GameConfig::PauseMusicMode order
+    case kButtonHints: return {kHintLabels.begin(), kHintLabels.end()};
     case kShowInputsType: return {"NES pad", "SNES pad", "SNES pad (2x)"};  // ShowInputsType 0, 1, 2 (Demo 2.1)
     case kShowInputsPos: return {"Below player", "Above player", "Bottom left", "Bottom centre", "Bottom right"};  // ShowInputsPosition 0-4
     case kSpinJumpKey: return {"Spin button", "Up + Jump", "Both"};       // SpinJumpKeyType 0, 1, 2 (Demo 2.1)
@@ -455,6 +461,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kMenuFont: return std::clamp(config.menuFont, 0, 2);
     case kDialogue: return config.pressToTalk ? 0 : 1;
     case kPauseMusic: return std::clamp(config.pauseMusic, 0, 2);
+    case kButtonHints: return std::clamp(config.buttonHints, 0, 3);
     case kShowInputsType: return std::clamp(config.showInputsType, 0, 2);
     case kShowInputsPos: return std::clamp(config.showInputsPosition, 0, 4);
     case kSpinJumpKey: return std::clamp(config.spinJumpKeyType, 0, 2);
@@ -535,6 +542,7 @@ void OptionsScreen::resetItem(int item) {
     case kPauseMusic: config.pauseMusic = d.pauseMusic; break;
     case kUiTheme: config.uiTheme = d.uiTheme; break;
     case kLanguage: config.language = d.language; lang::set(config.language); break;
+    case kButtonHints: config.buttonHints = d.buttonHints; break;
     case kShowInputs: config.showInputs = d.showInputs; break;
     case kShowInputsType: config.showInputsType = d.showInputsType; break;
     case kShowInputsPos: config.showInputsPosition = d.showInputsPosition; break;
@@ -556,6 +564,7 @@ std::string OptionsScreen::description(int item) const {
     case kBGM: return "How loud the stage music is (Demo 2.1: \"Change volume of BGM\"). The music playing now follows it.";
     case kSE: return "How loud jumps, coins and menu sounds are (Demo 2.1: \"Change volume of Sound-effect\").";
     case kShowInputs: return "Shows the buttons you are pressing on a little pad while you play, in a stage and in the editor's test play (Demo 2.1 \"Show inputs\").";
+    case kButtonHints: return "Shows your buttons for power-ups, active ability cards or all controls during play.";
     case kShowInputsType: return "The pad picture Show inputs uses: NES, SNES, or a SNES pad twice as big (Demo 2.1 \"Show inputs type\").";
     case kShowInputsPos: return "Where the Show inputs pad goes: under or over your player, or at the bottom of the screen (Demo 2.1 \"Show inputs position\").";
     case kSpinJumpKey: return "How to spin-jump: the Spin button, holding Up as you jump, or both (Demo 2.1 \"Key for Spin-Jump\"). Needs a stage with the Spin Jump ability.";
@@ -773,6 +782,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kMenuFont: config.menuFont = std::clamp(next, 0, 2); break;
         case kDialogue: config.pressToTalk = next == 0; break;
         case kPauseMusic: config.pauseMusic = std::clamp(next, 0, 2); break;
+        case kButtonHints: config.buttonHints = std::clamp(next, 0, 3); break;
         case kShowInputsType: config.showInputsType = std::clamp(next, 0, 2); break;
         case kShowInputsPos: config.showInputsPosition = std::clamp(next, 0, 4); break;
         case kSpinJumpKey: config.spinJumpKeyType = std::clamp(next, 0, 2); break;

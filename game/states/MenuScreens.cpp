@@ -721,10 +721,13 @@ PauseMenu::Action PauseMenu::update(const UiInput& input) {
 namespace {
 constexpr int kRows = 6;
 constexpr int kPages = (ability::kCount + kRows - 1) / kRows;
-const char* guideTip(const ability::Info& a) {
+const char* guideTip(const ability::Info& a, const GameConfig* controls) {
     switch (a.bit) {
     case ability::CarryObject: return "Hold Run to carry a shell.";
-    case ability::SpinJump: return "Press Up + Jump to spin.";
+    case ability::SpinJump:
+        if (controls && controls->spinJumpKeyType == 1) return "Press Up + Jump to spin.";
+        if (controls && controls->spinJumpKeyType == 2) return "Press Spin or Up + Jump.";
+        return "Press Spin on the ground.";
     case ability::AutoAccel: return "Run without holding Run.";
     case ability::AutoWalk: return "Move forward automatically.";
     case ability::HighJumpOutOfWater: return "Jump higher at the water surface.";
@@ -733,7 +736,10 @@ const char* guideTip(const ability::Info& a) {
     case ability::GetItemByShell: return "Kick a shell to collect items.";
     case ability::NoJump: return "The Jump button is disabled.";
     case ability::GroundPound: return "Press Down in midair to slam.";
-    case ability::AirSpin: return "Press Jump in midair to spin.";
+    case ability::AirSpin:
+        if (controls && controls->airSpinKeyType == 1) return "Press Jump in midair to spin.";
+        if (controls && controls->airSpinKeyType == 2) return "Press Spin or Jump in midair.";
+        return "Press Spin in midair.";
     case ability::NoAccel: return "The Run button cannot speed you up.";
     case ability::HealthPoint: return "Lose health when you get hit.";
     case ability::SuperJump: return "Hold crouch to charge a jump.";
@@ -752,7 +758,7 @@ void PauseMenu::guideStep(int step) {
     sound_ = MenuSound::Move;
 }
 
-void PauseMenu::drawGuide(SDL_Renderer* r, const UiSkin& skin, int flags, const SpriteSheet* cards) const {
+void PauseMenu::drawGuide(SDL_Renderer* r, const UiSkin& skin, int flags, const SpriteSheet* cards, const GameConfig* controls) const {
     const auto cv = kit::canvas();
     const auto& L = kit::look();
     chrome_.setFrameless(false);
@@ -777,7 +783,7 @@ void PauseMenu::drawGuide(SDL_Renderer* r, const UiSkin& skin, int flags, const 
             kit::icon(r, kit::Icon::Runner, x, y, 18, ink);
         const float tx = rc.x + 34;
         kit::text(r, a.label, tx, rc.cy() - kit::lineH(8), 8, ink, kit::Align::Left, kit::Weight::Bold);
-        kit::text(r, guideTip(a), tx, rc.cy(), 7, active ? ink : L.textDim);
+        kit::text(r, guideTip(a, controls), tx, rc.cy(), 7, active ? ink : L.textDim);
         if (active) kit::text(r, "IN USE", rc.x + rc.w - 7, rc.cy() - kit::lineH(7), 7, ink, kit::Align::Right, kit::Weight::Bold);
     }
     const float top = f.foot.cy() - 10;
@@ -795,9 +801,9 @@ void PauseMenu::drawGuide(SDL_Renderer* r, const UiSkin& skin, int flags, const 
     chrome_.finish(r, f);
 }
 
-void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin, int flags, const SpriteSheet* cards) const {
+void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin, int flags, const SpriteSheet* cards, const GameConfig* controls) const {
     const kit::Canvas cv = chrome_.start(r, skin);
-    if (guidePage_ >= 0) return drawGuide(r, skin, flags, cards);
+    if (guidePage_ >= 0) return drawGuide(r, skin, flags, cards, controls);
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
     static const kit::Icon kIcons[kItemCount] = {kit::Icon::Play, kit::Icon::Reset, kit::Icon::Skull, kit::Icon::Gear, kit::Icon::Pencil, kit::Icon::Picture, kit::Icon::Warning, kit::Icon::Runner, kit::Icon::Home};

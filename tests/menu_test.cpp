@@ -8,6 +8,7 @@
 #include <cstdio>
 #include "engine/audio/PauseMusic.h"
 #include "game/states/GameConfig.h"
+#include "game/ui/ButtonHints.h"
 #include "game/states/MenuScreens.h"
 #include "game/states/PlayModeScreens.h"
 #include "game/player/Character.h"
@@ -673,6 +674,43 @@ int main(int, char**) {
             bad.fromJson(R"({"ShowInputsType": 9, "ShowInputsPosition": -3, "SpinJumpKeyType": 7})");
             CHECK(bad.showInputsType == 2 && bad.showInputsPosition == 0 && bad.spinJumpKeyType == 2, "Controller Helper values are clamped");
             OptionsScreen h;
+            using F = powerup::Form;
+            GameConfig cfg;
+            const auto collect = [&](int flags, F f = F::None) { return hints::collect(cfg, flags, f, false, false); };
+            CHECK(!collect(ability::SpinJump, F::Fire).count, "Old profiles leave hints off");
+            cfg.buttonHints = 1;
+            CHECK(!collect(ability::SpinJump).count && collect(ability::SpinJump, F::Fire).count == 1,
+                  "Power-ups only suppresses moves without a suit");
+            cfg.keys[GameConfig::kRun] = SDLK_q;
+            CHECK(hints::keys(collect(0, F::Fire).entries[0], cfg, false, false) == "Q", "Hints use the rebound attack key");
+            cfg.buttonHints = 2;
+            cfg.spinJumpKeyType = 1;
+            const auto spin = collect(ability::SpinJump);
+            CHECK(spin.count == 1 && hints::keys(spin.entries[0], cfg, false, false) == "Up + X", "Spin combo follows settings");
+            CHECK(collect(ability::SpinJump | ability::NoJump).count == 0, "No jump suppresses spin jump");
+            CHECK(!collect(ability::AirSpin | ability::NoJump).count &&
+                  !hints::collect(cfg, ability::AirSpin, F::None, true, false).count, "No air spin while carrying or unable to jump");
+            cfg.spinJumpKeyType = 2;
+            const auto touchSpin = hints::collect(cfg, ability::SpinJump, F::None, false, false, false, false, true);
+            CHECK(touchSpin.count == 1 && hints::keys(touchSpin.entries[0], cfg, false, true) == "Up + Jump",
+                  "Touch uses the available spin combo when both methods are enabled");
+            cfg.pad[GameConfig::kRun] = {-1, PadButton::RightShoulder};
+            CHECK(hints::keys(collect(0, F::Fire).entries[0], cfg, true, false) ==
+                  padButtonLabel(PadButton::RightShoulder, PadPrompts::style), "Controller hints use the first bound slot and current pad style");
+            CHECK(std::string(hints::collect(cfg, 0, F::Fire, false, false, true).entries[0].label) == "Tongue",
+                  "A mount takes over the attack button");
+            CHECK(collect(ability::SpinJump, F::Propeller).count == 1, "Propeller replaces spin jump");
+            CHECK(collect(ability::ItemBox, F::Fire).count == 2, "Power-up and card prompts coexist");
+            cfg.buttonHints = 3;
+            CHECK(collect(0).count == 7 && collect(ability::NoJump | ability::NoAccel).count == 5, "Basic controls respect stage restrictions");
+            GameConfig restored;
+            restored.fromJson(cfg.toJson());
+            CHECK(restored.buttonHints == 3, "All controls survives save and reload");
+            restored.fromJson(R"({"ButtonHints":-1})");
+            CHECK(restored.buttonHints == 0, "Invalid button hints clamped");
+            h.config = cfg;
+            CHECK(h.tabOf(OptionsScreen::kButtonHints) == OptionsScreen::kTabControls &&
+                  h.valueText(OptionsScreen::kButtonHints) == "All controls", "Button hints listed in Controls");
             CHECK(h.tabOf(OptionsScreen::kShowInputs) == OptionsScreen::kTabControls &&
                       std::string(h.sectionOf(OptionsScreen::kShowInputs)) == "CONTROLLER HELPER",
                   "Show inputs is a real row in Controls > Controller Helper");

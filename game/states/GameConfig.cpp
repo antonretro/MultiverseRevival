@@ -123,6 +123,7 @@ std::string GameConfig::toJson() const {
     j["ScreenShakeStrength"] = screenShakeStrength;
     j["ShowInputs"] = showInputs;
     j["ShowInputsType"] = showInputsType;
+    j["ButtonHints"] = buttonHints;
     j["ShowInputsPosition"] = showInputsPosition;
     j["SpinJumpKeyType"] = spinJumpKeyType;
     j["AirSpinKeyType"] = airSpinKeyType;
@@ -249,6 +250,7 @@ bool GameConfig::fromJson(std::string_view text) {
     num("ScreenShakeStrength", screenShakeStrength, 0, 100);
     flag("ShowInputs", showInputs);
     num("ShowInputsType", showInputsType, 0, 2);
+    num("ButtonHints", buttonHints, 0, 3);
     num("ShowInputsPosition", showInputsPosition, 0, 4);
     num("SpinJumpKeyType", spinJumpKeyType, 0, 2);
     num("AirSpinKeyType", airSpinKeyType, 0, 2);

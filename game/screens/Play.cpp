@@ -5,6 +5,9 @@
 #include <algorithm>
 #include "engine/platform/GamePad.h"
 #include "engine/platform/TouchControls.h"
+#include "engine/ui/Kit.h"
+#include "game/screens/Display.h"
+#include "game/ui/ButtonHints.h"
 
 namespace mvr::screens {
 
@@ -91,6 +94,13 @@ void Play::update([[maybe_unused]] const UiInput& in) {
         return;
     }
     ++a.stageFrames;  // the STAGE CLEAR card's CLEAR TIME (60 ticks a second)
+    if (a.stageFrames == 1 || hintForm_ != a.viewer.playerForm() || hintMode_ != a.config.buttonHints ||
+        hintFlags_ != a.viewer.abilityFlags()) {
+        hintStart_ = a.stageFrames;
+        hintForm_ = a.viewer.playerForm();
+        hintMode_ = a.config.buttonHints;
+        hintFlags_ = a.viewer.abilityFlags();
+    }
     if (a.run == Run::Adventure) ++a.advFrames;
     if (a.run == Run::Tutorial)  // tip boxes by Mario's column, main stage only (the pipe room has none)
         a.tutTip = a.viewer.stage() == 0 ? a.tutTracker.update(a.tutScript, static_cast<int>(a.viewer.playerX()) / 16) : -1;
@@ -199,8 +209,44 @@ void Play::update([[maybe_unused]] const UiInput& in) {
     }
 }
 
+static void drawButtonHints(SDL_Renderer* r, AppContext& a, int age) {
+    if (!a.config.buttonHints || a.run == Run::Tutorial || a.viewer.goalSequenceRunning() ||
+        a.viewer.dialogueBlocking() || a.viewer.talkPrompt().on || a.viewer.dyingTicksForTests()) return;
+    const bool touch = Display(a).touchVisible();
+    const auto list = hints::collect(a.config, a.viewer.abilityFlags(), static_cast<powerup::Form>(a.viewer.playerForm()),
+                                     a.viewer.holding(), a.viewer.alwaysRunActive(), a.viewer.yoshiMounted(),
+                                     a.viewer.player().inWater(), touch);
+    if (!list.count) return;
+    const bool pad = PadPrompts::active && a.config.usePad;
+    // One small prompt at a time, clear of the HUD, reserve box and goal counters.
+    const int first = std::max(0, age) / 270 % list.count;
+    for (int n = 0; n < list.count; ++n) {
+        const auto& h = list.entries[(first + n) % list.count];
+        const std::string key = hints::keys(h, a.config, pad, touch);
+        if (key.empty()) continue;
+        kit::setPixelFont(&a.skin);
+        const auto cv = kit::begin(r);
+        const auto& L = kit::look();
+        const float size = cv.pixel ? 8.f : 7.f;
+        const float width = touch ? cv.w * .35f : cv.w - 18;
+        const float labelW = kit::textW(h.label, size, kit::Weight::Bold);
+        const auto k = kit::fit(key, size, std::max(16.f, width - labelW - 26), kit::Weight::Bold);
+        const float keyW = kit::textW(k, size, kit::Weight::Bold) + 12;
+        const float w = keyW + labelW + 14;
+        const bool abovePad = a.config.showInputs && a.config.showInputsPosition == 3;
+        kit::FRect bar{(cv.w - w) / 2, cv.h - (abovePad ? 56.f : 22.f), w, 18};
+        kit::roundFill(r, bar, 9, kit::argb(0x101217, 230));
+        kit::roundFill(r, {bar.x + 2, bar.y + 2, keyW, 14}, 7, L.accent);
+        kit::textMid(r, k, bar.x + 8, bar.y, bar.h, size, L.accentText, kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r, h.label, bar.x + keyW + 7, bar.y, bar.h, size, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Bold);
+        kit::end(r);
+        break;
+    }
+}
+
 void Play::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud();  // 3DS: on the bottom screen
+    drawButtonHints(r, a, a.stageFrames - hintStart_);
     if (const mvr::LevelViewer::TalkPrompt tp = a.viewer.talkPrompt(); tp.on) {  // Press to talk: "Talk" + the button
 #if defined(__ANDROID__)
         const std::string key = mvr::PadPrompts::active ? std::string("Up") : std::string("Tap");

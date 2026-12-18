@@ -446,6 +446,8 @@ public:
     bool touch(const TouchEdge& t) override;
     void update(const UiInput& in) override;
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
+private:
+    int hintStart_ = 0, hintForm_ = -1, hintMode_ = -1, hintFlags_ = -1;
 };
 
 // The level editor (game/editor/Editor.h): first-time tips, the pad cursor, play-test In game, exit to the title / LEVELS.
