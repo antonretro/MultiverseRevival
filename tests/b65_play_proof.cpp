@@ -92,6 +92,7 @@ int main(int argc, char** argv) {
     gR = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     gWorld = SDL_CreateTexture(gR, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+    {  // Destroy viewer textures before their renderer.
     LevelViewer v(gR, dirs);
     const std::string only = std::getenv("B65_ONLY") ? std::getenv("B65_ONLY") : "";
     auto want = [&](const char* s) { return only.empty() || only.find(s) != std::string::npos; };
@@ -316,7 +317,7 @@ int main(int argc, char** argv) {
                 }
             }
         s.save("toad_pick");
-        // No real yellow art: Yellow Toad is not offered, the pick plays as the Blue Toad. Wonder: Mario, Luigi, Blue Toad only.
+        // NSMB DS packs vary. Wonder always restricts the roster to Mario, Luigi and Blue Toad.
         Strip y;
         for (const char* style : {"NSMB DS", "Wonder"}) {
             blank(v, style, "toad");
@@ -326,9 +327,11 @@ int main(int argc, char** argv) {
             y.add(v);
             std::printf("yellow %s: allowed %d, plays %s picture %s\n", style, v.styleRules().characterAllowed("YellowToad") ? 1 : 0,
                         v.character().c_str(), v.lastPlayerPicture().image.c_str());
-            CHECK(!v.styleRules().characterAllowed("YellowToad") && v.character() == "Toad" &&
-                      v.lastPlayerPicture().image.find("Yellow") == std::string::npos,
-                  "%s: no Yellow Toad; the pick plays as the Blue Toad", style);
+            const bool yellow = std::string(style) != "Wonder" && LevelViewer::realYellowToadArt(v.styleSpriteDirs());
+            CHECK(v.styleRules().characterAllowed("YellowToad") == yellow &&
+                      v.character() == (yellow ? "YellowToad" : "Toad") &&
+                      v.lastPlayerPicture().image.rfind(yellow ? "YellowToad" : "Toad", 0) == 0,
+                  "%s: roster, selected character and sprite agree with the installed sheets", style);
         }
         y.save("toad_noyellow");
         // Borrowed heroes (kHeroBorrow): SMBLL wears the SMB1 Luigi / Toads, NSMBW the NSMBWii Toads (never the SMB 8-bit one).
@@ -702,8 +705,11 @@ int main(int argc, char** argv) {
         CHECK(apex[1] > apex[0], "weird: the Weird jump goes higher than a plain big jump");
     }
 
+    }
+    SDL_DestroyTexture(gWorld);
     SDL_DestroyRenderer(gR);
     SDL_DestroyWindow(win);
+    IMG_Quit();
     SDL_Quit();
     std::printf("%d failure(s)\n", gFail);
     return gFail ? 1 : 0;

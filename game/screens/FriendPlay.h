@@ -2,6 +2,7 @@
 
 #include "game/screens/AppContext.h"
 #include "game/net/LocalCoop.h"
+#include "game/net/Rematch.h"
 #include "game/net/FriendRoom.h"
 #include "game/net/CharacterPicker.h"
 #include "game/profile/Profile.h"
@@ -24,7 +25,13 @@ class FriendPlay {
     Page page = Modes;
     int choice = 0, action = 0, click = -1, countdown = 0;
     size_t course = 0;
-    bool lanHost=false;
+    // The discovery prototype is opt-in for development builds only.
+#ifdef MVR_EXPERIMENTAL_LAN
+    static constexpr bool offerLan = true;
+#else
+    static constexpr bool offerLan = false;
+#endif
+    bool lanHost=false, retryRoom=false;
     std::array<kit::FRect, 4> hits{};
     std::string message;
     SDL_Texture *art = nullptr;
@@ -39,6 +46,7 @@ class FriendPlay {
     FriendRoom::View info;
     int partySize=2;
     bool stageReady=false;
+    Rematch rematch;
     int stall=0;
     unsigned played=0;
     static std::string server(const AppContext& a) {
@@ -54,6 +62,8 @@ class FriendPlay {
         return sha.hex();
     }
     void leave(std::string reason={}) {
+        retryRoom = !reason.empty() && room != nullptr;
+        rematch = {};
         room.reset();
         info={};
         stageReady=false;
@@ -175,7 +185,37 @@ class FriendPlay {
         }
         const auto result=team.advance(*lanes[0],input,bubbles);
         ++played;
-        if(result!=LocalCoop::Playing) leave(result==LocalCoop::Win?"Team cleared!":"Team out. Start a new room to retry.");
+        if(result!=LocalCoop::Playing) {
+            set(Result);
+            rematch = {};
+            message = result==LocalCoop::Win ? "Team cleared!" : "Team out";
+        }
+    }
+    void voteTick(AppContext& a, const UiInput& in, int pressed) {
+        if (!info.watching && (in.left || in.right || in.up || in.down)) action ^= 1;
+        if (pressed >= 0) action = pressed;
+        if (in.confirm || pressed >= 0) {
+            if (info.watching || action == 1) { leave(); return; }
+            rematch.submitted = true;
+        }
+        FriendRoom::Frame frame{};
+        if (!room->step(rematch.input(info.watching),frame,team.check(*lanes[0]))) {
+            const auto error = room->view().error;
+            if (!error.empty()) leave(error);
+            return;
+        }
+        switch (rematch.advance(frame,info.size)) {
+        case Rematch::Waiting: break;
+        case Rematch::Expired: leave("Vote expired. Host or join another room."); break;
+        case Rematch::Restart:
+            if (digest(a) != info.digest) { leave("Stage changed. Create a new room."); return; }
+            start(a);
+            if (!lanes[0]) { leave(message.empty() ? "Cannot reload this stage." : message); return; }
+            team.choose(info.characters);
+            played = 0;
+            rematch = {};
+            break;
+        }
     }
 
     struct Practice {
@@ -367,6 +407,7 @@ public:
             }
             if(in.cancel || (page==Lobby && pressed>=0)) { leave(); return true; }
             if(page==Lobby) { updateRoom(a); return true; }
+            if(page==Result) { voteTick(a,in,pressed); return true; }
         }
         if (in.cancel) {
             if (page == Modes) return false;
@@ -385,7 +426,9 @@ public:
         }
         if (page == Setup) controllers();
         int& selected = page == Modes ? choice : action;
-        const int count = page == Notice ? 1 : page == Size ? 4 : page == Modes || page == Invite ? 3 : 2;
+        const int count = page == Notice ? (retryRoom ? 2 : 1) :
+                          page == Size ? (offerLan ? 4 : 3) :
+                          page == Invite ? (offerLan ? 3 : 1) : page == Modes ? 3 : 2;
         if (in.left || in.up) selected = (selected + count - 1) % count;
         if (in.right || in.down) selected = (selected + 1) % count;
         if (pressed >= 0) selected = pressed;
@@ -398,15 +441,18 @@ public:
             if (choice<2) browse(a);
             else set(Invite);
         } else if(page==Invite) {
-            if(!action) invite(a);
+            if(!offerLan || !action) invite(a);
             else {
                 room=std::make_unique<FriendRoom>();
                 room->findLan(action==2,!a.args.padScript.empty());
                 set(Lobby);
             }
         }
-        else if(page==Notice) set(Modes);
-        else if(page==Size && action==3) { lanHost=!lanHost; action=partySize-2; }
+        else if(page==Notice) {
+            if (retryRoom && !action) set(choice == 1 ? Size : Invite);
+            else set(Modes);
+        }
+        else if(offerLan && page==Size && action==3) { lanHost=!lanHost; action=partySize-2; }
         else if(page==Size) { partySize=action+2; hostRoom(a); }
         else if (page == Setup) { together = action == 0; start(a); if(lanes[0]) characterMenu(); }
         else if (action == 1) browse(a);
@@ -478,9 +524,19 @@ public:
                       x,y+h/2+14,page==Countdown ? 11 : 6,argb(0xffffff),cv.w-20);
             } else {
                 panel(r,{x-94,y-32,188,64});
+                if (room && page==Result) {
+                    label(message,x,y-20,9,l.text,170);
+                    const auto status = rematch.drain ? std::string("Restarting...") :
+                        std::to_string(rematch.votes)+" / "+std::to_string(info.size)+" voted to retry   "+std::to_string(60-rematch.ticks/60)+"s";
+                    label(status,x,y-6,6,l.textDim,170);
+                    if (!info.watching)
+                        pill(0,{x-85,y+6,81,18},rematch.submitted ? "Voted" : "Retry",Icon::Play);
+                    pill(1,{x+(info.watching?-40.f:4.f),y+6,81,18},"Leave",Icon::Back);
+                } else {
                 label(page==Paused?"Paused":message,x,y-12,10,l.text,170);
                 pill(0,{x-85,y+4,81,18},page==Paused?"Resume":together?"Retry":"Rematch",Icon::Play);
                 pill(1,{x+4,y+4,81,18},"Change stage",Icon::Flag);
+                }
             }
             backButton(r,{},true);
             end(r);
@@ -494,7 +550,7 @@ public:
               x,top+15,10,l.text,w-20);
         if (page==Modes) {
             const char* titles[]={"Local play","Host a room","Join a friend"};
-            const char* detail[]={"Choose a level for co-op or a split-screen race","Host a private stage for 2 to 4 players","Use a room code, join on LAN or watch"};
+            const char* detail[]={"Choose a level for co-op or a split-screen race","Host a private stage for 2 to 4 players",offerLan ? "Use a room code, join on LAN or watch" : "Enter the room code from your friend"};
             const float cw=(w-36)/3, ch=hh-64, side=std::min(cw-6,ch-22);
             for(int i=0;i<3;++i) {
                 const bool focus=i==choice;
@@ -564,7 +620,7 @@ public:
                 const std::string title=std::to_string(i+2)+" players";
                 pill(i,{x+(i-1.5f)*part+3,top+hh*.52f,part-6,24},title.c_str(),Icon::Friends);
             }
-            pill(3,{x-78,bottom-40,156,18},lanHost?"Network: LAN":"Network: Online",Icon::Door);
+            if (offerLan) pill(3,{x-78,bottom-40,156,18},lanHost?"Network: LAN":"Network: Online",Icon::Door);
             label(lanHost?"Trusted LAN only. Anyone nearby can play or watch.":"Options > Server   /   "+serverHost(server(a)),x,bottom-12,5.8f,l.text,w-18);
         } else if(page==Lobby) {
             label(info.status,x,top+hh*.25f,6.5f,l.text,w-22);
@@ -580,13 +636,20 @@ public:
             image(art,&src,{x-23,top+27,46,46});
             label(action==2?"Watch before the last player joins.":action?"Find a host on your local network.":"Use the same server as your host.",x,top+hh*.49f,6.6f,l.text,w-18);
             label(action?"Trusted LAN only. No account or server needed.":"Options > Server   /   "+serverHost(server(a)),x,top+hh*.60f,6,l.text,w-18);
-            label("Direct connections share network addresses.",x,top+hh*.70f,5.6f,l.textDim,w-18);
-            const float part=(w-20)/3;
-            const char* titles[]={"Room code","Join LAN","Watch LAN"};
-            for(int i=0;i<3;++i) pill(i,{x+(i-1.5f)*part+2,bottom-34,part-4,20},titles[i],Icon::Door);
+            label(action ? "LAN concept: grayskidevlab" : "Direct connections share network addresses.",x,top+hh*.70f,5.6f,l.textDim,w-18);
+            if (!offerLan) {
+                pill(0,{x-64,bottom-34,128,20},"Enter room code",Icon::Door);
+            } else {
+                const float part=(w-20)/3;
+                const char* titles[]={"Room code","Join LAN","Watch LAN"};
+                for(int i=0;i<3;++i) pill(i,{x+(i-1.5f)*part+2,bottom-34,part-4,20},titles[i],Icon::Door);
+            }
         } else {
             label(message,x,y,7,l.text,w-22);
-            pill(0,{x-54,bottom-32,108,19},"Back to modes",Icon::Back);
+            if (retryRoom) {
+                pill(0,{x-112,bottom-32,108,19},choice==1?"Host again":offerLan?"Join or watch":"Join again",Icon::Door);
+                pill(1,{x+4,bottom-32,108,19},"Back to modes",Icon::Back);
+            } else pill(0,{x-54,bottom-32,108,19},"Back to modes",Icon::Back);
         }
         backButton(r,{},true);
         end(r);

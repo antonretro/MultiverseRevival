@@ -158,7 +158,8 @@ std::string GameConfig::toJson() const {
     j["TextOutline"] = textOutline == 1 ? "On" : "Off";
     j["UiAccent"] = uiAccent;
     j["UiTheme"] = uiTheme;
-    j["MenuLook"] = classicMenus ? "Classic" : "Modern";
+    j["MenuLook"] = "Modern";  // Older clients must not enable legacy submenus.
+    j["ClassicHome"] = classicMenus;
     j["Logo"] = logo;
     j["MenuFont"] = menuFont == 1 ? "HD" : menuFont == 2 ? "Pixel" : "Auto";
     j["MenuAnimations"] = menuAnimations;
@@ -294,8 +295,8 @@ bool GameConfig::fromJson(std::string_view text) {
     }
     num("UiAccent", uiAccent, 0, 5);
     num("UiTheme", uiTheme, 0, 9);
-    // GH-55: "MenuLook" is no longer read: the Options row is gone and game menus are always Modern, so a saved "Classic"
-    // must not keep the old orange-box menus with no way back. (Still written, as "Modern", for older builds.)
+    // Ignore legacy MenuLook values from before the row was removed (#55).
+    flag("ClassicHome", classicMenus);
     if (auto it = j.find("Logo"); it != j.end() && it->is_string()) logo = titlelogo::normalise(it->get<std::string>());
     if (auto it = j.find("MenuFont"); it != j.end() && it->is_string()) {
         const std::string s = it->get<std::string>();

@@ -248,14 +248,16 @@ def load_answers(path: Path) -> dict:
     # Defensive fallbacks: the labeler's guided answers are the source of
     # truth, but a missing key should not stop the whole build.
     defaults = {
-        "brick": "spr_SMB_qblock_Strip6.png",
-        "question": "spr_SMB_block_Strip4.png",
+        "brick": "spr_SMB_block_Strip4.png",
+        "question": "spr_SMB_qblock_Strip6.png",
         "used": "spr_SMB_empty_block_Strip5.png",
         "pipe": "spr_SMB_pipes_Strip4.png",
         "ground": "spr_SMB_ground_Strip95.png",
     }
     for key, value in defaults.items():
         answers.setdefault(key, value)
+    if (answers["brick"], answers["question"]) == (defaults["question"], defaults["brick"]):
+        answers.update(brick=defaults["brick"], question=defaults["question"])
     return answers
 
 

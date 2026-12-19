@@ -416,7 +416,7 @@ std::vector<Editor::DockHit> Editor::panelHits(dock::Panel p, UiRect rc) const {
         }
         case dock::Panel::History: {
             y -= scroll;
-            label("HISTORY - CLICK TO GO BACK");
+            label("CLICK TO GO BACK");
             const int n = static_cast<int>(undo_.size());
             for (int i = n - 1; i >= 0; --i) {
                 add({x0, y, x1 - x0, kListRow}, "hist:" + std::to_string(i));
@@ -539,6 +539,7 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
 void Editor::setShellPreset(int preset) {
     if (preset == 2) { setClassicLayout(true); return; }
     focusSaved_ = json();  // a preset replaces any focus-mode layout
+    pdrag_ = {};
     splitDragId_ = 0;
     if (classic_) setClassicLayout(false);
     shellPreset_ = std::clamp(preset, 0, 1);
@@ -747,7 +748,9 @@ void Editor::openPopover(const ObjRef& ref, int tx, int ty) {
 }
 
 void Editor::addFx(int kind, int wx, int wy, int w, int h) {
-    if (edFx_.size() > 64) edFx_.erase(edFx_.begin());
+    if (reduceMotion_) return;
+    if (kind == 2) std::erase_if(edFx_, [](const EdFx& f) { return f.kind == 2; });
+    if (edFx_.size() >= 64) edFx_.erase(edFx_.begin());
     edFx_.push_back({kind, wx, wy, w, h, 0});
 }
 
@@ -1487,7 +1490,7 @@ void Editor::drawPanelBody(dock::Panel p, UiRect rc) {
         const bool hover = h.rc.contains(mouseX_, mouseY_);
         const std::string& c = h.cmd;
         if (c.rfind("label:", 0) == 0) {
-            kit::textMid(r_, c.substr(6), static_cast<float>(h.rc.x), h.rc.y, h.rc.h, kTiny, K().textDim, kit::Align::Left, kit::Weight::Bold);
+            kit::textMid(r_, kit::fit(c.substr(6), kTiny, h.rc.w, kit::Weight::Bold), static_cast<float>(h.rc.x), h.rc.y, h.rc.h, kTiny, K().textDim, kit::Align::Left, kit::Weight::Bold);
             continue;
         }
         if (c == "search") {
@@ -1559,12 +1562,12 @@ void Editor::drawPanelBody(dock::Panel p, UiRect rc) {
                                       : (i < undoNames_.size() ? undoNames_[i] : "Edit");
             if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
             kit::circle(r_, h.rc.x + 4.0f, h.rc.y + h.rc.h / 2.0f, 1.5f, isRedo ? K().iconOff : K().accent);
-            kit::textMid(r_, what, h.rc.x + 9.0f, h.rc.y, h.rc.h, kSmall, isRedo ? K().textDim : K().text);
+            kit::textMid(r_, kit::fit(what, kSmall, std::max(0, h.rc.w - 10)), h.rc.x + 9.0f, h.rc.y, h.rc.h, kSmall, isRedo ? K().textDim : K().text);
             continue;
         }
     }
     if (p == dock::Panel::History && undo_.empty() && redo_.empty())
-        kit::textMid(r_, "Nothing yet: every change shows here", rc.x + rc.w / 2.0f, rc.y + 18.0f, 12, kSmall, K().textDim, kit::Align::Center);
+        kit::textMid(r_, kit::fit("No changes yet", kSmall, std::max(0, rc.w - 4)), rc.x + rc.w / 2.0f, rc.y + 18.0f, 12, kSmall, K().textDim, kit::Align::Center);
 }
 
 void Editor::drawMinimap(UiRect rc) {
@@ -1730,10 +1733,9 @@ void Editor::drawCanvasChrome() {
 // World pass (after the level): place pops, delete puffs, undo flashes. Coordinates are world pixels in the view.
 void Editor::drawEdFx() {
     const int cx = static_cast<int>(std::floor(camX_)), cy = static_cast<int>(std::floor(camY_));
-    const float dt = 1.0f / 60;
+    if (reduceMotion_ || edFx_.empty()) return;
     SDL_SetRenderDrawBlendMode(r_, SDL_BLENDMODE_BLEND);
-    for (EdFx& f : edFx_) {
-        f.t += dt;
+    for (const EdFx& f : edFx_) {
         const float x = static_cast<float>(f.wx - cx), y = static_cast<float>(f.wy - cy);
         if (f.kind == 0) {  // place: a white square springs 0 -> 1.15 -> 1 and fades, 4 dust pixels fly out
             const float t = std::min(1.0f, f.t / 0.22f);
@@ -1763,7 +1765,6 @@ void Editor::drawEdFx() {
             SDL_RenderFillRectF(r_, &r);
         }
     }
-    edFx_.erase(std::remove_if(edFx_.begin(), edFx_.end(), [](const EdFx& f) { return f.t > 0.4f; }), edFx_.end());
 }
 
 UiRect Editor::popoverRect() const {
@@ -1928,6 +1929,24 @@ bool Editor::handlePanelClick(const DockHit& h, int button, int x, int y) {
 bool Editor::handleShellEvent(const SDL_Event& e) {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
     shellRelayout();
+    const bool lostFocus = e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST;
+    const bool escape = e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE;
+    const bool release = e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT;
+    const bool outside = release && (e.button.x < 0 || e.button.y < 0 || e.button.x >= uiW() || e.button.y >= uiH());
+    if ((lostFocus || escape || outside) && (pdrag_.down || splitDragId_ || propSplitDrag_)) {
+        if (pdrag_.lifted && pdrag_.moveWindow) {
+            dock_->moveFloating(pdrag_.group, pdrag_.x0 - pdrag_.offX, pdrag_.y0 - pdrag_.offY, false);
+            dockDirty_ = true;
+        }
+        if (splitDragId_) {
+            if (auto* split = dock_->splitById(splitDragId_)) split->size = splitOriginalSize_;
+            dockDirty_ = true;
+        }
+        pdrag_ = {};
+        splitDragId_ = 0;
+        propSplitDrag_ = false;
+        return true;
+    }
     if (ask_.open) return handleHomeAsk(e);
     if (botOpen_) return handleBotEvent(e);
     if (invOpen_) return handleInventoryEvent(e);
@@ -1963,9 +1982,11 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
     }
 
     // ---- drags in progress ----
-    if (e.type == SDL_MOUSEMOTION) {
-        mouseX_ = e.motion.x;
-        mouseY_ = e.motion.y;
+    // The button-up position can differ from the last motion (especially on touch).
+    // Recompute the target there before committing a tab, window or splitter.
+    if (e.type == SDL_MOUSEMOTION || (release && (pdrag_.down || splitDragId_))) {
+        mouseX_ = release ? e.button.x : e.motion.x;
+        mouseY_ = release ? e.button.y : e.motion.y;
         if (pdrag_.down) {
             // GH-20 (docking felt glitchy): a click that wobbles a few pixels is still a click, a floating window moves
             // with the pointer instead of a ghost, and letting go over the panel's own docked group changes nothing.
@@ -1975,22 +1996,28 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
                     dock_->moveFloating(pdrag_.group, mouseX_ - pdrag_.offX, mouseY_ - pdrag_.offY);
                     dockDirty_ = true;
                 }
-                pdrag_.target = dock_->dropAt(mouseX_, mouseY_, pdrag_.panel, pdrag_.moveWindow ? pdrag_.group : 0);
+                pdrag_.target = mouseX_ >= 0 && mouseY_ >= 0 && mouseX_ < uiW() && mouseY_ < uiH()
+                    ? dock_->dropAt(mouseX_, mouseY_, pdrag_.panel, pdrag_.moveWindow ? pdrag_.group : 0)
+                    : dock::DropTarget{};
                 if (!pdrag_.moveWindow && pdrag_.target.kind == dock::DropTarget::Float)
                     if (const dock::Node* g = dock_->groupById(pdrag_.group); g && !dock_->isFloating(g) && g->rc.contains(mouseX_, mouseY_))
                         pdrag_.target = {};  // still over where it came from: no change
             }
-            return true;
-        }
-        if (splitDragId_) {
+            if (!release) return true;
+        } else if (splitDragId_) {
             if (dock::Node* n = dock_->splitById(splitDragId_)) {
-                dock_->dragSplitter(n, n->column ? mouseY_ : mouseX_);
+                const int pos = n->column ? mouseY_ : mouseX_;
+                if (pos == splitStart_) n->size = splitOriginalSize_;
+                else dock_->dragSplitter(n, pos - splitOffset_);
                 dockDirty_ = true;
             } else {
                 splitDragId_ = 0;  // the layout changed under the drag
             }
+            if (release) { splitDragId_ = 0; saveUiPrefs(); }
             return true;
         }
+    }
+    if (e.type == SDL_MOUSEMOTION) {
         if (slotDrag_ >= 0 || dragType_) return slotDrag_ >= 0 || !paletteDrag_;
         if (menuOpen_ >= 0 && mouseY_ < kTitleH)
             for (int m = 0; m < 6; ++m)
@@ -2062,7 +2089,6 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
             }
             return true;
         }
-        if (splitDragId_) { splitDragId_ = 0; saveUiPrefs(); return true; }
         if (minimapDrag_) { minimapDrag_ = false; return true; }
         if (levelDrag_) {
             const char* key = levelDrag_ == 1 ? "MaxPage" : "MaxVerticalPage";
@@ -2294,7 +2320,12 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
     for (const dock::Splitter& s : dock_->splitters())
         if (U(s.rc).contains(x, y)) {
             if (e.button.clicks >= 2) { dock_->resetSplitter(s.split); dockDirty_ = true; }
-            else splitDragId_ = s.split->id;
+            else {
+                splitDragId_ = s.split->id;
+                splitOriginalSize_ = s.split->size;
+                splitStart_ = s.split->column ? y : x;
+                splitOffset_ = splitStart_ - (s.split->column ? s.split->a->rc.b() : s.split->a->rc.r());
+            }
             return true;
         }
     // group headers (floating ones on top: test them last-first)

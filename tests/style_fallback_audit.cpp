@@ -199,6 +199,13 @@ int main(int argc, char** argv) {
         }
         cpp << "    };\n    return m;\n}\n\n}  // namespace mvr\n";
     }
+    // _Exit skips stream destructors, which used to leave short reports empty.
+    out.close();
+    if (!out) {
+        std::fprintf(stderr, "Could not write the style fallback report.\n");
+        std::fflush(stderr);
+        std::_Exit(2);
+    }
     std::printf("total %zu fallbacks, %d still shown\n", total, stillDrawn);
     std::fflush(stdout);
     std::_Exit(stillDrawn ? 1 : 0);

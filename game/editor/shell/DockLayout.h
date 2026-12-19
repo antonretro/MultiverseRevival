@@ -107,7 +107,7 @@ public:
     bool toggleFloat(Panel p);                  // header double-click: float <-> dock right
     bool activate(Panel p);
     bool setCollapsed(uint32_t group, bool on);
-    void moveFloating(uint32_t group, int x, int y);  // snaps to the window edges within 4 units
+    void moveFloating(uint32_t group, int x, int y, bool snap = true);  // restore a cancelled drag without snapping
     void dragSplitter(Node* split, int pos);    // pos: the splitter's new x (rows) or y (columns), window units
     void resetSplitter(Node* split);            // double-click: back to the default size
     void raise(uint32_t group);                 // floating: bring to front

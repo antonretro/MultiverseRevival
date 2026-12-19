@@ -463,24 +463,30 @@ void LevelViewer::setupLevel() {
         if (first) it->second = StyleCatalog::styleFolders(roots, key);
         return it->second;
     };
-    ThemeSettings settings = catalog_.settings(style);
+    // Only the active preview can reuse its prepared settings. Include the
+    // gameplay source because merged styles can share art but differ in rules.
+    const std::string playStyle = catalog_.playStyle(savedStyleName(), level_.gameTheme, level_.theme);
+    const std::string styleKey = style + "|" + playStyle + "|" + std::to_string(vfs::addonCount());
+    const bool reuseStyle = preview_ && textures_ && previewStyleKey_ == styleKey;
+    previewStyleKey_.clear();  // a failed setup must never validate the next preview
+    auto& settings = themeSettings_;
+    if (!reuseStyle) settings = catalog_.settings(style);
     laps.lap("styleSettings");
     // Gameplay follows the level's SAVED GameTheme (b6-styledupe: a level plays exactly as before the style merge): a level
     // saved as a pack ("SMB3 DEMO2", "SMM") drawn by its official entry keeps the pack's physics, power-ups, unsupported
     // types ...; art keys (sprite formats, colours, theme list) stay the drawing folder's.
-    const std::string playStyle = catalog_.playStyle(savedStyleName(), level_.gameTheme, level_.theme);
-    if (playStyle != style) settings.takeGameplay(catalog_.settings(playStyle));
+    if (!reuseStyle && playStyle != style) settings.takeGameplay(catalog_.settings(playStyle));
     static const nlohmann::json kNoSettings = nlohmann::json::object();
     const nlohmann::json& tj = settings.raw().is_object() ? settings.raw() : kNoSettings;  // a style folder without ThemeSettings
     const std::string base = tsValue(tj, "BaseTheme", std::string());
-    if (settings.needsBaseDefinitions())  // no ground-decoration sets of its own: the BaseTheme's, else SMB's
+    if (!reuseStyle && settings.needsBaseDefinitions())  // no ground-decoration sets of its own: the BaseTheme's, else SMB's
         for (const std::string& b : {base, std::string("SMB")}) {
             if (b.empty() || b == style) continue;
             settings.inheritDefinitions(catalog_.settings(b));
             if (!settings.needsBaseDefinitions()) break;
         }
     laps.lap("playStyle+base");
-    themeDefs_ = settings.definitions();
+
     theme_ = settings.resolve(real.theme);
     laps.lap("resolve");
     // The colour is ARGB in a signed int: opaque colours are NEGATIVE (black 0xFF000000 = -16777216: 40 Discord archive levels with a black sky
@@ -495,7 +501,7 @@ void LevelViewer::setupLevel() {
     }
     // Styles without their own GameThemeDefinitions (ThemeVersion 1 / none) draw the 2019 way: one FarBackground<Theme>.
     theme_.legacyBackground = theme_.legacyBackground || settings.legacy();  // merged legacy themes set it per theme
-    themeSettings_ = settings;
+
     enemySpriteVersion_ = tsValue(tj, "EnemySpriteVersion", 2);
     // ThemeSetting +400, right before EnemySpriteVersion (+0x194) in Demo 2.1's settings table (_global.c:336958 [C]); the
     // editor gives both the same range and default (_global.c:27138-27156 [C]).
@@ -630,9 +636,6 @@ void LevelViewer::setupLevel() {
 
     // Editor theme pictures: when only the theme changed inside the same style, keep the style's texture cache, sprite
     // folders and sheets (the slow part: they come from disk) and redo just the themed bits.
-    const std::string styleKey = style + "|" + base;
-    const bool reuseStyle = preview_ && textures_ && previewStyleKey_ == styleKey;
-    previewStyleKey_ = preview_ ? styleKey : std::string();
     if (!reuseStyle) {
     spriteDirs_.clear();
     styleSpriteDirs_.clear();
@@ -831,7 +834,7 @@ void LevelViewer::setupLevel() {
     findSpawn();
     respawn();
     laps.lap("spawn");
-    if (preview_) return;
+    if (preview_) { previewStyleKey_ = styleKey; return; }
 
     // The window keeps the plain game name. It used to add status() ("[1/400] <level> (SMB/Athletic, 400x16 tiles)"), a debug
     // line Anthony saw at the top-left edge over the boot loading screen (the viewer opens its first level at boot 40 %);
@@ -3401,6 +3404,7 @@ bool LevelViewer::characterAvailable(const std::string& name) const {
 
 void LevelViewer::setDataDirs(std::vector<std::string> dirs) {
     if (dirs.empty() || dirs == dataDirs_) return;
+    previewStyleKey_.clear();
     dataDirs_ = std::move(dirs);  // levelRoots_ index the old list: the primary folder stays first, so old indexes keep their folder
     catalog_.setDataDirs(dataDirs_);
     if (!chosenCharacter_.empty()) loadPlayerSprites();

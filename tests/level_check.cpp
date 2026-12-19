@@ -202,8 +202,17 @@ int main(int argc, char** argv) {
         // Raw tile ids the theme's tile sheet has no picture for (ground shapes 0x79 and 0xB8..0xFE are drawn by the auto-shaper)
         {
             std::map<int, int> cnt;
-            for (uint16_t t : v.level().tiles) if (t && t != 0x79 && !(t >= 0xB8 && t <= 0xFE) && !v.tileHasArt(t)) ++cnt[t];
-            for (const auto& [t, n] : cnt) res["tilesNoArt"][std::to_string(t)] = n;
+            for (uint16_t t : v.level().tiles) if (t && t != 0x79 && !(t >= 0xB8 && t <= 0xFE)) ++cnt[t];
+            for (const auto& [t, n] : cnt) {
+                if (v.tileHasArt(t)) continue;
+                // The HD Marimba can be drawn from a Music block, even when
+                // the atlas has no cell 256. Exercise the actual palette renderer.
+                if (t == 256 && v.drawTile(t, 0, 0)) {
+                    res["derivedOrFallbackTiles"][std::to_string(t)] = n;
+                    continue;
+                }
+                res["tilesNoArt"][std::to_string(t)] = n;
+            }
         }
         if (v.themeBgm().empty()) res["missingArt"].push_back("music: no BGM name for " + tr.style + "/" + tr.theme);
         else if (Audio::get().bgmPath(v.themeBgm()).empty()) res["missingArt"].push_back("music: \"" + v.themeBgm() + "\" (" + tr.style + "/" + tr.theme + ")");

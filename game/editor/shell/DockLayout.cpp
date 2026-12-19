@@ -322,13 +322,15 @@ bool Layout::setCollapsed(uint32_t group, bool on) {
     return true;
 }
 
-void Layout::moveFloating(uint32_t group, int x, int y) {
+void Layout::moveFloating(uint32_t group, int x, int y, bool snap) {
     for (Floating& f : floating_) {
         if (f.group->id != group) continue;
-        if (std::abs(x - area_.x) < kSnap) x = area_.x;
-        if (std::abs(x + f.rc.w - area_.r()) < kSnap) x = area_.r() - f.rc.w;
-        if (std::abs(y - area_.y) < kSnap) y = area_.y;
-        if (std::abs(y + f.rc.h - area_.b()) < kSnap) y = area_.b() - f.rc.h;
+        if (snap) {
+            if (std::abs(x - area_.x) < kSnap) x = area_.x;
+            if (std::abs(x + f.rc.w - area_.r()) < kSnap) x = area_.r() - f.rc.w;
+            if (std::abs(y - area_.y) < kSnap) y = area_.y;
+            if (std::abs(y + f.rc.h - area_.b()) < kSnap) y = area_.b() - f.rc.h;
+        }
         f.rc.x = std::clamp(x, area_.x, std::max(area_.x, area_.r() - f.rc.w));
         f.rc.y = std::clamp(y, area_.y, std::max(area_.y, area_.b() - f.rc.h));
         f.group->rc = f.group->collapsed ? Rect{f.rc.x, f.rc.y, f.rc.w, kHeader} : f.rc;

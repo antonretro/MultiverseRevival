@@ -12,6 +12,7 @@
 #include <vector>
 #include <sys/stat.h>
 #include "engine/audio/Audio.h"
+#include "engine/assets/LevelFormat.h"
 #include "engine/core/GameLoop.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/TouchControls.h"
@@ -412,6 +413,24 @@ bool AppContext::pollEvents() {
     }
 #endif
     while (SDL_PollEvent(&e)) {
+#if SDL_VERSION_ATLEAST(2, 0, 5)
+        if (e.type == SDL_DROPBEGIN) { droppedLevels.clear(); continue; }
+        if (e.type == SDL_DROPFILE || e.type == SDL_DROPTEXT) {
+            const std::string file = e.drop.file ? e.drop.file : "";
+            SDL_free(e.drop.file);
+            if (e.type == SDL_DROPFILE && levelfile::isLevelPath(file)) droppedLevels.push_back(file);
+            continue;
+        }
+        if (e.type == SDL_DROPCOMPLETE) {
+            if (!droppedLevels.empty() && levelsHub && !osk.active() && !linkPanel.active() && !bugDialog.active() &&
+                (screen == ScreenId::Title || screen == ScreenId::Levels)) {
+                if (screen == ScreenId::Title) openMyLevels();
+                levelsHub->importFiles(droppedLevels);
+            }
+            droppedLevels.clear();
+            continue;
+        }
+#endif
         if (e.type == SDL_QUIT) {
             // Closing the window with unsaved editor changes asks Save / Don't save / Cancel first (a second close
             // while it asks quits; the edits are auto-saved either way).

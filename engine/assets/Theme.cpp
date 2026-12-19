@@ -236,10 +236,13 @@ int ThemeSettings::styleColor(const std::string& key) const {
 ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
     ResolvedTheme r;
     r.name = themeName.empty() ? defaultTheme_ : themeName;
-    const json themes = defs_.value("ThemeDefinition", json::array());
+    static const json empty = json::array();
+    const auto list = defs_.find("ThemeDefinition");
+    const json& themes = list == defs_.end() ? empty : *list;
+    const auto wanted = lower(r.name);
     const json* def = nullptr;
     for (const json& t : themes)
-        if (t.is_object() && lower(str(t, "Name")) == lower(r.name)) { def = &t; break; }
+        if (t.is_object() && lower(str(t, "Name")) == wanted) { def = &t; break; }
 
     const auto ml = def ? def->find("MvrLegacy") : json::const_iterator();
     const bool legacyTheme = legacy() || (def && ml != def->end() && ml->is_boolean() && ml->get<bool>());  // a non-bool MvrLegacy: off (A-86)
@@ -258,7 +261,8 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
             if (std::string bgm = str(*def, "BGM"); !bgm.empty()) r.bgm = bgm;
         }
         if (!r.bgColorName.empty())
-            r.bgColorKnown = lookupBgColor(defs_.value("BgColorDefinition", json::array()), r.bgColorName, r.bgColor);
+            if (auto colors = defs_.find("BgColorDefinition"); colors != defs_.end())
+                r.bgColorKnown = lookupBgColor(*colors, r.bgColorName, r.bgColor);
         // No (or an unknown) BgColor name: the style's ColorSky. Inferred; ColorSky's own default 0xFF708BFF is from
         // the ThemeSetting constructor (Demo @005b8fce area), confirmed.
         if (!r.bgColorKnown) r.bgColor = styleColor("ColorSky");

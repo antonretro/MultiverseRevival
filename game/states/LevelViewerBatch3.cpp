@@ -2992,7 +2992,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Vehicles (8001, 8005, 8006, 8007, 8004, 8003) & Helmets (9001, 9002).
-    const SpriteSheet* vehSheet = objectSheet("Vehicle");
+    const bool needVehicle = (inBand(ObjBand::Yoshi) && !b3_.yoshis.empty()) ||
+                             (inBand(ObjBand::High) && (!b3_.shoes.empty() || !b3_.clownCars.empty()));
+    const SpriteSheet* vehSheet = needVehicle ? objectSheet("Vehicle") : nullptr;
     SDL_Texture* vehTex = vehSheet ? themedTexture("Vehicle", vehSheet) : nullptr;
     // Yoshi: 0x3d = 61, over the enemies (59) and under Mario (67) (FUN_0050b9c0 [C]); his tongue is drawn at 70 (drawYoshiTongues).
     for (const YoshiVehicle& yv : band(b3_.yoshis, ObjBand::Yoshi)) { const auto lerpHere = lerpScope(b3_.yoshis, yv);
@@ -3075,7 +3077,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const int fi = 0x19 + static_cast<int>((tick_ / 6) % 4);
         if (sheetWithFrame("Vehicle", fi, s, t)) drawFrame(s, t, fi, cc.x(), cc.y(), cx, cy);
     }
-    const SpriteSheet* helmSheet = objectSheet("Helmet");
+    const SpriteSheet* helmSheet = inBand(ObjBand::High) && !b3_.helmets.empty() ? objectSheet("Helmet") : nullptr;
     SDL_Texture* helmTex = helmSheet ? themedTexture("Helmet", helmSheet) : nullptr;
     for (const ShellHelmet& hm : band(b3_.helmets, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.helmets, hm);
         if (hm.broken()) continue;

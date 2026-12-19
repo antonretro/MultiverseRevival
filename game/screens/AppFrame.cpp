@@ -467,7 +467,7 @@ void AppContext::render(double alpha) {
         if (thumbs->busy()) thumbs->work(*thumbViewer, 1);
         else neoThumbs->work(*thumbViewer, 1);  // the Discord list's previews for levels with no picture
     }
-    viewer.setClassicDialogue(config.classicMenus);  // Options > Menu look: Classic keeps the Beta 4 pixel message box
+    viewer.setClassicDialogue(args.classicMenus);  // --classic-menus preview keeps the Beta 4 pixel message box
     viewer.setPlayerName(mvr::profile::current().name);  // {UserName} in level text
     viewer.setPressToTalk(config.pressToTalk);           // Options > Game > Dialogue
     mvr::screenLayout().bottomBarUnits = viewer.hudBottomBarUnits();  // SMB3 bottom bar: the view ends above it (bug #114)

@@ -72,12 +72,14 @@ void Title::update(const UiInput& in) {
     }
     // Beta 7 (Anthony): the menu tour, the first time the menu shows (Help > Menu tour plays it again).
     if (!a.config.menuTourDone && !a.title->pressStart() && !a.title->touring() && a.args.padScript.empty()) a.title->startTour();
-    switch (const auto act = a.title->update(in); act) {
+    const bool wasTouring = a.title->touring();
+    const auto act = a.title->update(in);
+    if (wasTouring && !a.title->touring() && !a.config.menuTourDone) {
+        a.config.menuTourDone = true;
+        if (!a.config.save(a.configPath)) SDL_Log("Could not save %s", a.configPath.c_str());
+    }
+    switch (act) {
         case mvr::TitleScreen::Action::TourDone:
-            if (!a.config.menuTourDone) {
-                a.config.menuTourDone = true;
-                if (!a.config.save(a.configPath)) SDL_Log("Could not save %s", a.configPath.c_str());
-            }
             break;
         case mvr::TitleScreen::Action::NewGame:
             friends = std::make_shared<FriendPlay>();
@@ -165,6 +167,7 @@ void Title::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] in
         a.mailAll = mvr::mail::build(a.changes, mvr::profile::current().name);
         a.mailBuilt = true;
     }
+    a.title->setClassicHome(a.config.classicMenus || a.args.classicMenus);
     a.title->setGraphicsNotice(a.args.oursOnly);
     a.title->setUnreadMail(mvr::mail::unread(a.mailAll));
     a.title->setProfile(mvr::profile::current().name, mvr::profile::shownAvatar(mvr::profile::current().avatar, a.avatarFace),

@@ -323,4 +323,46 @@ FileResult importLevelFile(const std::string& src, const std::string& myDir) {
     return r;
 }
 
+std::string compatibleStyle(const std::string& source) {
+    if (source == "SMA4Atlantis") return "SMA4";
+    if (source == "SMB3Reborn") return "SMB3";
+    if (source == "SMB2Restored") return "SMB2";
+    if (source == "NSMBReloaded") return "NSMBR";
+    return {};
+}
+
+FileResult saveStyleCopy(const std::string& src, const std::string& myDir, const std::string& source) {
+    FileResult r;
+    try {
+        const auto target = compatibleStyle(source);
+        Level lv = loadLevel(src);
+        bool changed = false;
+        auto replace = [&](auto& area) {
+            if (target.empty() || !area.is_object() || !area.contains("GameTheme") || area.at("GameTheme") != source) return;
+            area["GameTheme"] = target;
+            area.erase("GameThemeUUID");
+            if (area.contains("Theme")) {
+                if (target == "SMA4" && area.at("Theme") == "AirShipInside") area["Theme"] = "InsideAirship";
+                if (target == "NSMBR" && area.at("Theme") == "Mountain") area["Theme"] = "Overworld";
+            }
+            changed = true;
+        };
+        replace(lv.raw);
+        if (auto subs = lv.raw.find("SubStage"); subs != lv.raw.end() && subs->is_array())
+            for (auto& area : *subs) replace(area);
+        if (!changed) {
+            r.error = "This level has no matching style to replace.";
+            return r;
+        }
+        const auto stem = sanitizeLevelName(fs::path(src).stem().string() + " (" + target + ")");
+        fs::create_directories(myDir);
+        r.path = uniqueLevelPath(myDir, stem, levelfile::kMmrExt);
+        saveLevel(lv, r.path);
+        r.ok = true;
+    } catch (const std::exception& e) {
+        r.error = std::string("Could not save a copy: ") + e.what();
+    }
+    return r;
+}
+
 }  // namespace mvr

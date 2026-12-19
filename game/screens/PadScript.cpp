@@ -115,6 +115,26 @@ bool PadScript::step(ScreenId current, const char* overlay) {
     std::istringstream in(line);
     std::string cmd;
     in >> cmd;
+#if SDL_VERSION_ATLEAST(2, 0, 5)
+    if (cmd == "drop") {
+        std::string path;
+        std::getline(in >> std::ws, path);
+        SDL_Event event{};
+        event.type = SDL_DROPBEGIN;
+        SDL_PushEvent(&event);
+        event.type = SDL_DROPFILE;
+        event.drop.file = SDL_strdup(path.c_str());
+        if (SDL_PushEvent(&event) != 1) {
+            SDL_free(event.drop.file);
+            ++failed_;
+            say("  FAIL  file drop was rejected");
+        }
+        event = {};
+        event.type = SDL_DROPCOMPLETE;
+        SDL_PushEvent(&event);
+        return false;
+    }
+#endif
     if (cmd == "text") {
         std::string value;
         std::getline(in >> std::ws,value);

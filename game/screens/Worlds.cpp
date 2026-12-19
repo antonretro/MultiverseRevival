@@ -68,8 +68,8 @@ const MenuScreenBase* Worlds::menu() {
 }
 
 void Worlds::drawUi(SDL_Renderer* r, int uw, int uh) {
-    a.worldScreen.setClassic(a.config.classicMenus);
-    if (a.config.classicMenus) {  // Options > Menu look: Classic (the Beta 4 orange boxes, in the menu area)
+    a.worldScreen.setClassic(a.args.classicMenus);
+    if (a.args.classicMenus) {  // --classic-menus preview (the Beta 4 orange boxes, in the menu area)
         a.skin.dim(r, uw, uh);
         a.menuArea([&] { a.worldScreen.drawClassic(r, a.skin); });
         return;

@@ -4,6 +4,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <miniz.h>
+#include "engine/assets/LandTiles.h"
 #include <algorithm>
 #include <map>
 #include <cstdio>
@@ -654,7 +655,9 @@ SDL_RWops* openRW(const fs::path& path) {
 
 SDL_Surface* loadSurface(const fs::path& p) {
     SDL_RWops* rw = openRW(p);
-    return rw ? IMG_Load_RW(rw, 1) : nullptr;
+    SDL_Surface* s = rw ? IMG_Load_RW(rw, 1) : nullptr;
+    if (s && s->w == 256 && s->h == 512 && landtiles::candidate(p.filename().generic_string())) landtiles::repair(s);
+    return s;
 }
 
 #ifdef __3DS__
@@ -683,6 +686,7 @@ SDL_Texture* loadTexture(SDL_Renderer* r, const fs::path& p) {
     const bool shrunk = pngOriginalSize(b, ow, oh);
     SDL_Surface* raw = IMG_Load_RW(SDL_RWFromConstMem(b.data(), static_cast<int>(b.size())), 1);
     if (!raw) return nullptr;
+    if (raw->w == 256 && raw->h == 512 && landtiles::candidate(p.filename().generic_string())) landtiles::repair(raw);
     SDL_Texture* tex = nullptr;
     if (!shrunk || raw->w <= 0) {
         tex = SDL_CreateTextureFromSurface(r, raw);
@@ -701,6 +705,13 @@ SDL_Texture* loadTexture(SDL_Renderer* r, const fs::path& p) {
 }
 #else
 SDL_Texture* loadTexture(SDL_Renderer* r, const fs::path& p) {
+    if (landtiles::candidate(p.filename().generic_string())) {
+        SDL_Surface* s = loadSurface(p);
+        if (!s) return nullptr;
+        auto* t = SDL_CreateTextureFromSurface(r, s);
+        SDL_FreeSurface(s);
+        return t;
+    }
     SDL_RWops* rw = openRW(p);
     return rw ? IMG_LoadTexture_RW(r, rw, 1) : nullptr;
 }

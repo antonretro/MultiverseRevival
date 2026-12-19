@@ -357,6 +357,7 @@ struct AppContext {
     StageRecords stageRecords;    // best time / score per stage (stage_records.json next to config.json)
     int stageFrames = 0;          // play ticks since the stage started (its CLEAR TIME); deaths keep counting  // MY LEVELS (title > Create): the player's levels as cards
     bool editorToMyLevels = false;  // leaving the editor goes back to MY LEVELS (set when it was opened from there)
+    std::vector<std::string> droppedLevels;
     void openMyLevels(const std::string& focusPath = {});
     // STAGE CLEAR (free play): records this clear (stage_records.json) and shows the card. leaveClearedStage() goes back where
     // the stage was opened from (LEVELS, MY LEVELS or the title).

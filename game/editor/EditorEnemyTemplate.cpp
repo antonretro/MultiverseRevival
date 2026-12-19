@@ -640,7 +640,14 @@ namespace {
 using enemytpl::FieldDef;
 using enemytpl::Kind;
 
-constexpr int kListX = 6, kListY = 29, kListW = 240, kRowH = 11, kVisible = 16;
+constexpr int kListX = 6, kListY = 62, kListW = 240, kRowH = 11, kVisible = 13;
+struct EnemySection { const char* section; const char* label; kit::Icon icon; };
+constexpr EnemySection kSections[] = {
+    {"Base","Base",kit::Icon::Gear}, {"Appearance","Appearance",kit::Icon::Picture},
+    {"Attack","Attack",kit::Icon::Fire}, {"Interaction","Interaction",kit::Icon::Hand},
+    {"Transformation","Transform",kit::Icon::Shuffle}, {"Sounds (ours)","Sounds",kit::Icon::Sound}
+};
+static UiRect sectionRect(int index) { return {kListX + 80*(index%3), 28 + 16*(index/3), 77, 15}; }
 constexpr int kLabelX = 12, kValueX = 108;  // a click left of kValueX on a typed row starts typing
 // GitHub #40: every setting row has visible buttons at its right end: minus, plus (not on text rows) and back to the default
 // (not on the ID row); Left / Right / Del stay as the keys for them. kRowBtnW wide each, ending at the row's right edge.
@@ -895,7 +902,7 @@ void EnemyTemplateEditor::ensureVisible() {
     for (size_t i = 0; i < rows_.size(); ++i)
         if (rows_[i].field == focus_) row = static_cast<int>(i);
     if (row > 0 && rows_[static_cast<size_t>(row) - 1].header) --row;  // show the section title above the first row
-    const int top = row, bottom = row + 1;
+    const int top = row, bottom = row + (rows_[static_cast<size_t>(row)].header ? 2 : 1);
     if (top < scroll_) scroll_ = top;
     if (bottom > scroll_ + kVisible) scroll_ = bottom - kVisible;
     scroll_ = std::clamp(scroll_, 0, std::max(0, static_cast<int>(rows_.size()) - kVisible));
@@ -999,6 +1006,15 @@ EnemyTemplateEditor::Result EnemyTemplateEditor::doButton(int id) {
 EnemyTemplateEditor::Result EnemyTemplateEditor::handleEvent(const SDL_Event& e, const json& level) {
     const auto& defs = enemytpl::fieldDefs();
     const bool shift = (SDL_GetModState() & KMOD_SHIFT) != 0, ctrl = (SDL_GetModState() & KMOD_CTRL) != 0;
+    auto jumpSection = [&](int tab) {
+        for (size_t i = 0; i < defs.size(); ++i) {
+            if (defs[i].section != kSections[tab].section) continue;
+            focus_ = static_cast<int>(i);
+            scroll_ = static_cast<int>(rows_.size());
+            ensureVisible();
+            break;
+        }
+    };
     auto step = [&](int dir, bool big) {
         if (enemytpl::stepValue(defs[static_cast<size_t>(focus_)], tpl_, dir, big, level)) changed();
         else if (defs[static_cast<size_t>(focus_)].kind == Kind::Pictures) status_ = "The level has no pictures yet";
@@ -1021,6 +1037,8 @@ EnemyTemplateEditor::Result EnemyTemplateEditor::handleEvent(const SDL_Event& e,
         case SDL_MOUSEBUTTONDOWN: {
             const int x = e.button.x, y = e.button.y;
             if (editing_) { finishEdit(true, level); return Result::None; }
+            for (int i = 0; i < 6; ++i)
+                if (sectionRect(i).contains(x,y)) { jumpSection(i); return Result::None; }
             for (const Btn& b : buttons())
                 if (b.rc.contains(x, y)) {
                     if ((b.id == 7 || b.id == 8) && !fieldIsPicture()) focusKey("PixelArtID");  // the picture buttons work from any row
@@ -1080,6 +1098,10 @@ EnemyTemplateEditor::Result EnemyTemplateEditor::handleEvent(const SDL_Event& e,
             if (k == SDLK_ESCAPE) return Result::Cancel;
             if (ctrl && k == SDLK_s) return Result::Save;
             switch (k) {
+                case SDLK_TAB:
+                    for (int i = 0; i < 6; ++i)
+                        if (defs[focus_].section == kSections[i].section) { jumpSection((i + (shift ? 5 : 1)) % 6); break; }
+                    return Result::None;
                 case SDLK_UP: focus_ = (focus_ + n - 1) % n; ensureVisible(); return Result::None;
                 case SDLK_DOWN: focus_ = (focus_ + 1) % n; ensureVisible(); return Result::None;
                 case SDLK_PAGEUP: focus_ = std::max(0, focus_ - 8); ensureVisible(); return Result::None;
@@ -1160,6 +1182,16 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     label("Custom enemy", win.r() - 8, win.y, 24, kTiny, K.textDim, kit::Align::Right, 90);
 
     // ---- field list
+    for (int i = 0; i < 6; ++i) {
+        const auto& tab = kSections[i];
+        const auto box = F(sectionRect(i));
+        const bool active = defs[focus_].section == tab.section;
+        const bool hover = box.contains(px_,py_);
+        kit::roundFill(r,box,7,active || hover ? K.hover : K.panel);
+        kit::roundFrame(r,box,7,active ? 0.9f : 0.5f,active ? K.focus : K.border);
+        kit::icon(r,tab.icon,box.x+10,box.cy(),9,active ? K.accent : K.text);
+        label(tab.label,box.x+18,box.y,box.h,kTxt,K.text,kit::Align::Left,box.w-21,kit::Weight::Bold);
+    }
     for (int i = 0; i < kVisible; ++i) {
         const int ri = scroll_ + i;
         if (ri >= static_cast<int>(rows_.size())) break;

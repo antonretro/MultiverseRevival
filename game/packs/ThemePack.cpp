@@ -10,11 +10,16 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <thread>
+#include <tuple>
 #include <nlohmann/json.hpp>
 
 #include "engine/ui/Lang.h"
 #include "engine/assets/Theme.h"
+#include "engine/assets/LevelWriter.h"
+#include "engine/assets/LandTiles.h"
+#include <SDL_image.h>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -443,7 +448,7 @@ bool isPackFileName(std::string_view name) {
 
 static bool styleAsset(const fs::path& path) {
     const auto ext = lower(pathText(path.extension()));
-    static const std::string allowed = " .png .jpg .jpeg .bmp .webp .sprite .sfmb_theme .json .txt .wav .ogg .mp3 .flac .mid .midi .sf2 .mod .xm .it .s3m .ini .xml .csv .ttf .otf ";
+    static const std::string allowed = " .png .jpg .jpeg .bmp .webp .sprite .bgm .mvb3 .ui .sfmb_theme .json .txt .wav .ogg .mp3 .flac .mid .midi .sf2 .mod .xm .it .s3m .ini .xml .csv .ttf .otf ";
     return !ext.empty() && ext.find(' ') == std::string::npos && allowed.find(" " + ext + " ") != std::string::npos;
 }
 
@@ -492,7 +497,11 @@ std::string importStyle(const fs::path& settings, const fs::path& dir, std::stri
         const auto size = it->file_size(ec);
         if (ec || size > remaining || size > (64u << 20)) { error = "Style exceeds the file or folder size limit."; return {}; }
         remaining -= size;
-        const auto target = temp / path.lexically_relative(src);
+        // The picker accepts mixed-case settings names. Store the canonical
+        // name so the same imported folder works on case-sensitive devices.
+        const auto target = it.depth() == 0 && name == leaf
+            ? temp / (leaf == "themesettings.json" ? "ThemeSettings.json" : "ThemeSettings.sfmb_theme")
+            : temp / path.lexically_relative(src);
         fs::create_directories(target.parent_path(), ec);
         if (ec || !fs::copy_file(path, target, fs::copy_options::none, ec)) return {};
     }
@@ -533,6 +542,39 @@ std::string importStyle(const fs::path& settings, const fs::path& dir, std::stri
     return {};
 }
 
+// Demo 2.1 reads explicit layer scroll values and a numbered roster.
+// Match tools/orig_theme_io.py while preserving hand-authored definitions.
+static void completeDemoSettings(nlohmann::json& settings) {
+    using json = nlohmann::json;
+    if (auto defs = settings.find("GameThemeDefinitions"); defs != settings.end() && defs->is_object()) {
+        for (const char* key : {"BgColorDefinition", "BgLayerDefinition", "BgObjectDefinition",
+                                "BgObjectSetDefinition", "ThemeDefinition"})
+            if (!defs->contains(key)) (*defs)[key] = json::array();
+        auto& layers = (*defs)["BgLayerDefinition"];
+        if (layers.is_array()) for (auto& layer : layers) {
+            if (!layer.is_object()) continue;
+            if (!layer.contains("ScrollRatioY")) {
+                const auto x = layer.find("ScrollRatio");
+                layer["ScrollRatioY"] = x != layer.end() && x->is_number() ? x->get<double>() : 0.33;
+            }
+            if (!layer.contains("UseSameScrollRatioForXY")) layer["UseSameScrollRatioForXY"] = false;
+        }
+    }
+    if (settings.contains("PlayableCharacterDefinitions")) return;
+    const auto supported = settings.find("SupportedCharacters");
+    if (supported != settings.end() && !supported->is_string()) return;
+    std::istringstream names(supported == settings.end() ? "Mario,Luigi,Toad" : supported->get<std::string>());
+    json roster = json::array();
+    for (std::string name; std::getline(names, name, ',');) {
+        name.erase(0, name.find_first_not_of(" \t\r\n"));
+        name.erase(name.find_last_not_of(" \t\r\n") + 1);
+        const int type = name == "Mario" ? 7001 : name == "Luigi" ? 7002 :
+                         name == "Toad" ? 7003 : name == "Peach" ? 7004 : 0;
+        if (type) roster.push_back({{"type", type}});
+    }
+    if (!roster.empty()) settings["PlayableCharacterDefinitions"] = std::move(roster);
+}
+
 std::string copyStyle(const Installed& source, const Installed* core, const fs::path& dir, std::string& error) {
     error = "Could not read this style pack.";
     if (!source.usable() || !source.isPak || source.manifest.kind != Kind::Style || !validId(source.manifest.id)) return {};
@@ -540,8 +582,12 @@ std::string copyStyle(const Installed& source, const Installed* core, const fs::
     std::vector<PakEntry> entries, sharedEntries;
     if (!file || !readIndex(file, entries)) return {};
 
+    std::error_code createError;
+    fs::create_directories(dir, createError);
+    if (createError) { error = "Cannot create the ThemePacks folder."; return {}; }
+
     // A pack can include several historical versions and add-ons. Prefer the main style, then
-    // the most complete single folder. Mixing versions can mismatch sprite sheets and frame data.
+    // Demo 2.1 for editor compatibility, then the most complete single folder. Mixing versions can mismatch sprite sheets and frame data.
     std::map<std::string, size_t> counts;
     std::vector<std::string> candidates;
     for (const auto& e : entries) {
@@ -559,7 +605,12 @@ std::string copyStyle(const Installed& source, const Installed* core, const fs::
     if (candidates.empty()) { error = "No editable style folder in this pack."; return {}; }
     const auto& m = source.manifest;
     const auto main = "/" + lower(m.styles.empty() ? m.id : m.styles.front()) + "/";
-    auto score = [&](const std::string& prefix) { return std::pair{lower(prefix).ends_with(main), counts.at(prefix)}; };
+    auto score = [&](const std::string& prefix) {
+        // v7.25 often contains a large set of SMB clone definitions. Prefer
+        // the matching 7.8 artwork/settings pair when Demo 2.1 is absent.
+        const int rank = prefix.starts_with("Data/Demo 2.1/") ? 2 : prefix.starts_with("Data/v7.8/") ? 1 : 0;
+        return std::tuple{lower(prefix).ends_with(main), rank, counts.at(prefix)};
+    };
     const auto prefix = *std::max_element(candidates.begin(), candidates.end(),
         [&](const auto& a, const auto& b) { return score(a) < score(b); });
 
@@ -620,9 +671,35 @@ std::string copyStyle(const Installed& source, const Installed* core, const fs::
         if (iequals(rel, "pack.json")) {
             meta = nlohmann::json::parse(bytes, nullptr, false);
             if (!meta.is_object()) return {};
-        } else if (!write(stage / path, bytes)) return {};
+        } else {
+            // Check PNG IHDR dimensions before decoding a potential legacy sheet.
+            if (bytes.size() >= 24 && landtiles::candidate(pathText(path.filename())) &&
+                std::memcmp(bytes.data() + 16, "\x00\x00\x01\x00\x00\x00\x02\x00", 8) == 0) {
+                auto* rw = SDL_RWFromConstMem(bytes.data(), static_cast<int>(bytes.size()));
+                SDL_Surface* s = rw ? IMG_Load_RW(rw, 1) : nullptr;
+                if (landtiles::repair(s)) {
+                    std::vector<uint8_t> png(1024 * 1024);
+                    auto* out = SDL_RWFromMem(png.data(), static_cast<int>(png.size()));
+                    const auto size = out && IMG_SavePNG_RW(s, out, 0) == 0 ? SDL_RWtell(out) : -1;
+                    if (out) SDL_RWclose(out);
+                    if (size <= 0) { SDL_FreeSurface(s); return {}; }
+                    png.resize(static_cast<size_t>(size));
+                    bytes.swap(png);
+                }
+                SDL_FreeSurface(s);
+            }
+            if (!write(stage / path, bytes)) return {};
+        }
     }
     if (!hasThemeSettings(stage)) return {};
+    ThemeSettings parsed;
+    parsed.load(stage.string());
+    auto settings = parsed.raw();
+    if (!settings.is_object()) {
+        error = "Cannot copy this style. Its theme settings could not be read.";
+        return {};
+    }
+    completeDemoSettings(settings);
     for (const auto* field : {"format", "mergedInto", "styles", "requires", "gameVersion", "features"}) meta.erase(field);
     meta["source"] = m.id;
     meta["version"] = "1.0";
@@ -634,6 +711,15 @@ std::string copyStyle(const Installed& source, const Installed* core, const fs::
     for (int i = 1; i <= 999; ++i) {
         const auto id = "My " + m.id.substr(0, 39) + (i == 1 ? "" : " " + std::to_string(i));
         if (!validId(id) || fs::exists(dir / id, ec) || fs::exists(dir / (id + ".mvrpack"), ec)) continue;
+        // Demo reads only the binary settings and uses Theme as the key.
+        // Reusing the original key makes two folders compete for one style.
+        settings["Theme"] = id;
+        settings["FullName"] = id;
+        for (const auto* fileName : {"ThemeSettings.json", "ThemeSettings.sfmb_theme"}) {
+            fs::remove(stage / fileName, ec);
+            if (ec) return {};
+        }
+        if (!write(stage / "ThemeSettings.sfmb_theme", encodeBJson(settings))) return {};
         meta["id"] = meta["name"] = meta["style"] = id;
         if (!write(stage / "pack.json", meta.dump(2))) return {};
         fs::rename(stage, dir / id, ec);

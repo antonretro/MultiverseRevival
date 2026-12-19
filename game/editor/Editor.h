@@ -845,6 +845,8 @@ private:
     std::map<int, int> panelScroll_;           // per dock::Panel
     PanelDrag pdrag_;
     uint32_t splitDragId_ = 0;                 // the splitter being dragged (by node id)
+    int splitStart_ = 0, splitOffset_ = 0;    // initial pointer and distance from the actual divider
+    float splitOriginalSize_ = 0;
     bool minimapDrag_ = false;
     nlohmann::json focusSaved_;                // Tab (focus mode): the layout to come back to (and to save meanwhile)
     size_t deleteUndoSize_ = 0;                // undo_.size() right after the last "Deleted" toast's step

@@ -75,8 +75,8 @@ const MenuScreenBase* Name::menu() {
 }
 
 void Name::drawUi(SDL_Renderer* r, int uw, int uh) {
-    a.namePrompt.setClassic(a.config.classicMenus);
-    if (a.config.classicMenus) {  // Options > Menu look: Classic (the Beta 4 gold frame, in the menu area)
+    a.namePrompt.setClassic(a.args.classicMenus);
+    if (a.args.classicMenus) {  // --classic-menus preview (the Beta 4 gold frame, in the menu area)
         a.skin.dim(r, uw, uh); a.menuArea([&] { a.namePrompt.draw(r, a.skin); });
         return;
     }

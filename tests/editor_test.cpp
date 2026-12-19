@@ -119,12 +119,24 @@ static void modernShot(Editor& ed, SDL_Renderer* r, const std::string& name, con
     if (wasClassic) ed.setClassicLayout(false);
     SDL_SetRenderTarget(r, target);
     screenLayout().update(W, H);
-    for (int i = 0; i < 3; ++i) ed.tick();
+    for (int i = 0; i < 3; ++i) { anim::tick(1.0f / 60); ed.tick(); }
     const ScreenLayout& l = screenLayout();
     SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
     SDL_RenderClear(r);
-    SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
-    ed.renderWorld(1.0);
+    // Match the window's separate world and editor passes. Rendering the level
+    // directly into the UI target can leave a blank canvas in software captures.
+    SDL_Texture* world = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, l.worldW, l.worldH);
+    if (world && SDL_SetRenderTarget(r, world) == 0) {
+        SDL_RenderSetScale(r, 1, 1);
+        setWorldTarget(world);
+        ed.renderWorld(1.0);
+        setWorldTarget(nullptr);
+        SDL_SetRenderTarget(r, target);
+        SDL_RenderSetScale(r, 1, 1);
+        const SDL_Rect dst{l.worldX, l.worldY, l.screenW, l.screenH};
+        SDL_RenderCopy(r, world, nullptr, &dst);
+    } else CHECK(false, "Editor screenshot world target available");
+    if (world) SDL_DestroyTexture(world);
     SDL_RenderSetScale(r, l.uiScale, l.uiScale);
     ed.renderUi();
     SDL_RenderSetScale(r, 1, 1);
@@ -598,6 +610,25 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             const dock::Node* fg = d.groupOf(dock::Panel::History);
             const dock::Rect r0 = fg ? fg->rc : dock::Rect{};
             CHECK(ed.findButton("ptab:History", tx, ty), "GH-20: the floating History tab");
+            for (const int cancel : {0, 1, 2}) {
+                const auto before = d.save();
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 23, ty + 10));
+                if (cancel == 0) ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, -12, ty));
+                if (cancel == 1) {
+                    SDL_Event lost{};
+                    lost.type = SDL_WINDOWEVENT;
+                    lost.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
+                    ed.handleEvent(lost);
+                }
+                if (cancel == 2) ed.handleEvent(keyDown(SDLK_ESCAPE));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 35, ty + 12));
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, tx + 35, ty + 12));
+                CHECK(d.save() == before, cancel == 0 ? "GH-20: off-window release cancels a panel move" :
+                    cancel == 1 ? "GH-20: losing focus cancels a panel move" : "GH-20: Escape restores a floating panel");
+                if (d.save() != before) d.load(before);
+                ed.renderUi();
+            }
             ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
             ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 15, ty + 10));
             ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 30, ty + 20));
@@ -611,10 +642,39 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(ed.findButton("ptab:History", tx, ty), "GH-20: the moved History tab");
             ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, tx, ty));
             ed.handleEvent(mouse(SDL_MOUSEMOTION, tx + 20, ty));
-            ed.handleEvent(mouse(SDL_MOUSEMOTION, screenLayout().uiW - 1, ty));
+            // No final motion event. Touch and coalesced mouse events can release at a new position.
             ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, screenLayout().uiW - 1, ty));
             fg = d.groupOf(dock::Panel::History);
-            CHECK(fg && !d.isFloating(fg), "GH-20: a window let go on the right edge docks there");
+            CHECK(fg && !d.isFloating(fg), "GH-20: release at the right edge docks without a final motion event");
+            ed.renderUi();
+            const auto splits = d.splitters();
+            CHECK(!splits.empty() && !splits.front().split->column, "GH-20: a divider beside the newly docked window");
+            if (!splits.empty() && !splits.front().split->column) {
+                auto* split = splits.front().split;
+                const auto before = d.save();
+                const int x = splits.front().rc.x + 1, y = splits.front().rc.y + 24;
+                const int initial = split->a->rc.r();
+                click(ed, x, y);
+                CHECK(d.save() == before, "GH-20: an off-centre divider click does not resize");
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, x - 10, y));
+                ed.renderUi();
+                CHECK(split->a->rc.r() == initial - 10, "GH-20: live resize preserves the pointer offset");
+                ed.handleEvent(keyDown(SDLK_ESCAPE));
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, x - 10, y));
+                ed.renderUi();
+                CHECK(d.save() == before, "GH-20: Escape restores the original divider size");
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+                ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, x - 12, y));
+                ed.renderUi();
+                CHECK(split->a->rc.r() == initial - 12, "GH-20: divider follows the release even without motion events");
+                dock::Layout restored;
+                CHECK(restored.load(d.save()) && restored.save() == d.save(), "GH-20: resized layout survives reopening");
+            }
+            if (gDragShotR && std::getenv("MVR_DOCK_SHOTS")) {
+                for (int i = 0; i < 25; ++i) ed.tick();
+                modernShot(ed, gDragShotR, "dock-release.png", std::getenv("MVR_DOCK_SHOTS"));
+            }
             // A floating window with two tabs, moved by its empty header and docked: both tabs, same order, same one shown.
             CHECK(d.toggleFloat(dock::Panel::History), "GH-20: float History for the two-tab window");
             dock::Node* two = d.groupOf(dock::Panel::History);
@@ -1540,6 +1600,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             auto& st = steps[ed.backgroundStep()];
             st.first = std::max(st.first, ms);
             ++st.second;
+            // Simulated ticks can outrun the hash worker on busy machines.
+            if (std::string_view(ed.backgroundStep()) == "hash") SDL_Delay(1);
         }
         for (const auto& [kind, v] : steps)
             if (*kind.c_str()) std::printf("  background step %-8s slowest %.1f ms (%d)\n", kind.c_str(), v.first, v.second);
@@ -3733,7 +3795,7 @@ int main(int argc, char** argv) {
             CHECK(enemiesBack == 1, "Saved level keeps the Goomba");
         }
         if (!std::getenv("MVR_SKIP_NEWFEATURE")) newFeatureChecks(ed, viewer, skin, saveDir);  // (low-RAM machines: the theme-menu previews run out of memory)
-        if (std::getenv("MVR_EDITOR_SHOTS")) gDragShotR = r;
+        if (std::getenv("MVR_EDITOR_SHOTS") || std::getenv("MVR_DOCK_SHOTS")) gDragShotR = r;
         modernChecks(ed, viewer, saveDir);
         gDragShotR = nullptr;
         {  // review of Beta 6.5 #1: an editor_ui.json from before the percent keeps its old size once (Scale 3 -> 120%)
@@ -3860,6 +3922,12 @@ int main(int argc, char** argv) {
         UiSkin skin = UiSkin::load(tex, spriteDir);
         LevelViewer viewer(r, roots, true);
         viewer.newLevel("Style groups");
+        const auto sharedTile = fs::path(spriteDir) / "TileOverworld.png";
+        if (fs::exists(sharedTile)) {
+            const auto files = viewer.previewSpriteFiles("SMB", "Overworld");
+            CHECK(std::find(files.begin(), files.end(), sharedTile) != files.end(),
+                  "GH-18: warm shared tiles even when a sparse SMB style folder exists");
+        }
         // The earlier editor suite intentionally builds a preview cache. Isolate the
         // sidebar benchmark when measuring a new player's first visit.
         const bool cold = std::getenv("MVR_PICKER_COLD") != nullptr;

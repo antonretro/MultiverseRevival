@@ -183,7 +183,7 @@ void TitleScreen::setCoreCards(SDL_Renderer* renderer, bool mounted, const std::
         coreTex_ = coreEditorTex_ = nullptr;
         for (auto& frame : coreFrames_) frame = {};
     };
-    if (!mounted || !vfs::exists(editor)) {
+    if (!mounted) {
         clear();
         return;
     }
@@ -216,7 +216,7 @@ void TitleScreen::setCoreCards(SDL_Renderer* renderer, bool mounted, const std::
             SDL_DestroyTexture(tex);
         }
     }
-    if (!coreEditorTex_) {
+    if (!coreEditorTex_ && vfs::exists(editor)) {
         if (auto* tex = vfs::loadTexture(renderer, editor)) {
             int w = 0, h = 0;
             SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
@@ -226,7 +226,7 @@ void TitleScreen::setCoreCards(SDL_Renderer* renderer, bool mounted, const std::
             } else SDL_DestroyTexture(tex);
         }
     }
-    if (!coreTex_ || !coreEditorTex_) clear();  // never mix the two sets
+    if (!coreTex_) clear();  // Core 1.1 uses the bundled editor card alongside the four sheet frames.
 }
 
 bool TitleScreen::loadImageLogo(const std::string& pngPath) {
@@ -356,6 +356,16 @@ void TitleScreen::layout(float w, float h) const {
     for (int i = 0; i < kItemCount; ++i) rects_[i] = {};
     for (Item it : kModes)
         if (menu_.items[it].enabled) rects_[it] = {std::round(x0 + pitch * k++), y, tw, th};
+    if (classicHome_ && !pressStart_) {
+        const float width = std::min(w - 2 * m, 151.0f);
+        const float height = std::min(21.0f, std::floor(h * .38f / n));
+        float top = std::round(h * .42f);
+        for (Item it : kModes) {
+            if (!menu_.items[it].enabled) continue;
+            rects_[it] = {std::round((w - width) / 2), top, width, height};
+            top += height;
+        }
+    }
     // the Credits link, centred at the bottom
     const float cw = kit::textW("Credits", pix ? 4.4f : 4.6f, kit::Weight::Bold) + 12;
     footRect_ = {(w - cw) / 2, h - 15, cw, 11};
@@ -485,27 +495,29 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
     }
     if (tour_ >= 0) {  // the menu tour: Left / Right move between Skip and Next, confirm presses the focused one,
                        // a click presses the one clicked, Back ends it (TV box test, N-6: D-pad could never reach Skip)
-        // Review (beb6b703): the PC keys stay as before - Right = next page, Left = back a step. Only a TV box's remote
-        // (PadPrompts::tvBox) uses Left / Right to move between Skip and Next. Up / Down reach Skip everywhere.
+        // Keyboard arrows page through the tour. Remotes and gamepads move between
+        // the visible buttons. Up and Down switch focus on all input devices.
         const bool last = tour_ + 1 >= tourSteps();
-        if (last) tourOnSkip_ = false;  // the last step has only "Let's play!"
-        const bool tv = PadPrompts::tvBox;
-        if (!last && ((tv && (in.left || in.right)) || in.up || in.down)) {
-            const bool want = tv && (in.left || in.right) ? in.left : !tourOnSkip_;
+        // The welcome and final cards offer a direct path to Packs. Back always exits.
+        const bool directional = PadPrompts::tvBox || PadPrompts::active;
+        if ((directional && (in.left || in.right)) || in.up || in.down) {
+            const bool want = directional && (in.left || in.right) ? in.left : !tourOnSkip_;
             if (want != tourOnSkip_) { tourOnSkip_ = want; sound_ = MenuSound::Move; }
             return Action::None;
         }
-        if (!tv && in.left) {
+        if (!directional && in.left) {
             if (tour_ > 0) { --tour_; tourOnSkip_ = false; sound_ = MenuSound::Move; }
             return Action::None;
         }
-        const bool next = tourNext_ || (in.confirm && !tourOnSkip_) || (!tv && in.right);
-        const bool skip = tourSkip_ || in.cancel || (in.confirm && tourOnSkip_);
+        const bool next = tourNext_ || (in.confirm && !tourOnSkip_) || (!directional && in.right);
+        const bool secondary = tourSkip_ || (in.confirm && tourOnSkip_);
+        const bool skip = secondary || in.cancel;
         tourNext_ = tourSkip_ = false;
         if (skip || (next && tour_ + 1 >= tourSteps())) {
+            const bool openPacks = (tour_ == 0 || last) && secondary && !in.cancel;
             tour_ = -1;
             sound_ = MenuSound::Confirm;
-            return Action::TourDone;
+            return openPacks ? Action::Packs : Action::TourDone;
         }
         if (next) { ++tour_; sound_ = MenuSound::Move; }
         return Action::None;
@@ -528,6 +540,20 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
     if (zone_ == Zone::Row) {
         if (in.left) step(-1);
         else if (in.right) step(1);
+        else if (classicHome_ && (in.up || in.down)) {
+            // Step to the toolbar and credits at the ends, skipping hidden modes.
+            int previous = -1, next = -1;
+            bool passed = false;
+            for (Item it : kModes) {
+                if (!menu_.items[it].enabled) continue;
+                if (it == menu_.focus()) passed = true;
+                else if (!passed) previous = it;
+                else if (next < 0) next = it;
+            }
+            if (in.up && previous < 0) { zone_ = Zone::Top; top_ = lastTop_; }
+            else if (in.down && next < 0) zone_ = Zone::Foot;
+            else step(in.up ? -1 : 1);
+        }
         else if (in.up) { zone_ = Zone::Top; top_ = lastTop_; }
         else if (in.down) zone_ = Zone::Foot;
     } else if (zone_ == Zone::Top) {
@@ -970,6 +996,28 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::Opacity words(std::max(0.45f, alpha));
             kit::displayText(r, press, band.cx(), band.y, band.h, size, kit::Align::Center, kit::argb(0xFFFFFF));
         }
+    } else if (classicHome_) {
+        kit::Opacity opacity(slideT);
+        float bottom = rowTop;
+        for (Item it : kModes) {
+            if (!menu_.items[it].enabled) continue;
+            const FRect box = rects_[it];
+            bottom = box.b();
+            const bool selected = zone_ == Zone::Row && menu_.focus() == it;
+            const auto ink = kit::argb(selected ? 0x321B13 : 0xFFF5DC);
+            kit::fill(r, {box.x - 2,box.y - 1,box.w + 4,box.h + 2}, kit::argb(0x23172B));
+            kit::fill(r, box, kit::argb(selected ? 0xFFB932 : 0x342947));
+            kit::fill(r, {box.x,box.y,box.w,1}, kit::argb(selected ? 0xFFF399 : 0x625277));
+            if (selected) {
+                for (int j = 0; j < 4; ++j)
+                    kit::fill(r, {box.x + 9 + j, box.y + box.h / 2 - 4 + j, 1, 8.f - 2*j}, ink);
+            }
+            kit::displayText(r, modeName(it), box.cx(), box.y, box.h, pix ? 6.f : 7.4f, kit::Align::Center, ink);
+        }
+        const auto text = hint(menu_.focus());
+        const float width = std::min(W - 8, kit::textW(text, 5.f, kit::Weight::Bold) + 15);
+        kit::captionBand(r, {(W-width)/2, bottom+4, width, 12});
+        kit::textMid(r, text, W/2, bottom+4, 12, 5.f, L.textBright, kit::Align::Center, kit::Weight::Bold);
     } else {
         // --- the tile row: rises in one after another, the focused one lifts and glows
         if (zone_ != Zone::Row) coinItem_ = -1;  // back on the row: the same tile pops its coin again (review)
@@ -1171,15 +1219,15 @@ struct TourStep {
     const char* text;
 };
 constexpr TourStep kTour[] = {
-    {-1, -1, "Welcome to Multiverse Revival!", "A quick tour of the menu. Next to go on, Skip to start playing."},
+    {-1, -1, "Welcome to Multiverse Revival!", "Choose Get themes for optional styles or Next for a quick tour. Press Back to skip."},
     {TitleScreen::kStageSelect, -1, "Levels", "Play your own levels, the game's levels and levels from other players online."},
     {TitleScreen::kStagePack, -1, "Stage Pack", "Play stages one after another as a pack. Find a stage pack downloads more from the server."},
     {TitleScreen::kChallenge, -1, "Challenge", "Clear random stages under special rules."},
     {TitleScreen::kEditor, -1, "Editor", "Build your own levels, play-test them and share them online."},
-    {-1, TitleScreen::kTopPacks, "Packs: install everything here",
-     "Game styles, costumes, music and stages are separate downloads. Tick the ones you want, or Install all."},
+    {TitleScreen::kNewGame, -1, "Multiplayer", "Play together on this device or use a private room with friends on supported builds."},
     {-1, TitleScreen::kTopShop, "Shop", "Spend the coins you collect on extras, like a name change. Costumes are free in Packs."},
     {-1, TitleScreen::kTopHelp, "Help", "Controls, how to play and the editor. You can watch this tour again from Help."},
+    {-1, TitleScreen::kTopPacks, "Get themes", "In Styles, choose a style and select Install. Your first Mario style includes Mario Core for shared sounds, music and fonts. You can also play now and return to Packs later."},
 };
 }  // namespace
 
@@ -1251,12 +1299,13 @@ void TitleScreen::drawTour(SDL_Renderer* r) const {
     }
     const bool last = tour_ + 1 >= tourSteps();
     const char* nextLabel = last ? "Let's play!" : "Next";
-    const float nw = kit::textW(nextLabel, bsz, kit::Weight::Bold) + 24, sw = kit::textW("Skip", bsz, kit::Weight::Bold) + 16;
+    const char* secondaryLabel = (tour_ == 0 || last) ? "Get themes" : "Skip";
+    const float nw = kit::textW(nextLabel, bsz, kit::Weight::Bold) + 24, sw = kit::textW(secondaryLabel, bsz, kit::Weight::Bold) + 16;
     tourNextRect_ = {card.r() - pad - nw, card.b() - pad - bh, nw, bh};
-    tourSkipRect_ = last ? FRect{} : FRect{tourNextRect_.x - 5 - sw, tourNextRect_.y, sw, bh};
+    tourSkipRect_ = FRect{tourNextRect_.x - 5 - sw, tourNextRect_.y, sw, bh};
     const bool overNext = tourNextRect_.contains(hoverX_, hoverY_), overSkip = tourSkipRect_.contains(hoverX_, hoverY_);
-    kit::button(r, anim::id("tour.next"), tourNextRect_, nextLabel, true, {overNext, false, !tourOnSkip_, false}, kit::Icon::Right);
-    if (!last) kit::button(r, anim::id("tour.skip"), tourSkipRect_, "Skip", false, {overSkip, false, tourOnSkip_, false});
+    kit::button(r, anim::id("tour.next"), tourNextRect_, nextLabel, !tourOnSkip_, {overNext, false, !tourOnSkip_, false}, kit::Icon::Right);
+    kit::button(r, anim::id("tour.skip"), tourSkipRect_, secondaryLabel, tourOnSkip_, {overSkip, false, tourOnSkip_, false});
 }
 
 }  // namespace mvr

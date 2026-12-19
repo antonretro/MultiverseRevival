@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "game/packs/ThemePack.h"
+#include "engine/assets/Theme.h"
 
 namespace fs = std::filesystem;
 using namespace mvr::packs;
@@ -131,7 +132,30 @@ static bool hasPart(const fs::path& d) {
     return false;
 }
 
-int main() {
+int main(int argc, char** argv) {
+    // Optional integration check with local packs. Keep generated files in
+    // a fresh directory so the result can also be opened in the game.
+    if (argc == 4 && std::string(argv[1]) == "--round-trip") {
+        const auto installed = scan(argv[2]);
+        const Installed* core = nullptr;
+        for (const auto& pack : installed)
+            if (pack.manifest.id == "MarioCore") core = &pack;
+        const fs::path out = argv[3];
+        if (!fs::create_directory(out)) return 2;
+        int count = 0;
+        for (const auto& pack : installed) {
+            if (!pack.isPak || pack.manifest.kind != Kind::Style) continue;
+            std::string error;
+            const auto id = copyStyle(pack, core, out, error);
+            std::printf("%s -> %s %s\n", pack.manifest.id.c_str(), id.c_str(), error.c_str());
+            if (id.empty()) return 1;
+            mvr::ThemeSettings check;
+            check.load((out / id).string());
+            if (!check.raw().is_object() || check.raw().value("Theme", "") != id) return 1;
+            ++count;
+        }
+        return count > 0 && scan(out).size() == static_cast<size_t>(count) ? 0 : 1;
+    }
     manifestTests();
 
     const fs::path dir = fs::temp_directory_path() / "mvr_theme_pack_test";
@@ -143,7 +167,7 @@ int main() {
 
     // A good pak: zlib entries, a requirement that is installed (MarioCore below), an icon.
     const std::string icon = "PNGDATA-not-really-a-png-but-bytes";
-    writePak(dir / "SMB3.pak", {{"Data/v7.8/Resources/GameThemes/SMB3/ThemeSettings.sfmb_theme", "x"},
+    writePak(dir / "SMB3.pak", {{"Data/v7.8/Resources/GameThemes/SMB3/ThemeSettings.sfmb_theme", R"({"Theme":"SMB3"})"},
                                 {"ThemePacks/SMB3/pack.json", R"({"format":1,"id":"SMB3","version":"1.0","requires":["MarioCore"],
                                    "styles":["SMB3"],"icon":"icon.png","gameVersion":"1.0 Beta 7"})"},
                                 {"ThemePacks/SMB3/icon.png", icon}}, true);
@@ -210,20 +234,56 @@ int main() {
         writePak(src / "core.pak", {{"ThemePacks/MarioCore/pack.json", R"({"format":1,"id":"MarioCore","kind":"core"})"},
                                      {"Data/base/test.png", "pixels"}}, true);
         writePak(src / "fan.pak", {{"ThemePacks/Fan/pack.json", R"({"format":1,"id":"Fan","credits":["A"]})"},
-            {"Data/Styles/Fan/ThemeSettings.json", "{}"}, {"Data/Styles/Fan/Sprite/test.png", "@link:Data/base/test.png"},
-            {"Data/Styles/Fan/pack.json", R"({"mergedInto":"A","style":"Old"})"}, {"Data/Styles/Fan/run.exe", "skip"}});
+            {"Data/Styles/Fan/ThemeSettings.json", R"({"Theme":"Fan","DefaultTheme":"Castle",
+              "SupportedCharacters":"Luigi, Peach","GameThemeDefinitions":{"BgLayerDefinition":[
+              {"ScrollRatio":0.25},{"ScrollRatio":0.5,"ScrollRatioY":0.75,"UseSameScrollRatioForXY":true}]}})"}, {"Data/Styles/Fan/Sprite/test.png", "@link:Data/base/test.png"},
+            {"Data/Styles/Fan/pack.json", R"({"mergedInto":"A","style":"Old"})"}, {"Data/Styles/Fan/run.exe", "skip"},
+            {"Data/Styles/Fan/BGM/field.bgm", "song"}, {"Data/Styles/Fan/Sprite/items.mvb3", "items"},
+            {"Data/Styles/Fan/layout.ui", "layout"}});
         writePak(src / "bad.pak", {{"ThemePacks/Bad/pack.json", R"({"format":1,"id":"Bad"})"},
             {"Data/Styles/Bad/ThemeSettings.json", "{}"}, {"Data/Styles/Bad/../escaped.png", "bad"}});
+        writePak(src / "multi.pak", {{"ThemePacks/Multi/pack.json", R"({"format":1,"id":"Multi"})"},
+            {"Data/v7.25/Resources/GameThemes/Multi/ThemeSettings.json", "{}"},
+            {"Data/v7.25/Resources/GameThemes/Multi/Sprite/Item.sprite", "wrong"},
+            {"Data/v7.25/Resources/GameThemes/Multi/Sprite/Other.png", "extra"},
+            {"Data/v7.8/Resources/GameThemes/Multi/ThemeSettings.json", "{}"},
+            {"Data/v7.8/Resources/GameThemes/Multi/Sprite/Item.sprite", "matched"}});
+        writePak(src / "broken-settings.pak", {{"ThemePacks/Invalid/pack.json", R"({"format":1,"id":"Invalid"})"},
+            {"Data/Styles/Invalid/ThemeSettings.sfmb_theme", "x"}});
         const auto templates = scan(src, opt);
+        const auto* invalid = find(templates, "broken-settings.pak");
+        CHECK(invalid && copyStyle(*invalid, nullptr, dest, err).empty() && !fs::exists(dest / "My Invalid"),
+              "unreadable settings leave no broken copy");
+        const auto* multi = find(templates, "multi.pak");
+        CHECK(multi && copyStyle(*multi, nullptr, dest, err) == "My Multi" &&
+              fs::file_size(dest / "My Multi/Sprite/Item.sprite") == 7 && !fs::exists(dest / "My Multi/Sprite/Other.png"),
+              "copy prefers one coherent 7.8 folder over the larger 7.25 clone");
         const auto* fan = find(templates, "fan.pak");
         const auto* bad = find(templates, "bad.pak");
         CHECK(fan && copyStyle(*fan, nullptr, dest, err).empty() && !fs::exists(dest / "My Fan"), "missing link leaves no copy");
         CHECK(fan && copyStyle(*fan, find(templates, "core.pak"), dest, err) == "My Fan", "copy links from core");
+        mvr::ThemeSettings reopened;
+        reopened.load((dest / "My Fan").string());
+        CHECK(reopened.raw().is_object() && reopened.raw().value("Theme", "") == "My Fan" &&
+              reopened.raw().value("DefaultTheme", "") == "Castle" &&
+              fs::exists(dest / "My Fan/ThemeSettings.sfmb_theme"), "copy reopens with its own key and original settings");
+        const auto& loaded = reopened.raw();
+        CHECK(loaded.contains("PlayableCharacterDefinitions") &&
+              loaded.at("PlayableCharacterDefinitions") == nlohmann::json::parse(R"([{"type":7002},{"type":7004}])"),
+              "Demo roster respects the supported characters");
+        if (loaded.contains("GameThemeDefinitions")) {
+            const auto& layers = loaded.at("GameThemeDefinitions").at("BgLayerDefinition");
+            CHECK(layers.at(0).value("ScrollRatioY", -1.0) == 0.25 && !layers.at(0).value("UseSameScrollRatioForXY", true) &&
+                  layers.at(1).value("ScrollRatioY", -1.0) == 0.75 && layers.at(1).value("UseSameScrollRatioForXY", false),
+                  "Demo layers inherit missing scroll values without overwriting explicit ones");
+        } else CHECK(false, "Demo layer definitions preserved");
         const auto result = scan(dest, opt);
         const auto* custom = find(result, "My Fan");
         std::vector<uint8_t> pixels;
         CHECK(custom && custom->manifest.credits.size() == 1 && readPackFile(*custom, "Sprite/test.png", pixels) &&
               std::string(pixels.begin(), pixels.end()) == "pixels" && !fs::exists(dest / "My Fan/run.exe"), "loose files, credits, no executable");
+        CHECK(fs::exists(dest / "My Fan/BGM/field.bgm") && fs::exists(dest / "My Fan/Sprite/items.mvb3") &&
+              fs::exists(dest / "My Fan/layout.ui"), "editable copies retain pack data formats");
         CHECK(bad && copyStyle(*bad, nullptr, dest, err).empty() && !fs::exists(dest / "escaped.png") &&
               !fs::exists(dest / "My Bad"), "unsafe paths do not escape or leave a partial style");
     }

@@ -2,6 +2,24 @@
 	"Comment": "The game's own changelog. Newest first, one sentence per change (the game and the README wrap them). The game shows it in Options > What's new and once after an update; tools/make_readme.py (called by tools/make_release.ps1) writes the release README's What's new and Changelog from it.",
 	"Versions": [
 		{
+			"Version": "1.0 Beta 9",
+			"Date": "2026-12-19",
+			"Title": "The Polish Pass",
+			"Changes": [
+				"Get themes takes you straight from the welcome screen to optional style downloads.",
+				"Choose Cards or List in Options > Video > Main menu. Both open the same modes and keep the toolbar.",
+				"Vote to retry a stage with friends and return to room setup after a disconnect.",
+				"Jump between custom enemy settings with the section buttons or Tab and Shift+Tab.",
+				"Drop a level onto the title screen or Levels on desktop to play or edit it. Drop several to add them to My Levels.",
+				"Save & Play now checks the styles and costumes used in subareas, even when a search was active.",
+				"When a supported style is unavailable, save a copy with a suggested replacement and keep the original.",
+				"Fixed reversed brick and question block graphics in the Game Boy and Color Super Mario Land styles.",
+				"Editable style copies keep linked artwork and background layers. On Windows you can open the new folder after copying.",
+				"Dragging an editor panel now respects the release position and cancels safely if the window loses focus.",
+				"The theme picker prepares shared tile and background images before drawing previews."
+			]
+		},
+		{
 			"Version": "1.0 Beta 8",
 			"Date": "2026-12-18",
 			"Title": "Play Together",

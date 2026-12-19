@@ -186,6 +186,17 @@ int main(int argc, char** argv) {
                         for (int i = 0; i < 4; ++i) o.update(UiInput{false, true});  // Pixel grid, off (Smooth)
                         settle(50);
                         save("pixelgrid-off");
+                        if (std::string(style) == "SMB") {
+                            for (int i = 0; i < OptionsScreen::kItemCount && o.focusItem() != OptionsScreen::kClassicPause; ++i)
+                                o.update(UiInput{false, true});
+                            if (o.focusItem() != OptionsScreen::kClassicPause) rc = 1;
+                            UiInput toggle{};
+                            toggle.confirm = true;
+                            if (!o.config.classicPauseMenus) o.update(toggle);
+                            if (!o.config.classicPauseMenus) rc = 1;
+                            settle(50);
+                            save("classic-pause");
+                        }
                         if (std::string(style) == "SMW") {
                             o.setQuery("Smooth scrolling");
                             o.typeKey(SDLK_RETURN, false);

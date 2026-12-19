@@ -196,6 +196,32 @@ int main(int, char**) {
         t.startTour();
         CHECK(t.update(press(&UiInput::cancel)) == TitleScreen::Action::TourDone, "Tour: Back still ends it");
     }
+    {
+        const bool active=mvr::PadPrompts::active;
+        mvr::PadPrompts::active=true;
+        TitleScreen first;
+        first.startTour();
+        first.update(press(&UiInput::left));
+        CHECK(first.update(press(&UiInput::confirm))==TitleScreen::Action::Packs, "Gamepad Left and confirm opens Get themes");
+        mvr::PadPrompts::active=active;
+    }
+    for (bool tv : {false, true}) {
+        mvr::PadPrompts::tvBox = tv;
+        TitleScreen first;
+        first.startTour();
+        first.update(press(tv ? &UiInput::left : &UiInput::down));
+        CHECK(first.update(press(&UiInput::confirm)) == TitleScreen::Action::Packs && !first.touring(),
+              "Get themes on the first card opens Packs without finishing the tour");
+        for (int action=0; action<3; ++action) {
+            TitleScreen tour;
+            tour.startTour();
+            for (int i=1; i<TitleScreen::tourSteps(); ++i) tour.update(press(&UiInput::confirm));
+            if (action) tour.update(press(tv ? &UiInput::left : &UiInput::down));
+            auto result = tour.update(press(action==2 ? &UiInput::cancel : &UiInput::confirm));
+            CHECK(!tour.touring() && result == (action==1 ? TitleScreen::Action::Packs : TitleScreen::Action::TourDone),
+                  "Tour: play and back exit, only explicitly choosing Get themes opens Packs");
+        }
+    }
     {  // N-6 (TV box test): on a TV box the remote's Left / Right move between Skip and Next
         mvr::PadPrompts::tvBox = true;
         TitleScreen t;
@@ -211,6 +237,55 @@ int main(int, char**) {
     }
     {
         TitleScreen t;
+        // GH-77: both presentations must expose the same actions by pointer and controller.
+        using T = TitleScreen;
+        using A = T::Action;
+        for (bool hidden : {false, true}) {
+            std::vector<A> reference;
+            for (bool classic : {false,true}) {
+                T home;
+                home.setClassicHome(classic);
+                home.showMenu();
+                home.setEnabled(T::kStagePack, !hidden);
+                home.layout(416,240);
+                std::vector<A> actions;
+                auto click = [&](kit::FRect rect) {
+                    home.pointer(int(rect.cx()),int(rect.cy()),true);
+                    return home.update(kIdle);
+                };
+                for (int i=0; i<T::kItemCount; ++i) {
+                    auto rect = home.modeRect(i);
+                    if (rect.w <= 0) continue;
+                    auto action = click(rect);
+                    CHECK(action != A::None && home.menu().focus() == i, "Each visible mode is clickable");
+                    actions.push_back(action);
+                }
+                CHECK(actions.size() == (hidden ? 4u : 5u), "Hidden modes have no hit boxes");
+                for (int i=0; i<T::kTopCount; ++i) {
+                    auto action = click(home.topRect(i));
+                    CHECK(action != A::None && home.topFocus() == i, "Every toolbar target is clickable");
+                    actions.push_back(action);
+                }
+                if (!classic) reference = actions;
+                else CHECK(actions == reference, "List and Cards open identical destinations");
+                click(home.modeRect(T::kNewGame));
+                home.update(press(&UiInput::up));
+                CHECK(home.zone() == T::Zone::Top, "Up from the first mode reaches the toolbar");
+                for (int i=0; i<T::kTopCount; ++i) home.update(press(&UiInput::left));
+                for (int i=0; i<T::kTopCount; ++i) {
+                    CHECK(home.update(press(&UiInput::confirm)) == actions.at(actions.size()-T::kTopCount+i),
+                          "Controller reaches the same toolbar action as pointer");
+                    home.update(press(&UiInput::right));
+                }
+                home.update(press(&UiInput::down));
+                for (size_t i=0; i<actions.size()-T::kTopCount; ++i) {
+                    if (i) home.update(press(classic ? &UiInput::down : &UiInput::right));
+                    CHECK(home.update(press(&UiInput::confirm)) == actions[i], "Controller reaches each mode");
+                }
+                home.update(press(&UiInput::down));
+                CHECK(home.update(press(&UiInput::confirm)) == A::Credits, "Both layouts reach Credits");
+            }
+        }
         CHECK(t.pressStart(), "Title opens on PRESS ANY KEY TO START");
         CHECK(t.update(press(&UiInput::down)) == TitleScreen::Action::None && t.pressStart(),
               "Only an any-key press (or confirm) leaves the press-start page");
@@ -975,12 +1050,25 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.uiAccent == 1 && o.config.toJson().find("\"UiAccent\"") != std::string::npos, "UiAccent is saved and loaded");
         }
-        {  // GH-55: no Menu look row (Classic is editor-only); a saved "Classic" is not read back, so game menus stay Modern
+        {  // GH-55: ignore the legacy key so upgrades still start in Modern.
             GameConfig back;
             back.fromJson(R"({"MenuLook": "Classic"})");
             CHECK(!back.classicMenus, "GH-55: a saved MenuLook Classic is ignored (game menus are always Modern)");
         }
-        o.update(press(&UiInput::down));  // Logo (Menu look's row is gone, GH-55) (Auto / Revival / Classic / Christmas / Halloween / New Year / Easter)
+        o.update(press(&UiInput::down));
+        CHECK(o.focusItem() == OptionsScreen::kMenuLook && !o.config.classicMenus && o.valueText(OptionsScreen::kMenuLook) == "Cards", "Cards by default");
+        o.update(press(&UiInput::right));
+        GameConfig savedHome;
+        savedHome.fromJson(o.config.toJson());
+        CHECK(savedHome.classicMenus && !savedHome.classicPauseMenus && o.valueText(OptionsScreen::kMenuLook) == "List", "List persists independently of pause");
+        o.update(press(&UiInput::left));
+        CHECK(!o.config.classicMenus, "Return to Cards");
+        OptionsScreen findHome;
+        findHome.open();
+        findHome.setQuery("list");
+        findHome.typeKey(SDLK_RETURN, false);
+        CHECK(findHome.focusItem() == OptionsScreen::kMenuLook, "List search reaches Main menu");
+        o.update(press(&UiInput::down));  // Logo
         CHECK(o.focusItem() == OptionsScreen::kLogo && OptionsScreen::kind(OptionsScreen::kLogo) == OptionsScreen::Kind::Choice &&
                   o.label(OptionsScreen::kLogo) == "Logo" && o.config.logo == "Auto" && o.valueText(OptionsScreen::kLogo) == "Auto" &&
                   !o.changed(OptionsScreen::kLogo),

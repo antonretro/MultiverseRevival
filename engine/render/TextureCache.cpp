@@ -630,15 +630,23 @@ TextureCache::Found TextureCache::findThemed(const std::string& base, const std:
 
 TextureCache::Found TextureCache::findThemedUncached(const std::string& base, const std::vector<std::string>& suffixes,
                                                      const std::string& plain, const std::string& sep, const DirCheck& fits) const {
-    auto in = [](const std::vector<std::string>& dirs, const std::string& name) {
-        for (const auto& dir : dirs)
-            if (vfs::exists(std::filesystem::path(dir) / (name + ".png"))) return true;
+    // Overworld and plain sheets recur for every theme. Cache file probes by
+    // folder as well as name so a frame filter cannot leak across tiers.
+    auto in = [this](const std::vector<std::string>& dirs, const std::string& name) {
+        for (const auto& dir : dirs) {
+            const std::string key = dir + '\0' + name;
+            auto [it, fresh] = exists_.try_emplace(key, false);
+            if (fresh) it->second = vfs::exists(std::filesystem::path(dir) / (name + ".png"));
+            if (it->second) return true;
+        }
         return false;
     };
     for (size_t t = 0; t < tiers_.size(); ++t) {
-        std::vector<std::string> tier;  // N-30: only the folders whose pictures fit the frame table in use
-        for (const auto& dir : tiers_[t])
-            if (!fits || fits(dir)) tier.push_back(dir);
+        std::vector<std::string> filtered;
+        if (fits)
+            for (const auto& dir : tiers_[t])
+                if (fits(dir)) filtered.push_back(dir);
+        const auto& tier = fits ? filtered : tiers_[t];
         for (size_t i = 0; i < suffixes.size(); ++i)
             if (!suffixes[i].empty() && in(tier, base + sep + suffixes[i])) return {base + sep + suffixes[i], static_cast<int>(i), static_cast<int>(t)};
         if (in(tier, base + sep + "Overworld")) return {base + sep + "Overworld", -1, static_cast<int>(t)};

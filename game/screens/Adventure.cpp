@@ -59,8 +59,8 @@ const MenuScreenBase* Adventure::menu() {
 }
 
 void Adventure::drawUi(SDL_Renderer* r, int uw, int uh) {
-    a.slotScreen.setClassic(a.config.classicMenus);
-    if (a.config.classicMenus) {  // Options > Menu look: Classic (the Beta 4 orange boxes, in the menu area)
+    a.slotScreen.setClassic(a.args.classicMenus);
+    if (a.args.classicMenus) {  // --classic-menus preview (the Beta 4 orange boxes, in the menu area)
         a.skin.dim(r, uw, uh);
         a.menuArea([&] { a.slotScreen.drawClassic(r, a.skin); });
         return;

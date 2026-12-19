@@ -7,6 +7,13 @@
 #include <algorithm>
 #include <filesystem>
 #include <thread>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#endif
 
 #include "engine/platform/GamePad.h"
 #include "engine/platform/FileDialog.h"
@@ -113,7 +120,7 @@ void ThemePacks::startList() {
 }
 
 bool ThemePacks::event(SDL_Event& e) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
     if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_o && !e.key.repeat) {
         a.themePacksScreen.pressImport();
         return true;
@@ -136,7 +143,7 @@ bool ThemePacks::event(SDL_Event& e) {
 }
 
 bool ThemePacks::pad(const PadEvent& p) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
     if (p.down && !p.repeat && p.button == PadButton::X) { a.themePacksScreen.pressImport(); return true; }
 #endif
     if (!p.down || p.repeat || p.button != PadButton::Y) return false;
@@ -145,6 +152,7 @@ bool ThemePacks::pad(const PadEvent& p) {
 }
 
 void ThemePacks::update(const UiInput& in) {
+    std::string created;
     {
         std::lock_guard<std::mutex> lock(list_->mu);
         if (list_->copying) {
@@ -153,8 +161,7 @@ void ThemePacks::update(const UiInput& in) {
         }
         if (!list_->copied.empty()) {
             a.packsNeedRestart = true;
-            a.gameToasts.push("Created ThemePacks/" + list_->copied + ". Restart to use it.", true);
-            list_->copied.clear();
+            created.swap(list_->copied);
         }
         if (!list_->copyError.empty()) {
             a.gameToasts.push(list_->copyError, false);
@@ -166,6 +173,26 @@ void ThemePacks::update(const UiInput& in) {
         }
         for (const auto& [id, file] : list_->icons) a.themePacksScreen.setIcon(id, file);
         list_->icons.clear();
+    }
+    if (!created.empty()) {
+        const fs::path folder(std::u8string(reinterpret_cast<const char8_t*>(created.data()), created.size()));
+        const auto label = packs::pathText(folder.filename());
+#ifdef _WIN32
+        a.askYesNo("Created " + label + ". Restart to use it in Revival. Open the folder in File Explorer?",
+                   "Done", "Open folder", [this, folder](bool yes) {
+                       a.screen = ScreenId::ThemePacks;
+                       if (!yes) return;
+                       std::error_code ec;
+                       const auto path = fs::absolute(folder, ec);
+                       if (!ec && fs::is_directory(path, ec) &&
+                           reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32)
+                           return;
+                       a.gameToasts.push("Could not open the folder. Look in ThemePacks.", false);
+                   }, mvr::kit::Icon::Folder);
+        return;
+#else
+        a.gameToasts.push("Created ThemePacks/" + label + ". Restart to use it.", true);
+#endif
     }
     a.themePacksScreen.markInstalled(a.packFetch.mountedIds());
     a.themePacksScreen.setBusy(a.packFetch.progressText());
@@ -202,14 +229,31 @@ void ThemePacks::update(const UiInput& in) {
             break;
         case ThemePacksScreen::Action::Retry: startList(); break;
         case ThemePacksScreen::Action::ImportStyle: {
-#ifdef _WIN32
+#ifdef __ANDROID__
+            const char* external = SDL_AndroidGetExternalStoragePath();
+            if (!external) {
+                a.gameToasts.push("Device storage is unavailable.", false);
+                break;
+            }
+            const auto dest = fs::path(external) / "ThemePacks";
+            a.askYesNo("Copy the whole style folder or .mvrpack to Android/data/com.antonretro.multiverse/files/ThemePacks "
+                       "over USB, then restart the game. Create the folder now?", "Back", "Create folder",
+                       [this, dest](bool yes) {
+                           a.screen = ScreenId::ThemePacks;
+                           if (!yes) return;
+                           std::error_code ec;
+                           fs::create_directories(dest, ec);
+                           a.gameToasts.push(ec ? "Could not create the folder." : "ThemePacks is ready for USB transfer.", !ec);
+                       }, mvr::kit::Icon::Folder, true);
+#elif defined(_WIN32)
             static constexpr char filter[] = "Style settings (ThemeSettings)\0ThemeSettings.sfmb_theme;ThemeSettings.json\0";
             const auto picked = openFileDialog("Choose ThemeSettings inside your unzipped style folder", std::string(filter, sizeof filter));
             if (picked.empty()) break;
             const fs::path settings(std::u8string(reinterpret_cast<const char8_t*>(picked.data()), picked.size()));
             const auto dest = fs::path(vfs::userDir()) / "ThemePacks";
             a.askYesNo("Import the style and its artwork from " + packs::pathText(settings.parent_path().filename()) +
-                       "? The original folder stays unchanged.", "Cancel", "Import", [st = list_, settings, dest](bool yes) {
+                       "? The original folder stays unchanged.", "Cancel", "Import", [this, st = list_, settings, dest](bool yes) {
+                a.screen = ScreenId::ThemePacks;
                 if (!yes) return;
                 std::lock_guard<std::mutex> lock(st->mu);
                 st->copying = true;
@@ -218,7 +262,7 @@ void ThemePacks::update(const UiInput& in) {
                     try { name = packs::importStyle(settings, dest, error); }
                     catch (const std::exception&) { error = "Could not import this style folder."; }
                     std::lock_guard<std::mutex> done(st->mu);
-                    st->copied = name;
+                    st->copied = name.empty() ? std::string{} : packs::pathText(dest / name);
                     st->copyError = error;
                     st->copying = false;
                 }).detach();
@@ -238,10 +282,15 @@ void ThemePacks::update(const UiInput& in) {
                 a.gameToasts.push("Restart to load the style pack before copying it.", false);
                 break;
             }
-            a.askYesNo("Create an editable copy of " + id + " in ThemePacks? The original stays installed.",
-                       "Cancel", "Make copy", [st = list_, source, core](bool yes) {
+            auto dest = source.path.parent_path();
+#ifdef __ANDROID__
+            if (const char* ext = SDL_AndroidGetExternalStoragePath()) dest = fs::path(ext) / "ThemePacks";
+#endif
+            a.askYesNo("Copy " + id + " to a new folder in ThemePacks? Restart to use it in Revival. "
+                       "Older editors may not support every asset.",
+                       "Cancel", "Make copy", [this, st = list_, source, core, dest](bool yes) {
+                a.screen = ScreenId::ThemePacks;
                 if (!yes) return;
-                const auto dest = source.path.parent_path();
                 std::lock_guard<std::mutex> lock(st->mu);
                 st->copying = true;
                 std::thread([st, source, core, dest] {
@@ -252,11 +301,11 @@ void ThemePacks::update(const UiInput& in) {
                         error = "Could not create the theme folder.";
                     }
                     std::lock_guard<std::mutex> done(st->mu);
-                    st->copied = name;
+                    st->copied = name.empty() ? std::string{} : packs::pathText(dest / name);
                     st->copyError = error;
                     st->copying = false;
                 }).detach();
-            }, mvr::kit::Icon::Reset, true);
+            }, mvr::kit::Icon::Folder, true);
             break;
         }
         case ThemePacksScreen::Action::Install:

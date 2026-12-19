@@ -1,4 +1,5 @@
 // One process per player. tests/room_clients.py coordinates the real local HTTP server.
+#include "game/net/Rematch.h"
 #include "game/net/FriendRoom.h"
 #define SDL_MAIN_HANDLED
 #include "game/net/LocalCoop.h"
@@ -12,7 +13,13 @@ using namespace mvr;
 using namespace std::chrono_literals;
 
 int main(int argc,char** argv) {
-    if(argc!=4) return 2;
+    if(argc!=4 && argc!=5) return 2;
+    // One participant abstaining must never count as a unanimous restart.
+    Rematch timeout;
+    for (int i=1;i<=3600;++i) {
+        auto result=timeout.advance({1,0,0,0},2);
+        if (result!=(i==3600 ? Rematch::Expired : Rematch::Waiting)) return 16;
+    }
     int count=std::atoi(argv[2]);
     const std::string digest(64,'a');
     SDL_SetMainReady();
@@ -74,6 +81,49 @@ int main(int argc,char** argv) {
         std::this_thread::sleep_for(6ms);
     }
     if(!rescued || team.inBubble()!=-1 || world.playerX()<=100) return 11;
+    if (argc==5) {
+        // End one peer deliberately during an active game, then require a
+        // bounded error from the other peer instead of waiting indefinitely.
+        if (std::atoi(argv[4])==v.slot) {
+            std::cout<<"DROP "<<v.slot<<std::endl;
+            return 0;
+        }
+        auto deadline=std::chrono::steady_clock::now()+18s;
+        while (std::chrono::steady_clock::now()<deadline) {
+            room.step(0,frame,team.check(world));
+            auto reason=room.view().error;
+            if (!reason.empty()) {
+                std::cout<<"RECOVER "<<reason<<std::endl;
+                return 0;
+            }
+            std::this_thread::sleep_for(10ms);
+        }
+        return 17;
+    }
+    Rematch vote;
+    for (;;) {
+        if (vote.ticks >= unsigned(12 + v.slot*4)) vote.submitted = true;
+        if (room.step(vote.input(false),frame,team.check(world))) {
+            const auto status = vote.advance(frame,count);
+            if (status == Rematch::Expired || (vote.drain && vote.ticks <= unsigned(12+(count-1)*4))) return 12;
+            if (status == Rematch::Restart) break;
+        }
+        if (!room.view().error.empty()) return 13;
+        std::this_thread::sleep_for(3ms);
+    }
+    world.newLevel("Shared world");
+    world.startPlaytest(100,208);
+    team.start(world,count);
+    team.choose(v.characters);
+    for (int i=0;i<30;) {
+        if (room.step(0,frame,team.check(world))) {
+            if (frame != FriendRoom::Frame{}) return 14;
+            hash=hash*31+team.check(world);
+            ++i;
+        }
+        if (!room.view().error.empty()) return 15;
+        std::this_thread::sleep_for(3ms);
+    }
     std::cout<<"PASS "<<v.slot<<" "<<hash<<std::endl;
     std::this_thread::sleep_for(500ms);
 }

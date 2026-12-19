@@ -106,7 +106,7 @@ public:
     // The Editor tile's picture (EditorCard.png next to the exe, 100x64, the user's own art). Without it the tile is
     // drawn by code. False if the file does not exist.
     bool loadEditorCard(const std::string& pngPath);
-    // Refresh after a successful mount. An incomplete set keeps all five bundled cards.
+    // Refresh after a successful mount. The separate editor card is optional on older packs.
     void setCoreCards(SDL_Renderer* renderer, bool mounted, const std::string& root);
     // True when the loaded logo is the three-part release logo.
     bool releaseLogo() const;
@@ -124,6 +124,7 @@ public:
     bool hasUpdateNotice() const { return !notice_.empty(); }
     bool hitNotice(int x, int y) const;
     // Ours-only mode (no graphics pack): a small pill "Graphics pack not installed ..." with a real "How to add the graphics" button.
+    void setClassicHome(bool on) { classicHome_ = on; }
     void setGraphicsNotice(bool on) { graphicsNotice_ = on; }
     bool hitGraphicsButton(int x, int y) const;
     // The local profile's name, flag (WorldFlag frame, -1 = none) and avatar, shown in the chip. Call when it changes.
@@ -217,6 +218,7 @@ private:
     std::string logoPng_, version_, stageName_;
     std::string notice_;  // the update notice (setUpdateNotice)
     mutable kit::FRect noticeRect_{};   // in kit units
+    bool classicHome_ = false;
     bool graphicsNotice_ = false;       // setGraphicsNotice
     mutable kit::FRect graphicsBtn_{};  // its button, in kit units
     std::string profileName_;

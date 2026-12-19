@@ -55,4 +55,8 @@ bool exportClassicFile(const std::string& src, const std::string& dst, std::stri
 // Copies a .mmr / .map / .sfmb_map into myDir under its own name (numbered when taken), normalised to .mmr.
 FileResult importLevelFile(const std::string& src, const std::string& myDir);
 
+// Only hand-tested pairs, with the exact destination installed. Empty means no suggestion.
+std::string compatibleStyle(const std::string& source);
+FileResult saveStyleCopy(const std::string& src, const std::string& myDir, const std::string& source);
+
 }  // namespace mvr

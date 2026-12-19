@@ -6,6 +6,7 @@
 #include "engine/core/Prof.h"
 #include "game/objects/HitRules.h"
 #include "game/states/LevelViewer.h"
+#include <cstdlib>
 #include "game/ui/LevelText.h"
 #include "engine/platform/Vfs.h"
 #include <SDL.h>
@@ -731,6 +732,10 @@ void LevelViewer::drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, 
 }
 
 void LevelViewer::drawV78Objects(int cx, int cy) {
+    // The theme sample has a pipe, start and Goomba, rendered by the standard
+    // structure and enemy passes. Don't load all the other bands' sheets just
+    // to traverse empty lists. The facing test adds actors to those bands.
+    if (preview_ && !std::getenv("MVR_SAMPLE_TEST")) return;
     // E_<Name> sheet animation frame (EnemySpriteVersion 2 styles), else the Enemy.sprite frame.
     auto enemyFrame = [&](int type, const char* anim, int legacy, float x, float y, bool flip, double angle = 0) {
         if (const ESheet* es = enemySheet(type))

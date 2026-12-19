@@ -100,15 +100,19 @@ int main(int argc, char** argv) {
         size_t opened = 0, errors = 0;
         for (size_t i = 0; i < v.levelCount(); ++i) {
             v.openLevel(i);
-            const bool ownError = v.status().find("ERROR") != std::string::npos;  // already failing in its own style
+            // CandyNights/PlaceError is a valid level whose title is literally ERROR.
+            if (v.loadFailed()) {
+                ++errors;
+                std::printf("  failed in original style: %s\n", v.levelLabel(i).c_str());
+                continue;
+            }
             v.levelData()["GameTheme"] = "SoloTest";
             v.applySettings();
             ++opened;
-            if (!ownError && v.status().find("ERROR") != std::string::npos) {
+            if (v.loadFailed()) {
                 ++errors;
                 std::printf("  error: %s: %s\n", v.levelLabel(i).c_str(), v.status().c_str());
             }
-            if (ownError) std::printf("  (already fails in its own style: %s)\n", v.levelLabel(i).c_str());
         }
         CHECK(opened > 0 && errors == 0, "every level (" + std::to_string(opened) + ") opens in the one-theme style");
 

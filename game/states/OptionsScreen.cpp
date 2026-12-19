@@ -84,8 +84,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kHudStyle, O::kTabVideo, "LOOK"},
         {O::kRunMeter, O::kTabVideo, "LOOK"},
         {O::kAccent, O::kTabVideo, "LOOK"},
-        // GH-55 (Anthony, Dec 16: "classic should just be the editor"): no Menu look row; game menus are always Modern and
-        // Classic is the editor's own look (its Preferences).
+        {O::kMenuLook, O::kTabVideo, "LOOK"},
         {O::kLogo, O::kTabVideo, "LOOK"},
         {O::kShortStyleNames, O::kTabVideo, "LOOK"},
         {O::kClassicPause, O::kTabVideo, "LOOK"},
@@ -191,12 +190,12 @@ OptionsScreen::OptionsScreen() {
     labels_[kHudStyle] = "HUD style";
     labels_[kRunMeter] = "Run speed meter";
     labels_[kCharacter] = "Character";
-    labels_[kUpdates] = "Check for updates";
+    labels_[kUpdates] = "Updates on startup";
     labels_[kNeoarcPictures] = "Discord server pictures";
     labels_[kTextOutline] = "Text outline";
     labels_[kLanguage] = "Language";
     labels_[kAccent] = "Accent colour";
-    labels_[kMenuLook] = "Menu look";
+    labels_[kMenuLook] = "Main menu";
     labels_[kLogo] = "Logo";
     labels_[kHeaderFont] = "Header font";
     labels_[kMenuFont] = "Menu text";
@@ -319,7 +318,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kUpdates: return c.checkUpdates ? "On" : "Off";
     case kNeoarcPictures: return c.neoarcPictures ? "On" : "Off";
     case kTextOutline: return c.textOutline == 1 ? "On" : "Off";
-    case kMenuLook: return c.classicMenus ? "Classic" : "Modern";
+    case kMenuLook: return c.classicMenus ? "List" : "Cards";
     case kLogo: return titlelogo::normalise(c.logo);
     case kHeaderFont: {
         static constexpr const char* kNames[] = {"Default", "Mario", "Mario Maker", "Pixel"};
@@ -408,7 +407,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kFrameRate: return {"60", "Monitor", "Unlimited"};
     case kTextOutline: return {"Off", "On"};
     case kShake: return {"Off", "Weak", "Normal", "Strong", "Double"};  // ScreenShakeStrength 0, 25, 50, 75, 100
-    case kMenuLook: return {"Modern", "Classic"};
+    case kMenuLook: return {"Cards", "List"};
     case kLogo: return titlelogo::choices();
     case kHeaderFont: return {"Default", "Mario", "Mario Maker", "Pixel"};
     case kMenuFont: return {"Auto", "HD", "Pixel"};
@@ -616,13 +615,13 @@ std::string OptionsScreen::description(int item) const {
     case kVSync: return config.vsync ? "On: no tearing; frames wait for the screen." : "Off: Frame rate is the limit; the picture may tear.";
     case kHudStyle: return config.perGameHud ? "Per game: each style's HUD is laid out like its real game, in its own art." : "Multiverse: the original Multiverse layout, in the style's own art.";
     case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";
-    case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
+    case kUpdates: return "Restart while online to check for updates. Open the title screen notice to download the latest build.";
     case kNeoarcPictures: return "LEVELS > ONLINE > Discord server: show each level's picture from neoarc's level-sharing forum.";
     case kTextOutline: return "A black outline round text and icons over the game. Off by default, like the original.";
     case kLanguage: return "The language of the editor and menus. Text not translated yet stays in English.";
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
     case kUiTheme: return "The colours of every menu and the editor. Each part of the game keeps its own accent on top.";
-    case kMenuLook: return "Modern: the new menus. Classic: the original orange pixel boxes and font where a menu has them.";
+    case kMenuLook: return "Choose illustrated cards or a vertical list. Both layouts keep the same modes and toolbar.";
     case kLogo: return "The logo on the title, loading and credits screens. Auto: a holiday logo at Halloween, Christmas, New Year and Easter, "
                        "the Revival logo the rest of the year. Classic: the original Super Fanmade Mario Bros. logo.";
     case kMenuFont: return "Menu text: Auto (smooth on big screens and phones, pixel on small ones), HD (smooth), or Pixel (the game's bitmap font). Levels keep each style's pixel font.";
@@ -630,7 +629,7 @@ std::string OptionsScreen::description(int item) const {
     case kDustFx: return "The little dust puffs when Mario skids, lands hard or shrinks. Off: no dust at all.";
     case kRunMeter: return "The run speed arrows (P-meter) in the HUD, as in Super Mario Bros. 3. Off: hidden.";
     case kShortStyleNames: return "Shows game styles by their short codes (SMB3, NSMBU ...) instead of full names (Super Mario Bros. 3 ...), everywhere a style is named.";
-    case kClassicPause: return "Off: the modern pause menu in every style. On: styles that ship their own menu art (SMB1 Reimagined, Action Pack TV ...) draw the pause menu with it.";
+    case kClassicPause: return "Use the style's pause artwork when available. Other styles keep the modern pause menu.";
     case kLevelBot: return "Shows the Level Bot (can this be beaten? watch the bot play) in the editor. Off by default: it is unfinished.";
     case kHeaderFont: return "Menu header font: Default, Super Mario (v3 Solid), Super Mario Maker 2, or classic Pixel.";
     case kDialogue: return "Press to talk: walk up to someone and press Up (or tap) to talk. Automatic: they talk as soon as you touch them, as in the original.";
@@ -657,6 +656,7 @@ std::vector<int> OptionsScreen::visibleItems() const {
         for (const RowDef& d : rowDefs()) {
             std::string terms = lower(labels_[static_cast<size_t>(d.item)]);
             if (d.item == kPixelPerfect) terms += " retro smooth scrolling smooth camera";
+            if (d.item == kMenuLook) terms += " cards list menu layout title screen";
             if (terms.find(q) != std::string::npos) v.push_back(d.item);
         }
         return v;

@@ -105,6 +105,42 @@ int main(int argc, char** argv) {
           "Files straight in Map/ are single stages");
     for (LevelInfo& lv : game) loadMeta(lv);
     CHECK(game[0].creator == "RevivalTeam" && game[0].style == "SMB" && game[0].pagesW == 8, "loadMeta reads creator, style, size");
+    {
+        const auto dir = root / "Dropped";
+        const auto file = (root / "Archive.sfmb_map").string();
+        Level old = loadLevel(game[0].path);
+        old.raw["GameTheme"] = "SMA4Atlantis";
+        old.raw["SubStage"] = nlohmann::json::array({{{"GameTheme","SMA4Atlantis"},{"Theme","AirShipInside"}},{{"GameTheme","SMB"}}});
+        saveLevel(old, file);
+        const auto target = root / "ImportData" / "Resources" / "GameThemes" / "SMA4";
+        fs::create_directories(target);
+        std::ofstream(target / "ThemeSettings.json") << R"({"Name":"SMA4","Theme":[{"Name":"AirShip"}]})";
+        fs::create_directories(root / "ImportData" / "Resources" / "GameThemes" / "SMB");
+        LevelsHub hub(dir.string(), {(root / "ImportData").string()}, std::make_unique<MockStageService>(mock.string()));
+        hub.openMine("");
+        hub.filter().title = "old search";
+        hub.importFiles({file, file});
+        CHECK(hub.shownCount() == 2 && !hub.popupOpen(), "Batch drop numbers collisions and clears stale search");
+        hub.importFiles({file});
+        CHECK(hub.popupOpen() && hub.focusedLevel(), "Single drop goes straight to actions");
+        const auto before = hub.focusedLevel()->path;
+        hub.setPackHooks([](const auto&, const auto&) -> std::optional<LevelsHub::PackOffer> { return std::nullopt; }, nullptr);
+        hub.update(press(&UiInput::confirm));
+        CHECK(hub.popupOpen(), "Missing style asks first");
+        CHECK(!saveStyleCopy(before, dir.string(), "Unknown").ok, "Unsupported styles cannot be guessed");
+        CHECK(loadLevel(before).gameTheme == "SMA4Atlantis", "Original remains untouched before consent");
+        hub.update(press(&UiInput::confirm));
+        CHECK(hub.shownCount() == 4 && hub.popupOpen() && hub.focusedLevel() && hub.focusedLevel()->path != before,
+              "Confirm saves an adapted copy and opens its actions");
+        auto copy = saveStyleCopy(before, dir.string(), "SMA4Atlantis");
+        CHECK(copy.ok && copy.path != before, "A substitute always gets a separate path");
+        if (copy.ok) {
+            const auto converted = loadLevel(copy.path);
+            CHECK(converted.gameTheme == "SMA4" && converted.raw.at("SubStage")[0].at("Theme") == "InsideAirship" &&
+                  converted.raw.at("SubStage")[1].at("GameTheme") == "SMB", "Only matching areas change");
+            CHECK(loadLevel(before).gameTheme == "SMA4Atlantis", "Substitution leaves imported file untouched");
+        }
+    }
     // N-35: sub-areas' own styles (5-3 [300]: SMB1E main, SMBLL areas) are read once each, the main one left out, and cached.
     {
         Level sub = loadLevel(game[0].path);
@@ -283,6 +319,13 @@ int main(int argc, char** argv) {
             o.costumeNames = {"First", "Second"};
             return o;
         }, [&](const auto& ids) { request = ids; return true; });
+        hub.filter().title = "does not match the pasted stage";
+        hub.applyFilter();
+        hub.useCode(encodeLevelCode(bytes));
+        CHECK(hub.runAction("Save & Play") == LevelsHub::Action::None && hub.popupOpen() &&
+              hub.focusedLevel() && hub.focusedLevel()->path == hub.chosenPath(),
+              "GH-24: Save & Play checks both areas of the newly saved code despite a stale search");
+        hub.runAction("Back");
         auto play = [&] {
             hub.update(press(&UiInput::confirm));
             hub.runAction("Play");
@@ -298,6 +341,16 @@ int main(int argc, char** argv) {
         play();
         hub.runAction("Required only");
         CHECK(request == (std::vector<std::string>{"A","B"}), "Required only excludes both costumes");
+        hub.packDone(false, false);
+        request.clear();
+        hub.setPackHooks([](const auto&, const auto&) -> std::optional<LevelsHub::PackOffer> {
+            LevelsHub::PackOffer unavailable;
+            unavailable.title = "Construct SMB1";
+            return unavailable;
+        }, [&](const auto& ids) { request = ids; return true; });
+        play();
+        hub.runAction("Download and play");
+        CHECK(request.empty() && !hub.waitingForPack(), "Unlisted subarea blocks partial downloads and stale offers");
     }
 
     // --- the hub ---

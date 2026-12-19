@@ -383,6 +383,7 @@ void Editor::openThemeMenu() {
     previewFailed_.clear();  // retry transient failures once on reopening, never every tick
     previewSeen_.clear();  // (the classic Themes strip fills it too)
     themeIdle_ = 0;
+    prefetchHold_ = 0;
     // The open stage's own style: its themes are known without a preview stage.
     styleThemes_[cur] = cur == levelStyle ? viewer_.themeNames() : viewer_.previewThemes(cur);  // a twin: the official entry's list
     const auto& themes = styleThemes_[cur];
@@ -740,6 +741,13 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
 void Editor::tickThemeMenu() {
     if (themeStyles_.empty()) return;
     ++themeIdle_;
+    // A negative hold counts down only after moving between styles. Parsing
+    // an uncached list or starting a preview can otherwise block key repeats.
+    // Entering the cards bypasses the delay, even on the very next tick.
+    if (prefetchHold_ < 0) {
+        if (!themeGrid_ && ++prefetchHold_ < 0) return;
+        prefetchHold_ = 0;
+    }
     if (!warm_.key.empty()) ++warm_.ticks;
     if (!previewFrame_.available(previewBudget_)) return;
     struct Timer {
@@ -1151,6 +1159,7 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
         missingSel_ = -1;
         if (i == themeStyle_ && !fromMissing) return;
         themeStyle_ = std::clamp(i, 0, nStyles - 1);
+        prefetchHold_ = -14;  // just under a quarter second at 60 Hz
         themeCard_ = themeScroll_ = 0;
         if (themeStyle_ < styleScroll_) styleScroll_ = themeStyle_;
         const int visible = l.styles.h / kStyleRow;

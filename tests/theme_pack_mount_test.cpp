@@ -193,6 +193,13 @@ int main(int argc, char** argv) {
     writeFile(custom / "ThemeSettings.json", "corrupt");
     CHECK(importStyle(custom / "ThemeSettings.json", incoming, error).empty() && !fs::exists(incoming / "Paint 3"),
           "reject invalid settings before exposing a style");
+    const auto mixed = base / "original" / "MixedCase";
+    writeFile(mixed / "THEMESETTINGS.JSON", R"({"Theme":"MixedCase"})");
+    writeFile(mixed / "ThemeSettings.sfmb_theme", "ignored");
+    CHECK(importStyle(mixed / "THEMESETTINGS.JSON", incoming, error) == "MixedCase" &&
+          fs::exists(incoming / "MixedCase/ThemeSettings.json") &&
+          !fs::exists(incoming / "MixedCase/ThemeSettings.sfmb_theme"),
+          "import canonicalizes only the chosen settings file for case-sensitive devices");
     mvr::StyleCatalog::addPackDir(incoming.string());
     for (int i = 1; i < argc; ++i) {
         const fs::path original = argv[i];

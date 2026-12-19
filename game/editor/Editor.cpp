@@ -3728,6 +3728,14 @@ Editor::Action Editor::tick() {
     syncLayout();  // modern layout: its own UI scale on every editor screen (the 416x240 pop-ups capped to fit)
     if (toastTicks_ > 0) --toastTicks_;
     if (fxTicks_ > 0) --fxTicks_;
+    // Age placement and undo effects at the simulation rate, even behind a menu
+    // or when several ticks run between frames. Drawing the same tick is read-only.
+    if (!edFx_.empty()) {
+        for (auto& f : edFx_) f.t += 1.0f / 60;
+        std::erase_if(edFx_, [this](const EdFx& f) {
+            return reduceMotion_ || f.t >= (f.kind == 0 ? 0.22f : f.kind == 1 ? 0.26f : 0.12f);
+        });
+    }
     if (mode_ == Mode::Theme) { tickThemeMenu(); return Action::None; }
     if (mode_ == Mode::Music) musicPicker_.tick();
     if (mode_ == Mode::EnemyTemplate) tplEd_.tick();  // the preview runs at 60 Hz while the template editor is open

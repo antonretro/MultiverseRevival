@@ -461,7 +461,7 @@ void AppContext::start() {
     options.setPreviewDrawer([&](SDL_Renderer* r, const SDL_Rect& box, int item) {
         mvr::drawOptionsPreview(r, window.worldTarget(), viewer, box, item);
     });
-    if (args.classicMenus) config.classicMenus = true;  // --classic-menus (screenshots)
+    // --classic-menus is a temporary preview. Never persist it in the player profile.
     if (!args.startDialogueShot.empty()) {  // --dialogue-shot <level>: beside its first NPC / sign / Message Block, the box open
         if (openLevelOrToast(viewer.addLevelFile(args.startDialogueShot)) && viewer.showFirstDialogueForShots()) screen = ScreenId::Play;
     }
@@ -2060,10 +2060,15 @@ std::optional<mvr::LevelsHub::PackOffer> AppContext::packOfferFor(const std::vec
         return cut == std::string::npos ? n : n.substr(0, cut);
     };
     if (!styles.empty()) {
+        // A downloadable main style cannot make a stage playable if an
+        // area requires an unlisted style. Report that exact dependency.
+        for (const auto& style : styles) {
+            if (list.findStyle(style)) continue;
+            o.title = style;  // no packId: manual import required
+            return o;
+        }
         const auto* first = list.findStyle(styles.front());
-        if (!first) return std::nullopt;
         o.packId = first->id;
-        o.restart = missingPacks({first->id}).empty();
         o.title = shortName(*first);
         o.styleIcon = icon(*first);
     }
@@ -2085,7 +2090,20 @@ std::optional<mvr::LevelsHub::PackOffer> AppContext::packOfferFor(const std::vec
         add(entry->id);
     }
     if (o.ids.size() > 1) o.title = std::to_string(o.ids.size()) + " style packs";
-    if (o.restart) return o;
+    // A main pack waiting for restart must not hide a missing subarea pack.
+    // Offer all remaining downloads before asking for a restart.
+    if (!styles.empty() && o.ids.empty()) {
+        o.restart = true;
+        return o;
+    }
+    if (!o.ids.empty() && o.packId != o.ids.front()) {
+        const auto* next = list.find(o.ids.front());
+        o.packId = o.ids.front();
+        if (next) {
+            if (o.ids.size() == 1) o.title = shortName(*next);
+            o.styleIcon = icon(*next);
+        }
+    }
     const uint64_t requiredBytes = packDownloadBytes(list, o.ids);
     if (requiredBytes) o.requiredSize = mvr::packs::sizeText(requiredBytes);
     auto all = o.ids;

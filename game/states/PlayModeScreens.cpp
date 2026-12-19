@@ -722,7 +722,7 @@ TPL tpLayout(const kit::Canvas& cv) {
     s.select = {s.install.x - 6 - sw, s.install.y, sw, bh};
     s.all = {s.select.x - 6 - aw, s.install.y, aw, bh};
     s.retry = s.install;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
     s.importStyle = {s.f.foot.x + kEdge, s.install.y, btnW("Import style", true), bh};
 #endif
     return s;
@@ -922,7 +922,7 @@ ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
         if (back) sound_ = MenuSound::Confirm;
         return Action::Back;  // a download carries on in the background (the toast says when it is done)
     }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
     if (import && busy_.empty()) return Action::ImportStyle;
 #else
     (void)import;

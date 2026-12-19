@@ -159,6 +159,12 @@ int main(int argc, char** argv) {
         EnemyTemplateEditor ed;
         ed.open(nullptr, lv, 1);  // Enemy2
         CHECK(ed.isOpen() && ed.originalId() == "Enemy2" && ed.index() == 1, "the editor opens an existing template");
+        const auto beforeNavigation = ed.working();
+        for (int tab = 0; tab < 6; ++tab) {
+            ed.handleEvent(clickEv(16 + 80*(tab%3), 34 + 16*(tab/3)), lv);
+            ed.handleEvent(keyEv(SDLK_TAB), lv);
+        }
+        CHECK(ed.working() == beforeNavigation, "Section shortcuts preserve the entire enemy template");
         const float x0 = ed.enemy() ? ed.enemy()->x() : 0.0f;
         for (int i = 0; i < 120; ++i) ed.tick();
         CHECK(ed.enemy() && ed.enemy()->x() != x0, "the preview enemy moves while the editor ticks");

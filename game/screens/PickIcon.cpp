@@ -64,8 +64,8 @@ const MenuScreenBase* PickIcon::menu() {
 }
 
 void PickIcon::drawUi(SDL_Renderer* r, int uw, int uh) {
-    a.avatarPick.setClassic(a.config.classicMenus);
-    if (a.config.classicMenus) {  // Options > Menu look: Classic (the Beta 4 gold frame, in the menu area)
+    a.avatarPick.setClassic(a.args.classicMenus);
+    if (a.args.classicMenus) {  // --classic-menus preview (the Beta 4 gold frame, in the menu area)
         a.skin.dim(r, uw, uh); a.menuArea([&] { a.avatarPick.draw(r, a.skin); });
         return;
     }

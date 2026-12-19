@@ -938,11 +938,13 @@ bool LevelsHub::askIfMissingTheme(const std::string& playLabel, const std::strin
         } catch (const std::exception&) { /* the normal open path reports damaged levels */ }
     }
     if (styles.empty() && costumes.empty()) return false;
-    const std::string name = styles.empty() ? std::string() : styles.front();
     brokenPlay_ = playLabel;
-    missingName_ = name;
+    missingName_ = styles.empty() ? std::string() : styles.front();
     if (packOffer_) {
-        if (const std::optional<PackOffer> o = packOffer_(styles, costumes)) {
+        const auto o = packOffer_(styles, costumes);
+        if (o && o->packId.empty()) {
+            if (!o->title.empty()) missingName_ = o->title;
+        } else if (o) {
             offer_ = *o;
             popTitle_ = kNeedsContentTitle;
             uploadMsg_ = o->restart ? o->title + " is installed. Restart the game to use it." : offerLine(*o);
@@ -960,16 +962,37 @@ bool LevelsHub::askIfMissingTheme(const std::string& playLabel, const std::strin
             return true;
         }
     }
+    substituteSource_.clear();
+    const auto& name = missingName_;
     if (name.empty()) return false;
     // No pack on the content server brings it (or no pack list yet): the level never starts with stand-in art (Anthony: "the
     // most messed up Mario theme"); the old "Play anyway" for a missing style is gone.
     offer_ = {};
     popTitle_ = kNeedsContentTitle;
     const std::string link = themeThreadLink(name);
-    uploadMsg_ = link.empty() ? "It needs " + StyleCatalog::displayName(name) + ", which is not on the content server yet."
-                              : "It needs " + StyleCatalog::displayName(name) + ". Get it from its Discord thread.";
+    if (!link.empty()) {
+        uploadMsg_ = "It needs " + StyleCatalog::displayName(name) + ". Get it from its Discord thread.";
+    } else {
+        uploadMsg_ = StyleCatalog::displayName(name) + " is missing from the catalog. ";
+#if defined(_WIN32) || defined(__ANDROID__)
+        uploadMsg_ += "Use Theme Packs > Import style, then restart.";
+#else
+        uploadMsg_ += "Put its folder in ThemePacks, then restart.";
+#endif
+    }
     popMenu_ = UiMenu{};
     popMenu_.columns = 2;
+    // An exact download above always wins. Only adapt personal files, never a shared stage or replay.
+    const auto* mine = focusedLevel();
+    if (styles.size() == 1 && mine && mine->source == LevelSource::Mine && contentPath_ == mine->path && brokenPlay_ == "Play") {
+        const auto target = compatibleStyle(styles.front());
+        if (!target.empty() && !styleMissing(target)) {
+            substituteSource_ = styles.front();
+            uploadMsg_ = substituteSource_ + " is missing. A " + target + " copy may look or play differently. Original kept.";
+            popMenu_.columns = 1;
+            popMenu_.add("Save copy with " + target);
+        }
+    }
     if (!link.empty()) popMenu_.add("Open Discord thread");
     popMenu_.add("Back");
     popMenu_.setFocus(0);
@@ -1469,6 +1492,7 @@ LevelsHub::Action LevelsHub::playStage(const StageMeta& s) {
         }
         rescanMine();
         onlineMark_.clear();  // the new copy is hashed for its verdict on the next filter
+        if (packOffer_ && askIfMissingTheme("Play stage", out)) return Action::None;
     }
     closePopup();
     chosen_ = path;
@@ -1768,6 +1792,13 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     const std::string name = stripOnlineId(fs::path(actionPath_).stem().string());  // for "Delete <name>?": never the "[online id]"
     Action shareResult = Action::None;
     if (runShareAction(label, shareResult)) return shareResult;
+    if (!substituteSource_.empty() && popup_ == Popup::Confirm && label == "Save copy with " + compatibleStyle(substituteSource_)) {
+        const auto r = saveStyleCopy(contentPath_, myDir_, substituteSource_);
+        closePopup();
+        if (r.ok) showImported(r.path, true);
+        else showToast(r.error);
+        return Action::None;
+    }
     if (label == "Open Discord thread") {  // the missing-theme modal stays open
         if (const std::string link = themeThreadLink(missingName_); !link.empty()) {
             if (links::open(link)) showToast("Opened the " + missingName_ + " thread in your browser");  // else link + QR (N-21)
@@ -1918,6 +1949,32 @@ void LevelsHub::openMine(const std::string& path) {
     else setFocusRow(0);  // the big "New level" card
 }
 
+void LevelsHub::showImported(const std::string& path, bool actions) {
+    setTab(Tab::Mine);
+    filter() = {};
+    rescanMine();
+    applyFilter();
+    reselect(path);
+    const auto* level = focusedLevel();
+    if (actions && level && level->path == path) openActions();
+}
+
+void LevelsHub::importFiles(const std::vector<std::string>& files) {
+    if (files.empty() || popupOpen() || job_ || !packWait_.packId.empty()) return;
+    std::string last, error;
+    size_t count = 0;
+    for (const auto& file : files) {
+        if (!levelfile::isLevelPath(file)) continue;
+        const auto r = importLevelFile(file, myDir_);
+        if (!r.ok) { error = r.error; continue; }
+        ++count;
+        last = r.path;
+    }
+    if (!count) { if (!error.empty()) showToast(error); return; }
+    showImported(last, files.size() == 1);
+    if (files.size() > 1) showToast("Imported " + std::to_string(count) + " of " + std::to_string(files.size()) + " levels");
+}
+
 void LevelsHub::openShare() {
     popTitle_ = tab_ == Tab::Mine ? "Import levels" : "Level codes and files";
     popMenu_ = UiMenu{};
@@ -1982,26 +2039,25 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         const std::string src = openFileDialog("Import a Multiverse level",
                                                "Multiverse levels (*.mmr;*.sfmb_map;*.map)\0*.mmr;*.sfmb_map;*.map\0All files (*.*)\0*.*\0", myDir_);
         if (src.empty()) return true;
-        const FileResult r = importLevelFile(src, myDir_);
-        if (!r.ok) { showToast(r.error); return true; }
-        setTab(Tab::Mine);
-        rescanMine();
-        applyFilter();
-        reselect(r.path);
-        showToast("Imported " + fs::path(r.path).stem().string());
+        importFiles({src});
         return true;
     }
     if (label == "Save & Play" || label == "Save & Edit" || label == "Save to My Levels") {
         const FileResult r = saveDecodedLevel(shared_, myDir_);
         closePopup();
         if (!r.ok) { showToast(r.error); return true; }
-        setTab(Tab::Mine);
-        rescanMine();
-        applyFilter();
-        reselect(r.path);
+        showImported(r.path, false);
         showToast("Saved " + fs::path(r.path).stem().string() + " to My Levels");
         chosen_ = r.path;
-        if (label == "Save & Play") result = Action::Play;
+        if (label == "Save & Play") {
+            const auto* level = focusedLevel();
+            if (!level || level->path != r.path) {
+                showToast("Saved to My Levels. Select the level to play.");
+                return true;
+            }
+            actionPath_ = r.path;
+            result = runAction("Play");
+        }
         else if (label == "Save & Edit") result = Action::Edit;
         return true;
     }
@@ -2263,7 +2319,9 @@ LevelsHub::Action LevelsHub::updatePopup(const UiInput& in) {
             if (e == UiMenu::Event::Cancelled) {
                 closePopup();
             } else if (e == UiMenu::Event::Activated) {
-                return runAction(popMenu_.items[popMenu_.focus()].label);
+                // Actions can rebuild the menu while still using its label.
+                const auto label = popMenu_.items[popMenu_.focus()].label;
+                return runAction(label);
             }
             break;
         }
