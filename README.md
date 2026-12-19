@@ -2,7 +2,7 @@
 
 # Mario Multiverse Revival
 
-[Latest release](https://github.com/antonretro/MultiverseRevival/releases/latest) · [Roadmap](ROADMAP.md) · [Issue board](ROADMAP.md#issue-board) · [Contribute](CONTRIBUTING.md)
+[Player guide](PLAYER-GUIDE.md) · [Latest release](https://github.com/antonretro/MultiverseRevival/releases/latest) · [Roadmap](ROADMAP.md) · [Issue board](ROADMAP.md#issue-board) · [Contribute](CONTRIBUTING.md)
 
 **Free download, open source.** The revival of neoarc's **Mario Multiverse** fan game and level editor: play, build and share Mario levels in 28 game styles on Windows, macOS, Linux, Android, 3DS, Wii U and Wii.
 

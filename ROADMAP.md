@@ -14,6 +14,14 @@ Each column opens a live list. Choose a task below or use the column links to se
 
 Maintainers can move an open issue by replacing its status label. Close verified work as completed. Keep proposals marked **under consideration** until there is a decision to build them.
 
+## Proposed next improvements
+
+- **Check and repair** from Options. Show missing or damaged files, download only the affected game files and leave personal levels, editable packs and saves alone. Keep recovery instructions available outside the game.
+- **Theme coverage report** for creators. Show which sprites, audio and backgrounds are native, inherited or missing, with a way to preview a fallback before export.
+- **Controller access to Workshop tools.** Bring ghost runs, world paths and track editing out of keyboard shortcuts. Prioritize undo and a clear save prompt.
+
+These proposals build on the [SFMB roadmap](https://neoarc.github.io/wiki/sfmb_roadmap/) and [guides](https://neoarc.github.io/wiki/sfmb_betatest/). They are not release commitments.
+
 ## [Finishing Touches](https://github.com/antonretro/MultiverseRevival/milestone/1)
 
 - Test [Windows and Android rooms on separate networks](https://github.com/antonretro/MultiverseRevival/issues/59) and [recover after a disconnect](https://github.com/antonretro/MultiverseRevival/issues/60).
