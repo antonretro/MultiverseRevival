@@ -44,6 +44,7 @@ static void styleSweep(LevelViewer& v) {
         v.levelData()["GameTheme"] = st;
         v.applySettings();
         const bool ball = v.sheetAnimResolvesForTests(3076, "E_CharginChuck", "PassinBall");
+        CHECK(v.sheetAnimResolvesForTests(3075, "E_CharginChuck", "DigginRock"), "Chuck rock resolves to a drawable frame");
         const bool run = v.sheetAnimResolvesForTests(3031, "E_CharginChuck", "LookoutRun");
         std::string lacks;
         for (const char* a : chuckAnims)
