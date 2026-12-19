@@ -88,7 +88,11 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, boo
         SDL_Log("Hud.sprite not loaded: %s", ex.what());
     }
     if (previewOnly) return;
-    if (levelFiles_.empty()) error_ = "No levels found in the given data folder(s)";
+    if (levelFiles_.empty()) {
+        // Menus can query stage properties before the first import.
+        level_.raw = nlohmann::json::object();
+        error_ = "No levels found in the given data folder(s)";
+    }
     else openLevel(0);
 }
 

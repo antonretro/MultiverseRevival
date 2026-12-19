@@ -1759,6 +1759,14 @@ void AppContext::openPackPicker() {
 }
 
 void AppContext::openChallenge() {
+    // Mario Core can be installed after launch. Resolve its optional sheet on entry.
+    for (const auto& dir : args.dataDirs) {
+        const auto sprites = fs::path(dir) / "Resources" / "Sprite";
+        if (mvr::vfs::exists(sprites / "ChallengeMode.png")) {
+            menuTex->pin("ChallengeMode", sprites.generic_string());
+            break;
+        }
+    }
     challengeScreen.open(&records);
     screen = ScreenId::Challenge;
 }
@@ -1935,7 +1943,8 @@ void AppContext::finishChallenge(const std::string& head) {
     summary.open(head, {std::string(mvr::challengeDifficultyName(challenge.difficulty())) + "  " +
                             mvr::challengeLifeModeName(challenge.lifeMode()),
                         "Cleared " + std::to_string(cleared) + (best ? "  New best!" : ""),
-                        "Score " + std::to_string(viewer.score())});
+                        "Score " + std::to_string(viewer.score())},
+                 std::max(1, challenge.planet() - int(challenge.finished())), int(challenge.difficulty()));
     challenge.end();
     screen = ScreenId::Summary;
 }

@@ -2,6 +2,7 @@
 // D1b: was the `Challenge` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "game/levels/ChallengePool.h"
 
 namespace mvr::screens {
 
@@ -21,13 +22,14 @@ void Challenge::update(const UiInput& in) {
     switch (a.challengeScreen.update(in)) {
         case mvr::ChallengeScreen::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
         case mvr::ChallengeScreen::Action::Start: {
-            // Planets: the single stages of every data folder (files straight in Map/) and MY LEVELS
-            // (ours: the original drew rated Stage World uploads).
             std::vector<std::string> pool;
-            for (const mvr::LevelInfo& lv : mvr::scanGameLevels(a.args.dataDirs))
-                if (lv.group.size() >= 13 && lv.group.compare(lv.group.size() - 13, 13, "Single stages") == 0) pool.push_back(lv.path);
+            for (const auto& lv : mvr::scanGameLevels(a.args.dataDirs))
+                if (challengeCourse(lv.group, lv.name)) pool.push_back(lv.path);
             for (const mvr::LevelInfo& lv : mvr::scanMyLevels(a.saveDir)) pool.push_back(lv.path);
-            if (pool.empty()) break;
+            if (pool.empty()) {
+                a.gameToasts.push("No levels found. Save or import a level in My Levels first.", true);
+                break;
+            }
             a.challenge.start(std::move(pool), a.challengeScreen.difficulty(), a.challengeScreen.lifeMode(), SDL_GetTicks() ^ static_cast<uint32_t>(std::time(nullptr)));
             const mvr::ChallengeRules rules = a.challenge.rules();
             a.run = Run::Challenge;

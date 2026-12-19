@@ -15,12 +15,9 @@ namespace mvr {
 // (engine/ui/Kit.h, D13): a glass window with a header strip and a footer strip like Options, kit buttons, chips, a
 // gliding focus rim and the accent of the stage behind. Keys / pad through UiInput; mouse and touch through pointer()
 // (menu-area units as the game's other run screens: hover focuses, left click / tap activates) and wheel().
-// Strings in quotes are the original's: "Select Stage Pack" (Demo 2.1 / 2019), "Next:", "by %s",
-// "I feel bad.\nLet's just pass this planet.", "Your progress will be lost if you quit, continue?",
-// "No, I'll continue challenge.", "Yes, I'll quit.", "Warning!", "[LeaderBoard]", "To be continued...",
-// "EASY" / "NORMAL" / "HARD" / "HELL" (v7.8 GameStateChallengeMode). The layouts are ours: the original's rocket /
-// planet map is not rebuilt. They adapt to the canvas: a wide window with a side panel on PC / tablets, one column on
-// the 3DS's 400x240 and on a phone held upright.
+// Revival's Challenge uses the optional ChallengeMode sheet and draws a simple
+// spacecraft when the art is unavailable. Travel never blocks controls.
+// The setup panel uses two columns on wide screens and one on small displays.
 // The caller draws them over the live stage and calls kit::setStyle first; draw() does not need menuArea().
 
 // "Select Stage Pack": one row per pack, the focused pack's details on the right.
@@ -224,7 +221,7 @@ private:
     void build();
     UiMenu menu_;
     std::string title_, creator_, head_;
-    int cleared_ = 0, skips_ = 0, planet_ = 1;
+    int cleared_ = 0, skips_ = 0, planet_ = 1, ship_ = 0;
     bool warning_ = false;
     int clicked_ = -1;
     int lastX_ = -1, lastY_ = -1;
@@ -240,7 +237,7 @@ private:
 class RunSummaryScreen : public MenuScreenBase {
 public:
     enum class Action { None, Done };
-    void open(std::string title, std::vector<std::string> lines);
+    void open(std::string title, std::vector<std::string> lines, int planet = 0, int ship = 0);
     Action update(const UiInput& in);
     void click() { clicked_ = true; }
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
@@ -249,6 +246,7 @@ public:
 private:
     std::string title_;
     std::vector<std::string> lines_;
+    int planet_ = 0, ship_ = 0;
     int frame_ = 0;
     bool clicked_ = false;
     float openAt_ = 0;

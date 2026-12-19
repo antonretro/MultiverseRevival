@@ -10,6 +10,7 @@
 #include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Screen.h"
 #include "engine/ui/Anim.h"
+#include "engine/render/TextureCache.h"
 #include "game/ui/Hud.h"
 
 namespace mvr {
@@ -59,6 +60,119 @@ Frame makeFrame(const kit::Canvas& cv, float wantW, float wantH, float footH, bo
     f.foot = {f.win.x, f.win.b() - footH, W, footH};
     f.body = {f.win.x, f.win.y + headH, W, H - headH - footH};
     return f;
+}
+
+// The travel scene lives behind the existing menu. Movement never gates input.
+// Zero is the launch pad. A positive number is the destination, not the score.
+void challengeSky(SDL_Renderer* r, const UiSkin& skin, const Frame& frame, int planet, int ship, float opened, bool summary = false) {
+    const auto& cv = kit::canvas();
+    const bool moving = !anim::reduceMotion() && anim::menuAnimations() && !anim::light();
+    const float t = moving ? std::max(0.f, anim::now() - opened) : 0.f;
+    const float u = moving ? std::min(1.f, t / .72f) : 1.f;
+    const float progress = planet == 0 ? 0.f : u * u * (3.f - 2.f * u);
+    const int bands = anim::light() ? 10 : 48;
+    for (int i = 0; i < bands; ++i)
+        kit::fill(r, {0, cv.h * i / bands, cv.w, cv.h / bands + 1},
+                  kit::mix(kit::argb(0x0A1234), kit::argb(0x534092), float(i) / (bands - 1)));
+    auto& cache = skin.textures();
+    SDL_Texture* atlas = cache.exists("ChallengeMode") ? cache.get("ChallengeMode") : nullptr;
+    int w = 0, h = 0;
+    if (atlas && (SDL_QueryTexture(atlas, nullptr, nullptr, &w, &h) || w != 512 || h != 512)) atlas = nullptr;
+    auto sprite = [&](SDL_Rect src, float x, float y, float scale) {
+        const SDL_FRect dst{std::round(x), std::round(y), src.w * scale, src.h * scale};
+        SDL_RenderCopyF(r, atlas, &src, &dst);
+    };
+    for (int i = 1; i <= (cv.pixel ? 46 : 128); ++i) {
+        const float x = std::fmod(i * 137.71f, cv.w);
+        const float y = std::fmod(i * i * 11.73f + progress * (8 + i % 23), cv.h);
+        const float s = i % 7 ? .8f : 1.4f;
+        if (i % 19 == 0) {
+            kit::fill(r, {x-1.5f,y,4,1}, kit::argb(0xB8E5FF));
+            kit::fill(r, {x,y-1.5f,1,4}, kit::argb(0xB8E5FF));
+        }
+        kit::fill(r, {x,y,s,s}, kit::argb(i % 4 ? 0x829BDC : 0xFFEBA3));
+    }
+    // Narrow windows reserve a strip above the planet card. On wide screens
+    // the rocket and its destination flank the card.
+    const bool across = frame.win.x < 42;
+    const float left = across ? cv.w * .26f : frame.win.x * .5f;
+    const float right = cv.w - left;
+    const float py = across ? frame.win.y * .5f : cv.h * .29f;
+    const float size = across ? std::clamp(frame.win.y - 6, 22.f, 44.f) : std::min(72.f, frame.win.x * .75f);
+    // The planets are packed edge to edge at different widths. The last
+    // three blue circles are blanks, so they are not destinations.
+    static constexpr SDL_Rect worlds[] = {
+        {0,104,24,24}, {25,96,32,32}, {58,96,32,32}, {91,100,24,24}, {116,101,30,22},
+        {147,101,30,22}, {178,96,32,32}, {211,101,30,22}, {242,96,32,32}, {275,101,30,22},
+        {306,96,32,32}, {339,96,32,32}, {372,96,32,32}, {405,96,32,32}, {0,160,32,32},
+        {33,160,32,32}, {66,160,32,32}, {99,164,24,24}, {124,164,24,24}, {149,164,24,24},
+        {174,164,24,24}, {199,165,30,22}, {230,165,30,22}, {261,160,32,32}, {294,160,32,32}
+    };
+    constexpr int worldCount = sizeof(worlds) / sizeof(worlds[0]);
+    const int index = (std::max(1, planet) - 1) % worldCount;
+    auto globe = [&](int n, float x, float y, float d) {
+        if (atlas) {
+            const auto src = worlds[n];
+            sprite(src, x - d/2, y - d*src.h/(2*src.w), d/src.w);
+        }
+        else {
+            static constexpr unsigned colors[] = {0x40B5D7,0xEB9373,0xA599FF,0x74D59E,0xF7C661};
+            kit::circle(r, x, y, d*.47f, kit::argb(colors[n%5]));
+            kit::circle(r, x-d*.11f, y-d*.09f, d*.34f, kit::withAlpha(kit::argb(0xFFFFFF), .23f));
+            kit::circle(r, x+d*.18f, y+d*.13f, d*.09f, kit::withAlpha(kit::argb(0x181A51), .23f));
+        }
+    };
+    globe(across ? index : (index+6)%worldCount, right, py, size);
+    if (!across) globe(index, left, cv.h*.21f, size*.58f);
+    const float ground = across ? frame.win.y - 2 : cv.h - 14;
+    const float scale = across ? .65f : std::clamp(frame.win.x / 56.f, .8f, 1.75f);
+    if (!across) {
+        kit::fill(r, {0,ground,cv.w,14}, kit::argb(0x535678));
+        if (atlas) {
+            for (float x = 0; x < cv.w; x += 128) sprite({0,430,128,14}, x, ground, 1);
+            static constexpr SDL_Rect pads[] = {{79,402,33,28},{147,396,41,34},{221,390,37,40},{288,384,45,46}};
+            const auto pad = pads[ship];
+            sprite(pad, left - pad.w*.5f*scale, ground - pad.h*scale, scale);
+            sprite({395,45,20,19}, right-10, cv.h*.7f, 1);
+        } else {
+            kit::fill(r, {0,ground,cv.w,2}, kit::argb(0x97A0CC));
+            kit::fill(r, {left-17*scale,ground-3*scale,34*scale,3*scale}, kit::argb(0xB2C4EE));
+            kit::fill(r, {left-16*scale,ground-27*scale,4*scale,24*scale}, kit::argb(0x6678A5));
+            for (int i=1; i<=4; ++i)
+                kit::fill(r, {left-16*scale,ground-6*i*scale,6*scale,scale}, kit::argb(0xC2D8FF));
+        }
+    }
+    if (!across && planet && !cv.pixel) {
+        for (float tick = cv.h*.21f + size*.32f + 5; tick < ground - 6; tick += 7)
+            kit::fill(r, {left-1,tick,2,2}, kit::argb(0xB5C2F7));
+    }
+    const float x = across ? left + progress * (right - size - left) : left;
+    const float y = across ? py : ground - 16*scale - progress*(ground-cv.h*.45f-16*scale);
+    if (atlas) {
+        const int phase = moving && planet && !summary ? int(t*10) % 3 : 0;
+        sprite({ship*96 + phase*32, 0, 32, 80}, x-16*scale, y-48*scale, scale);
+    } else {
+        auto block = [&](float dx, float dy, float width, float height, unsigned color) {
+            kit::fill(r, {x+dx*scale,y+dy*scale,width*scale,height*scale}, kit::argb(color));
+        };
+        static constexpr unsigned paints[] = {0xFF9841,0x39EFBA,0x7AD6FF,0xFF6171};
+        const unsigned trim = paints[ship];
+        if (planet && !summary) {
+            block(-3,10,6,5+2*std::sin(t*30),0xFF934B);
+            block(-1,11,2,4,0xFFF09E);
+        }
+        block(-7,1,14,8,trim);
+        block(-9,5,18,6,trim);
+        block(-5,-8,10,18,0xEEF5FF);
+        block(3,-8,2,18,0xA4BBDC);
+        block(-4,-11,8,3,trim);
+        block(-2,-14,4,3,trim);
+        block(-3,-5,6,6,0x263C70);
+        block(-2,-4,4,4,0x4EDCFF);
+        block(-2,-4,2,2,0xFFFFFF);
+        block(-5,6,10,2,trim);
+        block(-4,10,8,2,0x9BA8C4);
+    }
 }
 
 float chipW(std::string_view s, bool dot) {
@@ -120,9 +234,9 @@ float openP(float openAt) { return anim::openProgress(anim::now() - openAt); }
 // The glass window: scrim, shell, header strip with the icon and title (a tag chip on the right), optional footer strip.
 // Returns true when the open animation put the window on a layer (the caller ends it with paneEnd).
 bool paneBegin(SDL_Renderer* r, kit::Layer& layer, float openAt, const Frame& f, Icon icon, std::string_view title,
-               std::string_view tag, float footH, bool adventureHeader = false) {
+               std::string_view tag, float footH, bool adventureHeader = false, bool space = false) {
     const kit::Look& lk = kit::look();
-    kit::scrim(r, 0.4f * anim::kOut.at(anim::reduceMotion() ? 1.0f : std::clamp((anim::now() - openAt) / anim::tMove, 0.0f, 1.0f)));
+    if (!space) kit::scrim(r, 0.4f * anim::kOut.at(anim::reduceMotion() ? 1.0f : std::clamp((anim::now() - openAt) / anim::tMove, 0.0f, 1.0f)));
     const bool layered = openP(openAt) < 1 && layer.begin(r);
     kit::window(r, f.win);
     kit::roundFill(r, {f.win.x, f.win.y, f.win.w, f.head.h + kit::windowR()}, kit::windowR(), lk.panelAlt);
@@ -1394,8 +1508,17 @@ void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Look& lk = kit::look();
     const CHL c = chLayout(cv);
     const int focus = menu_.focus();
-    const bool layered = paneBegin(r, layer_, openAt_, c.f, Icon::Trophy, "Challenge", "Local only", 28, true);
+    challengeSky(r, skin, c.f, 0, int(diff_), openAt_);
+    const bool layered = paneBegin(r, layer_, openAt_, c.f, Icon::Trophy, "Challenge", "Offline", 28, true, true);
 
+    // On a full-screen handheld menu, keep a small launch emblem in the header.
+    if (c.f.compact && cv.w >= 210) {
+        const float x = c.f.head.r() - 14, y = c.f.head.cy();
+        kit::circle(r, x, y, 7.f, kit::argb(0x14234F));
+        kit::circle(r, x, y, 5.f, kit::argb(0x6BE5F1));
+        kit::circle(r, x+1, y+1, 3.f, kit::argb(0x4988E9));
+        kit::fill(r, {x-8,y,16,1}, kit::argb(0xFFDF92));
+    }
     // ---- setup panel
     kit::panel(r, c.setup);
     auto row = [&](int which, const char* name, FRect rowRc, FRect ctl, bool step, const std::vector<std::string>& opts, int sel,
@@ -1430,7 +1553,7 @@ void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float after = chipFlow(r, chips, in.x, c.chipsY, in.w, true);
     const float subH = kit::lineH(kBody);
     if (after + subH + 4 <= c.setup.b() - 4)
-        kit::text(r, kit::fit("Clear as many planets as you can", kBody, in.w), in.x, c.setup.b() - 6 - subH, kBody, lk.textSoft);
+        kit::text(r, kit::fit("Each planet is a random level.", kBody, in.w), in.x, c.setup.b() - 6 - subH, kBody, lk.textSoft);
 
     // ---- the leaderboard (this mode's best run per difficulty)
     kit::panel(r, c.board);
@@ -1510,6 +1633,14 @@ struct PL {
 PL plLayout(const kit::Canvas& cv, int buttons) {
     PL p;
     p.f = makeFrame(cv, 300, cv.pixel ? 196.0f : 168.0f, 0);
+    if (p.f.compact && cv.h >= 236) {
+        const float sky = std::min(58.f, cv.h - 196);
+        p.f.win.y += sky;
+        p.f.win.h -= sky;
+        p.f.head.y += sky;
+        p.f.body.y += sky;
+        p.f.body.h -= sky;
+    }
     const float bh = cv.pixel || cv.w < 300 ? 18.0f : 16.0f, gap = 5;
     const float bw = cv.pixel ? p.f.body.w - 16 : std::min(250.0f, p.f.body.w - 24);
     const float block = static_cast<float>(buttons) * bh + static_cast<float>(buttons - 1) * gap;
@@ -1530,6 +1661,7 @@ void ChallengePlanetScreen::open(const ChallengeRun& run, std::string title, std
     cleared_ = run.clearedCount();
     skips_ = run.skipsLeft();
     planet_ = run.planet();
+    ship_ = int(run.difficulty());
     warning_ = false;
     openAt_ = anim::now();
     build();
@@ -1538,13 +1670,13 @@ void ChallengePlanetScreen::open(const ChallengeRun& run, std::string title, std
 void ChallengePlanetScreen::build() {
     menu_ = UiMenu{};
     if (warning_) {
-        head_ = "Warning!";
-        menu_.add("No, I'll continue challenge.");
-        menu_.add("Yes, I'll quit.");
+        head_ = "Quit this run?";
+        menu_.add("Keep playing");
+        menu_.add("Quit run");
     } else {
         head_ = "Planet " + std::to_string(planet_);
-        menu_.add("Go!");
-        menu_.add("I feel bad. Let's just pass this planet. (" + std::to_string(skips_) + ")", -1, skips_ > 0);
+        menu_.add("Play level");
+        menu_.add("Skip planet", -1, skips_ > 0);
         menu_.add("Quit");
     }
     menu_.setFocus(0);
@@ -1613,15 +1745,16 @@ void ChallengePlanetScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Look& lk = kit::look();
     const int count = static_cast<int>(menu_.items.size());
     const PL p = plLayout(cv, count);
+    challengeSky(r, skin, p.f, planet_, ship_, openAt_);
     const bool layered = paneBegin(r, layer_, openAt_, p.f, warning_ ? Icon::Warning : Icon::Flag, head_,
-                                   warning_ ? std::string() : std::to_string(cleared_) + " cleared", 0);
+                                   std::string(), 0, !warning_, true);
     const float cx = p.f.win.cx();
     if (warning_) {
         const float mid = (p.infoTop + p.infoBottom) / 2;
         kit::circle(r, cx, mid - 12, 11, kit::withAlpha(lk.warn, 0.18f));
         kit::icon(r, Icon::Warning, cx, mid - 12, 16, lk.warn, true);
         float y = mid + 5;
-        for (const std::string& l : wrapText("Your progress will be lost if you quit, continue?", kBody, p.f.body.w - 36, kit::Weight::Regular, 3)) {
+        for (const std::string& l : wrapText("You will lose your progress in this run.", kBody, p.f.body.w - 36, kit::Weight::Regular, 3)) {
             kit::text(r, l, cx, y, kBody, lk.text, kit::Align::Center);
             y += kit::lineH(kBody);
         }
@@ -1645,7 +1778,7 @@ void ChallengePlanetScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     for (int i = 0; i < count; ++i) {
         const UiButton& b = menu_.items[static_cast<size_t>(i)];
-        const bool primary = !warning_ ? i == 0 : i == 0;
+        const bool primary = i == 0;
         const Icon g = kit::canvas().pixel ? Icon::None : warning_ ? (i == 0 ? Icon::Play : Icon::Exit) : (i == 0 ? Icon::Play : i == 1 ? Icon::Right : Icon::Exit);
         const FRect rc = p.btn[static_cast<size_t>(i)];
         const std::string text = kit::fit(b.label, kBody, rc.w - 40.0f / 3 - 16.0f / 3 - 8.0f / 3 - 4, kit::Weight::Bold);
@@ -1661,7 +1794,9 @@ void ChallengePlanetScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
 // ================================================================ RunSummaryScreen
 
-void RunSummaryScreen::open(std::string title, std::vector<std::string> lines) {
+void RunSummaryScreen::open(std::string title, std::vector<std::string> lines, int planet, int ship) {
+    planet_ = planet;
+    ship_ = ship;
     title_ = std::move(title);
     lines_ = std::move(lines);
     frame_ = 0;
@@ -1691,7 +1826,8 @@ void RunSummaryScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float lh = kit::lineH(kBody) + 3, bh = btnH(cv);
     const float H = 22 + 16 + static_cast<float>(lines_.size()) * lh + 14 + bh + 12;
     const Frame f = makeFrame(cv, 270, H, 0);
-    const bool layered = paneBegin(r, layer_, openAt_, f, Icon::Trophy, title_, std::string(), 0);
+    if (planet_ > 0) challengeSky(r, skin, f, planet_, ship_, openAt_, true);
+    const bool layered = paneBegin(r, layer_, openAt_, f, Icon::Trophy, title_, std::string(), 0, planet_ > 0, planet_ > 0);
     const float t = anim::reduceMotion() ? 9.0f : anim::now() - openAt_;
     const float cx = f.win.cx();
     float y = f.body.y + 10;

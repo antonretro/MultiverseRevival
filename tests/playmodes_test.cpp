@@ -9,6 +9,7 @@
 #include <fstream>
 #include <string>
 #include "game/levels/PlayModes.h"
+#include "game/levels/ChallengePool.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/PlayModeScreens.h"
 
@@ -88,6 +89,26 @@ int main(int argc, char** argv) {
         c.update(down); c.update(down);
         UiInput ok; ok.confirm = true;
         CHECK(c.update(ok) == ChallengeScreen::Action::Start, "Start starts");
+        CHECK(challengeCourse("Ours / Single stages", "StickmanMeadow"), "Standalone courses still qualify");
+        for (const char* n : {"1-1", "3-4", "Classic1-1", "Classic3-4"})
+            CHECK(challengeCourse("Base / CandyNights", n), "Numbered Candy Nights course qualifies");
+        for (const char* n : {"HubWorld", "PlaceError", "PlacePrincess", "PlaceVictory"})
+            CHECK(!challengeCourse("Base / CandyNights", n), "Special rooms stay out of the shuffle");
+        CHECK(!challengeCourse("Demo / Custom pack", "1-1"), "Other packs stay separate");
+        ChallengeRun trip;
+        trip.start({"one", "two", "three"}, ChallengeDifficulty::Hard, ChallengeLifeMode::Lives, 42);
+        ChallengePlanetScreen planet;
+        planet.open(trip, "A very long stage title", "Tester");
+        CHECK(planet.update(ok) == ChallengePlanetScreen::Action::Go, "Play works immediately during launch");
+        planet.update(down);
+        CHECK(planet.update(ok) == ChallengePlanetScreen::Action::Skip && trip.skip(), "Skip advances a planet");
+        planet.open(trip, "Next", "");
+        CHECK(trip.planet() == 2 && trip.clearedCount() == 0 && trip.skipsLeft() == 0, "Skipped planets never add points");
+        CHECK(planet.update(ok) == ChallengePlanetScreen::Action::Go, "Play is focused again after a skip");
+        planet.update(down);
+        CHECK(planet.update(ok) != ChallengePlanetScreen::Action::Skip, "An exhausted skip cannot be used");
+        CHECK(planet.warning(), "Quit asks first");
+        CHECK(planet.update(ok) == ChallengePlanetScreen::Action::None && !planet.warning(), "Keep playing is the safe default");
         StagePackScreen s;
         std::vector<StagePackInfo> packs(3);
         for (int i = 0; i < 3; ++i) packs[i].name = "P" + std::to_string(i);
