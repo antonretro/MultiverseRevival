@@ -90,6 +90,19 @@ void ThemePacks::startList() {
                 r.outdated = packs::outdated(list, installed, e.id);
                 for (const fs::path& d : dirs)  // an update already downloaded, used at the next start
                     if (std::error_code ec; fs::exists(d / (e.id + ".mvrpack.new"), ec)) { r.installed = true; r.outdated = false; }
+                if (r.kind == "style" || r.kind == "core") {
+                    const auto need = packs::downloadOrder(list, {r.id}, have);
+                    const bool missing = std::any_of(need.begin(), need.end(), [&](const std::string& id) { return id != r.id; });
+                    if (missing && r.installed) {
+                        r.installed = false;
+                        r.outdated = true;
+                    }
+                    const char* note = missing ? "Install to get required shared files and music. " :
+                        r.installed ? "Style music included. " : "Required music installs with this style. ";
+                    r.description = std::string(note) + r.description;
+                } else if (e.id == "Music") {
+                    r.description = "Optional songs for the music picker. Standard style music works without this library.";
+                }
                 rows.push_back(std::move(r));
             }
         // Packs installed from a file: a listed row gets the mark; one the signed list does not have gets its own row.

@@ -1412,7 +1412,13 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     const std::string group = groupName(g);
     const int placeType = current_.type == kFallingLiftType ? 6003 : current_.type;  // #106: the Falling Lift tile is a Lift...
     double placeY = wy;
-    if (g == ObjectGroup::Enemy) {  // dropped into solid ground: stands on top of it instead of being buried
+    if (g == ObjectGroup::Enemy && placeType == 3036) {
+        // The bottom of the hiding tile is Rocky Wrench's saved anchor.
+        // A click on the floor or immediately above it targets the same hole.
+        if (viewer_.level().tileAt(tx, ty) == 0 && ty + 1 < viewer_.level().heightTiles &&
+            tileCollision(viewer_.level().tileAt(tx, ty + 1)) == TileCollision::Solid)
+            placeY += T;
+    } else if (g == ObjectGroup::Enemy) {  // dropped into solid ground: stands on top of it instead of being buried
         int up = ty;
         while (up >= 0 && tileCollision(viewer_.level().tileAt(tx, up)) == TileCollision::Solid) --up;
         if (up >= 0) placeY -= (ty - up) * T;
@@ -3420,6 +3426,11 @@ void Editor::handleEditEvent(const SDL_Event& e) {
     mouseX_ = e.button.x;
     mouseY_ = e.button.y;
     const int button = e.button.button;
+    if (!modern() && mode_ == Mode::Edit && mouseY_ >= uiH() - kStatusH &&
+        mouseX_ >= uiW() - skin_.font().textWidth("Modern") - 10) {
+        if (button == SDL_BUTTON_LEFT) setClassicLayout(false);
+        return;
+    }
     if (!modern() && ribbon_ && mouseY_ < canvasTop()) {
         if (mouseY_ < kTabH) {  // tabs
             int x = 2;
@@ -4100,8 +4111,18 @@ void Editor::drawStatus() {
     if (dirty_) s += "   *";
     if (!classic_ && smoothFont_ && uiFont_ && uiFont_->valid())
         uiText(s, 3, y + 1, edlook::text(), BitmapFont::Align::Left, false, 8);
-    else
+    else {
+        const int width = skin_.font().textWidth("Modern") + 10;
+        const int x = uiW() - width;
+        while (!s.empty() && skin_.font().textWidth(s) > x - 6) {
+            const auto last = s.find_last_of(' ');
+            if (last == std::string::npos) { s.clear(); break; }
+            s.resize(last);
+        }
         skin_.text(r_, s, 3, y + 1, edlook::text(), BitmapFont::Align::Left, false);
+        fillRect(r_, {x, y, width, kStatusH}, L().accent);
+        skin_.text(r_, "Modern", x + 5, y + 1, edlook::accentText(), BitmapFont::Align::Left, false);
+    }
 }
 
 void Editor::drawOverlays() {

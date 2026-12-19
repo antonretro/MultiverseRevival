@@ -2633,13 +2633,33 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
     // A cell map removes overlapping pool submissions and prevents inner surface seams.
     std::map<std::pair<int,int>, int> cells;
     std::set<std::pair<int,int>> fromTiles;  // cells that come from the main tile layer (front pass)
+    bool inheritedLiquids = false;
     {  // once per call, not per tile (drawLiquidTile reads these)
         const auto found = textures_->findThemed("Liquid", theme_.suffixes("Liquid"), "Liquid");
+        // A style's own animation wins. Only consider replacing an inherited
+        // animation, and preserve the original shared animation for SMB.
+        inheritedLiquids = found.tier > 0 && styleName() != "SMB" && styleName() != "SMB1E";
         liquidImage_ = found.image.empty() ? nullptr : textures_->get(found.image);
         const nlohmann::json& ts = themeSettings_.raw();
         const auto cw = ts.is_object() ? ts.find("ClassicWaterAnimationStyle") : ts.end();
         liquidClassic_ = cw != ts.end() && (cw->is_boolean() ? cw->get<bool>() : cw->is_number() && cw->get<double>() != 0);
     }
+    // Prefer a complete surface/body pair in the selected style to an
+    // inherited animation. Resolve at most once per visible liquid per pass.
+    int nativePair[3] = {-1, -1, -1};
+    auto paintLiquid = [&](int id, int x, int y, int column, bool stage = false) {
+        if (inheritedLiquids) {
+            const int top = id >= 98 ? id - 16 : id;
+            int& available = nativePair[top == 82 ? 0 : top == 83 ? 1 : 2];
+            if (available < 0) {
+                const auto sheet = textures_->findThemed("Tile", theme_.suffixes("Tile"), "Tile");
+                available = sheet.tier == 0 && sheet.image == theme_.tileImage &&
+                    tileHasArt(top) && tileHasArt(top + 16);
+            }
+            if (available && drawTile(static_cast<uint16_t>(id), x, y)) return;
+        }
+        drawLiquidTile(id, x, y, column, stage);
+    };
     auto liquid = [](int id) { return id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101; };
     const int vx0 = cx / T - 1, vy0 = cy / T - 1;
     const int vx1 = (cx + screenLayout().worldW) / T + 2, vy1 = (cy + screenLayout().worldH) / T + 2;
@@ -2687,7 +2707,7 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
             auto above = cells.find({x,y-1});
             if ((above != cells.end() && (above->second == id || above->second == id+16)) || solidCovers(x, y-1)) drawId += 16;
         }
-        drawLiquidTile(drawId,x*T-cx,y*T-cy,x);
+        paintLiquid(drawId,x*T-cx,y*T-cy,x);
     }
     // The stage-wide liquid (74, after the tile-layer liquid). Demo 2.1 stage setup [C]: LiquidLayer 2 / 3 / 4 makes BgWater /
     // BgPoison / BgLava (FUN_00591090 area, _global.c:296155); a theme with Environment 3 (Castle, Volcano, VolcanoCave) makes
@@ -2712,7 +2732,7 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
         if (layer != 4) setWorldTint(environmentLook(0).objects);
         for (int y = std::max(surfaceY, cy / T * T - T); y <= std::min(lastY, cy + screenLayout().worldH); y += T)
             for (int x = cx / T - 1; x <= (cx + screenLayout().worldW) / T + 2; ++x)
-                drawLiquidTile(y == surfaceY ? top : top + 16, x*T-T/2-cx,y-cy,x, true);
+                paintLiquid(y == surfaceY ? top : top + 16, x*T-T/2-cx,y-cy,x, true);
         setWorldTint(0xFFFFFF);
     }
 }

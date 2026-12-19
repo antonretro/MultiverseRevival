@@ -22,12 +22,12 @@ void Planet::update(const UiInput& in) {
         case mvr::ChallengePlanetScreen::Action::Go: {
             const std::string path = a.challenge.current();
             const bool keep = a.challenge.rules().keepPower;
-            a.transition(Fx::CircleClose, 30, [&, path, keep] { a.openRunStage(path, keep); });
+            a.transition(Fx::FadeOut, 16, [&, path, keep] { a.openRunStage(path, keep); });
             break;
         }
         case mvr::ChallengePlanetScreen::Action::Skip:
             if (a.challenge.skip()) {
-                if (a.challenge.finished()) a.finishChallenge("To be continued...");
+                if (a.challenge.finished()) a.finishChallenge("Challenge complete");
                 else a.openPlanet();
             }
             break;

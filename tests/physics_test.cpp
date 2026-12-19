@@ -275,11 +275,39 @@ int main() {
     // 0.375*0.33 while in the jump state (at most 33 ticks), then 0.33. Demo 2.1 runs gravity BEFORE the move each frame
     // (state functions in FUN_005b12a0, then pos += vel in FUN_005b14b0) [C], so the first move is v0 + g: the apexes are
     // 62.66 / 70.87 / 79.54 px (tools/physics_parity_21.py predictions; Batch P1, 2026-12-14). Move-first gave +4 px.
-    // A standing jump therefore no longer clears a 4-block wall (64 px), exactly as in Demo 2.1.
+    // Revival intentionally raises only the standard low-speed launch to clear 64 px.
     // Changed from the v5.22-based test ("walking peaks about 4.7 tiles"): in the Demo walk state full walking speed
     // hovers just above MaxWalkSpeed (accel overshoots, then eases down by accel x 0.2), so |vx| > 1.5 and a full-speed
     // walking jump gets the top tier like a running one. A slower walk (1 < |vx| <= 1.5) still peaks about 4.7 tiles.
-    CHECK(stand.peak > 62.5f && stand.peak < 62.8f, "Standing full jump peaks at 62.66 px like Demo 2.1");
+    CHECK(stand.peak > 65.7f && stand.peak < 66.1f, "Standing full jump clears four blocks with about two pixels to spare");
+    // Exercise the actual wall collision. Start at rest, hold Jump, then
+    // steer only after takeoff. Test both directions and several gaps.
+    for (int dir : {-1, 1}) {
+        for (int height : {4, 5}) {
+            int landed = 0;
+            for (int gap = 0; gap <= 32; ++gap) {
+                const auto wall = [=](int tx, int ty) {
+                    const bool beyond = dir > 0 ? tx >= 16 : tx < 16;
+                    return ty >= 20 || (beyond && ty >= 20 - height) ? TileCollision::Solid : TileCollision::None;
+                };
+                Player p;
+                p.spawn(256.f - dir * (6.f + gap), 320.f);
+                p.tick({}, wall, .33f);
+                PlayerInput in;
+                for (int t = 0; t < 90; ++t) {
+                    in.jump = t < 50;
+                    in.left = dir < 0 && t > 0;
+                    in.right = dir > 0 && t > 0;
+                    p.tick(in, wall, .33f);
+                    if (t > 3 && p.onGround()) {
+                        if (p.y() <= 320.f - 16 * height) ++landed;
+                        break;
+                    }
+                }
+            }
+            CHECK(height == 4 ? landed == 33 : landed == 0, "Standing jump lands on four tiles but cannot climb five");
+        }
+    }
     CHECK(walk.peak > 79.4f && walk.peak < 79.7f, "Full-speed walking jump gets the top tier too (walk speed hovers just over 1.5)");
     const Result slowWalk = jump(true, false, 26, 60);
     std::printf("slow walk peak %.1f px\n", slowWalk.peak);

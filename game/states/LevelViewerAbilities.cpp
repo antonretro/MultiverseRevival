@@ -158,7 +158,10 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
         if (player_.onGround() || player_.swimming() || player_.inWater() || b1_.vine >= 0) {
             if (player_.onGround()) {
                 if (poundLand(poundVy_)) { poundVy_ = std::max(poundVy_, 3.0f); player_.push(0.0f, poundVy_); return; }  // #69: through the stack
-                poundLandAge_ = 0;
+                // After resolving breakable blocks, slide instead of entering
+                // the stationary landing delay on a ramp.
+                poundLandAge_ = player_.beginPoundSlide() ? -1 : 0;
+                poundPressTick_ = false;
             }
             pounding_ = false;
             return;

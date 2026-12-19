@@ -427,7 +427,10 @@ std::vector<std::string> upToDate(const PackList& list, const InstalledVersions&
 std::vector<std::string> downloadOrder(const PackList& list, const std::vector<std::string>& want,
                                        const std::vector<std::string>& have) {
     std::vector<std::string> out;
-    std::set<std::string> done(have.begin(), have.end()), visiting;
+    // An installed style can gain a new shared dependency. Walk its edges
+    // even when its own file can be reused; never fetch a shared pack twice.
+    const std::set<std::string> installed(have.begin(), have.end());
+    std::set<std::string> done, visiting;
     std::function<void(const std::string&)> visit = [&](const std::string& id) {
         if (done.count(id) || visiting.count(id)) return;
         const ListEntry* e = list.find(id);
@@ -436,7 +439,7 @@ std::vector<std::string> downloadOrder(const PackList& list, const std::vector<s
         for (const std::string& r : e->requires_) visit(r);
         visiting.erase(id);
         done.insert(id);
-        out.push_back(id);
+        if (!installed.count(id)) out.push_back(id);
     };
     for (const std::string& id : want) visit(id);
     return out;

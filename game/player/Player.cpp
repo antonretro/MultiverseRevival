@@ -326,6 +326,11 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
                 const float speed = std::fabs(vx_);
                 const int tier = (speed > 1.0f ? 1 : 0) + (speed > 1.5f ? 1 : 0);
                 vy_ = props_.jumpSpeed - jump_.speedTierBonus * tier;
+                // Revival: a held, low-speed Mario jump should clear a four-tile
+                // step (64 px). The Demo's -4.0 peaks just below it. Keep the
+                // faster tiers, special jumps and custom gravity unchanged.
+                if (tier == 0 && !weird_ && props_.jumpSpeed == -4.0f && stageGravity == 0.33f)
+                    vy_ -= 0.1f;
                 holdTicks_ = props_.jumpHoldTicks + tier;
                 jumpState_ = true;
                 weirdJump_ = weird_;  // Weird: jump state 0x1e (see Player.h)

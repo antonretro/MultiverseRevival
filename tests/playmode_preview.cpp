@@ -116,7 +116,8 @@ int main(int argc, char** argv) {
                 ChallengeRun run;
                 run.start({"1-1", "1-2", "1-3"}, ChallengeDifficulty::Normal, ChallengeLifeMode::Lives, 1);
                 ChallengePlanetScreen pl;
-                pl.open(run, "Desert Temples", "neoarc");
+                run.cleared();
+                pl.open(run, true);
                 settle(40, [&] { pl.draw(r, skin); });
                 save("planet");
                 UiInput down;

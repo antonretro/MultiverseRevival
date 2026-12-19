@@ -71,7 +71,7 @@ public:
               Style style, unsigned outlineArgb = kOutlineArgb) const;
     static constexpr unsigned kOutlineArgb = 0xFF000000;
     // A fractional offset (drawing units) for the glyphs of the following draws, so world text moves at sub-pixel positions
-    // like sprites (free world pass only; 0, 0 = whole pixels). Set before a world text draw and put back to 0, 0 after.
+    // like sprites, or retain a whole pixel after scaling up a label. Set before a world text draw and put back to 0, 0 after.
     static void setSubpixel(double x, double y);
 
     // Text is UTF-8; code points up to U+00FF map straight to frames (Latin-1), anything

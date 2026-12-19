@@ -102,7 +102,7 @@ jobs:
   # ---- main / claude/int51 / pull requests / manual / tags only below ----
 
   macos:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/heads/release/') || github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
     runs-on: macos-latest
     env: { CCACHE_DIR: '${{ github.workspace }}/.ccache', CCACHE_BASEDIR: '${{ github.workspace }}' }
     steps:
@@ -133,7 +133,7 @@ jobs:
         with: { name: macos, path: 'MultiverseRevival-macOS.zip', retention-days: 7 }
 
   n3ds:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/heads/release/') || github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     container: devkitpro/devkitarm:latest
     steps:
@@ -159,7 +159,7 @@ jobs:
           retention-days: 7
 
   wii:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/heads/release/') || github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     container: devkitpro/devkitppc:latest
     steps:
@@ -185,7 +185,7 @@ jobs:
           retention-days: 7
 
   wiiu:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/heads/release/') || github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     container: devkitpro/devkitppc:latest
     steps:
@@ -206,7 +206,7 @@ jobs:
         with: { name: wiiu, path: build/wiiu/MultiverseRevival.wuhb, retention-days: 7 }
 
   android:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/heads/release/') || github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     env: { CCACHE_DIR: '${{ github.workspace }}/.ccache', CCACHE_BASEDIR: '${{ github.workspace }}' }
     steps:

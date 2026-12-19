@@ -14,7 +14,7 @@ struct Key {
     bool ok = false;
     long nums[3] = {0, 0, 0};
     int kind = 1;  // 0 = beta of that number, 1 = the final release
-    long beta = 0;
+    long beta = 0, revision = 0;
 };
 
 Key keyOf(std::string_view v) {
@@ -45,6 +45,15 @@ Key keyOf(std::string_view v) {
         int digits = 0;
         while (i < s.size() && std::isdigit(static_cast<unsigned char>(s[i]))) { b = b * 10 + (s[i++] - '0'); if (++digits > 6) return k; }
         k.beta = b;
+        if (digits && i < s.size() && s[i] == '.') {
+            ++i;
+            int places = 0;
+            while (i < s.size() && std::isdigit(static_cast<unsigned char>(s[i]))) {
+                if (++places > 6) return k;
+                k.revision = k.revision * 10 + (s[i++] - '0');
+            }
+            if (!places) return k;
+        }
         skip();
         if (i < s.size()) return k;
     }
@@ -64,6 +73,7 @@ int compareVersions(std::string_view a, std::string_view b) {
         if (ka.nums[i] != kb.nums[i]) return ka.nums[i] < kb.nums[i] ? -1 : 1;
     if (ka.kind != kb.kind) return ka.kind < kb.kind ? -1 : 1;
     if (ka.beta != kb.beta) return ka.beta < kb.beta ? -1 : 1;
+    if (ka.revision != kb.revision) return ka.revision < kb.revision ? -1 : 1;
     return 0;
 }
 

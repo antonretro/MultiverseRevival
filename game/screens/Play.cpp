@@ -184,9 +184,9 @@ void Play::update([[maybe_unused]] const UiInput& in) {
                 a.challenge.cleared();
                 mvr::playSE("ClapLong");  // GameStateChallengeMode (name confirmed; when it plays: inferred)
                 a.transition(Fx::FadeOut, 30, [&] {
-                    if (a.challenge.finished()) { a.finishChallenge("To be continued..."); return; }
+                    if (a.challenge.finished()) { a.finishChallenge("Level Clear!"); return; }
                     a.openAttract();
-                    a.openPlanet();
+                    a.openPlanet(true);
                 });
             } else if (a.run == Run::None) {
                 // Free play (Levels hub, My Levels, Stage Select, editor "In game"): the STAGE CLEAR card over the stopped stage,

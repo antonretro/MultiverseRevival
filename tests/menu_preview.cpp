@@ -100,7 +100,8 @@ int main(int argc, char** argv) {
             ChallengeRun run;
             run.start({"a", "b", "c"}, ChallengeDifficulty::Normal, ChallengeLifeMode::Lives, 1);
             ChallengePlanetScreen pl;
-            pl.open(run, "Desert Temples", "someone");
+            run.cleared();
+            pl.open(run, true);
             shot("planet", [&] { backdrop(); skin.dim(r, W, H); pl.draw(r, skin); });
             RunSummaryScreen sum;
             sum.open("STAGE PACK CLEAR!", {"Beginner Brothers", "Score 12345", "Coins 42   Lives 3"});

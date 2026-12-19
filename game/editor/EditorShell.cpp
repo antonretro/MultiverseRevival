@@ -165,7 +165,10 @@ std::vector<Editor::DockHit> Editor::titleHits() const {
     x -= 6;
     add({x - 13, 2, 13, 12}, "redo");
     add({x - 27, 2, 13, 12}, "undo");
-    const int docRight = x - 32;
+    // Keep the layout switch reachable even when the document title is elided.
+    const int layoutW = roomy ? 65 : 38;
+    const int docRight = x - 32 - layoutW - 3;
+    add({docRight + 3, 2, layoutW, 12}, "classic");
     const std::string doc = viewer_.worldTitle().empty() ? std::string("Untitled") : viewer_.worldTitle();
     const int docW = std::clamp(tw(doc) + 22, 30, std::max(30, docRight - menusEnd));
     if (menusEnd + 30 <= docRight) add({menusEnd, 3, docW, kTitleH - 3}, "doc");
@@ -1215,6 +1218,11 @@ void Editor::drawTitleBar() {
             kit::textMid(r_, doc, r.x + 7, r.y, r.h, kTxt, K().text);
             if (dirty_) kit::circle(r_, r.x + r.w - 7, r.y + r.h / 2, 1.6f, K().accent);
             if (hover) hoverName_ = viewer_.worldTitle() + "  -  " + LevelViewer::stageName(viewer_.stage()) + (dirty_ ? "  (unsaved)" : "");
+        } else if (c == "classic") {
+            kit::roundFill(r_, F(h.rc), 3, hover ? K().accent : K().button);
+            kit::textMid(r_, h.rc.w > 40 ? "Classic layout" : "Classic", h.rc.x + h.rc.w / 2.f, h.rc.y, h.rc.h,
+                         kTxt, hover ? K().accentText : K().text, kit::Align::Center, kit::Weight::Bold);
+            if (hover) hoverName_ = "Switch to the Classic editor ribbon";
         } else if (c == "undo" || c == "redo") {
             const bool can = c == "undo" ? !undo_.empty() : !redo_.empty();
             if (hover && can) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
@@ -2277,6 +2285,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         const std::string& c = h.cmd;
         if (c == "home") pressHome();
         else if (c.rfind("menu:", 0) == 0) menuOpen_ = c[5] - '0';
+        else if (c == "classic") { setClassicLayout(true); }
         else if (c == "undo") { undo(); }
         else if (c == "redo") { redo(); }
         else if (c == "play") togglePlaytest(false);  // from START (or the TEST flag)

@@ -701,6 +701,12 @@ target_link_libraries(mvr_physics_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_physics_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Ground pound into slope slide: build/mvr_pound_slide_tests
+add_executable(mvr_pound_slide_tests tests/pound_slide_test.cpp)
+target_link_libraries(mvr_pound_slide_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_pound_slide_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Game pads: dead zone, names, pad bindings + config.json, Controls GAMEPAD tab, SDL virtual pad: build/mvr_gamepad_tests
 add_executable(mvr_gamepad_tests tests/gamepad_test.cpp)
 target_link_libraries(mvr_gamepad_tests PRIVATE mvr_game)

@@ -111,6 +111,15 @@ int main() {
         CHECK(cl.findStyle("SMB") && cl.findStyle("SMB")->id == "MarioCore", "SMB is found in MarioCore (not a costume)");
         CHECK(cl.findStyle("SMW") && cl.findStyle("SMW")->id == "SMW" && !cl.findStyle("SMB3"), "a style finds its own pack");
         CHECK(downloadOrder(cl, {"SMW"}, {}) == (std::vector<std::string>{"MarioCore", "SMW"}), "core downloaded first");
+        CHECK(downloadOrder(cl, {"SMW"}, {"SMW"}) == std::vector<std::string>{"MarioCore"}, "repair shared files only");
+        CHECK(downloadOrder(cl, {"SMW"}, {"SMW", "MarioCore"}).empty(), "existing style and music reused");
+        ListEntry second = *cl.find("SMW");
+        second.id = "Other";
+        cl.packs.push_back(second);
+        CHECK(downloadOrder(cl, {"Other", "SMW", "Other"}, {}) ==
+              (std::vector<std::string>{"MarioCore", "Other", "SMW"}), "two styles share one core");
+        CHECK(downloadOrder(cl, {"SMW", "Other"}, {"SMW", "MarioCore"}) ==
+              std::vector<std::string>{"Other"}, "only the new style is needed");
     }
     {
         const std::string L = "https://themes.antonretro.com/packs.json";

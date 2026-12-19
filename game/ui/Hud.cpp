@@ -145,13 +145,13 @@ void Hud::draw(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick,
     }
     const int w = screenW - 2 * ix;
     if (layout == Layout::Classic) drawClassic(r, tex, v, w);
-    else drawModern(r, tex, v, tick, w);
+    else drawModern(r, tex, v, tick, w, layout == Layout::SharedHearts);
     if (ix) SDL_RenderSetViewport(r, &old);
 }
 
 // Original: FUN_00480900 and the helpers it calls (2019 build). Positions are confirmed from
 // the call arguments; P = the pitch: the style's "HUDTextWidth" (inferred), 8 for the shared HUD.
-void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick, int w) const {
+void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick, int w, bool sharedHearts) const {
     const int P = pitch_;
     const int c = std::clamp(static_cast<int>(v.character), 0, 4);
 
@@ -169,12 +169,18 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
         int hx = 16 + 4;
         // Frame 33 is two overlapping white hearts with a red outline (2.1's Hud.png art). Beside the red hearts it read as
         // a broken icon (Anthony, build 7, row 60), so no label is drawn: the heart row alone is the HP meter. Ours.
+        // SMEW uses narrow green ticks. Use the shared heart art and its own
+        // anchors for all three slot states, leaving the rest of the HUD styled.
+        const bool shared = sharedHearts && fallback_ && fallbackTex_ && fallback_->sheet_.frames.size() > 36;
+        const Hud& hearts = shared ? *fallback_ : *this;
+        auto& heartTex = shared ? *fallbackTex_ : tex;
         for (int i = 0; i < v.hpSlots; ++i) {
             const int f = i < v.hp ? 34 : i < v.hpMax ? 35 : 36;
-            if (f >= static_cast<int>(sheet_.frames.size())) break;
-            frame(r, tex, f, hx + static_cast<int>(sheet_.frames[f].ox), hy);
-            heartsBottom = std::max(heartsBottom, hy - static_cast<int>(sheet_.frames[f].oy) + sheet_.frames[f].h);
-            hx += sheet_.frames[f].w;
+            if (f >= static_cast<int>(hearts.sheet_.frames.size())) break;
+            const auto& heart = hearts.sheet_.frames[f];
+            hearts.frame(r, heartTex, f, hx + static_cast<int>(heart.ox), hy);
+            heartsBottom = std::max(heartsBottom, hy - static_cast<int>(heart.oy) + heart.h);
+            hx += heart.w;
         }
         top = v.hpSectionHeight + 20;
     }

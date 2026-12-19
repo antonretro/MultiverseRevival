@@ -45,15 +45,15 @@ def host_allowed(url):
 
 
 def _version_key(v):
-    """'1.0 Beta 4' -> ((1, 0), 0, 4): numbers first, then 'Beta N' sorts before the plain release."""
-    m = re.match(r"^\s*v?(\d+(?:\.\d+)*)\s*(?:(?:beta|b)\s*(\d*))?\s*$", v, re.I)
+    """'1.0 Beta 4' -> ((1, 0, 0), 0, 4, 0): numbers first, then 'Beta N' sorts before the plain release."""
+    m = re.match(r"^\s*v?(\d+(?:\.\d+)*)\s*(?:(?:beta|b)\s*(?:(\d{1,6})(?:\.(\d{1,6}))?)?)?\s*$", v, re.I)
     if not m:
         return None
     nums = tuple(int(x) for x in m.group(1).split("."))
     nums = nums + (0,) * (3 - len(nums))
     if m.group(2) is None and not re.search(r"beta|b", v, re.I):
-        return (nums, 1, 0)           # a final release is newer than any beta of the same number
-    return (nums, 0, int(m.group(2) or 0))
+        return (nums, 1, 0, 0)           # a final release is newer than any beta of the same number
+    return (nums, 0, int(m.group(2) or 0), int(m.group(3) or 0))
 
 
 def compare_versions(a, b):

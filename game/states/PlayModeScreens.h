@@ -211,11 +211,12 @@ private:
 class ChallengePlanetScreen : public MenuScreenBase {
 public:
     enum class Action { None, Go, Skip, Quit };
-    void open(const ChallengeRun& run, std::string title, std::string creator);
+    void open(const ChallengeRun& run, bool won = false);
     Action update(const UiInput& in);
     void pointer(int x, int y, bool click);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
     bool warning() const { return warning_; }
+    const std::string& heading() const { return head_; }
 
 private:
     void build();
@@ -223,6 +224,9 @@ private:
     std::string title_, creator_, head_;
     int cleared_ = 0, skips_ = 0, planet_ = 1, ship_ = 0;
     bool warning_ = false;
+    bool won_ = false;
+    unsigned char flight_ = 0;
+    mutable bool hasShip_ = false;
     int clicked_ = -1;
     int lastX_ = -1, lastY_ = -1;
     float ptrX_ = -1, ptrY_ = -1;

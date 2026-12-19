@@ -3,6 +3,7 @@
 // you to download. It will download it from the server."): fetches packs by id from the signed list on a worker thread
 // (PackDownload.h: sha256 checked, resumable) into the first ThemePacks folder. poll() runs on the main thread: it mounts
 // each finished pack at once (vfs::mount over the game folder), so a costume is wearable in the level being played.
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -27,6 +28,12 @@ public:
     Done poll();  // main thread, once a frame
     // "Installing 3 / 20: Costume: Bowser (45%)" while busy, "" otherwise (the Theme Packs screen's footer).
     std::string progressText() const;
+    struct Display {
+        std::string name, status, detail;
+        int percent = -1;  // unknown until the signed list is available
+        bool finished = false, failed = false;
+    };
+    Display display() const;
     float progress() const;  // 0..1 over the whole fetch (packs done + the current one's share); 0 when idle
     // Ids mounted so far by this fetcher (the Theme Packs screen marks them installed).
     std::vector<std::string> mountedIds() const;
@@ -47,6 +54,10 @@ private:
         int waiting = 0;                      // updates waiting as .new for the next start
         std::string message;
         int done = 0, total = 0, percent = 0;
+        std::chrono::steady_clock::time_point visibleUntil{};
+        bool mountFailed = false;
+        std::string failedPack;
+        int index = 0;
         std::string current;  // the pack's shown name
     };
     std::shared_ptr<State> st_ = std::make_shared<State>();

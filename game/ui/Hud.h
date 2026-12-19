@@ -56,7 +56,7 @@ enum class HudTreatment { None, Shadow, Outline, OutlineShadow };
 
 class Hud {
 public:
-    enum class Layout { Modern, Classic };
+    enum class Layout { Modern, Classic, SharedHearts };
     // Banner art in Hud.sprite (frames 29..32).
     enum class Banner { GameOver = 29, TimeUp = 30, StageClear = 31, HurryUp = 32 };
 
@@ -126,7 +126,7 @@ public:
     static std::string digits(int value, int width);
 
 private:
-    void drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick, int w) const;
+    void drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int tick, int w, bool sharedHearts) const;
     void drawClassic(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int w) const;
 
     SpriteSheet sheet_;

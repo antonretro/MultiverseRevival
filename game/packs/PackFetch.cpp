@@ -21,7 +21,11 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
         st_->message.clear();
         st_->done = st_->total = st_->percent = 0;
         st_->waiting = 0;
-        st_->current.clear();
+        st_->visibleUntil = {};
+        st_->index = 0;
+        st_->mountFailed = false;
+        st_->failedPack.clear();
+        st_->current = ids.size() == 1 ? ids.front() : "Theme packs";
     }
     const std::vector<fs::path> dirs = themePacksDirs();
     const fs::path dir = dirs.empty() ? fs::path(vfs::userDir()) / "ThemePacks" : dirs.front();
@@ -59,6 +63,7 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
                 if (!e) continue;
                 {
                     std::lock_guard<std::mutex> lock(st->mu);
+                    st->index = st->done + 1;
                     st->current = e->name.empty() ? id : e->name;
                     st->percent = 0;
                 }
@@ -105,11 +110,38 @@ bool PackFetch::busy() const {
     return st_->running;
 }
 
+PackFetch::Display PackFetch::display() const {
+    std::lock_guard<std::mutex> lock(st_->mu);
+    Display v;
+    if (!st_->running && !st_->finished && std::chrono::steady_clock::now() >= st_->visibleUntil) return v;
+    v.name = st_->current;
+    if (!st_->running && !st_->finished) {
+        v.finished = true;
+        v.failed = !st_->ok;
+        if (v.failed) {
+            v.status = "Download failed";
+            v.detail = st_->message;
+            if (v.detail.find("Download failed: ") == 0) v.detail.erase(0, 17);
+            if (st_->mountFailed) v.name = st_->failedPack;
+        } else {
+            v.status = st_->index ? (st_->waiting ? "Downloaded - restart to use" : "Download complete") : st_->message;
+            if (st_->index) v.percent = 100;
+        }
+    } else if (!st_->index) {
+        v.status = "Checking pack list...";
+    } else {
+        v.percent = std::clamp(st_->percent, 0, 100);
+        v.status = v.percent == 100 ? "Verifying" : "Downloading";
+        if (st_->total > 1) v.status += " " + std::to_string(st_->index) + " of " + std::to_string(st_->total);
+    }
+    return v;
+}
+
 std::string PackFetch::progressText() const {
     std::lock_guard<std::mutex> lock(st_->mu);
     if (!st_->running) return {};
     if (st_->total == 0) return "Getting the pack list...";
-    return "Installing " + std::to_string(std::min(st_->done + 1, st_->total)) + " / " + std::to_string(st_->total) + ": " + st_->current +
+    return std::string(st_->percent == 100 ? "Verifying " : "Downloading ") + std::to_string(std::max(1, st_->index)) + " / " + std::to_string(st_->total) + ": " + st_->current +
            " (" + std::to_string(st_->percent) + "%)";
 }
 
@@ -145,7 +177,19 @@ PackFetch::Done PackFetch::poll() {
             std::lock_guard<std::mutex> lock(st_->mu);
             st_->mounted.push_back(fs::path(f).stem().string());
             st_->mountedVer.emplace_back(fs::path(f).stem().string(), version);
+        } else {
+            std::lock_guard<std::mutex> lock(st_->mu);
+            st_->mountFailed = true;
+            st_->failedPack = fs::path(f).stem().string();
         }
+    if (d.finished) {
+        std::lock_guard<std::mutex> lock(st_->mu);
+        if (st_->mountFailed) {
+            d.ok = st_->ok = false;
+            d.message = st_->message = "Could not open the downloaded pack. Try installing it again.";
+        }
+        st_->visibleUntil = std::chrono::steady_clock::now() + std::chrono::seconds(d.ok ? 3 : 7);
+    }
     return d;
 }
 

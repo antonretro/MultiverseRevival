@@ -82,8 +82,10 @@ static UiInput press(bool UiInput::*which) {
 int main() {
     using update::compareVersions;
     // 1. order
+    for (const char* invalid : {"1.0 Beta 9.", "1.0 Beta .1", "1.0 Beta 9.1.2", "1.0 Beta 9.1234567"})
+        check(compareVersions(invalid, "1.0 Beta 8") == 0, invalid);
     {
-        const char* order[] = {"1.0 Beta", "1.0 Beta 2", "1.0 Beta 3", "1.0 Beta 10", "1.0", "1.0.1", "1.1 Beta", "1.1", "2.0"};
+        const char* order[] = {"1.0 Beta", "1.0 Beta 2", "1.0 Beta 3", "1.0 Beta 9", "1.0 Beta 9.1", "1.0 Beta 9.2", "1.0 Beta 9.10", "1.0 Beta 10", "1.0", "1.0.1", "1.1 Beta", "1.1", "2.0"};
         const int n = static_cast<int>(sizeof order / sizeof *order);
         for (int i = 0; i < n; ++i)
             for (int j = 0; j < n; ++j) check(compareVersions(order[i], order[j]) == (i > j) - (i < j), std::string(order[i]) + " vs " + order[j]);

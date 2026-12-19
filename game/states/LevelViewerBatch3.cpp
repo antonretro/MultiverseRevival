@@ -1060,7 +1060,36 @@ void LevelViewer::tickDeathGhosts() {
 }
 
 void LevelViewer::drawDeathGhosts(int cx, int cy) {
-    for (const auto& g : b3_.deathGhosts) drawEnemyTypeFrame(g.type, g.anim, g.frame, g.x, g.y, g.flip, cx, cy, 180.0, g.scale);
+    for (const auto& g : b3_.deathGhosts) {
+        if (g.type != 3036) {
+            drawEnemyTypeFrame(g.type, g.anim, g.frame, g.x, g.y, g.flip, cx, cy, 180.0, g.scale);
+            continue;
+        }
+        // Start at the stomp, independent of the global animation clock.
+        if (const ESheet* es = enemySheet(g.type)) {
+            const auto* a = es->sheet.animation("Die");
+            const bool dying = a && !a->frames.empty();
+            if (!dying) a = es->sheet.animation("Idle");
+            if (a && !a->frames.empty()) {
+                const int delay = a->delay > 0 ? a->delay : 6;
+                const int frame = a->frames[(g.age / delay) % a->frames.size()];
+                if (frame >= 0 && frame < static_cast<int>(es->sheet.frames.size())) {
+                    drawFrame(&es->sheet, es->tex, frame, g.x, g.y, cx, cy, g.flip, dying ? 0.0 : 180.0, g.scale);
+                    continue;
+                }
+            }
+        }
+        // Shared sheet faces the opposite way. Original death cycle is 9 + 7 ticks.
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* tex = nullptr;
+        int frame = (g.age % 16 > 8) ? 135 : 134;
+        if (!sheetWithFrame("Enemy", frame, sheet, tex)) {
+            frame = 134;
+            if (!sheetWithFrame("Enemy", frame, sheet, tex)) frame = 131;
+        }
+        if (sheetWithFrame("Enemy", frame, sheet, tex))
+            drawFrame(sheet, tex, frame, g.x, g.y, cx, cy, !g.flip, frame == 131 ? 180.0 : 0.0, g.scale);
+    }
 }
 
 void LevelViewer::drawCratePieces(int cx, int cy) {
@@ -2250,6 +2279,9 @@ void LevelViewer::updateBatch3() {
         if (rw.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
+                // Visual only. Preserve stomp scoring, bounce and the single kick sound.
+                b3_.deathGhosts.push_back({3036, "Die", 134, rw.x(), rw.y(), rw.x() >= px ? 1.f : -1.f,
+                                            -3.f, px > rw.x(), 0});
                 playSE("Kicked");
             } else if (hurt) {
                 hurtPlayer();
@@ -2515,7 +2547,8 @@ void LevelViewer::drawBatch3Back(int cx, int cy) {
         const SpriteSheet* sheet = nullptr;
         SDL_Texture* tex = nullptr;
         const int legacy = rw.frame();
-        if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, rw.x(), rw.y(), cx, cy, player_.x() > rw.x());
+        // The shared Enemy sheet's Rocky Wrench faces right at rest.
+        if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, rw.x(), rw.y(), cx, cy, player_.x() < rw.x());
         else noteFallback("MISSING_ART", "Enemy 3036 (no Enemy frame " + std::to_string(legacy) + ")");
     }
 }
@@ -2890,14 +2923,24 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (rw.gone()) continue;
         // In play the mole itself is drawn BEHIND the ground by drawBatch3Back (priority 14 [C]); here only the editor shows it.
         // GH-15: E_RockyWrench "AimWeapon" with the wrench in hand, else "Idle" (7.8 RockyWrench.c:617-631 [C]).
-        if (!playing_) enemyFrame(3036, rw.holdingWrench() ? "AimWeapon" : "Idle", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x());
+        if (!playing_) {
+            const bool legacy = !enemySheet(3036);
+            enemyFrame(3036, rw.holdingWrench() ? "AimWeapon" : "Idle", rw.frame(), rw.x(), rw.y(),
+                       legacy ? player_.x() < rw.x() : player_.x() > rw.x());
+        }
         // The Wrench is its own bullet object: BULLET frames 0x11..0x14, spinning (Wrench::vfunction223 @ 0x005bbee0 [C]). Enemy
         // frame 17 (drawn before) is a Koopa shell; frame 135 (before that) was a second Rocky Wrench body.
         const SpriteSheet* wsh = nullptr;
         SDL_Texture* wtx = nullptr;
         if (sheetWithFrame("Bullet", 0x11, wsh, wtx)) {
-            if (playing_ && rw.holdingWrench())
-                drawFrame(wsh, wtx, 0x11, rw.x() + (player_.x() < rw.x() ? -16.0f : 16.0f), rw.y() - 20.0f, cx, cy, player_.x() < rw.x());
+            if (playing_ && rw.holdingWrench()) {
+                const bool left = player_.x() < rw.x();
+                // Align the sprite's tool with its hand. The projectile
+                // still spawns at the original release offset in tick().
+                const bool legacy = !enemySheet(3036);
+                const float reach = legacy ? 8.f : 7.f;
+                drawFrame(wsh, wtx, 0x11, rw.x() + (left ? -reach : reach), rw.y() - (legacy ? 10.f : 7.f), cx, cy, left);
+            }
             for (const EnemyShot& w : rw.wrenches()) {
                 int wf = 0x11 + static_cast<int>((tick_ / 4) % 4);
                 if (wf >= static_cast<int>(wsh->frames.size())) wf = 0x11;

@@ -109,7 +109,7 @@ void Editor::loadUiPrefs() {
         try { return j.value(key, def); } catch (const std::exception&) { return def; }
     };
     const int version = get("Version", 1);
-    classic_ = false;  // Anthony: the Classic layout is removed; a saved "Classic": true is ignored
+    classic_ = get("Classic", false);
     // The size is a percentage now (Beta 6.5 #1, GameConfig "EditorScalePercent" in the app; "ScalePercent" here only
     // without the app's hooks). The old Small / Medium / Large "Scale" (v6 and older) becomes its preset once (85 / 100 /
     // 120%, review of Beta 6.5 #1): legacyEditorPercent() hands it to the app, which saves it as EditorScalePercent
@@ -180,14 +180,18 @@ void Editor::saveUiPrefs() const {
 }
 
 void Editor::setClassicLayout(bool on) {
+    if (classic_ == on) return;
     classic_ = on;
+    ribbon_ = true;
+    ribbonDrop_ = -1;
+    stripScroll_ = 0;
     tab_ = on ? 2 : 3;
     menuOpen_ = -1;
     if (searching_) SDL_StopTextInput();
     searching_ = false;
     saveUiPrefs();
     applySavedUiSize();
-    toast(on ? "Classic layout (Home > New UI goes back)" : "New layout (File > Preferences > Classic layout goes back)");
+    toast(on ? "Classic layout. Use Modern at the bottom right to return." : "Modern layout. Use Classic on the top bar to return.");
 }
 
 void Editor::setEditorPercent(int pct) {

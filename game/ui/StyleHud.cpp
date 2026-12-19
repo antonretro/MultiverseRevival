@@ -486,7 +486,7 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
         // Game Boy ink on a light sky.
         const unsigned savedInk = Hud::ink();
         if (darkInk(true)) Hud::setInk(tint_);
-        hud().draw(r, tex(), v, tick, Hud::Layout::Modern, screenW);
+        hud().draw(r, tex(), v, tick, style_ == "SMEW" ? Hud::Layout::SharedHearts : Hud::Layout::Modern, screenW);
         Hud::setInk(savedInk);
         return;
     }

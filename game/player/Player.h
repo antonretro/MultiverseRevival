@@ -38,6 +38,16 @@ public:
     bool takeWallKick() { const bool k = wallKicked_; wallKicked_ = false; return k; }
     void setSlopeSlide(bool on) { slopeSlide_ = on; if (!on) slopeSliding_ = false; }
     bool slopeSliding() const { return slopeSliding_; }
+    // A pounding landing supplies the impulse even if Down was released.
+    // The ordinary Down-to-slide input still depends on the stage ability.
+    bool beginPoundSlide() {
+        if (!onGround_ || !slopeContact_ || !slopeDir_ || swimming_ || inWater_) return false;
+        slopeSliding_ = true;
+        facing_ = slopeDir_;
+        skidState_ = false;
+        vx_ = 1.5f * slopeDir_;
+        return true;
+    }
     // Wall slide fall cap 0.75 = Demo 2.1 (Anthony 2026-12-14: "Match 2.1"; phys_reference Wall.slideVy) [C]
     static constexpr float kWallSlideSpeed = 0.75f, kWallKickSpeed = 2.0f;
     static constexpr int kWallLockTicks = 8;

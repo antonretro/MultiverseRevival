@@ -137,10 +137,18 @@ void Audio::setSearchDirs(std::vector<std::string> soundDirs, std::vector<std::s
     }
     if (bgmDirs != bgmDirs_) {
         bgmDirs_ = std::move(bgmDirs);
-        // The current track keeps playing; only tracks looked up from now on change.
-        musicCache_.erase(std::remove_if(musicCache_.begin(), musicCache_.end(),
-                                         [this](const auto& m) { return m.second != music_; }),
-                          musicCache_.end());
+        // Two styles can use the same logical name for different recordings.
+        // Keep a playing track only as a match if the new style resolves it
+        // to the same path. The mixer owns its reference until the next cue.
+        lib_ = SoundLibrary{};
+        if (!bgmName_.empty() && bgmName_.find_first_of("/\\") == std::string::npos) {
+            const auto next = lib_.findMusic(bgmName_, bgmDirs_);
+            if (next.empty() || (pendingName_.empty() ? !music_ || music_->path != next : pendingPath_ != next)) {
+                pendingName_.clear();
+                bgmName_.clear();
+            }
+        }
+        musicCache_.clear();
     }
 }
 

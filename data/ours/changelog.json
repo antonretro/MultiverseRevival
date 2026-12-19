@@ -2,6 +2,20 @@
 	"Comment": "The game's own changelog. Newest first, one sentence per change (the game and the README wrap them). The game shows it in Options > What's new and once after an update; tools/make_readme.py (called by tools/make_release.ps1) writes the release README's What's new and Changelog from it.",
 	"Versions": [
 		{
+			"Version": "1.0 Beta 9.1",
+			"Date": "2026-12-19",
+			"Title": "The Challenge Update",
+			"Changes": [
+				"Launch into a mystery level in Challenge. Mario Core adds the space flight sequence.",
+				"Challenge now shuffles in 24 Candy Nights courses without filling up My Levels.",
+				"Place Rocky Wrench on a floor and send it flying with a stomp.",
+				"Switch editor layouts without losing your open level, unsaved edits or undo history.",
+				"See the pack name, percentage and verification result during theme downloads.",
+				"Install required style music with shared packs. Extra picker tracks remain optional.",
+				"See full and empty hearts for SMEW health."
+			]
+		},
+		{
 			"Version": "1.0 Beta 9",
 			"Date": "2026-12-19",
 			"Title": "The Polish Pass",

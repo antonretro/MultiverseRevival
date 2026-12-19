@@ -152,7 +152,11 @@ int main(int argc, char** argv) {
 #ifdef __3DS__
     if (mvr::n3ds::benchRequested()) return mvr::n3ds::runBench(window, viewer);  // perf_run.txt on the SD card
 #endif
-    if (!args.snapshotDir.empty()) return mvr::runSnapshots(window, viewerPtr, args);
+    if (!args.snapshotDir.empty()) {
+        // Snapshot mode skips AppContext. Release boot textures before the renderer closes.
+        boot.done();
+        return mvr::runSnapshots(window, viewerPtr, args);
+    }
 
 #ifdef __WII__
     mvr::wii::mark("before app");

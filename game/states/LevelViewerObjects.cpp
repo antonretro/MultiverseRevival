@@ -529,7 +529,11 @@ void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
         const double ex = sxf / sc, ey = syf / sc;
         const int ix = smooth ? static_cast<int>(std::floor(ex)) : static_cast<int>(std::lround(ex));
         const int iy = smooth ? static_cast<int>(std::floor(ey)) : static_cast<int>(std::lround(ey));
-        if (smooth) BitmapFont::setSubpixel((ex - ix) + subX / sc, (ey - iy) + subY / sc);
+        // In pixel mode snap the origin BEFORE dividing by the text scale.
+        // Otherwise a 2x label moves two pixels at once while its wall moves one.
+        const double dx = smooth ? ex + subX / sc : std::round(sxf) / sc;
+        const double dy = smooth ? ey + subY / sc : std::round(syf) / sc;
+        BitmapFont::setSubpixel(dx - ix, dy - iy);
         if (std::fabs(t.scale - 1.0f) < 0.001f) {
             warpTextFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
         } else {
@@ -539,7 +543,7 @@ void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
             warpTextFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
             SDL_RenderSetScale(renderer_, sx, sy);
         }
-        if (smooth) BitmapFont::setSubpixel(0.0, 0.0);
+        BitmapFont::setSubpixel(0.0, 0.0);
     }
 }
 

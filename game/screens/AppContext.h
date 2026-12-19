@@ -214,7 +214,7 @@ struct AppContext {
     bool tutorialReady();
     void startTutorial(std::function<void()> then);
     void offerTutorial(std::function<void()> then);
-    void openPlanet();
+    void openPlanet(bool won = false);
     void finishChallenge(const std::string& head);
     void runToPicker();
     void toTitle(bool pressStart);

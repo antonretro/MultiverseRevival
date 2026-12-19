@@ -1,4 +1,5 @@
 // The boot loading screen and snapshot mode (D1b: were in main() in app/main.cpp).
+#include "engine/platform/Teardown.h"
 #include "game/screens/Boot.h"
 #include <SDL.h>
 #include <SDL_image.h>
@@ -301,6 +302,15 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
     // The world is drawn into the world target and the top-left 416x240 is read back (one pixel per game pixel). Only
     // that rectangle: the target can be bigger than the surface now (HD / taller views), and reading all of it
     // (nullptr) wrote past the surface - heap corruption 0xC0000374 / access violation in --snapshot (ship 67).
+    auto finishShots = [&](int status) {
+        shotSkin.reset();
+        shotTex.reset();
+        viewerPtr.reset();
+        shutdownBeforeRenderer();
+        IMG_Quit();
+        window.close();
+        return status;
+    };
     auto renderWorld = [&](SDL_Surface*& s) {
         const bool withHud = std::getenv("MVR_SHOT_HUD") != nullptr;
         window.beginWorld();
@@ -357,7 +367,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
     // each tick listed in MVR_SHOT_AT (comma list; default the last tick). The real play loop and renderer, no window needed.
     if (std::getenv("MVR_SHOT_LIST")) {  // dev: list every level with its style (to pick one for MVR_SHOT_INDEX)
         for (size_t i = 0; i < viewer.levelCount(); ++i) { viewer.openLevel(i); SDL_Log("LEVEL %zu %s", i, viewer.status().c_str()); }
-        return 0;
+        return finishShots(0);
     }
     // MVR_SHOT_SAMPLE=<style> plays the small sample stage of that style instead (no level file needed).
     // MVR_SHOT_INDEX=<n> plays level number n of the list.
@@ -377,7 +387,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         if (!opened) {  // b6-polish3: a missing / unreadable level was a hard crash (json type_error.306) further on
             const char* lv = std::getenv("MVR_SHOT_LEVEL");
             SDL_Log("Proof shot: %s (%s)", LevelViewer::openErrorText(lv ? lv : "").c_str(), viewer.loadError().c_str());
-            return 2;
+            return finishShots(2);
         }
         if (std::getenv("MVR_SHOT_BIG")) viewer.setPowerState(true, 0);
         if (std::getenv("MVR_SHOT_PERGAME_HUD")) viewer.setPerGameHud(true);
@@ -476,10 +486,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
             SDL_RWwrite(f, index.data(), 1, index.size());
             SDL_RWclose(f);
         }
-        viewerPtr.reset();
-        IMG_Quit();
-        window.close();
-        return 0;
+        return finishShots(0);
     }
     for (size_t i = 0; i < viewer.levelCount(); ++i) {
         viewer.openLevel(i);
@@ -502,10 +509,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         SDL_RWwrite(f, index.data(), 1, index.size());
         SDL_RWclose(f);
     }
-    viewerPtr.reset();
-    IMG_Quit();
-    window.close();
-    return 0;
+    return finishShots(0);
 }
 
 }  // namespace mvr

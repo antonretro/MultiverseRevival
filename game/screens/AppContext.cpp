@@ -3,6 +3,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include "engine/ui/Loading.h"
+#include "game/ui/PackProgress.h"
 #include "engine/assets/StyleCatalog.h"
 #include "game/packs/LevelNeeds.h"
 #include "engine/assets/LevelFormat.h"
@@ -831,19 +832,7 @@ void AppContext::tickWelcomeBack() {
 // While packs download (Welcome back, the missing-pack prompt, the Theme Packs screen): a pill at the top with the pack's
 // name and a bar, over every screen, so the player can keep playing and still see it.
 void AppContext::drawDownloadProgress(SDL_Renderer* r) {
-    const std::string text = packFetch.progressText();
-    if (text.empty()) return;
-    namespace kit = mvr::kit;
-    kit::loadFonts(r);
-    const kit::Canvas cv = kit::begin(r);
-    const kit::Look& lk = kit::look();
-    const float w = std::min(cv.w - 16.0f, 300.0f), h = 26.0f, x = (cv.w - w) / 2, y = 6.0f;
-    kit::roundFill(r, {x, y, w, h}, h / 2, 0xE0181A20u);
-    kit::text(r, text, x + 12, y + 4, 9, lk.text);
-    const float bx = x + 12, bw = w - 24, by = y + h - 8;
-    kit::roundFill(r, {bx, by, bw, 3}, 1.5f, 0x40FFFFFFu);
-    kit::roundFill(r, {bx, by, std::max(3.0f, bw * packFetch.progress()), 3}, 1.5f, lk.accent);
-    kit::end(r);
+    mvr::packs::drawPackProgress(r, packFetch.display());
 }
 
 void AppContext::runLoop() {
@@ -1929,10 +1918,8 @@ void AppContext::offerTutorial(std::function<void()> then) {
     });
 }
 
-void AppContext::openPlanet() {
-    mvr::LevelInfo li = mvr::levelInfoFor(challenge.current(), mvr::LevelSource::Game, "");
-    mvr::loadMeta(li);
-    planetScreen.open(challenge, li.title.empty() ? li.name : li.title, li.creator);
+void AppContext::openPlanet(bool won) {
+    planetScreen.open(challenge, won);
     screen = ScreenId::Planet;
 }
 // ChallengeSummary: the run's score (stages cleared) goes to the local leaderboard.

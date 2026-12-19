@@ -1056,7 +1056,7 @@ GOOD_VERSION = {"Version": "1.0 Beta 4", "Build": 412, "Date": "2026-11-30", "Ti
 
 class VersionRulesTests(unittest.TestCase):
     def test_compare(self):
-        order = ["1.0 Beta", "1.0 Beta 2", "1.0 Beta 3", "1.0 Beta 10", "1.0", "1.0.1", "1.1 Beta", "1.1", "2.0"]
+        order = ["1.0 Beta", "1.0 Beta 2", "1.0 Beta 3", "1.0 Beta 9", "1.0 Beta 9.1", "1.0 Beta 9.2", "1.0 Beta 9.10", "1.0 Beta 10", "1.0", "1.0.1", "1.1 Beta", "1.1", "2.0"]
         for i, a in enumerate(order):
             for j, b in enumerate(order):
                 self.assertEqual(versionmod.compare_versions(a, b), (i > j) - (i < j), f"{a} vs {b}")

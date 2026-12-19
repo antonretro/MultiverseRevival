@@ -283,7 +283,7 @@ namespace {
 // transform as the sprites (snapWorldRect, to whole TARGET pixels), so text scrolls and moves like any other picture.
 double gSubX = 0.0, gSubY = 0.0;
 int copyGlyph(SDL_Renderer* r, SDL_Texture* t, const SDL_Rect* src, const SDL_Rect& dst) {
-    if ((gSubX != 0.0 || gSubY != 0.0) && worldFree()) {
+    if (gSubX != 0.0 || gSubY != 0.0) {
         float sx = 1, sy = 1;
         SDL_RenderGetScale(r, &sx, &sy);
         if (sx > 0 && sy > 0) {
