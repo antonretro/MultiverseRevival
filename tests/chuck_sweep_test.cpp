@@ -87,7 +87,7 @@ static void shellSweep(LevelViewer& v) {
         {3001, "Goomba", 1, false},       {3043, "Galoomba", 1, false},      {3002, "Koopa", 1, false},
         {3004, "Red Koopa", 1, false},    {3017, "Buzzy Beetle", 1, false},  {3018, "Spiny", 1, false},
         {3060, "Goombrat", 1, true},      {3074, "Goombud", 1, true},        {3083, "Rex", 1, true},
-        {3031, "Chargin' Chuck", 1, true}, {3035, "Monty Mole", 1, true},    {3080, "Pokey", 1, true},
+        {3031, "Chargin' Chuck", 0, true}, {3035, "Monty Mole", 1, true},    {3080, "Pokey", 1, true},
         {3015, "Hammer Bro", 1, true},    {3029, "Boomerang Bro", 1, true},  {3030, "Fire Bro", 1, true},
         {3023, "Sledge Bro", 1, true},    {3054, "Ice Bro", 1, true},        {3025, "Dry Bones", 1, true},
         {3039, "Wiggler", 1, true},       {3033, "Boo", 1, true},            {3034, "Fish Bone", 1, true},
@@ -99,6 +99,13 @@ static void shellSweep(LevelViewer& v) {
     for (const Want& w : wants) {
         const int down = runShot(v, w.type, false, false);
         if (down < 0) { std::printf("  %-22s no shell\n", w.name); ++failures; continue; }
+        // canBeHit permits damage. Chuck is a multi-hit enemy (see interaction_matrix_test).
+        if (w.type == 3031) {
+            const auto& chucks = v.batch3().chucks;
+            CHECK(down == 0 && chucks.size() == 1 && chucks.front().hp() == 58,
+                  "Chargin' Chuck takes 17 of 75 HP from one shell and survives");
+            continue;
+        }
         // The shell itself is a 3002: for the Koopa target, a defeat may be the shell knocked by it.
         const bool died = w.type == 3002 ? down >= 1 : down > 0;
         const bool ok = w.expect < 0 || died == (w.expect == 1);

@@ -85,6 +85,15 @@ public:
         : x_(x), y_(y), dir_(std::clamp(direction, 0, 7)),
           interval_(std::max(1, intervalUnits) * 24), chance_(chance), fireType_(fireType), ignited_(ignited),
           rng_(static_cast<uint32_t>(x * 7919.0f + y * 104729.0f) | 1u) {}
+    // Enemy 3037 is also placeable directly. Reuse the fired projectile's speed, contact
+    // and drawing, but never show a barrel, play a launch sound or schedule another shot.
+    static Cannon placedBall(float x, float y, int direction) {
+        Cannon c(x, y, direction);
+        c.ballOnly_ = true;
+        c.fire();
+        return c;
+    }
+    bool ballOnly() const { return ballOnly_; }
     int chance() const { return chance_; }
     int fireType() const { return fireType_; }
     // The enemy / item id FireType stands for (DAT_0090bb38), 0 = nothing; 3047 is reported as 3047 (the viewer ignites it).
@@ -123,6 +132,7 @@ public:
                                     [](const CannonBall& b) { return !b.active(); }),
                      balls_.end());
 
+        if (ballOnly_) return false;
         const bool due = age_ % interval_ == 23;
         ++age_;
         if (!due) return false;
@@ -151,7 +161,7 @@ private:
     int dir_ = 4;
     int interval_ = 72;
     int chance_ = 100, fireType_ = 0;
-    bool ignited_ = false;
+    bool ignited_ = false, ballOnly_ = false;
     int age_ = 0, pending_ = 0;
     uint32_t rng_ = 1;
     std::vector<CannonBall> balls_;

@@ -433,6 +433,7 @@ void LevelViewer::spawnBatch3() {
             const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
             if (isHiddenInContainerBlock(x, y, type)) continue;  // #53: inside ?/brick block
             switch (type) {
+                case 3037: b3_.cannons.push_back(Cannon::placedBall(x, y, num(o, "Direction", 0))); break;
                 case 3039: b3_.wigglers.emplace_back(x, y, num(o, "IsAnger", 0) != 0); break;
                 case 3022: b3_.bobombs.emplace_back(x, y, num(o, "Ignited", 0) != 0); break;
                 case 3045: b3_.skewers.emplace_back(x, y, num(o, "Direction", 0), num(o, "Length", 6)); break;  // no key = Direction 0 (Down), [C] Demo 2.1 data
@@ -2739,15 +2740,17 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // Anchor (the frame's offset point) that puts the picture's middle at `mid`.
         auto anchorFor = [](const SpriteFrame* f, float mid) { return f ? mid + f->oy - f->h * 0.5f : mid; };
         for (const Cannon& c : band(b3_.cannons, ObjBand::Low)) {
-            const int d = c.direction();
-            const bool hang = Cannon::hangs(d);
-            enemyFrame(6024, headAnim, 0x89, c.x(), anchorFor(hf, c.y() - (hang ? 7.0f : 9.0f)), false, Cannon::headDegrees(d));
-            if (hang) {
-                // Upside down = turned 180 and mirrored left-right; its middle mirrored around Y - 8.
-                const float standMid = bf ? c.y() - bf->oy + bf->h * 0.5f : c.y() - 6.0f;
-                enemyFrame(6024, bodyAnim, 0x88, c.x(), anchorFor(bf, 2.0f * (c.y() - 8.0f) - standMid), true, 180.0);
-            } else {
-                enemyFrame(6024, bodyAnim, 0x88, c.x(), c.y(), false, 0.0);
+            if (!c.ballOnly()) {
+                const int d = c.direction();
+                const bool hang = Cannon::hangs(d);
+                enemyFrame(6024, headAnim, 0x89, c.x(), anchorFor(hf, c.y() - (hang ? 7.0f : 9.0f)), false, Cannon::headDegrees(d));
+                if (hang) {
+                    // Upside down = turned 180 and mirrored left-right; its middle mirrored around Y - 8.
+                    const float standMid = bf ? c.y() - bf->oy + bf->h * 0.5f : c.y() - 6.0f;
+                    enemyFrame(6024, bodyAnim, 0x88, c.x(), anchorFor(bf, 2.0f * (c.y() - 8.0f) - standMid), true, 180.0);
+                } else {
+                    enemyFrame(6024, bodyAnim, 0x88, c.x(), c.y(), false, 0.0);
+                }
             }
             for (const CannonBall& ball : c.balls()) {
                 if (!ball.active()) continue;

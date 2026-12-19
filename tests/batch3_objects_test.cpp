@@ -287,6 +287,13 @@ static void expandedBatch3() {
     }
 
     // 6024 Cannon & 3037 Cannon Ball
+    Cannon placed = Cannon::placedBall(160, 160, 0);
+    CHECK(placed.ballOnly() && placed.balls().size() == 1 && placed.balls()[0].vx() < 0,
+          "Placed cannon ball: one projectile, facing left");
+    bool refired = false;
+    for (int i = 0; i < 96; ++i) refired |= placed.tick();
+    CHECK(!refired && placed.balls().size() == 1 && placed.balls()[0].x() < 160,
+          "Placed cannon ball: moves without a launcher or additional shots");
     Cannon can(160, 160, 4, 1); // dir 4 = right (#117 cb8f9fa7: 0 left / 2 up / 4 right / 6 down, Demo 2.1), Interval 1 = 24 ticks
     int firedAt = -1;
     for (int i = 0; i < 24; ++i) if (can.tick() && firedAt < 0) firedAt = i;
