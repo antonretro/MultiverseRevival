@@ -2,7 +2,15 @@
 
 **Beta 9 · The Polish Pass** · [Download](https://www.antonretro.com/library/mario-multiverse-revival/) · [Release notes](https://github.com/antonretro/MultiverseRevival/releases/tag/v1.0-beta9)
 
-[Install](#install) · [First level](#first-level) · [Themes](#themes) · [Import](#import) · [Multiplayer](#multiplayer) · [Updates and recovery](#updates-and-recovery)
+[Android](#android) · [Install](#install) · [First level](#first-level) · [Themes](#themes) · [Import](#import) · [Multiplayer](#multiplayer) · [Updates and recovery](#updates-and-recovery) · [Testing](#testing)
+
+## Android
+
+**Yes, Revival runs on Android.** [Download the Beta 9 APK](https://github.com/antonretro/MultiverseRevival/releases/download/v1.0-beta9/MultiverseRevival-1.0-Beta9-Android.apk) for phones, tablets and TV boxes with 32-bit or 64-bit ARM processors. The minimum Android version is 5.0. Performance varies by device.
+
+1. Open the downloaded APK. If you already have Revival, back up your work first and choose the update option when available.
+2. Launch the game. Use touch on a phone or tablet, or try a controller on your TV.
+3. Choose **Get themes** for optional downloads. To play offline, press **Back** and choose a built-in stage under **Levels**.
 
 ## Install
 
@@ -48,6 +56,18 @@ On desktop, drop a level file on the title screen or Levels. Choose play or edit
 
 LAN discovery and spectating are outside Beta 9. [Private room details](https://github.com/antonretro/MultiverseRevival/blob/v1.0-beta9/docs/Friend-play.md#private-co-op-rooms)
 
+## Workshop preview
+
+The desktop build includes experimental tools. On the title screen, press **F6** to open them and **Esc** to leave. Use a copy of a level while experimenting.
+
+| Key | Tool | Try this |
+| --- | --- | --- |
+| 1 | Worlds | Press E to edit, A to add a node and S to save. |
+| 2 | Tracks | Place waypoints with Enter. Save the level in the editor after changing tracks. |
+| 3 | Gallery | Tab switches between enemy icons and installed styles. |
+| 4 | Characters | Available looks depend on the installed artwork. |
+| G | Ghost race | Toggle ghost recording in the Workshop and restart the stage for a full run. |
+
 ## Updates and recovery
 
 - **Before updating**, back up your saved levels and custom packs. With update checks enabled, restart online and open the title screen notice.
@@ -55,5 +75,15 @@ LAN discovery and spectating are outside Beta 9. [Private room details](https://
 - **Game won’t start?** On desktop, extract a fresh copy in a separate folder. Test it with an included style before moving custom files. On Android, install the APK over the current app. Avoid uninstalling or clearing app data while troubleshooting.
 - **One level fails?** Try a built-in stage. Note the name of the missing style and whether the problem occurs in a subarea. Keep your original level.
 - **Still stuck?** [Report a problem](https://github.com/antonretro/MultiverseRevival/issues/new) with the build, device, steps and what you expected. Omit room codes and personal information.
+
+## Testing
+
+You can play the public release immediately. Testing and feedback are optional.
+
+- **First launch** — Can you reach a level with the included styles while offline?
+- **Updating** — Are your saved levels and installed packs still there after the update?
+- **Controls** — Can you reach every option with your preferred input device?
+
+If something fails, [search existing reports](https://github.com/antonretro/MultiverseRevival/issues) or share a short description of what happened. A useful report can be as simple as “Beta 9 on Android 13, touch controls. I opened Levels, tapped my saved stage and the game returned to the title screen.” Screenshots are optional.
 
 Inspired by the organization of the [original SFMB wiki](https://neoarc.github.io/wiki/sfmb_betatest/). These instructions apply to Revival.
