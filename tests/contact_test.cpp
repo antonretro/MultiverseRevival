@@ -1067,9 +1067,19 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.setTestInput({}); v.tick();
             v.setTileForTests(10, 11, 1);
             v.addPlacedCoinForTests(10, 10);
-            const int c0 = v.coins();
+            const int c0 = v.coins(), s0 = v.score();
+            const float y0 = v.items().back().y();
+            shot(r, target, v, shots, "coin_resting");
             v.hitBlockForTests(10, 11);
-            CHECK(v.coins() == c0 + 1, "bump: a coin resting on the block is collected (#72)");
+            CHECK(v.coins() == c0 + 1 && v.score() == s0 + 200, "bump: collect a resting coin once (#72)");
+            CHECK(!v.items().empty() && v.items().back().popping(), "bump: coin enters its non-collectable jump");
+            v.hitBlockForTests(10, 11);
+            for (int k = 0; k < 6; ++k) v.tick();
+            CHECK(!v.items().empty() && v.items().back().y() < y0, "bump: coin rises from its original position");
+            shot(r, target, v, shots, "coin_rising");
+            for (int k = 0; k < 60; ++k) v.tick();
+            CHECK(v.items().empty() || v.items().back().state() == Item::State::Gone, "bump: jumping coin expires");
+            CHECK(v.coins() == c0 + 1 && v.score() == s0 + 200, "bump: second bump does not award another coin");
         }
         // 18d. A coin one empty tile above the brick is not touching it: the bump leaves it.
         {

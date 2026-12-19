@@ -1282,15 +1282,12 @@ int LevelViewer::collectCoinsOnBlock(int tx, int ty) {
     for (Item& it : items_) {
         if (it.state() != Item::State::Active || it.kind() != Item::Kind::Coin || !it.isPlaced()) continue;
         if (std::fabs(it.x() - bcx) >= T * 0.75f || it.y() > top + 1.0f || it.y() < top - 2.0f) continue;  // feet on the block's top only
-        // A KeyCoin (2024) is taken the way a touch takes it: it pops up and counts toward the key (review: it used to vanish
-        // uncounted, so the key never came and the door stayed shut).
-        if (it.type() == 2024) {
-            const int id = keyIdOf(it);
-            it.popUp();
-            countKeyCoin(it.x(), it.y(), id);
-        } else {
-            it.collect();
-        }
+        // Animate from the placed coin's position. popUp clears the placed flag, so
+        // neither a second bump nor touching the coin can collect it again.
+        const bool keyCoin = it.type() == 2024;
+        const int id = keyCoin ? keyIdOf(it) : -1;
+        it.popUp();
+        if (keyCoin) countKeyCoin(it.x(), it.y(), id);
         ++coins_;
         ++cc_.coins;
         score_ += 200;
