@@ -43,7 +43,8 @@ std::unordered_map<SDL_Texture*, Coverage>& coverage() {
 }
 void rememberCoverage(SDL_Texture* tex, SDL_Surface* src, const std::string& name) {
     if (!tex || !src || !src->format || (!src->format->Amask && !src->format->palette) || src->w > 2048 || src->h > 2048 ||
-        (name.rfind("Enemy", 0) && name.rfind("Item", 0) && name.rfind("Vehicle", 0) && name.rfind("E_CharginChuck", 0))) return;
+        (name.rfind("Enemy", 0) && name.rfind("Item", 0) && name.rfind("Vehicle", 0) &&
+         name.rfind("E_CharginChuck", 0) && name.rfind("MapObject", 0))) return;
     SDL_Surface* rgba = src->format->format == SDL_PIXELFORMAT_RGBA32 ? src :
                         SDL_ConvertSurfaceFormat(src, SDL_PIXELFORMAT_RGBA32, 0);
     if (!rgba) return;
