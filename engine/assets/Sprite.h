@@ -17,6 +17,9 @@ struct SpriteFrame {
     // position (feet), per frame (player sheets; Demo FUN_0061c450 reads it [C]).
     bool hasHelmet = false;
     float hx = 0, hy = 0;
+    // Separate frame-relative anchor for the suit rotor. Some poses deliberately omit it.
+    bool hasRotor = false;
+    float rotorX = 0, rotorY = 0;
 };
 
 struct SpriteAnimation {

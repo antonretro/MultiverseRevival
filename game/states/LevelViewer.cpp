@@ -5907,6 +5907,19 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     };
     if (wind) trail(false);
     drawTextureEx(renderer_, sheet, &src, dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    // Demo 2.1: Vehicle 41..43 are the wide, half and edge-on rotor, anchored at the bottom.
+    // PropellerSpin on the character sheet is a body animation, not the blades.
+    if (!worn && !dyingTicks_ && form_ == powerup::Form::Propeller && f.hasRotor && b3_.helmetWorn < 0) {
+        static constexpr int blades[] = {41, 42, 43, 42};
+        const int fi = blades[(tick_ / (player_.spinning() ? 2 : 6)) % 4];
+        const SpriteSheet* rotor = nullptr;
+        SDL_Texture* tex = nullptr;
+        if (sheetWithFrame("Vehicle", fi, rotor, tex, true)) {
+            const float rx = dxDraw + (ox + (flip ? -f.rotorX : f.rotorX)) * gs;
+            const float ry = py + (fix.dy + f.rotorY) * gs;
+            drawFrame(rotor, tex, fi, rx, ry, cx, cy, flip, 0, gs);
+        }
+    }
     if (wind) trail(true);
     if (flash) SDL_SetTextureColorMod(sheet, 255, 255, 255);
     // Debug overlay (MVR_SHOW_HITBOX=1): the player's collision box, magenta.

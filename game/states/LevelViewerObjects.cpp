@@ -641,6 +641,12 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
     static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
     const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
     const bool hdFamily = std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd);
+    // Several packs reserve Vehicle 41..43 as empty rectangles. Keep searching for a usable rotor.
+    const auto usable = [&](const SpriteSheet& candidate) {
+        if (fi < 0 || fi >= static_cast<int>(candidate.frames.size())) return false;
+        const auto& f = candidate.frames[fi];
+        return name != "Vehicle" || fi < 41 || fi > 43 || (f.w > 0 && f.h > 0);
+    };
     // One data folder's <name>.sprite with frame fi, and its picture (the sheets are kept in wideSheets_).
     auto wideFrame = [&](const fs::path& dir) -> bool {
         const std::string key = dir.string() + "|" + name;
@@ -654,7 +660,7 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
             it = wideSheets_.emplace(key, std::move(w)).first;
         }
         WideSheet& w = it->second;
-        if (fi < 0 || fi >= static_cast<int>(w.sheet.frames.size())) return false;
+        if (!usable(w.sheet)) return false;
         sheet = &w.sheet;
         // The theme's picture, then Overworld's, then the plain one (the original's order); looked up quietly so a
         // missing theme copy is not logged as a missing picture.
@@ -688,7 +694,7 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
                 if (wideFrame(fs::path(d))) return true;
     }
     sheet = objectSheet(name);
-    if (sheet && fi >= 0 && fi < static_cast<int>(sheet->frames.size())) {
+    if (sheet && usable(*sheet)) {
         tex = themedTexture(name, sheet);
         return tex != nullptr;
     }

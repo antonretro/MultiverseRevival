@@ -51,9 +51,15 @@ SpriteSheet loadSprite(const std::string& dir, const std::string& name) {
         std::istringstream(f.value("Offset", "0 0")) >> fr.ox >> fr.oy;
         if (auto sp = f.find("SubPositions"); sp != f.end() && sp->is_array())
             for (const json& p : *sp)
-                if (p.is_object() && p.value("Name", std::string()) == "Helmet") {
-                    std::istringstream(p.value("Position", "0 0")) >> fr.hx >> fr.hy;
-                    fr.hasHelmet = true;
+                if (p.is_object()) {
+                    const auto key = p.value("Name", std::string());
+                    if (key == "Helmet") {
+                        std::istringstream(p.value("Position", "0 0")) >> fr.hx >> fr.hy;
+                        fr.hasHelmet = true;
+                    } else if (key == "Propeller" && p.contains("Position") && p["Position"].is_string()) {
+                        std::istringstream pos(p["Position"].get<std::string>());
+                        fr.hasRotor = bool(pos >> fr.rotorX >> fr.rotorY);
+                    }
                 }
         s.frames.push_back(fr);
     }
