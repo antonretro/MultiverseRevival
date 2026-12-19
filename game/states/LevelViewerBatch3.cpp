@@ -2572,6 +2572,10 @@ const SpriteAnimation* LevelViewer::sheetAnim(int type, const char* sharedKey, c
     for (const ESheet* s : {enemySheet(type), sharedSheet(sharedKey), baseSheet(sharedKey)}) {
         const SpriteAnimation* a = s ? s->sheet.animation(anim) : nullptr;
         if (a && !a->frames.empty()) {
+            const int first = a->frames.front();
+            if (!s->tex || first < 0 || first >= static_cast<int>(s->sheet.frames.size())) continue;
+            const auto& f = s->sheet.frames[first];
+            if (!spriteHasPixels(s->tex, f.x, f.y, f.w, f.h)) continue;
             if (sheetOut) *sheetOut = s;
             return a;
         }
@@ -2586,13 +2590,22 @@ bool LevelViewer::sheetAnimResolvesForTests(int type, const char* sharedKey, con
     for (int f : a->frames) {
         if (f < 0 || f >= static_cast<int>(s->sheet.frames.size())) return false;
         const SpriteFrame& fr = s->sheet.frames[static_cast<size_t>(f)];
-        if (fr.w <= 0 || fr.h <= 0) return false;
+        if (!spriteHasPixels(s->tex, fr.x, fr.y, fr.w, fr.h)) return false;
     }
     return true;
 }
 
 void LevelViewer::drawEnemyTypeFrame(int type, const char* anim, int legacy, float x, float y, bool flip, int cx, int cy,
                                      double angle, float scale) {
+    // Both of Chuck's projectiles live on his animation sheet. Enemy 0xb5 is a saw.
+    if (type == 3075 || type == 3076) {
+        const ESheet* cs = nullptr;
+        const auto* a = sheetAnim(type, "E_CharginChuck", type == 3075 ? "DigginRock" : "PassinBall", &cs);
+        if (a && cs) {
+            drawFrame(&cs->sheet, cs->tex, a->frames[(tick_ / 4) % a->frames.size()], x, y, cx, cy, flip, angle, scale);
+            return;
+        }
+    }
     // Chargin' Chuck (row 57): its sheet (E_CharginChuck) has no "Run" animation, and legacy Enemy.sprite frame 0x5c is the Thwomp's.
     // Always the Chuck's own "LookoutRun" (frames 1, 2): the style's sheet, else the shared one (Demo 2.1), never another enemy's
     // frames. [guess, verify vs 2.1: the run animation name]

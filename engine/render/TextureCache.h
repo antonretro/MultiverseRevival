@@ -25,6 +25,8 @@ int maxTextureSize(SDL_Renderer* r);
 SDL_Texture* textureFromSurfaceFitted(SDL_Renderer* r, SDL_Surface* s, bool keepLogicalSize);
 // SDL_QueryTexture's width / height, but the file's size for a picture stored smaller.
 void textureSize(SDL_Texture* tex, int* w, int* h);
+// False for invalid rectangles and transparent holes in the numbered sprite atlases.
+bool spriteHasPixels(SDL_Texture* tex, int x, int y, int w, int h);
 bool textureShrunk(SDL_Texture* tex);
 // A rect in file pixels to stored pixels (scale sx, sy): both edges rounded the same way, so neighbouring cells tile
 // with no seam or overlap (exposed for tests).

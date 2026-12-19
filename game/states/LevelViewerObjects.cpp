@@ -641,11 +641,16 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
     static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
     const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
     const bool hdFamily = std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd);
-    // Several packs reserve Vehicle 41..43 as empty rectangles. Keep searching for a usable rotor.
+    // Packs may reserve empty frames or ship shorter images. Only accept a drawable frame and its own image.
     const auto usable = [&](const SpriteSheet& candidate) {
         if (fi < 0 || fi >= static_cast<int>(candidate.frames.size())) return false;
         const auto& f = candidate.frames[fi];
-        return name != "Vehicle" || fi < 41 || fi > 43 || (f.w > 0 && f.h > 0);
+        return f.w > 0 && f.h > 0;
+    };
+    const auto fits = [&]() {
+        if (!tex) return false;
+        const auto& f = sheet->frames[fi];
+        return spriteHasPixels(tex, f.x, f.y, f.w, f.h);
     };
     // One data folder's <name>.sprite with frame fi, and its picture (the sheets are kept in wideSheets_).
     auto wideFrame = [&](const fs::path& dir) -> bool {
@@ -665,7 +670,7 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
         // The theme's picture, then Overworld's, then the plain one (the original's order); looked up quietly so a
         // missing theme copy is not logged as a missing picture.
         for (const std::string& pic : {name + theme_.name, name + "Overworld", w.sheet.image})
-            if (w.tex->exists(pic) && (tex = w.tex->get(pic))) return true;
+            if (w.tex->exists(pic) && (tex = w.tex->get(pic)) && fits()) return true;
         return false;
     };
     // hdOnly in an HD style (the NSMB family, Wonder whose BaseTheme is NSMBU) without its own <name>.sprite: objectSheet
@@ -696,7 +701,7 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
     sheet = objectSheet(name);
     if (sheet && usable(*sheet)) {
         tex = themedTexture(name, sheet);
-        return tex != nullptr;
+        if (fits()) return true;
     }
     // Where the style's own sheet has no such frame: the sibling HD styles first (NSMBU, NSMBWii, NSMBR, NSMB, in that
     // order, Anthony: the NSMBWii Poison Mushroom was the 8-bit one; "do they have Wii? then just use them"), then the

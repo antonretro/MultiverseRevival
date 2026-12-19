@@ -32,9 +32,52 @@ std::unordered_map<SDL_Texture*, std::string>& sources() {
     static std::unordered_map<SDL_Texture*, std::string> m;
     return m;
 }
+// One bit per pixel for the shared atlases only. Build at upload, never read pixels from the GPU.
+struct Coverage {
+    int width, height, stride;
+    std::vector<Uint8> mask;
+};
+std::unordered_map<SDL_Texture*, Coverage>& coverage() {
+    static std::unordered_map<SDL_Texture*, Coverage> table;
+    return table;
+}
+void rememberCoverage(SDL_Texture* tex, SDL_Surface* src, const std::string& name) {
+    if (!tex || !src || !src->format || !src->format->Amask || src->w > 2048 || src->h > 2048 ||
+        (name.rfind("Enemy", 0) && name.rfind("Item", 0) && name.rfind("Vehicle", 0))) return;
+    SDL_Surface* rgba = src->format->format == SDL_PIXELFORMAT_RGBA32 ? src :
+                        SDL_ConvertSurfaceFormat(src, SDL_PIXELFORMAT_RGBA32, 0);
+    if (!rgba) return;
+    if (SDL_LockSurface(rgba) == 0) {
+        Coverage c{rgba->w, rgba->h, (rgba->w + 7) / 8, {}};
+        c.mask.resize(c.stride * c.height);
+        for (int y = 0; y < c.height; ++y) {
+            const auto* row = static_cast<const Uint8*>(rgba->pixels) + y * rgba->pitch;
+            for (int x = 0; x < c.width; ++x)
+                if (row[x * 4 + 3]) c.mask[y * c.stride + x / 8] |= 1u << (x % 8);
+        }
+        SDL_UnlockSurface(rgba);
+        coverage()[tex] = std::move(c);
+    }
+    if (rgba != src) SDL_FreeSurface(rgba);
+}
 std::set<SDL_Texture*>* gDrawLog = nullptr;
 }  // namespace
 
+bool spriteHasPixels(SDL_Texture* tex, int x, int y, int w, int h) {
+    if (!tex || x < 0 || y < 0 || w <= 0 || h <= 0) return false;
+    const auto it = coverage().find(tex);
+    if (it == coverage().end()) {
+        int tw = 0, th = 0;
+        textureSize(tex, &tw, &th);
+        return x <= tw - w && y <= th - h;
+    }
+    const auto& c = it->second;
+    if (x > c.width - w || y > c.height - h) return false;
+    for (int row = y; row < y + h; ++row)
+        for (int col = x; col < x + w; ++col)
+            if (c.mask[row * c.stride + col / 8] & (1u << (col % 8))) return true;
+    return false;
+}
 std::string textureSource(SDL_Texture* tex) {
     auto it = sources().find(tex);
     return it == sources().end() ? std::string() : it->second;
@@ -576,6 +619,7 @@ void TextureCache::forgetTextures() {
             if (it->second) SDL_DestroyTexture(it->second);
             hdPartners().erase(it);
         }
+        coverage().erase(tex);
         sources().erase(tex);
         logicalSizes().erase(tex);
         SDL_DestroyTexture(tex);
@@ -918,6 +962,7 @@ SDL_Texture* TextureCache::get(const std::string& name) {
             SDL_Surface* s = vfs::loadSurface(f);
             if (!s) return nullptr;
             SDL_Texture* t = textureFromSurfaceFitted(renderer_, s, keepLogical);
+            if (keepLogical) rememberCoverage(t, s, name);
             SDL_FreeSurface(s);
             return t;
         };
@@ -926,6 +971,7 @@ SDL_Texture* TextureCache::get(const std::string& name) {
         if (!hd_)  // decoded in the background by the theme picker (TexturePrefetch): only the upload is left
             if (SDL_Surface* pre = prefetch::take(p)) {
                 tex = upload(pre);
+                rememberCoverage(tex, pre, name);
                 SDL_FreeSurface(pre);
             }
         if (!tex) tex = load(p, true);

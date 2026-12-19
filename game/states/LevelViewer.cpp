@@ -1883,7 +1883,8 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
                 }
             }
         }
-        if (fi >= static_cast<int>(sheet->frames.size())) {
+        if (fi >= 0 && (fi >= static_cast<int>(sheet->frames.size()) ||
+            !spriteHasPixels(tex, sheet->frames[fi].x, sheet->frames[fi].y, sheet->frames[fi].w, sheet->frames[fi].h))) {
             if (sheetWithFrame("Item", fi, wsh, wtex)) drawFrame(wsh, wtex, fi, it.x(), it.y(), cx, cy);
             continue;
         }
@@ -4696,7 +4697,8 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
             fi = e.frame(e.animTick(tick_));
             // Older sheets (e.g. SMW 5.22) end before Galoomba 168-171. Resolve
             // both the frame and its matching texture, just like Batch 3 enemies.
-            if (fi >= static_cast<int>(sheet->frames.size()) &&
+            if (fi >= 0 && (fi >= static_cast<int>(sheet->frames.size()) ||
+            !spriteHasPixels(useTex, sheet->frames[fi].x, sheet->frames[fi].y, sheet->frames[fi].w, sheet->frames[fi].h)) &&
                 !sheetWithFrame("Enemy", fi, useSheet, useTex)) continue;
         }
         if (fi < 0 || fi >= static_cast<int>(useSheet->frames.size())) continue;
@@ -4847,7 +4849,16 @@ const LevelViewer::ESheet* LevelViewer::baseSheet(const std::string& key) {
             if (!vfs::exists(fs::path(dir) / (key + ".sprite"))) continue;
             try {
                 es.sheet = loadSprite(dir, key);
-                es.tex = textures_->get(es.sheet.image);
+                // Keep the fallback PNG with the fallback frame table. A style may have a
+                // shorter image of the same name (NSMB DS omits Chuck's football).
+                auto& base = wideSheets_[slot + "|" + dir];
+                if (!base.tex) {
+                    base.tex = std::make_unique<TextureCache>(renderer_);
+                    base.tex->setSearchPaths({dir});
+                    base.tex->setHd(hdTextures_);
+                }
+                es.tex = base.tex->get(es.sheet.image);
+                if (!es.tex) continue;
             } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", key.c_str(), ex.what()); }
             break;
         }
