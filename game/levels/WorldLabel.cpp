@@ -50,11 +50,8 @@ std::string packLabel(const std::string& fileStem, int position) {
     return position > 0 ? "1-" + std::to_string(position) : std::string();
 }
 
-std::string hudWorld(const std::string& placeLabel, const std::string& fileStem, const std::string& title) {
-    if (!placeLabel.empty()) return placeLabel;
-    if (isWorldNumber(fileStem)) return fileStem;
-    if (std::string t = fromTitle(title); !t.empty()) return t;
-    return fileStem;
+std::string hudWorld(const std::string& placeLabel, const std::string&, const std::string&) {
+    return placeLabel.empty() ? "1-1" : placeLabel;
 }
 
 Lines layout21(const std::string& name) {

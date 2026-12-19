@@ -6,9 +6,7 @@ namespace mvr {
 
 struct StagePackInfo;
 
-// N-29 (Anthony, Dec 16: "It should be the world that it is part of"; replaces #118's always "1-1"): what the HUD shows after
-// WORLD. Demo 2.1's HUD (FUN_005b1be0) prints the root stage's name (Stage + 0x428, the file name given to Stage::Load,
-// FUN_005781b0); ours keeps that as the last resort and prefers the world the level belongs to.
+// WORLD identifies the current stage in a run. Standalone stages use 1-1.
 namespace worldlabel {
 
 // "6-2", "12-4": digits, one dash, digits.
@@ -21,8 +19,7 @@ int packPosition(const StagePackInfo& pack, const std::string& file, const std::
 // The label for a pack stage played on its own: its own number when the file is named like "1-3", else "1-<place>"
 // (a pack is one world, as AppContext::runStageLabel numbers a run).
 std::string packLabel(const std::string& fileStem, int position);
-// The HUD's world, first that applies: (1) `placeLabel` (a run's stage, or a pack stage's place: packLabel);
-// (2) a file named like "1-1".."8-4" (built-in stages); (3) the title's world number; (4) the file name (Demo 2.1).
+// Only a real pack or run supplies the world number. Every standalone stage uses 1-1.
 std::string hudWorld(const std::string& placeLabel, const std::string& fileStem, const std::string& title);
 
 // Demo 2.1's layout of the name under WORLD (FUN_005b1be0): up to 3 characters " %s" (one space in front), 4 "&%s"

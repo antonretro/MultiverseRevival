@@ -2900,7 +2900,7 @@ void LevelsHub::drawTile(SDL_Renderer* r, int row, FRect base, bool focused, boo
     const float textH = pixel_ ? 18.0f : 20.0f;
     const FRect pic{rc.x + 2.5f, rc.y + 2.5f, rc.w - 5, rc.h - textH - 2.5f};
     const bool neo = onNeoarc();
-    if (!(neo && (drawPicture(r, s, pic, 2.0f) || drawGenerated(r, s, pic, 2.0f)))) {
+    if (!drawPicture(r, s, pic, 2.0f) && !(neo && drawGenerated(r, s, pic, 2.0f))) {
         if (neo) {
             kit::roundFill(r, pic, 2.0f, kit::withAlpha(L.panelAlt, 0.7f));
             kit::icon(r, Icon::Picture, pic.cx(), pic.cy(), pic.h * 0.4f, L.textDim);
@@ -2970,7 +2970,7 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
         const size_t si = shown_[static_cast<size_t>(i)];
         const StageMeta& s = online_[si];
         const bool neo = onNeoarc();
-        if (!(neo && (drawPicture(r, s, thumb, 2.0f) || drawGenerated(r, s, thumb, 2.0f)))) {
+        if (!drawPicture(r, s, thumb, 2.0f) && !(neo && drawGenerated(r, s, thumb, 2.0f))) {
             if (neo) {  // no picture (yet, or pictures off): a calm placeholder, not the loading shimmer
                 kit::roundFill(r, thumb, 2.0f, kit::withAlpha(L.panelAlt, 0.7f));
                 kit::icon(r, Icon::Picture, thumb.cx(), thumb.cy(), thumb.h * 0.45f, L.textDim);
@@ -3246,7 +3246,7 @@ void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
         drawThumb(r, lv, pic, 3.0f);
     } else {
         const size_t si = shown_[static_cast<size_t>(indexOfRow(focus_))];
-        if (!(onNeoarc() && (drawPicture(r, *st, pic, 3.0f) || drawGenerated(r, *st, pic, 3.0f)))) {
+        if (!drawPicture(r, *st, pic, 3.0f) && !(onNeoarc() && drawGenerated(r, *st, pic, 3.0f))) {
             if (onNeoarc()) {
                 kit::roundFill(r, pic, 3, kit::withAlpha(L.panelAlt, 0.6f));
                 kit::icon(r, Icon::Picture, pic.cx(), pic.cy(), pic.h * 0.4f, L.textDim);
@@ -3835,7 +3835,8 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
             const size_t si = shown_[static_cast<size_t>(indexOfRow(focus_))];
             float y = win.y + topH + pad;
             const FRect pic{win.x + pad, y, tw, th};
-            drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, pic, 3.0f, s->style);
+            if (!drawPicture(r, *s, pic, 3.0f))
+                drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, pic, 3.0f, s->style);
             const float tx = side ? pic.r() + 8 : win.x + pad;
             float ty = side ? y : pic.b() + 5;
             const float rw = win.r() - pad - tx;

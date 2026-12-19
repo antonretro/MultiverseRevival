@@ -1,5 +1,11 @@
 #include "game/levels/OnlineStageService.h"
 #include <ctime>
+#include <condition_variable>
+#include <chrono>
+#include <thread>
+#include <deque>
+#include <map>
+#include <set>
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
@@ -26,8 +32,90 @@ struct OnlineStageService::Reply {
 
 std::string OnlineStageService::offlineMessage() { return "Online levels coming soon: the level server is offline."; }
 
-OnlineStageService::OnlineStageService(std::string baseUrl, std::string deviceKey, int timeoutMs)
+// Only visible stages request artwork. A single worker keeps network and file I/O off the renderer.
+struct OnlineStageService::Pictures {
+    using Clock = std::chrono::steady_clock;
+    struct Request { std::string url, file; };
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::deque<Request> queue;
+    std::set<std::string> pending, ready;
+    std::map<std::string, Clock::time_point> retry;
+    bool stop = false;
+    const fs::path dir;
+    std::thread worker;
+
+    explicit Pictures(const std::string& path) : dir(path), worker([this]{ run(); }) {}
+    ~Pictures() {
+        { std::lock_guard lock(mutex); stop = true; }
+        cv.notify_one();
+        worker.join();
+    }
+    std::string request(const std::string& server, const StageMeta& stage) {
+        if (!stage.hasPicture || stage.id.empty() || stage.id.size() > 20 ||
+            stage.id.find_first_not_of("0123456789") != std::string::npos) return {};
+        const std::string name = std::to_string(std::hash<std::string>{}(server)) + "_" + stage.id + "_" + std::to_string(stage.revision) + ".png";
+        const std::string file = (dir / name).string();
+        std::lock_guard lock(mutex);
+        if (ready.count(file)) return file;
+        if (pending.count(file) || queue.size() >= 24) return {};
+        auto it = retry.find(file);
+        if (it != retry.end() && it->second > Clock::now()) return {};
+        pending.insert(file);
+        queue.push_back({server + "/api/levels/" + stage.id + "/thumb.png", file});
+        cv.notify_one();
+        return {};
+    }
+    bool fetch(const Request& q) {
+        std::error_code ec;
+        if (fs::is_regular_file(q.file, ec) && fs::file_size(q.file, ec) > 0 && !ec) return true;
+        const auto response = net::httpRequest("GET", q.url, "", {}, 2000);
+        const auto& bytes = response.body;
+        if (!response.ok() || bytes.size() < 33 || bytes.size() > 60*1024 ||
+            bytes.compare(0, 8, "\x89PNG\r\n\x1a\n") != 0) return false;
+        auto dim = [&](int i) {
+            uint32_t n = 0;
+            for (int k=0; k<4; ++k) n = (n<<8) | static_cast<unsigned char>(bytes[i+k]);
+            return n;
+        };
+        if (dim(16)<8 || dim(16)>416 || dim(20)<8 || dim(20)>240) return false;
+        fs::create_directories(dir, ec);
+        if (ec) return false;
+        const auto temp = q.file + ".part";
+        std::ofstream out(temp, std::ios::binary);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        out.close();
+        if (!out) return false;
+        fs::rename(temp, q.file, ec);
+        return !ec;
+    }
+    void run() {
+        std::unique_lock lock(mutex);
+        while (true) {
+            cv.wait(lock,[this]{return stop || !queue.empty();});
+            if (stop) return;
+            auto q = std::move(queue.front());
+            queue.pop_front();
+            lock.unlock();
+            bool ok = false;
+            try { ok = fetch(q); } catch (const std::exception&) {}
+            lock.lock();
+            pending.erase(q.file);
+            if (ok) { ready.insert(q.file); retry.erase(q.file); }
+            else retry[q.file] = Clock::now() + std::chrono::minutes(1);
+        }
+    }
+};
+
+OnlineStageService::~OnlineStageService() = default;
+
+std::string OnlineStageService::picturePath(const StageMeta& stage) {
+    return pictures_ && stage.hasPicture ? pictures_->request(base(), stage) : std::string();
+}
+
+OnlineStageService::OnlineStageService(std::string baseUrl, std::string deviceKey, int timeoutMs, std::string pictureDir)
     : base_(std::move(baseUrl)), key_(std::move(deviceKey)), timeoutMs_(timeoutMs) {
+    if (!pictureDir.empty()) pictures_ = std::make_unique<Pictures>(pictureDir);
     while (!base_.empty() && base_.back() == '/') base_.pop_back();
 }
 

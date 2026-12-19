@@ -190,7 +190,7 @@ int main() {
     }
     if (!up) { std::printf("online tests: server did not start (python missing?), live part skipped\n"); return failures ? 1 : 0; }
 
-    OnlineStageService svc(base, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 3000);
+    OnlineStageService svc(base, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 3000, (tmp / "previews").string());
     OnlineStageService other(base, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 3000);
     OnlineLevelStore store((tmp / "live.json").string());
     std::vector<StageMeta> list;
@@ -240,6 +240,18 @@ int main() {
         check(s.title == "Online Test Level" && s.creator == "Online Test" && s.style == "SMB3" && s.theme == "Overworld", "meta fields");
         check(s.shareCode == rec->shareCode && s.revision == 1, "list carries the share code and version");
         check(s.creatorIcon == iconData && s.creatorBg == 0xFF3050D0u, "the list carries the creator icon and its background");
+        std::string preview;
+        for (int tries=0; tries<200 && preview.empty(); ++tries) {
+            preview = svc.picturePath(s);
+            if (preview.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        std::ifstream stream(preview, std::ios::binary);
+        const std::vector<uint8_t> cached(std::istreambuf_iterator<char>(stream), {});
+        check(s.hasPicture && cached == png && svc.picturePath(s) == preview, "online preview cached without installing the style");
+        stream.close();
+        StageMeta absent = s;
+        absent.hasPicture = false;
+        check(svc.picturePath(absent).empty(), "no preview when missing");
         const net::HttpResponse pic = net::httpRequest("GET", base + "/api/levels/" + s.id + "/thumb.png", "", {}, 3000);
         check(pic.ok() && pic.body.size() == png.size() && std::memcmp(png.data(), pic.body.data(), png.size()) == 0, "the server serves the uploaded preview picture (status " + std::to_string(pic.status) + ", " + std::to_string(pic.body.size()) + " of " + std::to_string(png.size()) + " bytes)");
         const net::HttpResponse page = net::httpRequest("GET", base + "/", "", {}, 3000);

@@ -258,7 +258,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     }
     // Test hook: MVR_ONLINE_SERVER=<url> points the Revival list at another address (e.g. a dead one, to see the Discord fallback).
     const char* testUrl = std::getenv("MVR_ONLINE_SERVER");
-    onlineService = std::make_shared<mvr::OnlineStageService>(testUrl && *testUrl ? std::string(testUrl) : onlineCfg.onlineServer, onlineCfg.deviceKey);
+    onlineService = std::make_shared<mvr::OnlineStageService>(testUrl && *testUrl ? std::string(testUrl) : onlineCfg.onlineServer, onlineCfg.deviceKey, 4000, (fs::path(saveDir) / ".online-pictures").string());
     levelsHub = std::make_unique<mvr::LevelsHub>(saveDir, args.dataDirs, onlineService);
     onlineStore = std::make_shared<mvr::OnlineLevelStore>((fs::path(saveDir) / ".online.json").string());
     levelsHub->setOnlineStore(onlineStore);

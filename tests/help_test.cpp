@@ -124,6 +124,12 @@ int main() {
     CHECK(h.focusedButton() == 1, "Down at the end of the page reaches the Back button");
     h.update(right);
     CHECK(h.focusedButton() == 2, "Right moves to Options");
+    h.update(right);
+    h.update(right);
+    CHECK(h.update(confirm) == HelpScreen::Action::None && h.wikiOpen(), "Wiki QR opens from the controller");
+    CHECK(h.update(cancel) == HelpScreen::Action::None && !h.wikiOpen(), "Back from the wiki keeps Help open");
+    h.update(left);
+    h.update(left);
     CHECK(h.update(confirm) == HelpScreen::Action::Options, "Enter on Options opens Options (it stays one step away)");
     h.update(left);
     CHECK(h.focusedButton() == 1 && h.update(confirm) == HelpScreen::Action::Back, "Enter on Back goes back");

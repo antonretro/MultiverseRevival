@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <mutex>
+#include <memory>
 #include <vector>
 #include <string>
 #include <nlohmann/json.hpp>
@@ -14,7 +15,9 @@ namespace mvr {
 class OnlineStageService : public IStageService {
 public:
     // `baseUrl` e.g. "https://levels.antonretro.com" (GameConfig::onlineServer); `deviceKey` = this install's random id.
-    OnlineStageService(std::string baseUrl, std::string deviceKey, int timeoutMs = 4000);
+    OnlineStageService(std::string baseUrl, std::string deviceKey, int timeoutMs = 4000, std::string pictureDir = {});
+    ~OnlineStageService() override;
+    std::string picturePath(const StageMeta& stage) override;
     std::string name() const override { return "Online levels"; }
     bool isRemote() const override { return true; }
     bool fetchList(std::vector<StageMeta>& out, std::string& error) override;
@@ -59,6 +62,8 @@ public:
 
 private:
     struct Reply;
+    struct Pictures;
+    std::unique_ptr<Pictures> pictures_;
     Reply call(const std::string& method, const std::string& path, const std::string& body, bool json) const;
     std::string base_, key_;
     int timeoutMs_;

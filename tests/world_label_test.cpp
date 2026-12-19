@@ -1,4 +1,4 @@
-// N-29: the HUD's WORLD field (Anthony, Dec 16: "It should be the world that it is part of"; replaces #118's "1-1").
+// A standalone stage has no pack position, even if the title happens to contain digits.
 // Run: build/mvr_world_label_tests   (exit code 0 = all passed)
 #include <cstdio>
 #include <map>
@@ -41,12 +41,13 @@ int main() {
     check(packLabel("2-3", 7) == "2-3", "a pack stage named like 2-3 keeps its own number");
     check(hudWorld("1-3", "Castle", "Bowser's Castle") == "1-3", "(1) the place label wins");
     // (2) Built-in stages.
-    check(hudWorld("", "6-2", "6-2") == "6-2" && hudWorld("", "8-4", "Anything") == "8-4", "(2) a built-in stage: its own number");
+    check(hudWorld("", "6-2", "6-2") == "1-1", "standalone stage uses 1-1");
     // (3) A single level in no pack.
-    check(hudWorld("", "6-2 [304]", "6-2") == "6-2", "(3) downloaded 6-2 [304]: the title's world number");
-    check(hudWorld("", "[DEMO] 1-4 Skewer Sanctum", "[DEMO] 1-4 Skewer Sanctum") == "1-4", "(3) a title with a world number in it");
-    check(hudWorld("", "MyTestLevel", "Pebble Path") == "MyTestLevel", "(3) no world number anywhere: the file name, as Demo 2.1");
-    check(hudWorld("", "Untitled", "") == "Untitled", "editor test play of a new level: its name");
+    check(hudWorld("", "6-2 [304]", "6-2") == "1-1", "standalone stage uses 1-1");
+    check(hudWorld("", "[DEMO] 1-4 Skewer Sanctum", "[DEMO] 1-4 Skewer Sanctum") == "1-1", "standalone stage uses 1-1");
+    check(hudWorld("", "New level", "New level") == "1-1", "new editor level uses 1-1");
+    check(hudWorld("", "MyTestLevel", "Pebble Path") == "1-1", "standalone stage uses 1-1");
+    check(hudWorld("", "Untitled", "") == "1-1", "standalone stage uses 1-1");
 
     // Demo 2.1's layout under WORLD (FUN_005b1be0).
     {

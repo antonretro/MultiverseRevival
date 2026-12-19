@@ -4129,13 +4129,7 @@ std::string LevelViewer::worldName() const {
 }
 
 std::string LevelViewer::hudWorldName() const {
-    // What the original prints after "WORLD" is the stage's Name string, not a parsed number: Mario78 HUD (_global.c @00549c..) prints
-    // `local_44 + 0x34c` of the root stage; Stage + 0x34c is the "Name = %s" of Stage::EnsureReadyToPlay's log lines, and NextStageName
-    // refers to these names (file names without the extension); the Title is a separate field (+0x360). Demo 2.1 prints " %s" of the same
-    // kind of name string [I for Demo]. So: the level's file name without the extension, cut to its slot by Hud::fit.
-    // N-29 (Anthony, Dec 16, replaces #118's "1-1"): "It should be the world that it is part of." A run's stage or a pack
-    // stage played on its own: its place (setHudWorldLabel); a built-in "1-1".."8-4": its number; else the title's world
-    // number ("6-2"); else the file name, as Demo 2.1 (worldlabel::hudWorld). The HUD lays it out like 2.1 (layout21).
+    // Never split a title or filename across the small WORLD slot.
     const bool placed = !hudLabel_.empty() && !hudLabelFile_.empty() && currentFile() == hudLabelFile_;
     return worldlabel::hudWorld(placed ? hudLabel_ : std::string(), worldName(), level_.title);
 }

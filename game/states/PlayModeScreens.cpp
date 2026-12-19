@@ -872,9 +872,6 @@ void ThemePacksScreen::setFocus(int i) {
 }
 
 void ThemePacksScreen::pointer(int x, int y, bool click) {
-    const bool moved = x != lastX_ || y != lastY_;
-    lastX_ = x;
-    lastY_ = y;
     toKit(x, y, ptrX_, ptrY_);
     const Hits h = hits();
     hoverRow_ = -1;
@@ -894,18 +891,27 @@ void ThemePacksScreen::pointer(int x, int y, bool click) {
     const int row = static_cast<int>(std::floor((ptrY_ - h.list.y) / h.rowH + scroll_));
     if (row < 0 || row >= n) return;
     hoverRow_ = row;
-    if ((moved || click) && row != focus_) {
-        setFocus(row);
+    // A pointer passing over the list must not change the pack being read.
+    if (!click) return;
+    zone_ = 0;
+    setFocus(row);
+    const auto& pack = rows_[shown()[row]];
+    // Installed styles have a separate Make copy action at the right edge.
+    if (pack.installed && pack.kind == "style" &&
+        ptrX_ < h.list.r() - kit::textW("Make copy", kSmall, kit::Weight::Bold) - 14) {
         hoverSound_ = MenuSound::Move;
+        return;
     }
-    if (click) toggleRow_ = row;  // a click on a row ticks / unticks it
+    toggleRow_ = row;
 }
 
 void ThemePacksScreen::wheel(int dy) {
     if (dy == 0) return;
-    const int before = focus_;
-    setFocus(focus_ - dy);
-    if (focus_ != before) hoverSound_ = MenuSound::Move;
+    const Hits h = hits();
+    const float rows = std::max(1.0f, std::floor(h.list.h / h.rowH));
+    const float end = std::max(0.0f, static_cast<float>(shown().size()) - rows);
+    scroll_ = std::clamp(scroll_ - static_cast<float>(dy), 0.0f, end);
+    hoverRow_ = -1;
 }
 
 ThemePacksScreen::Action ThemePacksScreen::update(const UiInput& in) {
@@ -1085,7 +1091,7 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::text(r, filter_ == 1 ? "None installed yet: tick some and press Install." : "Everything here is installed!", s.list.cx(),
                       s.list.y + 20, kBody, lk.textDim, kit::Align::Center);
         }
-        const float sc = anim::ease(anim::id("tp.scroll"), scroll_, anim::kSnappy);
+        const float sc = scroll_;  // draw and hit-test the same row even during rapid wheel input
         {
             Clip clip(r, s.list.inset(-1, 0));
             for (int k = 0; k < n; ++k) {

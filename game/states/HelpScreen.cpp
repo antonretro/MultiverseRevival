@@ -1,6 +1,7 @@
 #include "game/states/HelpScreen.h"
 #include "engine/platform/GamePad.h"
 #include <SDL.h>
+#include "game/states/WikiQR.h"
 #include <algorithm>
 #include <cmath>
 #include "engine/platform/Screen.h"
@@ -35,6 +36,7 @@ float capW(const std::string& s) { return kit::textW(s, kSmall, kit::Weight::Bol
 void HelpScreen::open(const GameConfig& cfg) {
     pages_ = help::pages(cfg);
     active_ = true;
+    wikiOpen_ = pendingTour_ = false;
     pendingBack_ = pendingOptions_ = down_ = dragging_ = false;
     page_ = 0;
     focus_ = 0;
@@ -60,6 +62,10 @@ void HelpScreen::scrollBy(float dy) { scroll_ = std::clamp(scroll_ + dy, 0.0f, m
 
 HelpScreen::Action HelpScreen::update(const UiInput& in) {
     if (!active_) return Action::None;
+    if (wikiOpen_) {
+        if (in.cancel || in.confirm) { wikiOpen_ = false; anim::cue(UiSfx::Back); }
+        return Action::None;
+    }
     if (pendingBack_) { pendingBack_ = false; anim::cue(UiSfx::Back); return Action::Back; }
     if (pendingOptions_) { pendingOptions_ = false; anim::cue(UiSfx::Ok); return Action::Options; }
     if (pendingTour_) { pendingTour_ = false; anim::cue(UiSfx::Ok); return Action::Tour; }
@@ -77,21 +83,32 @@ HelpScreen::Action HelpScreen::update(const UiInput& in) {
     } else {
         if (in.up) { focus_ = 0; anim::cue(UiSfx::Move); }
         if (in.left && focus_ > 1) { --focus_; anim::cue(UiSfx::Move); }
-        if (in.right && focus_ < 3) { ++focus_; anim::cue(UiSfx::Move); }
+        if (in.right && focus_ < 4) { ++focus_; anim::cue(UiSfx::Move); }
         if (in.confirm) {
             anim::cue(focus_ == 1 ? UiSfx::Back : UiSfx::Ok);
+            if (focus_ == 4) { wikiOpen_ = true; return Action::None; }
             return focus_ == 1 ? Action::Back : focus_ == 3 ? Action::Tour : Action::Options;
         }
     }
     return Action::None;
 }
 
-void HelpScreen::wheel(int dy) { scrollBy(-dy * 14.0f); }
+void HelpScreen::wheel(int dy) { if (!wikiOpen_) scrollBy(-dy * 14.0f); }
 
 void HelpScreen::pointer(int uiX, int uiY, bool click, bool held) {
     const float k = static_cast<float>(screenLayout().uiScale) / kit::scaleFor(screenLayout().outH);
     px_ = uiX * k;
     py_ = uiY * k;
+    if (wikiOpen_) {
+        if (click && back_.contains(px_, py_)) wikiOpen_ = false;
+        return;
+    }
+    if (click && wiki_.contains(px_, py_)) {
+        focus_ = 4;
+        wikiOpen_ = true;
+        down_ = dragging_ = false;
+        return;
+    }
     if (click) {
         down_ = true;
         dragging_ = false;
@@ -120,6 +137,22 @@ void HelpScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     const kit::Canvas cv = kit::begin(r);
     const kit::Look& L = kit::look();
     kit::fill(r, {0, 0, cv.w, cv.h}, kit::withAlpha(L.bg, 0.94f));
+
+    if (wikiOpen_) {
+        back_ = kit::backRect();
+        kit::backButton(r, {back_.contains(px_, py_), false, true, false});
+        constexpr int n = sizeof(kWikiQR) / sizeof(kWikiQR[0]);
+        const float unit = std::max(1.f, std::floor(std::min(cv.w - 24, cv.h - 76) / n));
+        const float side = n * unit, x = std::floor((cv.w - side)/2), y = std::floor((cv.h - side)/2);
+        kit::textMid(r, "Revival Wiki", cv.w/2, y-26, 20, 8, L.text, kit::Align::Center, kit::Weight::Heavy);
+        kit::fill(r, {x,y,side,side}, kit::argb(0xffffff));
+        for (int j=0; j<n; ++j) for (int i=0; i<n; ++i)
+            if (kWikiQR[j][i]=='1') kit::fill(r,{x+i*unit,y+j*unit,unit,unit},kit::argb(0));
+        kit::textMid(r, "antonretro.com/mmr-wiki/", cv.w/2, y+side+3, 13, 6, L.text, kit::Align::Center, kit::Weight::Bold);
+        kit::textMid(r, "Scan with your phone", cv.w/2, y+side+16, 10, kBody, L.textDim, kit::Align::Center);
+        kit::end(r);
+        return;
+    }
 
     // header
     const float hx = std::max(kM, kit::backRect().r() + 6);  // right of the shared Back (design pass)
@@ -201,8 +234,10 @@ void HelpScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     kit::button(r, anim::id("help.options"), options_, "Options", false, {options_.contains(px_, py_), false, focus_ == 2, false}, Icon::Gear);
     tour_ = {options_.r() + 4, options_.y, 62, options_.h};  // Beta 7: the title's menu tour again
     kit::button(r, anim::id("help.tour"), tour_, "Menu tour", false, {tour_.contains(px_, py_), false, focus_ == 3, false}, Icon::Info);
-    if (cv.w >= 260)
-        kit::textMid(r, kit::fit(cv.pixel ? "Left / Right page" : "Left / Right: page   Up / Down: scroll   " + Prompt::label(Prompt::Back) + ": back", kSmall, cv.w - 2 * kM - 130, kit::Weight::Bold),
+    wiki_ = {tour_.r()+4, options_.y, 42, options_.h};
+    kit::button(r, anim::id("help.wiki"), wiki_, "Wiki", false, {wiki_.contains(px_, py_), false, focus_ == 4, false}, Icon::Help);
+    if (cv.w >= 280)
+        kit::textMid(r, kit::fit(cv.pixel ? "Left / Right page" : "Left / Right: page   Up / Down: scroll   " + Prompt::label(Prompt::Back) + ": back", kSmall, cv.w - 2 * kM - 176, kit::Weight::Bold),
                      cv.w - kM, foot.y, footH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     kit::end(r);
 }

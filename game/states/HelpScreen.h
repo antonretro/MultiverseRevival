@@ -35,6 +35,7 @@ public:
     int page() const { return page_; }
     void setPage(int p);
     const std::vector<help::Page>& pages() const { return pages_; }
+    bool wikiOpen() const { return wikiOpen_; }
     int focusedButton() const { return focus_; }  // 0 = the page body / tabs, 1 = Back, 2 = Options
     // Scroll model (draw() sets the real numbers; tests set their own).
     void setLayout(float contentH, float viewH);
@@ -44,6 +45,8 @@ public:
 
 private:
     bool active_ = false, pendingBack_ = false, pendingOptions_ = false, pendingTour_ = false, down_ = false, dragging_ = false;
+    bool wikiOpen_ = false;
+    kit::FRect wiki_{};
     kit::FRect tour_{};  // the footer's "Menu tour" button
     std::vector<help::Page> pages_;
     int page_ = 0, focus_ = 0;

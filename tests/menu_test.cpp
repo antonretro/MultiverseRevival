@@ -90,6 +90,20 @@ int main(int, char**) {
               "FocusNav: hidden items are skipped and never a start");
     }
     {
+        ThemePacksScreen pinned;
+        pinned.open();
+        std::vector<ThemePackRow> styles;
+        for (int i = 0; i < 24; ++i) styles.push_back({std::to_string(i), "style", "Style", "", 1, true});
+        pinned.setList(styles, {{"style", "Styles"}}, "");
+        pinned.update(press(&UiInput::down));
+        for (int y = 0; y < 220; y += 5) pinned.pointer(110, y, false);
+        pinned.wheel(-8);
+        CHECK(pinned.update(press(&UiInput::confirm)) == ThemePacksScreen::Action::CopyStyle && pinned.copyId() == "1",
+              "Theme Packs: hover and wheel keep the selected detail pinned");
+        pinned.wheel(8);
+        CHECK(pinned.update(press(&UiInput::down)) == ThemePacksScreen::Action::None &&
+              pinned.update(press(&UiInput::confirm)) == ThemePacksScreen::Action::CopyStyle && pinned.copyId() == "2",
+              "Theme Packs: controller still changes the selected detail");
         ThemePacksScreen tp;
         tp.open();
         tp.setList({{"Local", "style", "Local", "", 1, true}}, {{"style", "Styles"}}, "");
