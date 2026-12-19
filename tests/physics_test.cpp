@@ -967,7 +967,7 @@ int main() {
         std::printf("propeller: plain %d ticks apex %.1f, propeller jump %d apex %.1f, up+jump %d apex %.1f\n", rPlain, aPlain,
                     rProp, aProp, rSpin, aSpin);
         CHECK(rProp == rPlain && std::fabs(aProp - aPlain) < 0.001f, "Propeller: a plain jump is the normal jump");
-        CHECK(rSpin >= 25 && aSpin < aPlain, "Propeller: Up + Jump spins upward for a while");
+        CHECK(rSpin >= 25 && aSpin <= aPlain - 32.f, "Propeller: Up + Jump spins upward for a while");
         Player p;
         p.spawn(100, 320);
         p.setPropeller(true);

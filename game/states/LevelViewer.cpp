@@ -5371,16 +5371,30 @@ void LevelViewer::tick() {
             ++goalTicks_;
             const bool skipPressed = input_.jump && !goalSkipHeld_;  // a fresh press, not the jump that grabbed the pole
             goalSkipHeld_ = input_.jump;
-            const float poleBottom = flagBaseY_;
+            // A pole may end inside a brick plinth. Stop above the solid rows
+            // under the grip and dismount, including on levels without a castle.
+            float poleBottom = flagBaseY_;
+            const float grip = flagX_ - player_.halfWidth();
             if (goal_ == Goal::Slide) {
-                flagDrop_ = std::min(flagDrop_ + 2.0f, 7.0f * T);
-                player_.spawn(flagX_ - player_.halfWidth(), std::min(player_.y() + 2.0f, poleBottom));
-                if ((player_.y() >= poleBottom && flagDrop_ >= 7.0f * T) || goalTicks_ > kGoalSlideCapTicks) { goal_ = Goal::Walk; goalTicks_ = 0; }
+                for (int i = 0; i < 9; ++i) {
+                    const int row = static_cast<int>(std::floor((poleBottom - 0.01f) / T));
+                    const int left = static_cast<int>(std::floor((grip - player_.halfWidth() + 0.01f) / T));
+                    const int right = static_cast<int>(std::floor((flagX_ - 0.01f) / T));
+                    if (collisionAt(left, row) != TileCollision::Solid && collisionAt(right, row) != TileCollision::Solid) break;
+                    poleBottom = static_cast<float>(row * T);
+                }
+                player_.setFacing(1);
+            }
+            if (goal_ == Goal::Slide) {
+                const float drop = std::max(0.f, 7.f * T - (flagBaseY_ - poleBottom));
+                flagDrop_ = std::min(flagDrop_ + 2.0f, drop);
+                player_.spawn(grip, std::min(player_.y() + 2.0f, poleBottom));
+                if ((player_.y() >= poleBottom && flagDrop_ >= drop) || goalTicks_ > kGoalSlideCapTicks) { goal_ = Goal::Walk; goalTicks_ = 0; }
             } else if (goal_ == Goal::Walk) {
                 PlayerInput walk;
-                walk.right = goalX_ < 0 || player_.x() < goalX_;
+                walk.right = player_.x() < (goalX_ < 0 ? flagX_ + 4.f * T : goalX_);
                 player_.tick(walk, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
-                if (!walk.right || goalTicks_ > 600) { goal_ = Goal::Done; goalTicks_ = 0; }
+                if (!walk.right || goalTicks_ > (goalX_ < 0 ? 90 : 600)) { goal_ = Goal::Done; goalTicks_ = 0; }
             } else {
                 if (skipPressed && !clearedReported_) tallyGoalNow();  // skip key: the tally at once (original [C])
                 if (goalBoxEnd_) {  // Goal Box: the card flies and Mario runs off first; the time counts down from tick 220
@@ -5447,6 +5461,8 @@ void LevelViewer::tick() {
                 }
             }
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
+            if (player_.tookExtraJump() && form_ == powerup::Form::Cloud)
+                dustPuff(player_.x(), player_.y() + 4.f, 4);
             // Skid dust: the cadence stays [I]. Demo 2.1 (checked Beta 6): entering the skid state 6 plays "RunBreak" once when
             // vx > 2.0 (FUN_005d2b50 case 6, DAT_00c326e0) [C] and spawns no Dust there; the only per-tick "RunBreak" + Dust loop
             // is FUN_005dccf0, every 8 ticks of its state age (age & 7 == 0) [C], Dust variant 0x1392 (frames 0x24+), vy -0.5,

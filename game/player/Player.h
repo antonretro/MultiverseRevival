@@ -77,7 +77,7 @@ public:
         if (!on) spinTicks_ = 0;
     }
     static constexpr int kSpinTicks = 45;
-    static constexpr float kSpinRiseSpeed = -1.5f;
+    static constexpr float kSpinRiseSpeed = -2.25f;
     bool spinning() const { return spinTicks_ > 0; }
     // Spin jump (card SpinJump 0x2, state 0x1b; LevelViewerAbilities.cpp): while set, air control caps at
     // MaxSpeedOnAirSpinJump instead of MaxSpeedOnAirNormalJump (FUN_005fe470 reads another field in 0x1b [C]; which one [I]).
