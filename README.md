@@ -36,7 +36,18 @@ This repository contains no Nintendo game files.
 Download the ready-made game for your system (Windows, macOS, Linux, Android, 3DS, Wii U, Wii) from the project page:
 **https://antonretro.com/library/mario-multiverse-revival**. No building needed.
 
-## Build it yourself (3 steps)
+## Beta 9 — The Polish Pass
+
+[Download Beta 9](https://github.com/antonretro/MultiverseRevival/releases/tag/v1.0-beta9) · [Source for this release](https://github.com/antonretro/MultiverseRevival/tree/v1.0-beta9) · [Multiplayer guide](https://github.com/antonretro/MultiverseRevival/blob/v1.0-beta9/docs/Friend-play.md)
+
+- Start with Candy Arcade or Stickman. Choose **Get themes** on the welcome screen to install optional styles.
+- Use **Options → Video → Main menu** to choose Cards or List. Both have the same modes.
+- Drop a level file on the desktop title screen. If a supported style is missing, you can keep the original and save a compatible copy.
+- Vote for a rematch in a private room. Online rooms for two to four players on Windows and Android remain experimental.
+
+## Build the older main branch (Beta 6)
+
+For Beta 9, check out the [release tag](https://github.com/antonretro/MultiverseRevival/tree/v1.0-beta9). The legacy graphics pack below is only for the older build.
 
 This repo is **code only**. The graphics, music, sounds and levels come as one separate file, the **Graphics Pack**
 (`MultiverseRevival.pak`), a free download on Google Drive:
@@ -96,7 +107,7 @@ Thanks to neoarc for the original game.
 
 ## Roadmap
 
-[Beta 8 — Play Together](https://github.com/antonretro/MultiverseRevival/releases/tag/v1.0-beta8) is available.
+[Beta 9 — The Polish Pass](https://github.com/antonretro/MultiverseRevival/releases/tag/v1.0-beta9) is available.
 Next we’re testing multiplayer across networks, improving performance on lower-powered devices and checking older levels.
 
 [Read the public roadmap](ROADMAP.md) · [Issue board](ROADMAP.md#issue-board) · [Find a task](ROADMAP.md#how-to-help)

@@ -1,8 +1,8 @@
 # Multiverse Revival roadmap
 
-[Play Beta 8](https://github.com/antonretro/MultiverseRevival/releases/tag/v1.0-beta8) · [Milestones](https://github.com/antonretro/MultiverseRevival/milestones) · [Help wanted](https://github.com/antonretro/MultiverseRevival/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) · [Report a bug](https://github.com/antonretro/MultiverseRevival/issues/new)
+[Play Beta 9](https://github.com/antonretro/MultiverseRevival/releases/tag/v1.0-beta9) · [Milestones](https://github.com/antonretro/MultiverseRevival/milestones) · [Help wanted](https://github.com/antonretro/MultiverseRevival/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) · [Report a bug](https://github.com/antonretro/MultiverseRevival/issues/new)
 
-**Next up is Beta 8.1.** The priority is making a complete play session reliable, from opening the game and finding a style to finishing a level with friends. These are targets. Release dates depend on testing.
+**Beta 9 — The Polish Pass is available.** The priority is making a complete play session reliable, from opening the game and finding a style to finishing a level with friends. These are targets. Release dates depend on testing.
 
 ## Issue board
 
@@ -14,15 +14,15 @@ Each column opens a live list. Choose a task below or use the column links to se
 
 Maintainers can move an open issue by replacing its status label. Close verified work as completed. Keep proposals marked **under consideration** until there is a decision to build them.
 
-## [Beta 8.1 — Finishing Touches](https://github.com/antonretro/MultiverseRevival/milestone/1)
+## [Finishing Touches](https://github.com/antonretro/MultiverseRevival/milestone/1)
 
 - Test [Windows and Android rooms on separate networks](https://github.com/antonretro/MultiverseRevival/issues/59) and [recover after a disconnect](https://github.com/antonretro/MultiverseRevival/issues/60).
 - Measure [startup time](https://github.com/antonretro/MultiverseRevival/issues/61), [style picker lag](https://github.com/antonretro/MultiverseRevival/issues/18) and [frame pacing on Android TV and New 3DS](https://github.com/antonretro/MultiverseRevival/issues/62).
 - Fix [panel docking](https://github.com/antonretro/MultiverseRevival/issues/20). Recheck [missing styles in online levels](https://github.com/antonretro/MultiverseRevival/issues/24) and [remaining Android reports](https://github.com/antonretro/MultiverseRevival/issues/53).
 
-## [Beta 9 — The Complete Experience](https://github.com/antonretro/MultiverseRevival/milestone/2)
+## [The Complete Experience](https://github.com/antonretro/MultiverseRevival/milestone/2)
 
-- Verify [LAN discovery and spectators](https://github.com/antonretro/MultiverseRevival/issues/63) on separate devices. The [prototype](https://github.com/antonretro/MultiverseRevival/tree/e24a1198) is separate from the Beta 8 downloads.
+- Verify [LAN discovery and spectators](https://github.com/antonretro/MultiverseRevival/issues/63) on separate devices. The [prototype](https://github.com/antonretro/MultiverseRevival/tree/e24a1198) is separate from the Beta 9 downloads.
 - Check [older files](https://github.com/antonretro/MultiverseRevival/issues/64), [stage layers and collision](https://github.com/antonretro/MultiverseRevival/issues/65), [unfinished objects](https://github.com/antonretro/MultiverseRevival/issues/66) and [movement accuracy](https://github.com/antonretro/MultiverseRevival/issues/47).
 - Review [style differences](https://github.com/antonretro/MultiverseRevival/issues/56), [HD object art](https://github.com/antonretro/MultiverseRevival/issues/15) and [first-run pack and costume prompts](https://github.com/antonretro/MultiverseRevival/issues/67).
 
@@ -44,7 +44,7 @@ These ideas are under consideration. None has a release commitment.
 
 ## How to help
 
-Start with a [good first issue](https://github.com/antonretro/MultiverseRevival/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or read [CONTRIBUTING.md](CONTRIBUTING.md). For Beta 8 reports, compare against the [released source](https://github.com/antonretro/MultiverseRevival/tree/v1.0-beta8). Include the build and platform, exact steps, expected result and actual result. Keep private room codes, network addresses and original game assets out of reports.
+Start with a [good first issue](https://github.com/antonretro/MultiverseRevival/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or read [CONTRIBUTING.md](CONTRIBUTING.md). For Beta 9 reports, compare against the [released source](https://github.com/antonretro/MultiverseRevival/tree/v1.0-beta9). Include the build and platform, exact steps, expected result and actual result. Keep private room codes, network addresses and original game assets out of reports.
 
 | Task | What to check |
 | --- | --- |
@@ -52,6 +52,10 @@ Start with a [good first issue](https://github.com/antonretro/MultiverseRevival/
 | [Sprite direction #3](https://github.com/antonretro/MultiverseRevival/issues/3) and [star orientation #4](https://github.com/antonretro/MultiverseRevival/issues/4) | Compare the visible art in motion. A passing movement test alone cannot confirm orientation. |
 | [Hardware performance #62](https://github.com/antonretro/MultiverseRevival/issues/62) | Report the device, stage and frame times for a repeatable route. |
 | [Legacy files #64](https://github.com/antonretro/MultiverseRevival/issues/64) | Work on a copy and compare the level before and after saving. |
+
+## [Beta 9 — The Polish Pass](https://github.com/antonretro/MultiverseRevival/releases/tag/v1.0-beta9)
+
+The welcome tour opens the style catalog. Both menu layouts keep all modes. Desktop players can import levels by dropping files. Private rooms support rematch voting and recovery after a disconnect. The next checks include physical devices and Windows–Android play across networks.
 
 ## [Beta 8 — Play Together](https://github.com/antonretro/MultiverseRevival/milestone/6)
 
