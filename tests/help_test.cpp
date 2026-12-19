@@ -35,6 +35,14 @@ int main() {
     CHECK(pages.size() == help::kPageCount && pages[help::kControls].title == "Controls" && pages[help::kHowToPlay].title == "How to play" &&
               pages[help::kEditor].title == "Editor" && pages[help::kTips].title == "Tips",
           "four pages: Controls, How to play, Editor, Tips");
+    const auto& tips = pages[help::kTips].sections;
+    auto tip = [&](const char* key, const char* phrase) {
+        for (const auto& section : tips) if (hasLine(section, key, phrase)) return true;
+        return false;
+    };
+    CHECK(tip("", "offline without an account") && tip("", "Get themes") && tip("", "Levels > Online"), "first level guide covers offline play, styles and online codes");
+    CHECK(tip("F6", "Workshop") && tip("3 / 4", "Gallery") && tip("G", "ghost"), "Workshop shortcuts are discoverable");
+    CHECK(tip("", "Back up") && tip("", "original stays intact"), "guide protects saves and original stages");
     bool allFilled = true;
     for (const help::Page& p : pages) {
         allFilled = allFilled && p.sections.size() >= 3 && p.icon != kit::Icon::None;

@@ -142,6 +142,21 @@ std::vector<Page> pages(const GameConfig& cfg) {
     Page& t = out[kTips];
     t.title = "Tips";
     t.icon = kit::Icon::Star;
+    t.sections.push_back({"Your first level",
+                          {{"", "Open Levels and pick a built-in stage. Candy Arcade and Stickman work offline without an account."},
+                           {"", "For more styles, choose Get themes on the welcome screen or the download icon on the main menu. Pick a style and select Install."},
+                           {"", "For a shared level, paste the full code in Levels > Online. Review required styles before downloading. Costumes are optional."}}});
+    t.sections.push_back({"Bring your own levels",
+                          {{"", "On desktop, drop a level on the title screen to play or edit it. Drop several to add them to My Levels."},
+                           {"", "If a style is missing, a compatible copy may be offered. The original stays intact. Test the copy before sharing."}}});
+    t.sections.push_back({"Workshop preview (keyboard)",
+                          {{"F6", "Open the Workshop from the title screen. Press Esc to close it."},
+                           {"1 / 2", "Worlds / Tracks. Save your level in the editor after changing tracks."},
+                           {"3 / 4", "Gallery / Characters. In Gallery, Tab switches between enemies and styles."},
+                           {"G", "Toggle your ghost in the Workshop. Restart the stage to record a full run."}}});
+    t.sections.push_back({"Updates and recovery",
+                          {{"", "With update checks on, restart online. Open the title screen notice for the latest download."},
+                           {"", "Back up your levels and packs before updating. If a desktop install is damaged, try a fresh copy in another folder."}}});
     t.sections.push_back({"Good to know",
                           {{"", "The first time you start Classic Adventure a short tutorial level is offered. You can replay it from Options."},
                            {"", "Options > What's new lists what changed in every version; the Mail icon keeps the same news as mail."},
@@ -149,7 +164,7 @@ std::vector<Page> pages(const GameConfig& cfg) {
                            {"", "The Music icon plays every track of every installed style."}}});
     t.sections.push_back({"Making stages",
                           {{"", "Test early and often with F5, and save with Ctrl+S."},
-                           {"", "Stages you save appear in Levels under My stages, ready to play or share."}}});
+                           {"", "Stages you save appear in Levels under My Levels, ready to play or share."}}});
     t.sections.push_back({"Settings",
                           {{"", "Options has the window size, fullscreen, pixel look, volume, accessibility and rebinding of keys and pad buttons."},
                            {"", "Options is also the gear icon on the title screen."}}});
