@@ -4,4 +4,4 @@
 #define MVR_VERSION "1.0 Beta 9"
 #define MVR_VERSION_NUM 1, 0, 9, 0
 // Keep development builds visibly marked until release.
-#define MVR_PRERELEASE " preview"
+#define MVR_PRERELEASE ""
