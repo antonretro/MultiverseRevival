@@ -2850,6 +2850,7 @@ static void blockTiles() {
 static void angrySun() {
     using T = AngrySunTuning;
     AngrySun sun(300.0f, 40.0f);
+    CHECK(sun.placedX() == 300.0f && sun.placedY() == 40.0f && !sun.awake(), "Angry Sun: editor preview uses the placement before activation");
     sun.tick(1000.0f, 0, 416, 240);  // the view is far away: still asleep
     CHECK(!sun.awake(), "Angry Sun: asleep until the view reaches where it was placed");
     sun.tick(0, 0, 416, 240);

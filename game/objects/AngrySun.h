@@ -107,6 +107,8 @@ public:
     float halfWidth() const { return 10.0f; }
     float height() const { return 22.0f; }
     State state() const { return state_; }
+    float placedX() const { return placedX_; }
+    float placedY() const { return placedY_; }
     bool awake() const { return state_ != State::Asleep && state_ != State::Gone; }
     bool harmful() const { return state_ == State::Wait || state_ == State::Warn || state_ == State::Dive; }
     bool knockedAway() const { return state_ == State::KnockedAway; }

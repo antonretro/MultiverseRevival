@@ -864,8 +864,10 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
                 enemyAnim(3016, "Cloud", c.x(), c.y(), false);
         }
     }
-    for (const AngrySun& sun : band(b.suns, ObjBand::Enemy))  // Enemy.sprite 196 / 197 [doc]; upside down while knocked out
-        if (sun.awake()) sprite("Enemy", sun.frame(), sun.x(), sun.y(), false, sun.knockedAway());
+    for (const AngrySun& sun : band(b.suns, ObjBand::Enemy)) {  // Enemy.sprite 196 / 197 [doc]; upside down while knocked out
+        if (!playing_) sprite("Enemy", 196, sun.placedX(), sun.placedY(), false, false);
+        else if (sun.awake()) sprite("Enemy", sun.frame(), sun.x(), sun.y(), false, sun.knockedAway());
+    }
 
     // Bullet.sprite things: Fire Bar balls, hammers, fireballs, boomerangs.
     // Fire Bar balls 75 (Demo 2.1 arm pieces, docs/layer_order.md); everything else here is a projectile, 70.
