@@ -84,7 +84,7 @@ const std::vector<DockItem> kMenuItems[] = {
      {"unavailable", "Show objects with no art in this style", ""}, 
      {"lookmenu", "Colour theme...", ""}},
     // kLookMenu: Preferences > Colour theme (app-wide, Options > UI theme too).
-    {{"look0", "Dark", ""}, {"look1", "Light", ""}, {"look2", "Classic (original editor)", ""}, {"look3", "High Contrast", ""},
+    {{"look0", "Dark", ""}, {"look1", "Light", ""}, {"look2", "Original editor", ""}, {"look3", "High Contrast", ""},
      {"look4", "Retro Orange", ""}, {"look5", "Midnight Blue", ""}, {"look6", "Navy", ""}, {"look7", "Red", ""},
      {"look8", "Green", ""}, {"look9", "Purple", ""}},
 };
@@ -109,7 +109,8 @@ void Editor::loadUiPrefs() {
         try { return j.value(key, def); } catch (const std::exception&) { return def; }
     };
     const int version = get("Version", 1);
-    classic_ = get("Classic", false);
+    // Migrate the previous pixel-layout preference to the original-style ribbon.
+    originalEditor_ = get("OriginalEditor", get("Classic", false));
     // The size is a percentage now (Beta 6.5 #1, GameConfig "EditorScalePercent" in the app; "ScalePercent" here only
     // without the app's hooks). The old Small / Medium / Large "Scale" (v6 and older) becomes its preset once (85 / 100 /
     // 120%, review of Beta 6.5 #1): legacyEditorPercent() hands it to the app, which saves it as EditorScalePercent
@@ -169,14 +170,23 @@ void Editor::saveUiPrefs() const {
         fs::create_directories(saveDir_);
         json layers=json::array(); for (int i=0;i<9;++i) layers.push_back(viewer_.sceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i)));
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
-            << json{{"Version", 7}, {"SceneLayers", layers}, {"Classic", classic_}, {"ScalePercent", editorPct_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
-                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"ThemeMoved", true}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
+            << json{{"Version", 7}, {"SceneLayers", layers}, {"Classic", false}, {"OriginalEditor", originalEditor_}, {"ScalePercent", editorPct_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
+                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::baseIndex()}, {"ThemeMoved", true}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
                   {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_}, {"ThemeList", themeList_},
                   {"Bot", {{"Speed", botSet_.speed}, {"ShowPath", botSet_.showPath}, {"Ghost", botSet_.ghost}}},
                   {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},
                   {"Dock", !focusSaved_.is_null() ? focusSaved_ : dock_ ? dock_->save() : json()}}.dump(1);
     } catch (const std::exception&) {
     }
+}
+
+void Editor::setOriginalEditor(bool on) {
+    originalEditor_ = on;
+    // A previous release stored Original as global theme 2. Its menu fallback was Dark.
+    if (!on && edlook::baseIndex() == edlook::Classic) edlook::set(edlook::Dark);
+    edlook::showOriginal(on);
+    menuOpen_ = -1;
+    saveUiPrefs();
 }
 
 void Editor::setClassicLayout(bool on) {
@@ -238,7 +248,7 @@ bool Editor::commandOn(const std::string& id) const {
            (id == "trail" && showTrail_) || (id == "boundary" && showBoundary_) ||
            (id == "uismall" && uiScale() == 1) || (id == "uimed" && uiScale() == 2) || (id == "uilarge" && uiScale() == 3) ||
            (id == "uidefault" && editorPercent() == ScreenLayout::kEditorPercentDefault) ||
-           (id == "recent" && showRecent_) || (id == "unavailable" && showUnavailable_) || (id == "unfinished" && showUnfinished_) || (id == "smoothfont" && smoothFont_) || (id == "classic" && classic_) ||
+           (id == "recent" && showRecent_) || (id == "unavailable" && showUnavailable_) || (id == "unfinished" && showUnfinished_) || (id == "smoothfont" && smoothFont_) || (id == "classic" && edlook::index() == edlook::Classic) ||
            (id.size() == 5 && id.rfind("look", 0) == 0 && id[4] - '0' == edlook::index()) ||
            (id.rfind("stage", 0) == 0 && id.size() == 6 && id[5] - '0' == viewer_.stage());
 }
@@ -271,8 +281,9 @@ void Editor::modernCommand(const std::string& id) {
     else if (id == "teststart") togglePlaytest(true);
     else if (id == "recent") { showRecent_ = !showRecent_; saveUiPrefs(); }
     else if (id.size() == 5 && id.rfind("look", 0) == 0) {  // View > Theme: applied at once, saved
-        edlook::set(id[4] - '0');
-        saveUiPrefs();
+        const int theme = id[4] - '0';
+        if (theme != edlook::Classic) edlook::set(theme);
+        setOriginalEditor(theme == edlook::Classic);
         toast(std::string("Editor theme: ") + edlook::cur().name);
     } else if (id == "unfinished") {
         showUnfinished_ = !showUnfinished_;
@@ -284,7 +295,7 @@ void Editor::modernCommand(const std::string& id) {
         saveUiPrefs();
         toast(smoothFont_ ? "Smooth UI font" : "Pixel UI font");
     }
-    else if (id == "classic") setClassicLayout(!classic_);
+    else if (id == "classic") setOriginalEditor(edlook::index() != edlook::Classic);
     else if (id == "keys") keysOpen_ = true;
     else if (id == "draw") tool_ = Tool::Draw;
     else if (id == "pick") tool_ = Tool::Pick;

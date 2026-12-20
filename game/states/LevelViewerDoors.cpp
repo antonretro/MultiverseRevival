@@ -259,6 +259,10 @@ bool LevelViewer::enterDoor() {
             return true;
         }
 
+        // A same-room door does not respawn the world. Detach from the
+        // entrance vine or the next climb tick snaps us back (Classic 3-3).
+        b1_.vine = -1;
+        b1_.climbMoving = false;
         stats::bump(stats::Doors);
         if (destStage != stage_) {
             const bool big = player_.big();

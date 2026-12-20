@@ -742,6 +742,18 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(j.is_object() && j.value("Theme", -1) == edlook::Light, "The editor theme is saved");
     }
     ed.renderUi();
+    CHECK(press("classic") && ed.originalEditor() && !ed.classicLayout() && edlook::index() == edlook::Classic,
+          "Original uses the full editor shell instead of the legacy pixel strip");
+    {
+        std::ifstream in(saveDir / "editor_ui.json");
+        const auto j = nlohmann::json::parse(in, nullptr, false);
+        CHECK(j.is_object() && j.value("OriginalEditor", false) && !j.value("Classic", true) && j.value("Theme", -1) == edlook::Light,
+              "Original selection persists separately from the Revival colour");
+    }
+    ed.renderUi();
+    CHECK(press("classic") && !ed.originalEditor() && !ed.classicLayout() && edlook::index() == edlook::Light,
+          "Switching back restores the Revival colour");
+    ed.renderUi();
     CHECK(press("menu:0") && press("item:prefs") && press("item:lookmenu") && press("item:look0") && edlook::index() == edlook::Dark,
           "Preferences > Colour theme: back to Dark");
     // Keyboard: Ctrl+A / Del / Ctrl+Z / Ctrl+Shift+Z, zoom toward the mouse, F1 sheet, Space plays, Space+drag pans.
@@ -995,6 +1007,32 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(bx * 16 + 8), sy(by * 16 + 8)));
         ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(bx * 16 + 8), sy(by * 16 + 8)));
         CHECK(viewer.itemAt(bx, by) == 2002, "Dropping a Mushroom on a ? block makes it the block's contents");
+        press("search");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        press("search");
+        typeText(ed, "propeller");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        CHECK(ed.findButton("pal:2027", x, y), "Search finds the Propeller Mushroom");
+        if (ed.findButton("pal:2027", x, y)) {
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(ex), sy(ey)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(ex), sy(ey)));
+            const auto& enemy = viewer.levelData()["Enemy"][gi];
+            CHECK(enemy.value("MVRPropeller", false) && !enemy.value("PowerUp", false),
+                  "Dropping the Propeller Mushroom equips a rotor without enlarging the walker");
+            const auto file = saveDir / "propeller.sfmb_map";
+            saveLevel(viewer.level(), file.string());
+            const auto back = loadLevel(file.string());
+            CHECK(back.raw["Enemy"][gi].value("MVRPropeller", false), "Propeller survives save and reload");
+            auto props = enemy;
+            ed.propertyForTests(props, "Winged", 1);
+            CHECK(!props.value("MVRPropeller", false) && props.value("Winged", false), "Wings replace the rotor");
+            ed.propertyForTests(props, "MVRPropeller", 1);
+            CHECK(props.value("MVRPropeller", false) && !props.value("Winged", false), "Rotor replaces wings");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(!viewer.levelData()["Enemy"][gi].value("MVRPropeller", false), "Undo removes the propeller");
+        }
         // --- enemies inside blocks (add-on "MVREnemyBlock"): drag a Goomba onto a brick; badge, replace, clear ---
         press("search");
         ed.handleEvent(keyDown(SDLK_ESCAPE));

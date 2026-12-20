@@ -937,6 +937,7 @@ void LevelViewer::spawnAllObjects() {
                         return it->is_number() ? it->get<double>() : dflt;
                     };
                     enemies_.back().setWinged(key("Winged", 0) != 0);
+                    enemies_.back().setPropeller(key("MVRPropeller", 0) != 0);
                     enemies_.back().setBig(key("PowerUp", 0) != 0);  // bug #75: the big (2x) enemy (Enemy.h setBig)
                     enemies_.back().setFlight(static_cast<int>(key("MoveDistance", Enemy::kDefaultMoveDistance)),
                                               static_cast<int>(key("FlyMode", 0)));
@@ -1549,7 +1550,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell, int hitterType) {
         bump();
         spawnItem(hasItem ? type : 2001);
         if (hasItem) blockContents_.erase(content);
-    } else if (id == 1) {  // brick
+    } else if (id == 1 || (byShell && id == 6)) {  // hard bricks admitted only for giant shell side hits
         if (hasItem && (type == 2001 || type == 2036) && byShell) {  // shell: one coin, then the used block (Anthony's SMB3 rule)
             setTile(tx, ty, spent);
             bump();
@@ -3005,7 +3006,11 @@ bool LevelViewer::enterPipe() {
             inside = input_.left && player_.onGround() && std::fabs(player_.y() - (w.y + 2) * T) < 0.5f &&
                      player_.x() - player_.halfWidth() <= (w.x + 1) * T + 0.5f && player_.x() > (w.x + 1) * T;
         if (!inside) continue;
-        if (w.stage.empty() && !(isReturnPipe(w) && !returnStage_.empty()) && entranceFrom_ < 0 && !(w.pipeType == 2 && pipeExits_.count(w.exitIndex))) continue;
+        // Editor PipeType 5 (End) has no destination. Apply the same clear
+        // conditions as a flagpole before committing to the entry animation.
+        if (w.pipeType == 5) {
+            if (scenery_ || !goalAllowed()) continue;
+        } else if (w.stage.empty() && !(isReturnPipe(w) && !returnStage_.empty()) && entranceFrom_ < 0 && !(w.pipeType == 2 && pipeExits_.count(w.exitIndex))) continue;
         pipeWarp_ = w;
         pipeEnterTicks_ = kPipeAnimTicks;
         pipeAnimHorz_ = (w.dir == Warp::Right || w.dir == Warp::Left);
@@ -4354,6 +4359,11 @@ void LevelViewer::turnWalkersAcrossKinds() {
     for (MontyMole& m : b3_.montyMoles) if (b[i++].turn) m.turnFromEnemy();
 }
 
+static int propellerBlade(uint64_t tick, bool fast) {
+    static constexpr int blades[] = {41, 42, 43, 42};
+    return blades[(tick / (fast ? 2 : 6)) % 4];
+}
+
 void LevelViewer::updateEnemies() {
     auto collide = [this](int tx, int ty) {
         for (const auto& es : b3_.enemyStops)
@@ -4395,18 +4405,21 @@ void LevelViewer::updateEnemies() {
                 return !solidCovers(bx, by) &&  // under a Solid 1027: ground (hitBlock)
                        (id == 1 || id == 2 || id == 0xB0 || id == 152 || noteKind(id) != NoteKind::None || custom_.def(id) != nullptr);
             };
-            // A big shell (Big Koopa / Size 2: 32 px tall) meets the wall along its whole height: every block in that column
-            // within its box is hit, not just the first one (Beta 6.5 row 174, Anthony: "big shells should plow through").
-            // It still bounces back off the wall after the hit, as every shell does (the bounce is 2.1's whole wall rule [C],
-            // see above); "plow" here = the full height breaks, not that the shell keeps going. A head bump (tx / ty from
-            // moveY, wallTx = the shell's own column) stays one tile. Ours, like the rule above. On / Off switches flip the
-            // whole stage, so a column of them is hit once per bump (two hits = no change).
+            // A giant shell can tunnel through hard bricks (CandyNights Classic 3-3).
+            // A mixed wall still reflects it. Ordinary bricks retain their bump rules.
             int hit = 0;
             if (e.sizeScale() > 1.0f && ty >= 0 && tx != static_cast<int>(std::floor(e.x() / T))) {
                 const int r0 = static_cast<int>(std::floor((e.y() - e.height() + 1.0f) / T));
                 const int r1 = static_cast<int>(std::floor((e.y() - 1.0f) / T));
-                bool switched = false;
+                bool switched = false, smashedHard = false, blocked = false;
                 for (int by = r0; by <= r1; ++by) {
+                    if (tx >= 0 && tx < level_.widthTiles && by >= 0 && by < level_.heightTiles &&
+                        level_.tileAt(tx, by) == 6 && !solidCovers(tx, by)) {
+                        hitBlock(tx, by, true, e.type());
+                        ++hit;
+                        smashedHard = true;
+                    }
+                    if (collide(tx, by) == TileCollision::Solid) blocked = true;
                     if (!isBlock(tx, by)) continue;
                     if (level_.tileAt(tx, by) == 0xB0) {
                         if (switched) continue;
@@ -4415,6 +4428,7 @@ void LevelViewer::updateEnemies() {
                     hitBlock(tx, by, true, e.type());
                     ++hit;
                 }
+                if (smashedHard && !blocked) e.plowThroughWall();
             } else if (isBlock(tx, ty)) {
                 hitBlock(tx, ty, true, e.type());  // a shell's music block plays its enemy's instrument (N-5)
                 ++hit;
@@ -4788,6 +4802,13 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
             drawFrame(wsh, wtex, wf, hx + side, hy, cx, cy, false);  // right wing
         }
         drawTextureEx(renderer_, useTex, &src, dst, angle, flip);
+        if (e.propeller() && !e.frozen()) {
+            const SpriteSheet* rotor = nullptr;
+            SDL_Texture* tex = nullptr;
+            const int blade = propellerBlade(e.animTick(tick_), true);
+            if (sheetWithFrame("Vehicle", blade, rotor, tex, true))
+                drawFrame(rotor, tex, blade, left + bw * 0.5f, top, cx, cy, false, 0, e.sizeScale());
+        }
         if (wsh && !hdGoomba) {
             // Placed for the body's size: SMB's 16 x 16 Goomba gives the measured 2.1 spots (x +-8, feet - 5) [T]; Koopa
             // feet - 10 on its 24 px body. Whole px: no bob between walk frames.
@@ -5332,7 +5353,10 @@ void LevelViewer::tick() {
             player_.spawn(pipeStartX_ + (pipeEndX_ - pipeStartX_) * t, pipeStartY_ + (pipeEndY_ - pipeStartY_) * t);
             if (pipeEnterTicks_ == 0) {
                 const Warp w = pipeWarp_;
-                if (entranceFrom_ >= 0) leaveEntranceStage();  // CommonEntrance's pipe leads back to the real stage
+                if (w.pipeType == 5) {
+                    stats::bump(stats::StagesCleared);
+                    beginGoalEnd("LevelComplete", false);
+                } else if (entranceFrom_ >= 0) leaveEntranceStage();  // CommonEntrance's pipe leads back to the real stage
                 else if (!w.stage.empty()) {
                     // Remember the way back (a stack: Main -> Sub2 -> Sub3 returns to Sub2, then to Main), landing on the pipe entered.
                     const bool backWhereFrom = !returnStage_.empty() && (w.stage == returnStage_ || (isMainStageName(w.stage) && (isMainStageName(returnStage_) || returnStage_ == fs::path(levelFiles_[current_]).stem().string())));
@@ -5421,7 +5445,10 @@ void LevelViewer::tick() {
                 if (!over) { if (!goalBoxEnd_) followCamera(); return; }  // the card ending holds the camera
                 if (clearedReported_) { followCamera(); return; }
                 if (goalViaEvent_) { reportCleared(std::string()); if (!goalBoxEnd_) followCamera(); return; }
-                const std::string next = level_.raw.value("NextStageName", std::string());
+                // Pack progression lives on the main map even when the goal is in Sub2.
+                std::string next = level_.raw.value("NextStageName", std::string());
+                if (next.empty() && stage_ != 0 && mainStage_.raw.is_object())
+                    next = mainStage_.raw.value("NextStageName", std::string());
                 if (stopAtGoal_ && !isOwnStage(next)) reportCleared(next);  // a run: the caller opens the next stage (Event::Cleared)
                 else if (!next.empty() && goToStage(next, -1)) {}           // the next stage of this level folder
                 else reportCleared(next);  // nothing to load (free play, or the stage is missing): the caller moves on, never a restart
@@ -5471,7 +5498,31 @@ void LevelViewer::tick() {
                     }
                 }
             }
+            // Down + Run starts on the ground. Holding through a jump keeps the
+            // belly hitbox. Releasing either button returns control immediately.
+            const bool belly = form_ == powerup::Form::Penguin && in.down && in.run &&
+                               !player_.swimming() && !yoshiMounted() && (player_.onGround() || dashTicks_ > 0);
+            if (belly && player_.onGround() && in.left != in.right)
+                player_.setFacing(in.right ? 1 : -1);
+            const bool glide = form_ == powerup::Form::Penguin && player_.swimming() &&
+                               in.down && in.run && !yoshiMounted();
+            if (form_ == powerup::Form::Penguin) dashTicks_ = (belly || glide) ? 2 : 0;
+            const float incomingSlide = player_.vx();
+            player_.setPenguinSlide(belly || glide);
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
+            player_.setPenguinSlide(false);
+            // Hexx's final ice tunnel has a pair of bricks immediately under
+            // spikes. Break only the ordinary brick the low slide ran into.
+            if (belly && player_.vx() == 0 && player_.crouching()) {
+                const float edge = player_.x() + player_.facing() * (player_.halfWidth() + 0.5f);
+                const int col = static_cast<int>(std::floor(edge / T));
+                const int row = static_cast<int>(std::floor((player_.y() - player_.height() * 0.5f) / T));
+                const auto struck = level_.tileAt(col, row);
+                if (struck == 1) hitBlock(col, row, true);
+                // A side impact at speed can trip the switch over a drop.
+                // Holding against the wall must not repeatedly toggle it.
+                if (struck == 176 && incomingSlide * player_.facing() > 1.f) pressOnOff();
+            }
             if (player_.tookExtraJump() && form_ == powerup::Form::Cloud)
                 dustPuff(player_.x(), player_.y() + 4.f, 4);
             // Skid dust: the cadence stays [I]. Demo 2.1 (checked Beta 6): entering the skid state 6 plays "RunBreak" once when
@@ -5692,8 +5743,11 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (throwTicks_ > 0 && form_ == powerup::Form::Hammer) return "ThrowHammer";
     if (tailTicks_ > 0 && (form_ == powerup::Form::Raccoon || form_ == powerup::Form::Tanooki)) return "RaccoonAttack";
     if (dashTicks_ > 0 && form_ == powerup::Form::Shell) return "ShellSlide";
-    if (dashTicks_ > 0 && form_ == powerup::Form::Penguin) return "PenguinSlide";
-    if (player_.spinning() && form_ == powerup::Form::Propeller) return "PropellerJump";
+    if (form_ == powerup::Form::Penguin && (dashTicks_ > 0 || (player_.swimming() && player_.crouching()))) return "PenguinSlide";
+    if (player_.spinning() && form_ == powerup::Form::Propeller) {
+        if (player_.propellerTicks() <= 12 && look.animation("PropellerSpin")) return "PropellerSpin";
+        return "PropellerJump";
+    }
     // On Yoshi (Mario state 0x37): the sheet's "Ride", "RideCommand" while Yoshi's tongue / spit pose runs (MarioSmall /
     // MarioBig .sprite have both [C names]; which pose when is [I]).
     if (yoshiMounted()) {
@@ -5784,7 +5838,12 @@ LevelViewer::MarioPose LevelViewer::poseFor(const SpriteSheet& look, const std::
     if (t.stepCounter && styleWalkStride_ > 0.0f) counter = static_cast<int>(walkCycles_ * pose.frames);  // by distance (ours)
     pose.delay = t.delay;
     if (marioAnim == "ClimbIdle" || marioAnim == "ClimbBackIdle") counter = 0;  // #66: holding still on a vine / ladder / fence = no animation, only moving animates [guess, verify vs 2.1]
-    pose.slot = playeranim::frameSlot(counter, pose.frames, t.delay, t.once);
+    if (pose.frames > 0 && (marioAnim == "PropellerJump" || marioAnim == "PropellerSpin")) {
+        const bool spin = marioAnim == "PropellerSpin";
+        const int duration = spin ? 12 : Player::kSpinTicks - 12;
+        const int elapsed = (spin ? 12 : Player::kSpinTicks) - player_.propellerTicks();
+        pose.slot = std::clamp(elapsed * pose.frames / duration, 0, pose.frames - 1);
+    } else pose.slot = playeranim::frameSlot(counter, pose.frames, t.delay, t.once);
     pose.frame = anim->frames[static_cast<size_t>(pose.slot)];
     return pose;
 }
@@ -5921,8 +5980,7 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     // Demo 2.1: Vehicle 41..43 are the wide, half and edge-on rotor, anchored at the bottom.
     // PropellerSpin on the character sheet is a body animation, not the blades.
     if (!worn && !dyingTicks_ && form_ == powerup::Form::Propeller && f.hasRotor && b3_.helmetWorn < 0) {
-        static constexpr int blades[] = {41, 42, 43, 42};
-        const int fi = blades[(tick_ / (player_.spinning() ? 2 : 6)) % 4];
+        const int fi = propellerBlade(tick_, player_.spinning());
         const SpriteSheet* rotor = nullptr;
         SDL_Texture* tex = nullptr;
         if (sheetWithFrame("Vehicle", fi, rotor, tex, true)) {

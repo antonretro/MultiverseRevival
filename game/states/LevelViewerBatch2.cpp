@@ -460,7 +460,12 @@ void LevelViewer::updateBatch2() {
             if (alive && !s.horizontal()) {
                 player_.spawn(px, py - Spring::kLift);
                 const float v = (input_.jump ? Spring::kLaunchHeld : Spring::kLaunch) * (player_.inWater() ? 0.3f : 1.0f);  // vf195: x0.3
-                player_.push(0, v);
+                // Compression pins the rider in place. Let a directed running
+                // launch reach an adjacent shelf under a low roof (Classic 3-3).
+                const int dir = input_.right - input_.left;
+                const float launchX = abilityInput(withAlwaysRun(input_)).run && !player_.inWater()
+                                    ? dir * player_.properties().maxWalkSpeed : 0.0f;
+                player_.push(launchX, v);
                 playSE("HitGround");
             } else if (alive) {
                 player_.push(s.pushDir() * -Spring::kLaunchHeld * 0.7f, -1.0f);  // ours: sideways shove at about the same speed

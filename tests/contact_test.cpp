@@ -1259,6 +1259,183 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             }
         }
 
+        // A Revival rotor is independent of the big flag and standard wing AI.
+        for (int id : {3001, 3043, 3002, 3009, 3004, 3005, 3017, 3018}) {
+            v.newLevel("propeller walker");
+            put(v, "Enemy", {{"Type", id}, {"X", 192.0}, {"Y", 208.0}, {"MVRPropeller", true}});
+            v.startPlaytest(30, 208);
+            v.setTestInput({});
+            for (int i = 0; i < 72; ++i) v.tick();
+            CHECK(!v.enemies().empty() && v.enemies()[0].propeller() &&
+                  v.enemies()[0].y() < 180 && !v.enemies()[0].winged(), "Propeller walker lifts off");
+            if (!v.enemies().empty()) {
+                auto enemy = v.enemies()[0];
+                if (enemy.stompable()) {
+                    enemy.stomp(30);
+                    CHECK(!enemy.propeller() && enemy.state() == Enemy::State::Walk, "First stomp removes the rotor");
+                }
+            }
+        }
+        {
+            Enemy flyer(Enemy::Kind::Goomba, 120, 208);
+            flyer.setType(3001);
+            flyer.setPropeller(true);
+            flyer.activate(50);
+            bool clear = true;
+            for (int i = 0; i < 360; ++i) {
+                flyer.tick([](int x, int y) { return x == 4 || x == 12 || y == 10 || y == 13
+                                                       ? TileCollision::Solid : TileCollision::None; }, 0.33f);
+                clear &= flyer.y() - flyer.height() >= 176 && flyer.y() <= 208 &&
+                         flyer.x() - flyer.halfWidth() >= 80 && flyer.x() + flyer.halfWidth() <= 192;
+            }
+            CHECK(clear, "Propeller patrol respects walls, ceilings and floors");
+        }
+        // HeXX: a Penguin hop must fit between ice and spikes, then give control back.
+        {
+            v.newLevel("Penguin hop");
+            for (int x = 2; x < 24; ++x) v.editTile(x, 13, 120);
+            v.startPlaytest(80, 208);
+            v.setTestInput({}); v.tick();
+            v.giveForm(powerup::Form::Penguin);
+            PlayerInput slide;
+            slide.right = slide.down = slide.run = true;
+            v.setTestInput(slide);
+            for (int i = 0; i < 12; ++i) v.tick();
+            slide.jump = true;
+            v.setTestInput(slide);
+            for (int i = 0; i < 12; ++i) v.tick();
+            CHECK(!v.player().onGround() && v.playerY() < 180 && v.player().height() <= 16 &&
+                  v.player().vx() > 3, "Penguin keeps a low, fast slide through a jump");
+            PlayerInput brake;
+            brake.left = true;
+            v.setTestInput(brake);
+            for (int i = 0; i < 5; ++i) v.tick();
+            CHECK(v.player().height() > 16 && v.player().vx() < 3.3f, "Penguin release ends the forced slide");
+        }
+
+        {
+            v.newLevel("Penguin tunnel");
+            for (int x = 5; x < 15; ++x) {
+                v.editTile(x, 11, 66);
+                v.editTile(x, 13, 120);
+            }
+            v.editTile(9, 12, 1);
+            v.editTile(10, 12, 1);
+            v.editTile(14, 12, 6);
+            v.startPlaytest(48, 208);
+            v.setTestInput({}); v.tick();
+            v.giveForm(powerup::Form::Penguin);
+            PlayerInput slide;
+            slide.down = slide.right = slide.run = true;
+            v.setTestInput(slide);
+            for (int i = 0; i < 70; ++i) v.tick();
+            CHECK(v.playerX() > 200 && v.playerX() < 224 && v.level().tileAt(14, 12) == 6 &&
+                  !v.level().tileAt(9, 12) && !v.level().tileAt(10, 12),
+                  "Penguin clears ordinary bricks under spikes and stops at a hard wall");
+        }
+
+        {
+            PlayerInput slide;
+            slide.down = slide.run = slide.right = true;
+            v.newLevel("Penguin switch");
+            for (int x = 2; x < 14; ++x) v.editTile(x, 13, 120);
+            v.editTile(9, 12, 176);
+            v.editTile(12, 12, 183);
+            v.startPlaytest(48, 208);
+            v.setTestInput({}); v.tick();
+            v.giveForm(powerup::Form::Penguin);
+            v.setTestInput(slide);
+            for (int i = 0; i < 65; ++i) v.tick();
+            CHECK(v.level().tileAt(12, 12) == 182, "Sliding into a switch triggers one swap even if held");
+        }
+        {
+            v.newLevel("Penguin glide");
+            for (int x = 2; x < 20; ++x)
+                for (int y = 3; y < 13; ++y) v.editTile(x, y, 85);
+            v.startPlaytest(80, 112);
+            v.giveForm(powerup::Form::Penguin);
+            v.setTestInput({});
+            for (int i = 0; i < 3; ++i) v.tick();
+            const float depth = v.playerY();
+            PlayerInput glide;
+            glide.down = glide.right = glide.run = true;
+            v.setTestInput(glide);
+            for (int i = 0; i < 40; ++i) v.tick();
+            CHECK(v.player().swimming() && v.player().height() <= 16 && v.playerX() > 90 &&
+                  std::fabs(v.playerY() - depth) < 0.1f, "Penguin glides level through submerged passages");
+            glide.jump = true;
+            v.setTestInput(glide);
+            for (int i = 0; i < 5; ++i) v.tick();
+            CHECK(v.playerY() < depth, "Swimming jump leaves the glide");
+        }
+
+        // Classic 3-3: throw a carried shell into a two-deep wall with a solid lintel.
+        for (bool giant : {false, true}) {
+            v.newLevel("shell tunnel");
+            v.levelData()["AbilityFlag"] = 4097;
+            v.applySettings();
+            put(v, "Enemy", {{"Type", 3004}, {"PowerUp", giant}, {"X", 100.0}, {"Y", 208.0}});
+            for (int x : {11, 12}) {
+                v.editTile(x, 10, 121);
+                for (int y : {11, 12}) v.editTile(x, y, 6);
+            }
+            v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
+            v.testMakeShell(0);
+            PlayerInput grab;
+            grab.run = grab.right = true;
+            v.setTestInput(grab);
+            for (int i = 0; i < 80 && !v.holding(); ++i) v.tick();
+            CHECK(v.holding(), "Classic 3-3: pick up the Koopa shell");
+            v.setTestInput({});
+            for (int i = 0; i < 42; ++i) v.tick();
+            bool intact = true;
+            for (int x : {11, 12}) {
+                intact &= v.level().tileAt(x, 10) == 121;
+                for (int y : {11, 12}) intact &= v.level().tileAt(x, y) == (giant ? 0 : 6);
+            }
+            CHECK(intact, giant ? "Giant shell clears both columns and leaves the ceiling" :
+                                  "Normal shell still bounces off hard bricks");
+        }
+
+        {
+            v.newLevel("door from vine");
+            put(v, "EventObject", {{"Type", 6019}, {"X", 104.0}, {"Y", 224.0}, {"Length", 6}});
+            for (double x : {104.0, 264.0})
+                put(v, "EventObject", {{"Type", 6023}, {"Locked", true}, {"X", x}, {"Y", 176.0}});
+            v.startPlaytest(104, 208);
+            v.giveKeys(1);
+            PlayerInput up;
+            up.up = true;
+            v.setTestInput(up);
+            for (int i = 0; i < 44; ++i) v.tick();
+            v.setTestInput({}); v.tick();
+            v.setTestInput(up); v.tick();
+            v.setTestInput({});
+            for (int i = 0; i < 8; ++i) v.tick();
+            CHECK(v.keyCount() == 0 && v.playerX() > 250, "Door releases the entrance vine after travel");
+        }
+
+        {
+            v.newLevel("End pipe");
+            put(v, "MapObject", {{"Type", 1001}, {"X", 6}, {"Y", 8}, {"Direction", 4}, {"PipeType", 5}});
+            v.levelData()["NextStageName"] = "NextRoom";
+            v.startPlaytest(112, 208);
+            v.setStopAtGoal(true);
+            v.setTestInput({}); v.tick();
+            PlayerInput enter;
+            enter.up = enter.jump = true;
+            v.setTestInput(enter);
+            LevelViewer::Event result = LevelViewer::Event::None;
+            for (int i = 0; i < 1200 && result == LevelViewer::Event::None; ++i) {
+                v.tick();
+                result = v.takeEvent();
+            }
+            CHECK(result == LevelViewer::Event::Cleared && v.clearedNext() == "NextRoom",
+                  "Jumping up into an End pipe clears the level and preserves pack progression");
+            v.setStopAtGoal(false);
+        }
+
         // GH-54: a stationary player looks up using the active style's own sheet.
         int upCases = 0;
         for (const std::string style : {"SMB", "SMB2", "SMB3", "SMW", "NSMBU"}) {

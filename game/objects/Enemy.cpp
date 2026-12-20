@@ -194,7 +194,8 @@ bool Enemy::stomp(float marioX) {
     magnetHeld_ = false;  // a stomp ends HeldByMagnet (2.1: the stomp sets a new state), wings-only stomps too
     switch (state_) {
         case State::Walk:
-            if (winged_) {  // the wings come off; it walks on at +-0.5 from its facing, vy 0 (Enemy.h setWinged) [C]
+            if (propeller_ || winged_) {  // the wings come off; it walks on at +-0.5 from its facing, vy 0 (Enemy.h setWinged) [C]
+                propeller_ = false;
                 winged_ = false;
                 vy_ = 0;
                 vx_ = faceLeft_ ? -kWalkSpeed : kWalkSpeed;
@@ -411,6 +412,24 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
     if (state_ == State::Walk) {
         if (sinceTurn_ < 1000) ++sinceTurn_;
         if (boxedTicks_ > 0 && --boxedTicks_ == 0 && vx_ == 0) { vx_ = boxedVx_; sinceTurn_ = 0; }  // try the other way again
+    }
+    // Revival propeller patrol: two tiles above the placement point and
+    // back in 144 ticks. Use the normal wall/floor response and check the
+    // whole head for ceilings (walker moveY only checks rising shells).
+    if (propeller()) {
+        flightTicks_ = (flightTicks_ + 1) % 144;
+        const float target = patrolY_ - T * (1.0f - std::cos(flightTicks_ * 0.0436332313f));
+        vy_ = std::clamp(target - y_, -1.0f, 1.0f);
+        moveX(c);
+        if (vy_ < 0) {
+            const int row = static_cast<int>(std::floor((y_ + vy_ - height()) / T));
+            const int first = static_cast<int>(std::floor((x_ - halfWidth()) / T));
+            for (int col = first; col * T < x_ + halfWidth(); ++col)
+                if (c(col, row) == TileCollision::Solid) { vy_ = 0; break; }
+        }
+        moveY(c);
+        if (vx_ != 0) faceLeft_ = vx_ < 0;
+        return;
     }
     if (flying()) {  // winged Red Koopa: the patrol flight, velocity from the state clock (Enemy.h setWinged) [C FUN_004697f0]
         constexpr double kDeg = 3.14159265358979323846 / 180.0;  // 0xcb29bc = acos(-1) / 180

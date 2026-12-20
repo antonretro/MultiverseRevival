@@ -403,19 +403,29 @@ void Editor::applyShape() {
     toast(std::to_string(cells.size()) + (shapeErase_ ? " tiles erased" : " tiles drawn"));
 }
 
-// Drag-onto (ours, Beta 4.1): an item dropped on an enemy gives it the power-up flag (the format's "PowerUp"; the
-// enemy drops it when beaten); an item dropped on a block becomes its contents; anything else is placed there.
+// A Propeller Mushroom equips a walker. Other items retain the legacy
+// "PowerUp" (large enemy) rule. Dropping on a block sets its contents.
 void Editor::dropOnto(int wx, int wy) {
     const ObjectGroup g = groupOfType(current_.type);
     if (g == ObjectGroup::Item) {
         if (ObjRef ref = objectAt(wx, wy); ref.valid() && ref.group == "Enemy") {
             if (json* o = objectJson(ref)) {
+                const int type = o->value("Type", 0);
+                const bool rotor = current_.type == 2027;
+                if (rotor && !Enemy::supportsPropeller(type)) {
+                    toast("Try the Propeller Mushroom on a walking enemy");
+                    return;
+                }
                 pushUndo();
-                (*o)["PowerUp"] = true;
+                if (rotor) {
+                    (*o)["MVRPropeller"] = true;
+                    o->erase("Winged");
+                    o->erase("IsEmptyShell");
+                } else (*o)["PowerUp"] = true;
                 viewer_.objectsChanged();
                 markDirty();
-                const PaletteEntry* p = editorEntry(o->value("Type", 0));
-                toast(std::string(p ? p->name : "Enemy") + " now carries a power-up");
+                const PaletteEntry* p = editorEntry(type);
+                toast(std::string(p ? p->name : "Enemy") + (rotor ? " now flies with a propeller" : " now carries a power-up"));
                 return;
             }
         }
@@ -1614,6 +1624,7 @@ void Editor::toggleSelectedKey(const char* key) {
     pushUndo();
     const bool on = !(o->contains(key) && (*o)[key].is_boolean() && (*o)[key].get<bool>());
     (*o)[key] = on;
+    if (on && std::string(key) == "Winged") o->erase("MVRPropeller");
     viewer_.objectsChanged();
     toast(std::string(key) + (on ? " on" : " off"));
 }
@@ -1855,6 +1866,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"MVRFrozen", "Start frozen (Revival)", Field::Bool});
         add({"MVRFreezeTicks", "Freeze ticks (Revival)", Field::Int, {}, {}, 60, 60, 3600});
         add({"Winged", "", Field::Bool});
+        if (Enemy::supportsPropeller(type)) add({"MVRPropeller", "Propeller", Field::Bool});
         add({"PowerUp", "", Field::Bool});
         add({"Direction", "", Field::Int, {}, {}, 1, 0, 3});
         if (type == 3002 || type == 3004 || type == 3017 || type == 3018) add({"IsEmptyShell", "", Field::Bool});
@@ -2245,7 +2257,16 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
     const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key, data.is_object() ? data.value("Type", 0) : 0);
     switch (f.kind) {
         case Field::Bit: data[f.key] = ability::toggleCard(abilityValue(data), f.values.empty() ? 0 : f.values[0]); break;  // exclusive cards
-        case Field::Bool: data[f.key] = !(v.is_boolean() && v.get<bool>()); break;
+        case Field::Bool: {
+            const bool on = !(v.is_boolean() && v.get<bool>());
+            data[f.key] = on;
+            if (on && f.key == "MVRPropeller") {
+                data.erase("Winged");
+                data.erase("IsEmptyShell");
+            }
+            if (on && (f.key == "Winged" || f.key == "IsEmptyShell")) data.erase("MVRPropeller");
+            break;
+        }
         case Field::Int: {
             const double n = (v.is_number() ? v.get<int>() : 0) + dir * f.step * (big ? 10 : 1);
             data[f.key] = static_cast<int>(std::clamp(n, f.min, f.max));

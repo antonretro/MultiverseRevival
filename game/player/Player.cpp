@@ -208,7 +208,7 @@ bool Player::headBlocked(const SolidFn& isSolid, float h) const {
 // room, otherwise stay crouched. Status: crouch sizes confirmed (Demo vfunction232), the rules around them ours.
 void Player::fitHeight(const PlayerInput& in, const SolidFn& isSolid) {
     const float duck = crouchHeight(), stand = standHeight();
-    const bool want = in.down && onGround_ && !swimming_;
+    const bool want = penguinSlide_ || (in.down && onGround_ && !swimming_);
     float target = want ? duck : stand;
     if (!want && stand > duck && headBlocked(isSolid, stand)) {
         if (big_ && stand > 16.0f) {
@@ -288,6 +288,8 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     prevJump_ = in.jump;
     skidding_ = false;
     const bool water = waterAt_ && waterAt_(x_, y_ - height() * 0.5f);
+    // Down selects the streamlined pose, not a weak downward stroke.
+    if (water && penguinSlide_ && in.jump) in.down = false;
     inWater_ = water;
     bool stroked = false;
 
@@ -415,6 +417,13 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     // the move, then the usual step after it (every later tick: move, then step = the same sequence v0+g, v0+2g, ...).
     // 2.1's one-frame input delay (the jump state is entered on the frame after the press) is left out on purpose.
     if (takeoff && jumpState_ && !swimming_ && vy_ <= 0) riseStep();
+    // Stay low and keep the launch speed through short hops and low ice tunnels.
+    if (penguinSlide_) {
+        // Underwater, Down + Run holds a level glide. Keep normal swim
+        // steering instead of forcing land speed through the water.
+        if (!water) vx_ = 3.3f * facing_;
+        else if (!in.jump) vy_ = 0;  // stroke while streamlined to clear the waterline
+    }
     moveX(isSolid);
     moveY(isSolid);
 

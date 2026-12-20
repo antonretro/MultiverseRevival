@@ -39,6 +39,7 @@ const EditorLook kLooks[Count] = {
      0xFF6B8B, 0x4A3478, 0xFFD54F, 0xFFD800, 1, false},
 };
 int g_index = Dark;
+bool g_original = false;
 
 double lin(double c) {
     c /= 255.0;
@@ -50,8 +51,10 @@ double lum(uint32_t rgb) {
 }  // namespace
 
 const EditorLook& at(int id) { return kLooks[std::clamp(id, 0, Count - 1)]; }
-const EditorLook& cur() { return kLooks[g_index]; }
-int index() { return g_index; }
+const EditorLook& cur() { return kLooks[index()]; }
+int baseIndex() { return g_index; }
+int index() { return g_original ? Classic : g_index; }
+void showOriginal(bool on) { g_original = on; }
 void set(int id) { g_index = std::clamp(id, 0, Count - 1); }
 
 void fill(SDL_Renderer* r, UiRect rc, uint32_t rgb, uint8_t a) {

@@ -63,6 +63,17 @@ public:
         flightTicks_ = 0;
         hopCount_ = 0;
     }
+    static bool supportsPropeller(int id) {
+        switch (id) {
+            case 3001: case 3043: case 3002: case 3009: case 3004: case 3005: case 3017: case 3018: return true;
+            default: return false;
+        }
+    }
+    void setPropeller(bool on) {
+        propeller_ = on && supportsPropeller(type_);
+        if (propeller_) { winged_ = false; patrolY_ = y_; flightTicks_ = 0; }
+    }
+    bool propeller() const { return propeller_ && state_ == State::Walk; }
     bool winged() const { return winged_; }
     bool onGround() const { return onGround_; }  // wing flap speed (LevelViewer drawEnemies)
     // Red Koopa patrol keys: "MoveDistance" (px, default 104) and "FlyMode" (0 Vertical, 1 Horizontal) [C: RedKoopa key loader FUN_00469470
@@ -218,6 +229,8 @@ public:
     // Turtle / RedTurtle / BuzzyBeetle / TurtleShell; confirmed v5.22).
     bool takeWallBump() { const bool b = wallBump_; wallBump_ = false; return b; }
     // The tile a sliding shell last bounced off (set with the wall bump), for the shell-hits-block rule.
+    // The turn already happened in moveX. Undo it only after the entire contact column broke.
+    void plowThroughWall() { vx_ = -vx_; bumpQuiet_ = 0; }
     int wallTx() const { return wallTx_; }
     int wallTy() const { return wallTy_; }
     int takeSpikeBurst() { const int b = pendingBurst_; pendingBurst_ = 0; return b; }
@@ -380,6 +393,8 @@ private:
     const std::vector<SolidBox>* boxes_ = nullptr;  // this tick's solid boxes (tick's argument; only read inside tick)
     void wallTurn(int tx, int ty);                  // hit a wall (tile or box) this tick: turn / stand boxed in / bump sound
     bool winged_ = false;
+    bool propeller_ = false;
+    float patrolY_ = 0;
     bool big_ = false;         // "PowerUp": drawn and boxed at 2x (setBig)
     int hopCount_ = 0;        // Paragoomba hops since the last big one (+0x14c)
     int hopFace_ = 0;          // Paragoomba: -1 / +1 = the facing its big hop picked, applied at the next landing; 0 none

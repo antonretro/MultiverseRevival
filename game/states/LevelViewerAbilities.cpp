@@ -264,6 +264,29 @@ void LevelViewer::releaseCarry() {
         else { s.throwIce(right, false); kickPoseTicks_ = 8; }
     } else if (input_.down) s.releasePlace(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth()), player_.y());  // 0x6a
     else if (input_.up) s.releaseUp(right);  // 0x6b
+    else if (s.sizeScale() > 1.0f && !s.galoomba() && player_.onGround()) {
+        // Roll a giant shell along the floor. The usual upward toss clips the
+        // lintel above a two-tile opening before the shell can pass through.
+        const float dir = right ? 1.0f : -1.0f;
+        float x = player_.x() + dir * (player_.halfWidth() + s.halfWidth());
+        const float y = player_.y();
+        // The carry pose can overlap a nearby wall. Launch from its near face.
+        const int first = static_cast<int>(std::floor((player_.x() + dir * player_.halfWidth()) / T));
+        const int last = static_cast<int>(std::floor((x + dir * s.halfWidth()) / T));
+        for (int col = first; ; col += right ? 1 : -1) {
+            bool wall = false;
+            for (int row = static_cast<int>(std::floor((y - s.height()) / T)); row * T < y; ++row)
+                if (collisionFor(col, row, kMoverEnemy) == TileCollision::Solid) wall = true;
+            if (wall) {
+                x = (right ? col : col + 1) * T - dir * s.halfWidth();
+                break;
+            }
+            if (col == last) break;
+        }
+        s.releasePlace(x, y);
+        s.kick(x - dir);
+        kickPoseTicks_ = 8;
+    }
     else { s.releaseKick(right); kickPoseTicks_ = 8; }  // 0x37; the Kick frame's length is ours
     playSE("Kicked");
     releasedEnemy_ = heldEnemy_;

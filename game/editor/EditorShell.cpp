@@ -83,7 +83,7 @@ struct RailTool { const char* id; const char* label; const char* key; int glyph;
 const RailTool kRail[] = {{"draw", "Paint", "B", 1},          {"select", "Select / box", "V", 0}, {"erase", "Eraser", "X", 2},
                           {"fill", "Fill", "F", 3},           {"pick", "Eyedropper", "I, Alt+click", 4},
                           {"pan", "Hand", "H, Space+drag", 5}, {"playbot", "Test start point", "", 6}};
-const char* const kLayoutNames[] = {"Simple", "Pro", "Classic"};
+const char* const kLayoutNames[] = {"Simple", "Pro", "Original"};
 }  // namespace
 
 // ================================================================ geometry
@@ -540,7 +540,7 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
 // ================================================================ commands
 
 void Editor::setShellPreset(int preset) {
-    if (preset == 2) { setClassicLayout(true); return; }
+    if (preset == 2) { setOriginalEditor(true); return; }
     focusSaved_ = json();  // a preset replaces any focus-mode layout
     pdrag_ = {};
     splitDragId_ = 0;
@@ -1220,9 +1220,12 @@ void Editor::drawTitleBar() {
             if (hover) hoverName_ = viewer_.worldTitle() + "  -  " + LevelViewer::stageName(viewer_.stage()) + (dirty_ ? "  (unsaved)" : "");
         } else if (c == "classic") {
             kit::roundFill(r_, F(h.rc), 3, hover ? K().accent : K().button);
-            kit::textMid(r_, h.rc.w > 40 ? "Classic layout" : "Classic", h.rc.x + h.rc.w / 2.f, h.rc.y, h.rc.h,
+            kit::roundFrame(r_, F(h.rc), 3, 0.75f, hover ? K().focus : K().accent);
+            const bool original = edlook::index() == edlook::Classic;
+            const char* label = original ? (h.rc.w > 40 ? "Use Revival" : "Revival") : (h.rc.w > 40 ? "Use Original" : "Original");
+            kit::textMid(r_, label, h.rc.x + h.rc.w / 2.f, h.rc.y, h.rc.h,
                          kTxt, hover ? K().accentText : K().text, kit::Align::Center, kit::Weight::Bold);
-            if (hover) hoverName_ = "Switch to the Classic editor ribbon";
+            if (hover) hoverName_ = original ? "Switch to the Revival editor" : "Switch to the original MapEditor ribbon";
         } else if (c == "undo" || c == "redo") {
             const bool can = c == "undo" ? !undo_.empty() : !redo_.empty();
             if (hover && can) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
@@ -1242,7 +1245,7 @@ void Editor::drawTitleBar() {
             if (hover) hoverName_ = Prompt::pick("Play test  [F5]   from the start point: F6   from the cursor: Ctrl+Enter", "Play test from the start point ({Y})");
         } else if (c.rfind("lay:", 0) == 0) {
             const int i = c[4] - '0';
-            const int sel = classic_ ? 2 : shellPreset_;
+            const int sel = edlook::index() == edlook::Classic ? 2 : shellPreset_;
             if (i == 0) {  // the track behind the three
                 const UiRect a = h.rc, b = hits[static_cast<size_t>(&h - hits.data() + 2)].rc;
                 kit::roundFill(r_, {a.x - 2.0f, a.y - 1.0f, static_cast<float>(b.x + b.w - a.x + 4), a.h + 2.0f}, kit::rSmall, K().bg);
@@ -2285,7 +2288,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         const std::string& c = h.cmd;
         if (c == "home") pressHome();
         else if (c.rfind("menu:", 0) == 0) menuOpen_ = c[5] - '0';
-        else if (c == "classic") { setClassicLayout(true); }
+        else if (c == "classic") { setOriginalEditor(edlook::index() != edlook::Classic); }
         else if (c == "undo") { undo(); }
         else if (c == "redo") { redo(); }
         else if (c == "play") togglePlaytest(false);  // from START (or the TEST flag)

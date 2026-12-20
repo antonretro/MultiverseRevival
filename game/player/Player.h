@@ -78,6 +78,7 @@ public:
     }
     static constexpr int kSpinTicks = 45;
     static constexpr float kSpinRiseSpeed = -2.25f;
+    int propellerTicks() const { return spinTicks_; }
     bool spinning() const { return spinTicks_ > 0; }
     // Spin jump (card SpinJump 0x2, state 0x1b; LevelViewerAbilities.cpp): while set, air control caps at
     // MaxSpeedOnAirSpinJump instead of MaxSpeedOnAirNormalJump (FUN_005fe470 reads another field in 0x1b [C]; which one [I]).
@@ -139,6 +140,7 @@ public:
     float vy() const { return vy_; }
     bool onGround() const { return onGround_; }
     // Ice (tile 120): the ground walk uses kIceGrip for its accel and decel (B15). Set by LevelViewer before each tick.
+    void setPenguinSlide(bool active) { penguinSlide_ = active; }
     void setSlippery(bool on) { slippery_ = on; }
     bool slippery() const { return slippery_; }
     static constexpr float kIceGrip = 0.2f;  // x0.2 surface friction on tile 0x78 (Player.cpp walk note) [C]
@@ -248,6 +250,7 @@ private:
     WaterFn waterAt_;
     float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0;
     bool onGround_ = false, skidding_ = false, prevJump_ = false, big_ = false;
+    bool penguinSlide_ = false;
     bool slippery_ = false;
     bool headHit_ = false;
     bool slopeContact_ = false;  // stood on a slope surface last tick (lets moveX step onto the flat end of a slope)

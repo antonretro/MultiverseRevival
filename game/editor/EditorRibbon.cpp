@@ -99,6 +99,7 @@ const char* tipFor(const std::string& key) {
         {"StageName", "The stage it leads to (Main, Sub1-4 or a level name)."},
         {"ExitIndex", "Which exit it is; pipes with the same number connect."},
         {"Winged", "Gives the enemy wings (W)."},
+        {"MVRPropeller", "Flies up and down while moving. Replaces wings. Drop a Propeller Mushroom to equip."},
         {"PowerUp", "The power-up version of the enemy (P)."},
         {"Message", "The text shown when Mario reads it."},
         {"BridgeType", "How the platform moves."},

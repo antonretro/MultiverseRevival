@@ -1306,7 +1306,16 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
             break;
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_z: case SDLK_SPACE:
             if (!themeGrid_) { themeGrid_ = true; return; }
-            if (themeCard_ < nThemes) applyTheme(style, themes[static_cast<size_t>(themeCard_)]);
+            // A fast Right, Enter can arrive during the style-scroll delay, before tickThemeMenu.
+            // Resolve only the confirmed style, keeping scrolling and preview generation deferred.
+            if (!style.empty() && !styleThemes_.count(style)) {
+                styleThemes_[style] = viewer_.previewThemes(style);
+                const auto ready = themeCards();
+                if (themeCard_ >= 0 && themeCard_ < static_cast<int>(ready.size()))
+                    applyTheme(style, ready[static_cast<size_t>(themeCard_)]);
+            } else if (themeCard_ >= 0 && themeCard_ < nThemes) {
+                applyTheme(style, themes[static_cast<size_t>(themeCard_)]);
+            }
             return;
         default: return;
     }

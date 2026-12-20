@@ -241,10 +241,8 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
             default: break;
         }
     }
-    // Penguin slide: crouch + run on the ground starts it too (the sheet's PenguinSlide).
-    if (form_ == powerup::Form::Penguin && player_.crouching() && input_.run && player_.onGround() && dashTicks_ <= 0)
-        dashTicks_ = 45;    if (dashTicks_ > 0 && (form_ == powerup::Form::Shell || form_ == powerup::Form::Penguin))
-        player_.slide(3.3f * static_cast<float>(dir));  // original's kicked-shell speed; the slide itself is ours
+    if (dashTicks_ > 0 && form_ == powerup::Form::Shell)
+        player_.slide(3.3f * static_cast<float>(dir));
 
     // Crates (Demo 2.1, Crate vf61 @005019e0):
     //   Blue Shell slide: ControllableObject vf130 / vf143 (@005d8fe0 / @005db230, form 0xc) send attack kind 5 to the events

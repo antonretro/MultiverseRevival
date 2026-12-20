@@ -485,12 +485,12 @@ void AppContext::render(double alpha) {
     mvr::kit::backFrameReset();  // the shared Back: what this frame draws is what the next click can hit
     {   // The UI theme: one list for the menus and the editor (Options > UI theme, or the editor's View > Theme).
         static int applied = -1;
-        if (applied < 0 && config.uiTheme == 0 && mvr::edlook::index() != 0) {  // the editor's old theme, moved once (review)
-            config.uiTheme = mvr::edlook::index();
+        if (applied < 0 && config.uiTheme == 0 && mvr::edlook::baseIndex() != 0) {  // the editor's old theme, moved once (review)
+            config.uiTheme = mvr::edlook::baseIndex();
             saveConfig();
         }
-        if (applied >= 0 && mvr::edlook::index() != applied && config.uiTheme == applied) {
-            config.uiTheme = mvr::edlook::index();  // the editor picked one: the menus follow and it is saved
+        if (applied >= 0 && mvr::edlook::baseIndex() != applied && config.uiTheme == applied) {
+            config.uiTheme = mvr::edlook::baseIndex();  // the editor picked one: the menus follow and it is saved
             saveConfig();
         }
         if (config.uiTheme != applied) {
@@ -501,7 +501,8 @@ void AppContext::render(double alpha) {
         // other screen) gives the Modern menus back, and coming back to the editor gives Classic again (the editor's own
         // look is set again at its next draw: Editor::syncKitLook).
         static int kitApplied = -1;
-        const int kitTheme = mvr::edlook::menuThemeFor(config.uiTheme, screen == ScreenId::Editor);
+        mvr::edlook::showOriginal(screen == ScreenId::Editor && editor && editor->originalEditor());
+        const int kitTheme = mvr::edlook::menuThemeFor(mvr::edlook::index(), screen == ScreenId::Editor);
         if (kitTheme != kitApplied) {
             mvr::edlook::applyToKit(kitTheme);
             kitApplied = kitTheme;

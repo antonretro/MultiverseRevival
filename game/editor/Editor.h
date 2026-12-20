@@ -46,7 +46,7 @@ const PaletteEntry* editorEntryOf(const nlohmann::json& object);
 // The in-app level editor, laid out like the original SFMB MapEditor v8.3 (docs/editor.md) but drawn in the game's own
 // UI style, inside the game: building and play-testing use the same engine.
 //
-// Two layouts (View > Classic layout switches; saved in MyLevels/editor_ui.json with the UI scale and favourites):
+// Original and Revival share the same editing shell and saved workspace.
 //   Modern (default, ours; Adobe / Mario Maker style, game/editor/EditorDock.cpp), drawn at the editor UI scale
 //   (View > UI scale Small / Medium / Large, ScreenLayout::editorUi):
 //     menu bar        File Â· Edit Â· View Â· Stage Â· Play drop-downs with each command's key
@@ -56,7 +56,7 @@ const PaletteEntry* editorEntryOf(const nlohmann::json& object);
 //                     (middle-click or Ctrl+click an icon to pin it), the category's icon grid with tool tips.
 //                     Props: the selected object's settings, else the stage settings. Layers: sub-stages, lock /
 //                     hide, grid, and the object list (click jumps there).
-//   Classic: the original ribbon below.
+//   Original uses the MapEditor ribbon and icons. The old pixel strip is for legacy tests only.
 // Screen (the world view follows Options > View and the editor zoom; the UI is drawn over it at the UI scale,
 // engine/platform/Screen.h):
 //   ribbon tabs     Home Â· General Â· Blocks Â· Items Â· Enemy Â· Gizmos Â· Events Â· Etc (the original ribbon's tabs)
@@ -275,7 +275,10 @@ public:
     // The canvas (the level view between the panels), UI units.
     UiRect canvasRect() const;
 
-    // Modern layout (View > Classic layout off).
+    // Original uses the same tools, dock and document as Revival.
+    bool originalEditor() const { return originalEditor_; }
+    void setOriginalEditor(bool on);
+    // Legacy test harness only. No player-facing entry point enables the pixel strip.
     void setClassicLayout(bool on);
     bool classicLayout() const { return classic_; }
     // The Home / General / View ribbon buttons whose Phosphor icon is missing (no kit::Icon or no codepoint); empty = every
@@ -805,6 +808,7 @@ private:
     LevelThumbnails* thumbs_ = nullptr;
 
     // modern layout
+    bool originalEditor_ = false;
     bool classic_ = false;
     int editorPct_ = ScreenLayout::kEditorPercentDefault;  // the size without the app's hooks (tests)
     int legacyPct_ = 0;  // editor_ui.json's old "Scale" as a percent (0 = none), for the one-time carry-over

@@ -2,6 +2,20 @@
 	"Comment": "The game's own changelog. Newest first, one sentence per change (the game and the README wrap them). The game shows it in Options > What's new and once after an update; tools/make_readme.py (called by tools/make_release.ps1) writes the release README's What's new and Changelog from it.",
 	"Versions": [
 		{
+			"Version": "1.0 Beta 9.2",
+			"Date": "2026-12-20",
+			"Title": "The Power-Up Update",
+			"Changes": [
+				"Drop a Propeller Mushroom onto a supported walker to give it a flying patrol.",
+				"Use Up + Jump in the Propeller Suit to see the full lift and spin animation.",
+				"Hold Down + Run in the Penguin Suit to slide low or glide underwater. Tap Jump to hop.",
+				"Slide through bricks and hit switches at speed in Snowy Slide.",
+				"Kick giant shells through hard bricks in Candy Nights Classic 3-3.",
+				"Finish through end pipes and advance to the next course in a pack.",
+				"Switch between Original and Revival editor layouts without losing unsaved edits."
+			]
+		},
+		{
 			"Version": "1.0 Beta 9.1",
 			"Date": "2026-12-19",
 			"Title": "The Challenge Update",

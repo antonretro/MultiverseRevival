@@ -36,6 +36,9 @@ enum Id { Dark, Light, Classic, HighContrast, RetroOrange, MidnightBlue, Navy, R
 const EditorLook& at(int id);
 const EditorLook& cur();
 int index();
+// Original is an editor-only overlay. The saved UI theme stays in effect elsewhere.
+int baseIndex();
+void showOriginal(bool on);
 void set(int id);
 
 // Drop shadows stay black in every theme (they only darken what is behind).
