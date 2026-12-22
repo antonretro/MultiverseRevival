@@ -43,8 +43,12 @@ public final class FilePickBridge {
                     i.addCategory(Intent.CATEGORY_OPENABLE);
                     i.setType("*/*");  // level files have no MIME type: the game checks the file names itself
                     i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+                    // Android 7-9 leave the internal storage out of the list unless asked (a file copied over USB is there).
+                    i.putExtra("android.content.extra.SHOW_ADVANCED", true);
                     try {
                         a.startActivityForResult(i, REQUEST);
+                        // Seen on Android 7.1: a tap on a .zip opens it like a folder.
+                        if (multiple) toast(a, "Hold a file to pick a .zip or several files");
                         return;
                     } catch (ActivityNotFoundException | SecurityException e) {
                         // try the next one

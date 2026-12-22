@@ -1990,7 +1990,7 @@ void LevelsHub::importFiles(const std::vector<std::string>& files) {
         std::string text = packs == 1 ? "Imported \"" + packName + "\" (" + std::to_string(packLevels) + (packLevels == 1 ? " level)" : " levels)")
                                       : "Imported " + std::to_string(packs) + " stage packs (" + std::to_string(packLevels) + " levels)";
         if (skipped) text += ", " + std::to_string(skipped) + " could not be read";
-        showToast(text + ". Play it from Stage packs.");
+        showToast(text + ". Play it from Stage Pack.");
         return;
     }
     if (!count) { if (!error.empty()) showToast(error); return; }
@@ -2003,7 +2003,7 @@ void LevelsHub::openShare() {
     popMenu_ = UiMenu{};
     if (listRemote() && !listReadOnly() && tab_ == Tab::Online) popMenu_.add("Enter online level code");
     popMenu_.add("Enter level code");
-    popMenu_.add("Import level file");
+    popMenu_.add("Import level or pack");
 #ifndef __ANDROID__  // it reads the old PC game's folder: nothing to pick on a phone
     if (tab_ == Tab::Mine) popMenu_.add("Import from an older version");  // was MY LEVELS screen's Import button (B3d)
 #endif
@@ -2059,7 +2059,7 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         result = Action::ImportOld;  // the caller picks the old game and copies its levels (game/levels/ImportOld.h)
         return true;
     }
-    if (label == "Import level file") {
+    if (label == "Import level or pack") {
         closePopup();
         if (!hasOpenFileDialog()) { showToast("No file picker here: copy the level into the MyLevels folder."); return true; }
         static constexpr char kFilter[] = "Levels and stage packs (*.mmr;*.sfmb_map;*.map;*.zip)\0*.mmr;*.sfmb_map;*.map;*.zip\0All files (*.*)\0*.*\0";
