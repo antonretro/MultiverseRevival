@@ -261,6 +261,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     const char* testUrl = std::getenv("MVR_ONLINE_SERVER");
     onlineService = std::make_shared<mvr::OnlineStageService>(testUrl && *testUrl ? std::string(testUrl) : onlineCfg.onlineServer, onlineCfg.deviceKey, 4000, (fs::path(saveDir) / ".online-pictures").string());
     levelsHub = std::make_unique<mvr::LevelsHub>(saveDir, args.dataDirs, onlineService);
+    mvr::setFileDialogBackgroundHook([this] { enterBackground(); });  // Android's file picker: save as when leaving the game
     onlineStore = std::make_shared<mvr::OnlineLevelStore>((fs::path(saveDir) / ".online.json").string());
     levelsHub->setOnlineStore(onlineStore);
     // neoarc's server (docs/neoarc_server.md): ONLINE's second source, read-only; address from servers.json "NeoarcServer".
@@ -861,6 +862,7 @@ void AppContext::shutdown() {
     pads.shutdown();
     workshop.shutdown();
     editor.reset();
+    mvr::setFileDialogBackgroundHook({});
     levelsHub.reset();  // saves the level info cache
     thumbs.reset();
     thumbViewer.reset();
@@ -1532,6 +1534,10 @@ mvr::LevelViewer::Event AppContext::clearCheckEvent(mvr::LevelViewer::Event ev) 
 }
 // --- Stage Pack / Challenge runs ---
 void AppContext::ensurePacks() {
+    if (levelsHub && levelsHub->packImports() != packImportsSeen) {  // a .zip imported in Levels
+        packImportsSeen = levelsHub->packImports();
+        packsScanned = false;
+    }
     if (packsScanned) return;
     packs = mvr::scanStagePacks(args.dataDirs, saveDir);
     worldPlaces.clear();  // pack places follow the packs now installed
@@ -1855,8 +1861,13 @@ void AppContext::openMap() {
 // A yes / no question over the current screen; `then` gets the answer (the screen it sets is the next one).
 void AppContext::importOldLevels() {
     static const char kFilter[] = "Mario Multiverse (Mario.exe or a level)\0*.exe;*.mmr;*.sfmb_map;*.map\0All files\0*.*\0";
+#ifdef __ANDROID__  // the picker hands over single files, and this needs the old game's whole folder
+    const std::string picked;
+    (void)kFilter;
+#else
     const std::string picked = mvr::openFileDialog("Import from an older version: pick its Mario.exe",
                                                    std::string(kFilter, sizeof kFilter), "");
+#endif
     if (picked.empty()) {
 #ifdef _WIN32
         levelsHub->notify("Import: nothing picked");

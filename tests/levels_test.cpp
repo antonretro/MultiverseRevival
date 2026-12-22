@@ -11,12 +11,16 @@
 #include <memory>
 #include <filesystem>
 #include <fstream>
+#include <miniz.h>
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
 #include "engine/assets/StyleCatalog.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/LevelThumbnails.h"
+#include "engine/platform/FileDialog.h"
 #include "game/levels/OnlineStageService.h"
+#include "game/levels/PackImport.h"
+#include "game/levels/PlayModes.h"
 #include "game/levels/StageService.h"
 #include "game/states/LevelsHub.h"
 
@@ -140,6 +144,55 @@ int main(int argc, char** argv) {
                   converted.raw.at("SubStage")[1].at("GameTheme") == "SMB", "Only matching areas change");
             CHECK(loadLevel(before).gameTheme == "SMA4Atlantis", "Substitution leaves imported file untouched");
         }
+    }
+    // #78: stage packs as .zip, and the file picker's own check of the file names (Android's picker shows every file).
+    {
+        const auto bytes = [](const fs::path& p) { return readAll(p); };
+        const std::string a = bytes(mock / "Goomba Gardens.sfmb_map"), b = bytes(mock / "Koopa Keep.sfmb_map");
+        const auto zip = [&](const char* file, const std::vector<std::pair<std::string, std::string>>& entries) {
+            const std::string path = (root / file).string();
+            mz_zip_archive z{};
+            bool ok = mz_zip_writer_init_file(&z, path.c_str(), 0) != MZ_FALSE;
+            for (const auto& [n, d] : entries) ok = ok && mz_zip_writer_add_mem(&z, n.c_str(), d.data(), d.size(), MZ_BEST_SPEED);
+            ok = ok && mz_zip_writer_finalize_archive(&z);
+            mz_zip_writer_end(&z);
+            CHECK(ok, "Test zip written");
+            return path;
+        };
+        const fs::path dir = root / "ZipLevels";
+        const std::string pack = R"({"Name":"Sky Tour","Creator":"Ann","InitialStage":"1-1","Stages":["1-1","1-2"]})";
+        const std::string good = zip("tour.zip", {{"Tour/StagePack.json", pack}, {"Tour/1-2.map", b}, {"Tour/1-1.sfmb_map", a},
+                                                  {"Tour/readme.txt", "hi"}, {"__MACOSX/Tour/1-1.sfmb_map", "x"}, {"Tour/bad.map", "not a level"}});
+        auto r = packimport::importZip(good, dir.string());
+        CHECK(r.ok() && r.packs == std::vector<std::string>{"Sky Tour"} && r.packLevels == 2 && r.skipped == 1, "Zip: a pack with its two good levels");
+        const auto info = loadStagePack((dir / "Sky Tour").string(), "", LevelSource::Mine);
+        CHECK(info.hasPackFile && info.creator == "Ann" && info.stages.size() == 2 && info.order.size() == 2, "Zip: name, creator and order kept");
+        CHECK(!fs::exists(dir / "Sky Tour" / "readme.txt") && !fs::exists(dir / "Sky Tour" / "bad.map") && !fs::exists(dir / ".pack_import"),
+              "Zip: only levels and the pack file, nothing left behind");
+        const auto scanned = scanStagePacks({}, dir.string());
+        CHECK(scanned.size() == 1 && scanned[0].name == "Sky Tour", "Zip: the pack is in the Stage Packs list");
+        r = packimport::importZip(good, dir.string());
+        CHECK(r.ok() && fs::exists(dir / "Sky Tour (2)") && readAll(dir / "Sky Tour" / "1-1.sfmb_map") == a, "Zip: again makes a second pack, the first stays");
+        r = packimport::importZip(zip("evil.zip", {{"../../evil/1-1.map", a}, {"../../evil/1-2.map", b}, {"C:\\x\\1-3.map", a}}), (root / "Evil" / "In").string());
+        size_t outside = 0;
+        for (const auto& e : fs::directory_iterator(root / "Evil")) outside += e.path().filename() != "In";
+        CHECK(r.ok() && outside == 0 && !fs::exists(root / "evil"), "Zip: a path with .. stays inside MyLevels");
+        r = packimport::importZip(zip("one.zip", {{"Solo.map", a}}), dir.string());
+        CHECK(r.ok() && r.packs.empty() && r.levels.size() == 1 && fs::exists(dir / "Solo.mmr"), "Zip: one level alone is a level, not a pack");
+        r = packimport::importZip(zip("odd.zip", {{"Odd/StagePack.json", R"({"Name":7})"}, {"Odd/1-1.map", a}}), dir.string());
+        CHECK(r.ok() && fs::exists(dir / "Odd" / "1-1.map"), "Zip: a broken pack file still gives a pack");
+        CHECK(!packimport::importZip(zip("none.zip", {{"a.txt", "x"}}), dir.string()).ok(), "Zip: no levels is an error");
+        std::ofstream(root / "fake.zip") << "nope";
+        CHECK(!packimport::importZip((root / "fake.zip").string(), dir.string()).ok(), "Zip: not a zip is an error");
+        LevelsHub hub(dir.string(), {}, std::make_unique<MockStageService>(mock.string()));
+        hub.openMine("");
+        hub.importFiles({good});
+        CHECK(hub.packImports() == 1 && !hub.popupOpen(), "Hub: a zip imports as a pack");
+        hub.importFiles({(root / "x.txt").string()});
+        CHECK(hub.packImports() == 1 && !hub.popupOpen(), "Hub: another kind of file is refused");
+        const std::string filter("Levels\0*.mmr;*.map\0All\0*.*\0", 27);
+        CHECK(matchesFileFilter("/a/b/X.MAP", filter) && matchesFileFilter("x.mmr", filter) && !matchesFileFilter("x.png", filter), "Picker filter: first pair, any case");
+        CHECK(matchesFileFilter("x.png", "Anything"), "Picker filter: no patterns lets everything through");
     }
     // N-35: sub-areas' own styles (5-3 [300]: SMB1E main, SMBLL areas) are read once each, the main one left out, and cached.
     {

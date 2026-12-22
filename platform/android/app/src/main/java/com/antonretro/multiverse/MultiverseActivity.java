@@ -82,6 +82,13 @@ public class MultiverseActivity extends SDLActivity {
         }
     }
 
+    // The file picker of the Import buttons (FilePickBridge.java).
+    @Override
+    protected void onActivityResult(int request, int code, Intent data) {
+        if (request == FilePickBridge.REQUEST) FilePickBridge.onResult(this, code, data);
+        else super.onActivityResult(request, code, data);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);

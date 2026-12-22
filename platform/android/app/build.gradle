@@ -16,6 +16,8 @@ android {
     compileSdk 35
     defaultConfig {
         applicationId 'com.antonretro.multiverse'
+        // -PmvrIdSuffix=.ci: a test build that installs beside the real game (its own saves) instead of over it.
+        if (project.findProperty('mvrIdSuffix')) applicationIdSuffix project.findProperty('mvrIdSuffix')
         minSdk 21
         targetSdk 35
         versionCode Integer.parseInt(project.findProperty('mvrVersionCode') ?: '1')

@@ -376,6 +376,7 @@ struct AppContext {
     Run run = Run::None;
     std::vector<StagePackInfo> packs;
     bool packsScanned = false;
+    int packImportsSeen = 0;
     // N-29 (review): file -> its pack place label ("" = in no pack), so a retry does not reread the earlier stages. Cleared
     // with each pack rescan (ensurePacks).
     std::unordered_map<std::string, std::string> worldPlaces;

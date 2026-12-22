@@ -92,6 +92,8 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
       - name: Build
         run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check && ccache -s
+      - name: Level tests (lists, import, stage pack zips; made-up levels only)
+        run: cmake --build build -j 4 --target mvr_levels_tests && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 300 build/mvr_levels_tests
       - name: Archive
         run: tar -C build -czf MultiverseRevival-linux-x86_64.tar.gz MultiverseRevival mvr_vfs_check
       - name: No-Nintendo audit
@@ -244,7 +246,7 @@ jobs:
         run: |
           count=$(git rev-list --count HEAD); hash=$(git rev-parse --short HEAD)
           cd platform/android
-          gradle --no-daemon -q assembleRelease "-PmvrStage=$GITHUB_WORKSPACE/stage" "-PmvrVersionCode=$count" \
+          gradle --no-daemon -q assembleRelease "-PmvrStage=$GITHUB_WORKSPACE/stage" "-PmvrVersionCode=$count" -PmvrIdSuffix=.ci \
             "-PmvrVersionName=0.1.$count ($hash)"
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/MultiverseRevival-nodata.apk"
       - name: No-Nintendo audit

@@ -651,9 +651,9 @@ void Editor::newLevel() {
 // Import: pick any .map / .sfmb_map with the OS dialog, copy it into MyLevels (so its styles and Resources still
 // resolve) and open it. Unsaved work is silently auto-saved first, like the timed auto-save does.
 void Editor::importLevel() {
-    const std::string src = openFileDialog("Import a Multiverse level",
-                                           "Multiverse levels (*.mmr;*.sfmb_map;*.map)\0*.mmr;*.sfmb_map;*.map\0All files (*.*)\0*.*\0",
-                                           fs::path(saveDir_).string());
+    if (!hasOpenFileDialog()) { toast("No file picker here: copy the level into the MyLevels folder."); return; }
+    static constexpr char kFilter[] = "Multiverse levels (*.mmr;*.sfmb_map;*.map)\0*.mmr;*.sfmb_map;*.map\0All files (*.*)\0*.*\0";
+    const std::string src = openFileDialog("Import a Multiverse level", std::string(kFilter, sizeof kFilter), fs::path(saveDir_).string());
     if (src.empty()) return;
     if (!LevelViewer::canOpen(src)) { toast(LevelViewer::openErrorText(src)); return; }  // the open level stays (b6-polish3)
     try {

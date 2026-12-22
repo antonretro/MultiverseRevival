@@ -25,6 +25,7 @@
 #include "engine/render/TextureCache.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/NeoarcImport.h"
+#include "game/levels/PackImport.h"
 #include "game/levels/ThemeThreads.h"
 #include "game/levels/VerifiedLevels.h"
 #include "game/ui/TitleLogos.h"
@@ -1961,14 +1962,36 @@ void LevelsHub::showImported(const std::string& path, bool actions) {
 
 void LevelsHub::importFiles(const std::vector<std::string>& files) {
     if (files.empty() || popupOpen() || job_ || !packWait_.packId.empty()) return;
-    std::string last, error;
+    std::string last, error, packName;
     size_t count = 0;
+    int packs = 0, packLevels = 0, skipped = 0;
     for (const auto& file : files) {
-        if (!levelfile::isLevelPath(file)) continue;
+        if (packimport::isZipPath(file)) {  // a stage pack (#78)
+            const auto z = packimport::importZip(file, myDir_);
+            if (!z.ok()) { error = z.error; continue; }
+            packs += static_cast<int>(z.packs.size());
+            packLevels += z.packLevels;
+            skipped += z.skipped;
+            if (!z.packs.empty()) packName = z.packs.back();
+            count += z.levels.size();
+            if (!z.levels.empty()) last = z.levels.back();
+            continue;
+        }
+        if (!levelfile::isLevelPath(file)) { error = "Pick a level (.mmr, .sfmb_map, .map) or a stage pack (.zip)."; continue; }
         const auto r = importLevelFile(file, myDir_);
         if (!r.ok) { error = r.error; continue; }
         ++count;
         last = r.path;
+    }
+    if (packs) {
+        ++packImports_;  // the Stage Packs list reads MyLevels again
+        if (count) showImported(last, false);
+        else { setTab(Tab::Mine); rescanMine(); applyFilter(); }
+        std::string text = packs == 1 ? "Imported \"" + packName + "\" (" + std::to_string(packLevels) + (packLevels == 1 ? " level)" : " levels)")
+                                      : "Imported " + std::to_string(packs) + " stage packs (" + std::to_string(packLevels) + " levels)";
+        if (skipped) text += ", " + std::to_string(skipped) + " could not be read";
+        showToast(text + ". Play it from Stage packs.");
+        return;
     }
     if (!count) { if (!error.empty()) showToast(error); return; }
     showImported(last, files.size() == 1);
@@ -1981,7 +2004,9 @@ void LevelsHub::openShare() {
     if (listRemote() && !listReadOnly() && tab_ == Tab::Online) popMenu_.add("Enter online level code");
     popMenu_.add("Enter level code");
     popMenu_.add("Import level file");
+#ifndef __ANDROID__  // it reads the old PC game's folder: nothing to pick on a phone
     if (tab_ == Tab::Mine) popMenu_.add("Import from an older version");  // was MY LEVELS screen's Import button (B3d)
+#endif
     popMenu_.add("Back");
     popup_ = Popup::Actions;
     sound_ = MenuSound::Confirm;
@@ -2036,10 +2061,9 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
     }
     if (label == "Import level file") {
         closePopup();
-        const std::string src = openFileDialog("Import a Multiverse level",
-                                               "Multiverse levels (*.mmr;*.sfmb_map;*.map)\0*.mmr;*.sfmb_map;*.map\0All files (*.*)\0*.*\0", myDir_);
-        if (src.empty()) return true;
-        importFiles({src});
+        if (!hasOpenFileDialog()) { showToast("No file picker here: copy the level into the MyLevels folder."); return true; }
+        static constexpr char kFilter[] = "Levels and stage packs (*.mmr;*.sfmb_map;*.map;*.zip)\0*.mmr;*.sfmb_map;*.map;*.zip\0All files (*.*)\0*.*\0";
+        importFiles(openFilesDialog("Import levels or a stage pack", std::string(kFilter, sizeof kFilter), myDir_));
         return true;
     }
     if (label == "Save & Play" || label == "Save & Edit" || label == "Save to My Levels") {

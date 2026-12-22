@@ -54,7 +54,8 @@ public:
     void rescanMine();  // re-reads MyLevels (public: Open in Editor adds a copy there)
     // MY LEVELS with `path`'s row focused ("" = the New level card): the title's Create tile and the editor's way back.
     void openMine(const std::string& path);
-    void importFiles(const std::vector<std::string>& files);
+    void importFiles(const std::vector<std::string>& files);  // levels, and stage packs as .zip
+    int packImports() const { return packImports_; }  // goes up with each imported stage pack (the app re-reads its pack list)
     enum class Tab { Mine, Game, Online };
     static constexpr int kTabCount = 3;
     enum class Action { None, Back, Play, Edit, NewLevel, ClearCheck, ImportOld };
@@ -414,6 +415,7 @@ private:
     std::set<std::string> skippedCostumes_;
     std::string substituteSource_;
     void showImported(const std::string& path, bool actions);
+    int packImports_ = 0;
     PackOffer offer_;  // the open missing-style question's pack (packId "" = the old question)
     struct PackWait {  // a "Download ... and play" in flight: what to play when it is done
         std::string packId, title, playLabel, actionPath;

@@ -1,5 +1,8 @@
 #include "engine/platform/FileDialog.h"
 
+#include <algorithm>
+#include <utility>
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -59,6 +62,8 @@ std::string openFileDialog(const std::string& title, const std::string& filter, 
     return narrow(file);
 }
 
+bool hasOpenFileDialog() { return true; }
+
 std::string saveFileDialog(const std::string& title, const std::string& filter, const std::string& defaultName,
                            const std::string& initialDir, const std::string& ext) {
     std::string name = defaultName;
@@ -98,6 +103,108 @@ std::string saveFileDialog(const std::string& title, const std::string& filter, 
 
 }  // namespace mvr
 
+#elif defined(__ANDROID__)  // the system picker (FilePickBridge.java, #78)
+
+#include <SDL.h>
+#include <jni.h>
+
+namespace mvr {
+namespace {
+
+std::function<void()> gBackgroundHook;
+
+// com.antonretro.multiverse.FilePickBridge, through the activity's class loader (as engine/net/HttpAndroid.cpp).
+jclass bridgeClass(JNIEnv* env, jobject activity) {
+    jclass actCls = env->GetObjectClass(activity);
+    jmethodID getLoader = env->GetMethodID(actCls, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject loader = getLoader ? env->CallObjectMethod(activity, getLoader) : nullptr;
+    jclass loaderCls = env->FindClass("java/lang/ClassLoader");
+    jmethodID loadClass = env->GetMethodID(loaderCls, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+    jstring name = env->NewStringUTF("com.antonretro.multiverse.FilePickBridge");
+    jclass cls = loader && loadClass ? static_cast<jclass>(env->CallObjectMethod(loader, loadClass, name)) : nullptr;
+    if (env->ExceptionCheck()) { env->ExceptionClear(); cls = nullptr; }
+    env->DeleteLocalRef(name);
+    env->DeleteLocalRef(loaderCls);
+    if (loader) env->DeleteLocalRef(loader);
+    env->DeleteLocalRef(actCls);
+    return cls;
+}
+
+// Shows the picker and waits for it. The game thread keeps pumping, so SDL pauses (and gives its window back) as for any
+// other app in front: SDL_PumpEvents itself sleeps until the player returns.
+std::vector<std::string> pick(bool multiple) {
+    std::vector<std::string> out;
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
+    if (!activity) return out;
+    jclass bridge = bridgeClass(env, activity);
+    jmethodID open = bridge ? env->GetStaticMethodID(bridge, "open", "(Landroid/app/Activity;Z)Z") : nullptr;
+    jmethodID poll = open ? env->GetStaticMethodID(bridge, "poll", "()[Ljava/lang/String;") : nullptr;
+    jmethodID cancel = poll ? env->GetStaticMethodID(bridge, "cancel", "()V") : nullptr;
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (cancel && env->CallStaticBooleanMethod(bridge, open, activity, static_cast<jboolean>(multiple))) {
+        for (;;) {
+            SDL_PumpEvents();
+            // SDL waits to pause until its background events have been read; nothing else reads them during this loop.
+            SDL_Event e;
+            while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_APP_WILLENTERBACKGROUND, SDL_APP_DIDENTERBACKGROUND) > 0)
+                if (e.type == SDL_APP_WILLENTERBACKGROUND && gBackgroundHook) gBackgroundHook();
+            if (SDL_HasEvent(SDL_QUIT) || SDL_HasEvent(SDL_APP_TERMINATING)) {
+                env->CallStaticVoidMethod(bridge, cancel);
+                break;
+            }
+            if (jobjectArray res = static_cast<jobjectArray>(env->CallStaticObjectMethod(bridge, poll))) {
+                const jsize n = env->GetArrayLength(res);
+                for (jsize i = 0; i < n; ++i) {
+                    jstring s = static_cast<jstring>(env->GetObjectArrayElement(res, i));
+                    if (const char* c = s ? env->GetStringUTFChars(s, nullptr) : nullptr) {
+                        out.emplace_back(c);
+                        env->ReleaseStringUTFChars(s, c);
+                    }
+                    if (s) env->DeleteLocalRef(s);
+                }
+                env->DeleteLocalRef(res);
+                break;
+            }
+            SDL_Delay(16);
+        }
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (bridge) env->DeleteLocalRef(bridge);
+    env->DeleteLocalRef(activity);
+    // Taps and keys from before the picker opened must not press the menu under it.
+    // (Releases stay, so nothing is left held down.)
+    for (const Uint32 type : {SDL_KEYDOWN, SDL_MOUSEBUTTONDOWN, SDL_FINGERDOWN, SDL_CONTROLLERBUTTONDOWN, SDL_JOYBUTTONDOWN})
+        SDL_FlushEvent(type);
+    return out;
+}
+
+}  // namespace
+
+std::vector<std::string> openFilesDialog(const std::string&, const std::string& filter, const std::string&) {
+    std::vector<std::string> out;
+    const std::vector<std::string> picked = pick(true);
+    for (const std::string& p : picked)
+        if (matchesFileFilter(p, filter)) out.push_back(p);
+    // Android's picker cannot grey out other kinds of files.
+    if (out.size() < picked.size())
+        SDL_AndroidShowToast(out.empty() ? "That kind of file can't be imported here." : "Some files were skipped: wrong kind.", 1, -1, 0, 0);
+    return out;
+}
+std::string openFileDialog(const std::string&, const std::string& filter, const std::string&) {
+    const std::vector<std::string> picked = pick(false);
+    if (picked.empty()) return {};
+    if (matchesFileFilter(picked.front(), filter)) return picked.front();
+    SDL_AndroidShowToast("That kind of file can't be imported here.", 1, -1, 0, 0);
+    return {};
+}
+std::string saveFileDialog(const std::string&, const std::string&, const std::string&, const std::string&, const std::string&) {
+    return std::string();
+}
+bool hasOpenFileDialog() { return true; }
+void setFileDialogBackgroundHook(std::function<void()> hook) { gBackgroundHook = std::move(hook); }
+}  // namespace mvr
+
 #else  // no native dialog: the editor's own file list still works
 
 namespace mvr {
@@ -105,11 +212,39 @@ std::string openFileDialog(const std::string&, const std::string&, const std::st
 std::string saveFileDialog(const std::string&, const std::string&, const std::string&, const std::string&, const std::string&) {
     return std::string();
 }
+bool hasOpenFileDialog() { return false; }
 }  // namespace mvr
 
 #endif
 
 namespace mvr {
+#ifndef __ANDROID__
+std::vector<std::string> openFilesDialog(const std::string& title, const std::string& filter, const std::string& initialDir) {
+    const std::string one = openFileDialog(title, filter, initialDir);
+    return one.empty() ? std::vector<std::string>{} : std::vector<std::string>{one};
+}
+void setFileDialogBackgroundHook(std::function<void()>) {}
+#endif
+
+bool matchesFileFilter(const std::string& name, const std::string& filter) {
+    auto lower = [](std::string s) {
+        for (char& c : s) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        return s;
+    };
+    const size_t a = filter.find('\0');
+    if (a == std::string::npos) return true;  // no patterns given
+    const std::string pats = lower(filter.substr(a + 1, filter.find('\0', a + 1) - a - 1)), n = lower(name);
+    for (size_t i = 0; i < pats.size();) {
+        const size_t end = std::min(pats.find(';', i), pats.size());
+        std::string p = pats.substr(i, end - i);
+        if (p == "*.*" || p == "*") return true;
+        if (!p.empty() && p[0] == '*') p.erase(0, 1);
+        if (!p.empty() && n.size() >= p.size() && n.compare(n.size() - p.size(), p.size(), p) == 0) return true;
+        i = end + 1;
+    }
+    return pats.empty();
+}
+
 std::string withFileExt(const std::string& path, const std::string& ext) {
     if (ext.empty() || path.size() < ext.size()) return path + ext;
     for (size_t i = 0; i < ext.size(); ++i) {

@@ -29,6 +29,7 @@
 #include "game/profile/Stats.h"
 #include "game/editor/Editor.h"
 #include "game/levels/LevelThumbnails.h"
+#include "game/levels/PackImport.h"
 #include "game/levels/PlayModes.h"
 #include "game/levels/StageService.h"
 #include "game/states/LevelViewer.h"
@@ -418,7 +419,7 @@ bool AppContext::pollEvents() {
         if (e.type == SDL_DROPFILE || e.type == SDL_DROPTEXT) {
             const std::string file = e.drop.file ? e.drop.file : "";
             SDL_free(e.drop.file);
-            if (e.type == SDL_DROPFILE && levelfile::isLevelPath(file)) droppedLevels.push_back(file);
+            if (e.type == SDL_DROPFILE && (levelfile::isLevelPath(file) || mvr::packimport::isZipPath(file))) droppedLevels.push_back(file);
             continue;
         }
         if (e.type == SDL_DROPCOMPLETE) {

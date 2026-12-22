@@ -37,8 +37,13 @@ bool MyLevels::pad(const PadEvent& p) {
 // and downloads are copied into MyLevels (game/levels/ImportOld.h). The old folder is only read.
 void MyLevels::importOld() {
     static const char kFilter[] = "Mario Multiverse (Mario.exe or a level)\0*.exe;*.mmr;*.sfmb_map;*.map\0All files\0*.*\0";
+#ifdef __ANDROID__  // the picker hands over single files, and this needs the old game's whole folder
+    const std::string picked;
+    (void)kFilter;
+#else
     const std::string picked = mvr::openFileDialog("Import from an older version: pick its Mario.exe",
                                                    std::string(kFilter, sizeof kFilter), "");
+#endif
     if (picked.empty()) {
 #ifdef _WIN32
         a.myLevels.setStatus("Import: nothing picked");
