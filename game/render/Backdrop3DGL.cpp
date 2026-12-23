@@ -194,8 +194,8 @@ layout(std140) uniform Draw {             // per mesh instance
     mat4 uM;                              // rotation * scale (3x3 in the corner)
     mat4 uNM;                             // normal matrix
     vec4 uT;                              // translation xyz
-    vec4 uScroll;                         // uv scroll xy, emission intensity z
-    ivec4 uFlags;                         // x has normal map, y has emission map, z cloud, w cut-out
+    vec4 uScroll;                         // uv scroll xy, emission intensity z, alpha-test level w
+    ivec4 uFlags;                         // x has normal map, y has emission map, z 1 cloud / 2, 3 light (lightKind + 1), w cut-out
 };
 )";
 
@@ -239,7 +239,17 @@ void main() {
         oCol = vec4(tex.rgb * vCol.rgb, 1.0);
         return;
     }
-    if (uFlags.w == 1 && a < 0.02) discard;
+    float dist = length(vW - uCam.xyz);
+    float f = pow(clamp((dist - uFog.x) / max(uFog.y - uFog.x, 1.0), 0.0, 1.0), uFog.z) * uFog.w;
+    if (uFlags.z >= 2) {                            // light (lightKind): black adds nothing; the haze thins it out instead of tinting it
+        vec3 s = uFlags.z == 2 ? tex.rgb : tex.rgb * texture(uEmi, vUv).rgb;
+        oCol = vec4(pow(aces(s * uScroll.z * uMisc.y), vec3(1.0 / 2.2)) * (1.0 - f), 0.0);
+        return;
+    }
+    if (uFlags.w == 1) {                            // cut-out: the edge sits at the material's own alpha-test level, one pixel wide
+        if (uScroll.w > 0.0) a = clamp((a - uScroll.w) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0);
+        if (a < 0.02) discard;
+    }
     vec3 N = normalize(vN);
     vec3 V = normalize(uCam.xyz - vW);
     if (!gl_FrontFacing) N = -N;
@@ -250,7 +260,6 @@ void main() {
         N = normalize(mat3(T, B, N) * vec3(tn.xy, max(tn.z, 0.2)));
     }
     vec3 col;
-    float dist = length(vW - uCam.xyz);
     if (uFlags.z == 1) {
         col = pow(vCol.rgb, vec3(2.2)) * tex.rgb;      // CloudLight look baked by the converter (white tops, blue-grey undersides)
         col = pow(col, vec3(1.0 / 2.2));
@@ -262,14 +271,13 @@ void main() {
         vec3 c = tex.rgb * irr * ex * uGB.rgb;
         float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), uMisc.x) * uRim.w;
         c += uRim.rgb * rim * ex * 0.5 * tex.rgb;
-        if (uFlags.y == 1) c += tex.rgb * dot(texture(uEmi, vUv).rgb, vec3(0.333)) * uScroll.z * 3.0;   // the emission map brightens its own albedo (as a mask)
+        if (uFlags.y == 1) c += tex.rgb * texture(uEmi, vUv).rgb * uScroll.z * 3.0;   // the emission map brightens its own albedo, in the map's own colours
         c = mix(uAO.rgb * 0.25, c, clamp(length(c) * 4.0, 0.0, 1.0));   // shadow colour in the darkest parts
         col = pow(aces(c), vec3(1.0 / 2.2));
     }
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(luma), col, uGA.x);                     // saturation
     col = (col - 0.5) * uGA.y + 0.5 + uGA.z;               // contrast around mid grey, black lift
-    float f = pow(clamp((dist - uFog.x) / max(uFog.y - uFog.x, 1.0), 0.0, 1.0), uFog.z) * uFog.w;
     col = mix(col, mix(uFogCol.rgb, uGC.rgb, uGC.w), f);
     oCol = vec4(col, a);
 }
@@ -531,27 +539,25 @@ struct SavedState {
 };
 
 // Per-world colour grade (step 1 of the colour pass): the palette gives the lights / fog / sky, this table is the by-eye match to
-// Wonder's tone map + post grade (GUESS values, tuned against reference frames at our framing). Neutral = {0.2, 1, 1, 0, 0.65, ...}.
+// Wonder's tone map + post grade (GUESS values, tuned against reference frames at our framing). The scene file's own fog distances and
+// colours are used as stored; only worlds that were matched to a real frame have a tint here.
 struct Grade {
-    float bloom = 1.f, dofMax = 0.75f, dofStart = 170.f, dofRange = 200.f;  // post pass: bloom strength (x the palette's), far-layer blur
-    float exposure = 0.2f, sat = 1.f, contrast = 1.f, lift = 0.f, fogScale = 0.65f, skySat = 1.f, skyGain = 1.f, fogMix = 0.f;
+    float bloom = 1.f, dofMax = 0.f, dofStart = 170.f, dofRange = 200.f;  // post pass: bloom strength (x the palette's), far-layer blur (off: in real footage the far layers are sharp)
+    float exposure = 0.2f, sat = 1.f, contrast = 1.f, lift = 0.f, fogScale = 1.f, skySat = 1.f, skyGain = 1.f, fogMix = 0.f;
     float tint[3] = {1, 1, 1}, fogTint[3] = {1, 1, 1};
 };
 
 Grade gradeFor(const std::string& theme) {
     Grade g;
-    // all worlds: a touch brighter / more saturated than the raw palette light (Wonder's post grade), softer haze; then per world
-    g.exposure = 0.22f; g.sat = 1.08f; g.lift = 0.02f; g.fogScale = 0.7f;
+    g.exposure = 0.22f;  // all worlds: palette light -> our tone map
     if (theme == "Mushroom") {  // reference: Course046 thumbnail. Pale pink cream: pinker + paler fog, lower contrast, lighter sky
-        g.exposure = 0.24f; g.sat = 0.85f; g.contrast = 0.92f; g.lift = 0.05f; g.fogScale = 0.6f; g.skyGain = 1.04f; g.fogMix = 0.7f;
+        g.exposure = 0.24f; g.sat = 0.85f; g.contrast = 0.92f; g.lift = 0.05f; g.skyGain = 1.04f; g.fogMix = 0.7f;
         g.tint[0] = 1.f; g.tint[1] = 0.93f; g.tint[2] = 1.02f; g.fogTint[0] = 0.95f; g.fogTint[1] = 0.82f; g.fogTint[2] = 0.86f;
     } else if (theme == "Autumn") {  // reference: the Pipe-Rock Plateau footage (E:\01 Footage Library): pink-lavender rocks in haze, deep blue sky
-        g.exposure = 0.25f; g.sat = 1.05f; g.contrast = 0.95f; g.lift = 0.03f; g.fogScale = 0.72f; g.skySat = 1.35f; g.fogMix = 0.5f;
+        g.exposure = 0.25f; g.sat = 1.05f; g.contrast = 0.95f; g.lift = 0.03f; g.fogMix = 0.5f;
         g.tint[0] = 1.1f; g.tint[1] = 0.9f; g.tint[2] = 1.04f; g.fogTint[0] = 0.93f; g.fogTint[1] = 0.82f; g.fogTint[2] = 0.95f;
-    } else if (theme == "Forest") {  // palette alone gives lime green: calmer greens (by eye, no reference frame)
-        g.sat = 0.8f; g.tint[1] = 0.95f; g.fogMix = 0.25f; g.fogTint[0] = 0.9f; g.fogTint[1] = 0.97f; g.fogTint[2] = 0.85f;
     } else if (theme == "Overworld") {  // reference: Course001 thumbnail. Brighter sea / sky, softer white-blue haze
-        g.exposure = 0.24f; g.sat = 1.12f; g.fogScale = 0.75f; g.skySat = 0.9f; g.skyGain = 1.1f; g.fogMix = 0.45f;
+        g.exposure = 0.24f; g.sat = 1.12f; g.skySat = 0.9f; g.skyGain = 1.1f; g.fogMix = 0.45f;
         g.tint[0] = 0.96f; g.tint[1] = 1.04f; g.tint[2] = 1.f; g.fogTint[0] = 0.88f; g.fogTint[1] = 0.97f; g.fogTint[2] = 1.f;
     }
     // dev tuning: MVR_B3_GRADE="exp=0.2,sat=1,con=1,lift=0,fogs=0.65,ssat=1,sgain=1,fm=0,tr=1,tg=1,tb=1,fr=1,fg=1,fb=1"
@@ -606,11 +612,40 @@ Mat4 translation(double x, double y, double z) {
     return r;
 }
 
+// A piece that is light, not a surface: the scene file has no flag for it, but its pictures say so. Drawn as a surface its black
+// parts are solid (Forest / Underwater beams as grey slabs, SkyLand's stars as squares).
+//   1: the picture is a pure black-to-white mask without relief or glow map (beams, light through water)
+//   2: a flat card of one plain colour whose glow map fades to black at its border (stars, aurora)
+int lightKind(const Scene3D& s, const B3Mesh& m) {
+    auto pic = [&](int i) { return i >= 0 && i < static_cast<int>(s.raw.size()) && !s.raw[static_cast<size_t>(i)].rgba.empty() ? &s.raw[static_cast<size_t>(i)] : nullptr; };
+    const B3RawTex* t = pic(m.tex);
+    if (!t || (m.flags & 5) || m.texN >= 0) return 0;  // cut-outs, clouds and pieces with relief are surfaces
+    int lo[3] = {255, 255, 255}, hi[3] = {0, 0, 0}, chroma = 0;
+    for (size_t p = 0; p + 3 < t->rgba.size(); p += 4) {
+        const int c[3] = {t->rgba[p], t->rgba[p + 1], t->rgba[p + 2]};
+        for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], c[k]); hi[k] = std::max(hi[k], c[k]); }
+        chroma = std::max(chroma, std::max({c[0], c[1], c[2]}) - std::min({c[0], c[1], c[2]}));
+    }
+    if (m.texE < 0) return chroma <= 2 && lo[0] <= 8 && hi[0] >= 240 ? 1 : 0;
+    const B3RawTex* e = pic(m.texE);
+    if (!e || hi[0] - lo[0] > 2 || hi[1] - lo[1] > 2 || hi[2] - lo[2] > 2) return 0;
+    long sum = 0, n = 0;
+    for (int y = 0; y < e->h; ++y)
+        for (int x = 0; x < e->w; ++x) {
+            if (x && y && x != e->w - 1 && y != e->h - 1) continue;
+            const uint8_t* q = &e->rgba[(static_cast<size_t>(y) * static_cast<size_t>(e->w) + static_cast<size_t>(x)) * 4];
+            sum += q[0] + q[1] + q[2];
+            n += 3;
+        }
+    return n && sum / n <= 16 ? 2 : 0;
+}
+
 }  // namespace
 
 struct B3GlMesh {
     GLuint vao = 0, vbo = 0, ibo = 0;
     GLsizei count = 0;
+    int light = 0;  // lightKind
 };
 
 struct B3Gl {
@@ -742,6 +777,7 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
         gl.glEnableVertexAttribArray(3); gl.glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, S, reinterpret_cast<void*>(40));
         gl.glEnableVertexAttribArray(4); gl.glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, S, reinterpret_cast<void*>(48));
         gm.count = static_cast<GLsizei>(m.tris.size());
+        if (scene.params[40] < 0.5f) gm.light = lightKind(scene, m);  // N64 worlds: their own see-through flags
         g->meshes.push_back(gm);
     }
     GLint ms = 4;
@@ -950,7 +986,10 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     std::memcpy(fu.vp, vp.m, sizeof fu.vp);
     fu.cam[0] = static_cast<float>(cam.x); fu.cam[1] = static_cast<float>(cam.y); fu.cam[2] = static_cast<float>(D);
     for (int c = 0; c < 3; ++c) { fu.hemiSky[c] = E[c]; fu.hemiGnd[c] = E[3 + c]; fu.rim[c] = E[40 + c]; fu.ao[c] = E[45 + c]; fu.fogCol[c] = P[12 + c];
-                                  fu.skyTop[c] = P[6 + c]; fu.skyLow[c] = P[9 + c]; fu.skyMid[c] = P[24 + c]; }
+                                  // the file holds the sky's top colour already mixed half and half with the horizon: undo that, so
+                                  // the gradient runs between the palette's own two colours (deep at the top, pale at the horizon)
+                                  fu.skyLow[c] = P[9 + c]; fu.skyTop[c] = std::clamp(2.f * P[6 + c] - P[9 + c], 0.f, 1.f);
+                                  fu.skyMid[c] = 0.5f * (fu.skyTop[c] + fu.skyLow[c]); }
     fu.hemiSky[3] = E[6];
     for (int k = 0; k < 4; ++k) {
         for (int c = 0; c < 3; ++c) { fu.ldir[k][c] = E[8 + 8 * k + c]; fu.lcol[k][c] = E[11 + 8 * k + c]; }
@@ -958,7 +997,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     }
     fu.rim[3] = E[43];
     fu.misc[0] = E[44]; fu.misc[1] = G.exposure; fu.misc[2] = n64 ? 1.f : 0.f;
-    static const float fogEnv = std::getenv("MVR_B3_FOG_SCALE") ? static_cast<float>(std::atof(std::getenv("MVR_B3_FOG_SCALE"))) : -1.f;  // dev tuning (MVR_B3_FOG_SCALE); the real fog start/end look too clear at our fixed 110-unit camera (guess, per-world in the grade table)
+    static const float fogEnv = std::getenv("MVR_B3_FOG_SCALE") ? static_cast<float>(std::atof(std::getenv("MVR_B3_FOG_SCALE"))) : -1.f;  // dev tuning (MVR_B3_FOG_SCALE)
     const float fogScale = fogEnv > 0 ? fogEnv : G.fogScale;
     fu.fog[0] = P[15] * fogScale; fu.fog[1] = P[16] * fogScale; fu.fog[2] = P[27] > 0.01f ? P[27] : 1.f; fu.fog[3] = P[17];
     gl.glBindBuffer(GL_UNIFORM_BUFFER, g->uboFrame);
@@ -982,7 +1021,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         gl.glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(unit));
         g1.BindTexture(GL_TEXTURE_2D, index >= 0 && index < static_cast<int>(g->tex.size()) ? g->tex[static_cast<size_t>(index)] : 0);
     };
-    for (int pass = 0; pass < 2; ++pass) {  // 0: opaque + cut-outs (depth buffer), 1: clouds (blended, back to front, no depth write)
+    for (int pass = 0; pass < 2; ++pass) {  // 0: opaque + cut-outs (depth buffer), 1: clouds and light (blended, back to front, no depth write)
         if (pass == 1) { g1.Enable(GL_BLEND); gl.glBlendFuncSeparate(n64 ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); g1.DepthMask(0); g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE); }
         if (n64 && pass == 0 && blocks && !blocks->verts.empty()) drawBlocks(g, *blocks, bindTex);
         for (const B3Instance& inst : scene.instances) {
@@ -1005,7 +1044,8 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
             for (uint32_t mi : scene.models[inst.model]) {
                 const B3Mesh& m = scene.meshes[mi];
                 const bool cloud = (m.flags & 4) != 0;
-                if ((pass == 1) != cloud) continue;
+                const int light = g->meshes[mi].light;
+                if ((pass == 1) != (cloud || light)) continue;
                 // cheap CPU cull: the mesh's bounding sphere against the view
                 {
                     const double wx = inst.m[0] * m.cx + inst.m[1] * m.cy + inst.m[2] * m.cz + inst.t[0] + inst.drift * seconds;
@@ -1023,8 +1063,13 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
                 bindTex(2, m.texE);
                 du.flags[0] = m.texN >= 0;
                 du.flags[1] = m.texE >= 0;
-                du.flags[2] = cloud;
+                du.flags[2] = light ? light + 1 : cloud;
                 du.flags[3] = (m.flags & 1) != 0;
+                du.scroll[3] = m.mp[4];
+                if (pass == 1 && !n64) {  // light adds up towards white (1 - (1 - a)(1 - b)), a cloud covers
+                    if (light) gl.glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_COLOR, GL_ZERO, GL_ONE);
+                    else gl.glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+                }
                 du.scroll[0] = m.scrollU * static_cast<float>(seconds); du.scroll[1] = m.scrollV * static_cast<float>(seconds); du.scroll[2] = m.mp[3];
                 gl.glBufferData(GL_UNIFORM_BUFFER, sizeof du, &du, GL_STREAM_DRAW);
                 if (n64 && m.tex >= 0) {  // the N64 tile's own wrap modes

@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 61** (target 0) · open 10 · needs-repro 26 · fixed-unshipped 24 · proof-owed 1 · proven 74 (not counted) · updated 2026-12-23
+**Open: 62** (target 0) · open 10 · needs-repro 26 · fixed-unshipped 25 · proof-owed 1 · proven 74 (not counted) · updated 2026-12-23
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -67,6 +67,7 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | GH-69 | Every built-in level can be finished: 74 of 122 proven by a verified replay, 12 are side rooms without a goal, 36 need one play by hand (docs/levels_finishable.md). Editor save round trip passes in all 34 styles | GitHub | needs-repro | levels | docs/levels_finishable.md |
 | GH-59 | Online rooms between two home networks: the live server's /health sends no "stun" address, so players only get their local addresses. Needs MVR_FRIEND_STUN on the server (waits on Anthony), then a real two-network test | GitHub | needs-repro | online | |
 | RP-1 | Clear-check replays could differ from the run (Mario kept his facing and timers from the last play; stage clock; message boxes), so an upload lost its replay. Fixed 1b5ae6c3; 122 of 122 levels now replay the same | found by the level check | fixed-unshipped | levels | tests/clear_replay_test.cpp |
+| WB-1 | Wonder worlds: light beams, stars and light through water drew as solid slabs; glow lost its colours; haze, sky and blur were our guesses instead of the stored values | Anthony | fixed-unshipped | wonder | game/render/Backdrop3DGL.cpp, before / after pictures of 16 worlds. Still off: camera, scroll speed, thinned far trees (file made without the full shapes) |
 | D-2 | Greenish missing texture + wrong layering in an NSMBDS theme (AabanM): 38 themes checked, no misses; needs his shot | Discord | needs-repro | draw | — |
 | G-6 | Toad low-res in NSMBWii / HD styles: NSMBWii now has its own Toad sheets (7f34fd66); check the low-res look | Anthony | needs-repro | draw | P65/play/toad_nsmbu_nsmbwii.png |
 | G-13 | Invisible platforms | Anthony | needs-repro | Anthony (his level) | — |
