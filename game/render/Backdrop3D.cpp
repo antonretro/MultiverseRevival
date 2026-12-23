@@ -240,6 +240,18 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
         scene_.instances.push_back(b);
     }
     if (!in.ok) { clear(); return false; }
+    // optional last block (older files end here): "LAYR", version, anchor x / y, view height, haze distance of the play plane, then the
+    // scroll speeds x / y of every instance
+    if (const uint8_t* tag = in.bytes(4); tag && std::memcmp(tag, "LAYR", 4) == 0 && in.get<uint32_t>() == 1 && scene_.instances.size() == ninst) {
+        const float ax = in.get<float>(), ay = in.get<float>(), vh = in.get<float>(), dist = in.get<float>();
+        for (B3Instance& i : scene_.instances) for (float& f : i.rate) f = in.get<float>();
+        if (in.ok && vh > 1.f) {
+            scene_.params[30] = 1.f;
+            scene_.params[31] = ax; scene_.params[32] = ay;
+            scene_.params[2] = vh; scene_.params[3] = dist;
+        }
+    }
+    in.ok = true;
     std::stable_sort(scene_.instances.begin(), scene_.instances.end(), [](const B3Instance& a, const B3Instance& b) { return a.t[2] < b.t[2]; });
     if (b3glSupported(r)) gl_ = b3glCreate(r, scene_);  // GPU path when the renderer is OpenGL; else the CPU path below
     if (gl_) SDL_Log("Backdrop3D: GPU path (OpenGL, own shaders, depth buffer, MSAA)");
@@ -300,6 +312,11 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
     cam.screenH = screenH;
     cam.x = (camX + screenW / 2.0) / 16.0 + P[19];  // P[19]: the course's start x offset
     cam.y = (levelHeightPx - (camY + screenH / 2.0)) / 16.0 + P[5] + (n64() ? 0.0 : groundShift(screenH, cam.dist));
+    if (scene_.layered()) {  // the stored view height fills our 240 px screen; the screen bottom on the level bottom = the course's anchor height
+        const double visH = P[2] * screenH / 240.0;
+        cam.viewHeightUnits = visH;
+        cam.y = (levelHeightPx - (camY + screenH)) / 16.0 + P[32] + visH / 2.0;
+    }
     if (gl_) {
         if (SDL_Texture* t = b3glDraw(gl_, r, scene_, cam, seconds, &blocks_)) {
             const SDL_Rect dst{0, 0, screenW, screenH};

@@ -188,14 +188,14 @@ layout(std140) uniform Frame {            // once per frame: camera + the course
     vec4 uGB;                             // rgb tint (multiplies the lit colour before the tone map), w sky gain
     vec4 uGC;                             // rgb fog tint target, w fog tint mix
     vec4 uGD;                             // post: x bloom intensity, y bloom threshold, z DOF blur starts at this distance, w DOF ramp length
-    vec4 uGE;                             // post: x DOF max blur, y near plane, z far plane
+    vec4 uGE;                             // post: x DOF max blur, y near plane, z far plane, w 1: flat layers (no perspective)
 };
 layout(std140) uniform Draw {             // per mesh instance
     mat4 uM;                              // rotation * scale (3x3 in the corner)
     mat4 uNM;                             // normal matrix
     vec4 uT;                              // translation xyz
     vec4 uScroll;                         // uv scroll xy, emission intensity z, alpha-test level w
-    ivec4 uFlags;                         // x has normal map, y has emission map, z 1 cloud / 2, 3 light (lightKind + 1), w cut-out
+    ivec4 uFlags;                         // x has normal map, y has emission map, z 1 cloud / 2 - 4 light (lightKind + 1), w cut-out
 };
 )";
 
@@ -239,10 +239,12 @@ void main() {
         oCol = vec4(tex.rgb * vCol.rgb, 1.0);
         return;
     }
-    float dist = length(vW - uCam.xyz);
-    float f = pow(clamp((dist - uFog.x) / max(uFog.y - uFog.x, 1.0), 0.0, 1.0), uFog.z) * uFog.w;
+    float dist = uGE.w > 0.5 ? uCam.z - vW.z : length(vW - uCam.xyz);
+    float f = clamp((dist - uFog.x) / max(uFog.y - uFog.x, 1.0), 0.0, 1.0);
+    f = (uGE.w > 0.5 ? 1.0 - pow(1.0 - f, uFog.z) : pow(f, uFog.z)) * uFog.w;   // a high Damp = thick early (GUESS; fits the rock world's capture)
     if (uFlags.z >= 2) {                            // light (lightKind): black adds nothing; the haze thins it out instead of tinting it
-        vec3 s = uFlags.z == 2 ? tex.rgb : tex.rgb * texture(uEmi, vUv).rgb;
+        vec3 s = uFlags.z == 2 ? tex.rgb : uFlags.z == 4 ? tex.rgb * vCol.rgb : tex.rgb * texture(uEmi, vUv).rgb;
+        if (uFlags.z == 4) s *= 3.14;               // stored brightness against lights whose diffuse part the game divides by pi (GUESS; fits the rock world's streaks)
         oCol = vec4(pow(aces(s * uScroll.z * uMisc.y), vec3(1.0 / 2.2)) * (1.0 - f), 0.0);
         return;
     }
@@ -251,7 +253,7 @@ void main() {
         if (a < 0.02) discard;
     }
     vec3 N = normalize(vN);
-    vec3 V = normalize(uCam.xyz - vW);
+    vec3 V = uGE.w > 0.5 ? vec3(0.0, 0.0, 1.0) : normalize(uCam.xyz - vW);
     if (!gl_FrontFacing) N = -N;
     vec3 N0 = N;                                    // the piece's own facing, before its relief map
     if (uFlags.x == 1) {
@@ -567,7 +569,7 @@ Grade gradeFor(const std::string& theme) {
         // deep blue at the top left to white towards the sun at the right; rocks and sand stand in about 0.35 - 0.4 haze
         // (least-squares fits: sky to 9 / 255 on average, rock colours to 1 / 255)
         g.exposure = 0.2f; g.tint[0] = 1.193f; g.tint[1] = 0.858f; g.tint[2] = 1.899f; g.contrast = 1.06f; g.lift = 0.03f;
-        g.fogPow = 0.86f; g.skyAcross = 0.987f; g.skyDown = 0.642f;
+        g.skyAcross = 0.987f; g.skyDown = 0.642f;
         const float k[9] = {0.019f, 0.536f, 0.926f, 0.644f, 0.855f, 0.963f, 0.928f, 0.958f, 0.982f};
         std::copy(std::begin(k), std::end(k), std::begin(g.sky));
     } else if (theme == "Overworld") {  // reference: Course001 thumbnail. Brighter sea / sky, softer white-blue haze
@@ -630,7 +632,9 @@ Mat4 translation(double x, double y, double z) {
 // parts are solid (Forest / Underwater beams as grey slabs, SkyLand's stars as squares).
 //   1: the picture is a pure black-to-white mask without relief or glow map (beams, light through water)
 //   2: a flat card of one plain colour whose glow map fades to black at its border (stars, aurora)
+//   3: newer files say it themselves (flag 256): the vertex colour is the piece's own fade towards its ends
 int lightKind(const Scene3D& s, const B3Mesh& m) {
+    if (m.flags & 256) return 3;
     auto pic = [&](int i) { return i >= 0 && i < static_cast<int>(s.raw.size()) && !s.raw[static_cast<size_t>(i)].rgba.empty() ? &s.raw[static_cast<size_t>(i)] : nullptr; };
     const B3RawTex* t = pic(m.tex);
     if (!t || (m.flags & 5) || m.texN >= 0) return 0;  // cut-outs, clouds and pieces with relief are surfaces
@@ -987,7 +991,13 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     const double D = cam.dist;
     const double visH = cam.screenH / 16.0;
     const double fovY = 2.0 * std::atan(visH / 2.0 / D);
-    const Mat4 vp = mul(perspective(fovY, static_cast<double>(cam.screenW) / cam.screenH, 1.0, 3000.0), translation(-cam.x, -cam.y, -D));
+    Mat4 vp = mul(perspective(fovY, static_cast<double>(cam.screenW) / cam.screenH, 1.0, 3000.0), translation(-cam.x, -cam.y, -D));
+    if (scene.layered()) {  // flat layers: sizes as stored, the z only decides what is in front (and the haze)
+        vp = Mat4{};
+        const double sy = 2.0 / cam.viewHeightUnits, sx = sy * cam.screenH / cam.screenW;
+        vp.m[0] = static_cast<float>(sx); vp.m[5] = static_cast<float>(sy); vp.m[10] = -1.f / 1000.f; vp.m[15] = 1.f;
+        vp.m[12] = static_cast<float>(-cam.x * sx); vp.m[13] = static_cast<float>(-cam.y * sy);
+    }
     struct FrameUbo {
         float vp[16], cam[4], hemiSky[4], hemiGnd[4], ldir[4][4], lcol[4][4], rim[4], misc[4], ao[4], fogCol[4], fog[4], skyTop[4], skyMid[4], skyLow[4], gA[4], gB[4], gC[4], gD[4], gE[4];
     } fu{};
@@ -999,6 +1009,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     fu.gD[1] = std::clamp(E[48], 0.35f, 0.9f);                 // threshold on the blurred picture (palette value, clamped)
     fu.gD[2] = G.dofStart; fu.gD[3] = G.dofRange;
     fu.gE[0] = G.dofMax; fu.gE[1] = 1.f; fu.gE[2] = 3000.f;    // near / far as in perspective() below
+    fu.gE[3] = scene.layered() ? 1.f : 0.f;
     std::memcpy(fu.vp, vp.m, sizeof fu.vp);
     fu.cam[0] = static_cast<float>(cam.x); fu.cam[1] = static_cast<float>(cam.y); fu.cam[2] = static_cast<float>(D);
     for (int c = 0; c < 3; ++c) { fu.hemiSky[c] = E[c]; fu.hemiGnd[c] = E[3 + c]; fu.rim[c] = E[40 + c]; fu.ao[c] = E[45 + c]; fu.fogCol[c] = P[12 + c];
@@ -1062,13 +1073,22 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
                 for (int rr = 0; rr < 3; ++rr) { du.m[c * 4 + rr] = M[rr * 3 + c]; du.nm[c * 4 + rr] = C[rr * 3 + c]; }
             du.m[15] = du.nm[15] = 1.f;
             du.t[0] = inst.t[0] + inst.drift * static_cast<float>(seconds); du.t[1] = inst.t[1]; du.t[2] = inst.t[2];
+            if (scene.layered()) {
+                du.t[0] += static_cast<float>((1.0 - inst.rate[0]) * (cam.x - P[31]));
+                du.t[1] += static_cast<float>((1.0 - inst.rate[1]) * (cam.y - cam.viewHeightUnits / 2.0 - P[32]));
+            }
             for (uint32_t mi : scene.models[inst.model]) {
                 const B3Mesh& m = scene.meshes[mi];
                 const bool cloud = (m.flags & 4) != 0;
                 const int light = g->meshes[mi].light;
                 if ((pass == 1) != (cloud || light)) continue;
                 // cheap CPU cull: the mesh's bounding sphere against the view
-                {
+                if (scene.layered()) {
+                    const double px = du.t[0] + inst.m[0] * m.cx + inst.m[1] * m.cy + inst.m[2] * m.cz - cam.x;
+                    const double py = du.t[1] + inst.m[3] * m.cx + inst.m[4] * m.cy + inst.m[5] * m.cz - cam.y;
+                    const double rad = m.radius * inst.biggestScale, hh = cam.viewHeightUnits / 2.0, hw = hh * cam.screenW / cam.screenH;
+                    if (std::abs(px) - rad > hw || std::abs(py) - rad > hh) continue;
+                } else {
                     const double wx = inst.m[0] * m.cx + inst.m[1] * m.cy + inst.m[2] * m.cz + inst.t[0] + inst.drift * seconds;
                     const double wy = inst.m[3] * m.cx + inst.m[4] * m.cy + inst.m[5] * m.cz + inst.t[1];
                     const double wz = inst.m[6] * m.cx + inst.m[7] * m.cy + inst.m[8] * m.cz + inst.t[2];

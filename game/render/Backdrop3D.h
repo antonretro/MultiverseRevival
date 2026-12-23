@@ -49,6 +49,7 @@ struct B3Instance {
     float t[3] = {0, 0, 0};
     float biggestScale = 1;
     float drift = 0;  // world units per second along x (cloud drift, DVBasePosLocator TimeScrollRateX)
+    float rate[2] = {1, 1};  // layered worlds: how far the piece moves on screen per unit the camera moves (the course's DVLayerParamTable)
 };
 
 // Camera: the level camera's centre in Wonder world units (1 unit = one 16 px tile) and the lens.
@@ -67,6 +68,9 @@ struct B3RawTex {        // decoded picture kept for the GPU path's upload
 struct Scene3D {
     float params[48] = {};
     std::string theme;                           // theme name (the .mvb3 file's stem): picks the colour grade in the GL path
+    // params[30] 1 = layered: the file ends with a "LAYR" block (flat layers, each sliding at its own stored speed, no perspective);
+    // [31] / [32] course x of the screen centre / y of the screen bottom where every layer stands as placed
+    bool layered() const { return params[30] > 0.5f; }
     float env[64] = {};                          // the course palette's lights / rim / shadow (see tools/wonder/export_bg_mesh.py env_block)
     std::vector<B3RawTex> raw;
     std::vector<SDL_Texture*> tex, fogTex;       // fogTex: same picture, fog colour, same alpha
