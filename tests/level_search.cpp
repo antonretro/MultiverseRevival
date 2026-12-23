@@ -52,6 +52,8 @@ struct Search {
     int rollouts = 0;
     std::set<int> stagesSeen;
 
+    // The room he is in: the level file too, as an exit pipe can lead to another file whose main stage is also number 0.
+    int room() const { return static_cast<int>(v.currentLevel()) * 100 + v.stage(); }
     int rnd(int n) { return static_cast<int>(rng() % static_cast<uint32_t>(std::max(1, n))); }
 
     void start() {  // the same start as verifyReplay
@@ -81,7 +83,7 @@ struct Search {
         }
     }
     float costHere() {
-        const int s = v.stage();
+        const int s = room();
         auto it = costs.find(s);
         if (it == costs.end()) {
             LevelBot b;
@@ -136,11 +138,11 @@ struct Search {
             if (rnd(3) == 0 && in.size() > 40) in.resize(in.size() - static_cast<size_t>(rnd(36)));  // a little earlier: other timing
         }
         start();
-        int stage = v.stage();
+        int stage = room();
         for (size_t t = 0; t < in.size(); ++t) {
             const int e = step(in[t]);
             if (e != 0) { if (e == 1) { in.resize(t + 1); out = in; return true; } return false; }
-            if (v.stage() != stage) { stage = v.stage(); ++depth; }
+            if (room() != stage) { stage = room(); ++depth; }
         }
         LevelBot bot;
         BotSettings set;
@@ -183,7 +185,7 @@ struct Search {
                 return false;
             }
             ++quiet;
-            if (v.stage() != stage) { stage = v.stage(); ++depth; stagesSeen.insert(stage); quiet = 0; }
+            if (room() != stage) { stage = room(); ++depth; stagesSeen.insert(stage); quiet = 0; }
             if (tick % 4 == 0 && depth < 40 && v.playerY() < v.level().heightTiles * 16 + 4) {  // never inside a pit
                 const Key k{depth, stage, static_cast<int>(v.playerX()) / 24, static_cast<int>(v.playerY()) / 24, v.playerBig() ? 1 : 0};
                 if (!places.count(k)) quiet = 0;

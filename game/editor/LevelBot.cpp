@@ -101,7 +101,7 @@ void stageExits(const nlohmann::json& j, int self, std::vector<StageExit>& out, 
         }
     });
     each("MapObject", [&](const nlohmann::json& o) {
-        if (o.value("Type", 0) != 1001) return;
+        if (o.value("Type", 0) != 1001 && o.value("Type", 0) != 1009) return;  // upright and side pipes
         const std::string name = o.value("StageName", std::string());
         const int d = stageIndexOf(name, self);
         if (d >= 0 && d != self) out.push_back({d, false});
@@ -265,7 +265,7 @@ std::vector<LevelBot::Mark> LevelBot::marks(LevelViewer& v) {
         }
     if (auto it = raw.find("MapObject"); it != raw.end() && it->is_array())
         for (const auto& o : *it)
-            if (o.is_object() && o.value("Type", 0) == 1001 && (o.contains("StageName") || o.contains("PipeType")))
+            if (o.is_object() && (o.value("Type", 0) == 1001 || o.value("Type", 0) == 1009) && (o.contains("StageName") || o.contains("PipeType")))
                 out.push_back({o.value("X", 0) * 16.0f + 8, o.value("Y", 0) * 16.0f + 8, 'P'});
     for (const StageGizmo& g : v.batch3().gizmos)
         if (g.active && g.type == 6065) out.push_back({g.left() + 4, g.top() + 4, 'C'});
@@ -654,14 +654,18 @@ void LevelBot::planCosts(LevelViewer& v) {
     if (set_.pipes)
         if (auto it = raw.find("MapObject"); it != raw.end() && it->is_array())
             for (const auto& o : *it) {
-                if (!o.is_object() || o.value("Type", 0) != 1001) continue;
+                if (!o.is_object()) continue;
+                const bool side = o.value("Type", 0) == 1009;  // a pipe entered by walking into its mouth
+                if (!side && o.value("Type", 0) != 1001) continue;
                 const std::string name = o.value("StageName", std::string());
                 int d = stageIndexOf(name, stage_);
                 if (name.empty() && (o.value("PipeType", 0) == 1 || o.value("PipeType", 0) == 4)) d = backTo;
-                const float c = destCost(d);
+                float c = destCost(d);
+                // Classic 1-2, 2-2, 4-2, 7-2: the way out is a side pipe to another level file (CommonExit, where the flagpole is).
+                if (side && d < 0 && !name.empty()) c = 0.0f;
                 if (c >= kInf) continue;
                 const int x = o.value("X", 0), y = o.value("Y", 0);
-                int dir = o.value("Direction", 0);
+                int dir = side ? (o.value("UpToDown", true) ? 2 : 5) : o.value("Direction", 0);
                 if (dir == 0) dir = o.value("UpToDown", true) ? 1 : 4;
                 if (dir == 1) { seed(nodeOf(x, y - 1), c, Act::PipeDown, (x + 1) * T); seed(nodeOf(x + 1, y - 1), c, Act::PipeDown, (x + 1) * T); }
                 else if (dir == 2) seed(nodeOf(x - 1, y + 1), c, Act::WalkRight, x * T);
