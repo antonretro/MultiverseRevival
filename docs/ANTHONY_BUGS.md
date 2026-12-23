@@ -1,6 +1,6 @@
 # Open bugs: one table (Anthony's rows, GitHub, Discord)
 
-**Open: 58** (target 0) · open 15 · needs-repro 22 · fixed-unshipped 21 · proof-owed 0 · proven 74 (not counted) · updated 2026-12-16
+**Open: 58** (target 0) · open 10 · needs-repro 24 · fixed-unshipped 23 · proof-owed 1 · proven 74 (not counted) · updated 2026-12-23
 
 Rule (Anthony): a bug is closed only with an in-game shot from the installed build. Feature requests are not counted; they sit in the list under the table.
 
@@ -45,16 +45,16 @@ Duplicates are folded into one row (e.g. G-10 = GH-2).
 | GH-20 | Editor panels: moving / docking glitchy (A-52; needs a rewrite of the dock code) | GitHub, Anthony | open | ui | — |
 | GH-54a | Spin jump: shouldn't twirl while spin jumping; check vs Demo 2.1 (rest of #54 = features, below) | GitHub | open | play | — |
 | GH-55 | Settings > menu style Classic does nothing: make it apply or remove the option | GitHub | open | ui | — |
-| G-41 | Android: editor in NSMBWii/NSMBU fills the screen with a whole sprite sheet (HD sheet vs GPU max texture) | Anthony (AccAppsBlued) | open | ui | — |
+| G-41 | Android: editor in NSMBWii/NSMBU fills the screen with a whole sprite sheet (HD sheet vs GPU max texture) | Anthony (AccAppsBlued) | needs-repro | ui | 12-23: could not be reproduced on PC with a pretend 2048 px texture limit (every editor tab checked, 84 picture pairs); never tried on a real Android device, so it stays open |
 | A-62 | In-level message box: redesign (62b: spacing, wrap, style-matched skin, 2-3 variants for his pick) + SMB1 empty reserve box check | Anthony | open | ui | — |
 | A-65 | Mega Mushroom vs 2.1: smashing fixed (see A-175); full compare (grow-in, duration, music, pipes, goal) + shrink-back transition not done | Anthony | open | play | P65/play/mega_smash.png (smash only) |
-| A-80 | Flagpole top as an invisible wall (+ setting): d51d0ae7 was a guess and was reverted (779be538); find it in the decomp | Anthony | open | play | — |
+| A-80 | Flagpole top as an invisible wall (+ setting): d51d0ae7 was a guess and was reverted (779be538); find it in the decomp | Anthony | fixed-unshipped | play | 12-23: fixed in 38442d04 + 9ed4cb57 (wall when "Player can jump over" is off, 9 tiles high like 2.1; also stops Lakitu's Cloud and the Clown Car); goal_flow_test; picture from a test build, waits for a shot from the installed build |
 | A-87 | Title screen hitches when the attract stage switches: preload the next one, frame-time graph (living background 021ddef8 is in) | Anthony | open | ui | — |
 | A-97 | Stage thumbnails out of date after engine changes: re-render auto thumbnails (ship tool step) | Anthony | open | coord | — |
-| A-134 | Mushroom from a ? block under a low ceiling glitches | Anthony | open | play | — |
+| A-134 | Mushroom from a ? block under a low ceiling glitches | Anthony | fixed-unshipped | play | 12-23: fixed in 38442d04 + 9ed4cb57 (the item walks out from under the ceiling); item_test; picture from a test build, waits for a shot from the installed build. Solid tiles on both sides: it no longer shakes but stays in place |
 | A-139 | SML1 stages: SMB HUD's white text hard to read on light backgrounds (outline/shadow; pending his pick) | Anthony | open | draw | — |
-| A-131 | NPC floats after its crate breaks (4678743e, 3acd8cf1) | Anthony | open | play | REOPENED 12-16: the NPC stays in the air after its crate breaks (installed Beta 6, the build's own crate-break hook): E:/mvr_tmp/b65/proof_b6/proof/A-131_REOPENED_npc_floats_after_crate_break.png |
-| N-1 | Profile > Name > Rename with a Name change coupon does nothing: stays on Profile, no keyboard, coupon not used (a paid action that does nothing). Suspected: the A press / click that picks Rename carries into the Name screen and confirms the unchanged name at once (Profile.cpp EditName -> Name::update Done) | proof pass | open | ui | E:/mvr_tmp/b65/proof_b6/proof/FINDING_rename_with_coupon_stays_on_profile.png (installed Beta 6, build 2318; proof config Coupons=1, footer "You have 1"; A press and click both stay on Profile; without a coupon A opens the Shop as designed) |
+| A-131 | NPC floats after its crate breaks (4678743e, 3acd8cf1) | Anthony | proof-owed | play | REOPENED 12-16: the NPC stays in the air after its crate breaks (installed Beta 6, the build's own crate-break hook): E:/mvr_tmp/b65/proof_b6/proof/A-131_REOPENED_npc_floats_after_crate_break.png; 12-23: the fix is in Beta 9.3 and its test passes; no in-game shot yet |
+| N-1 | Profile > Name > Rename with a Name change coupon does nothing: stays on Profile, no keyboard, coupon not used (a paid action that does nothing). Suspected: the A press / click that picks Rename carries into the Name screen and confirms the unchanged name at once (Profile.cpp EditName -> Name::update Done) | proof pass | needs-repro | ui | E:/mvr_tmp/b65/proof_b6/proof/FINDING_rename_with_coupon_stays_on_profile.png (installed Beta 6, build 2318; proof config Coupons=1, footer "You have 1"; A press and click both stay on Profile; without a coupon A opens the Shop as designed); 12-23: not a bug in Beta 9.3: a changed name is saved and uses one coupon (2 -> 1) |
 | N-2 | Walking from one crate onto the next: Mario flips to the falling pose for one tick at the seam (vy 0.33, JumpDown at t=116) | proof pass | open | play | E:/mvr_tmp/b65/proof_b6/proof/GH-7_crate_trace.txt (installed Beta 6, build 2318) |
 | GH-3 | SMW Bob-omb + Galoomba walk backwards (A-35): every SMW sheet faces right and both paths mirror; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
 | GH-4 | SMW Super Star upside down while bouncing (A-37): frames upright in every sheet; needs an in-game check | GitHub, Anthony | needs-repro | play | — |
