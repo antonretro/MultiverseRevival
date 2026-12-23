@@ -183,7 +183,7 @@ layout(std140) uniform Frame {            // once per frame: camera + the course
     vec4 uAO;                             // shadow colour rgb
     vec4 uFogCol;                         // rgb
     vec4 uFog;                            // x start, y end, z damp, w max alpha
-    vec4 uSkyTop; vec4 uSkyMid; vec4 uSkyLow;
+    vec4 uSkyTop; vec4 uSkyMid; vec4 uSkyLow;   // rgb; top.w / mid.w: how much of the gradient runs across / down the screen
     vec4 uGA;                             // colour grade: x saturation, y contrast, z lift, w sky saturation
     vec4 uGB;                             // rgb tint (multiplies the lit colour before the tone map), w sky gain
     vec4 uGC;                             // rgb fog tint target, w fog tint mix
@@ -253,15 +253,22 @@ void main() {
     vec3 N = normalize(vN);
     vec3 V = normalize(uCam.xyz - vW);
     if (!gl_FrontFacing) N = -N;
+    vec3 N0 = N;                                    // the piece's own facing, before its relief map
     if (uFlags.x == 1) {
-        vec3 tn = texture(uNrm, vUv).xyz * 2.0 - 1.0;
+        vec3 tn = vec3(texture(uNrm, vUv).xy * 2.0 - 1.0, 0.0);
+        tn.z = sqrt(max(1.0 - dot(tn.xy, tn.xy), 0.0));       // the maps hold x and y only (blue is always 255): z follows from them
         vec3 T = normalize(vT.xyz - N * dot(vT.xyz, N));
         vec3 B = cross(N, T) * vT.w;
-        N = normalize(mat3(T, B, N) * vec3(tn.xy, max(tn.z, 0.2)));
+        N = normalize(mat3(T, B, N) * vec3(tn.xy, max(tn.z, 0.05)));
     }
     vec3 col;
     if (uFlags.z == 1) {
-        col = pow(vCol.rgb, vec3(2.2)) * tex.rgb;      // CloudLight look baked by the converter (white tops, blue-grey undersides)
+        vec3 lit = pow(vCol.rgb, vec3(2.2));            // CloudLight look baked by the converter (white tops, blue-grey undersides)
+        if (uFlags.x == 1) {                           // a flat card with a relief map: the same look per pixel, lit from the main light's side
+            float t = clamp(0.68 + 0.75 * dot(N - N0, uLDir[0].xyz), 0.0, 1.0);   // against the card's flat face: a light from the front does not burn it out
+            lit = mix(pow(vec3(0.69, 0.77, 0.90), vec3(2.2)), vec3(1.1), t);
+        }
+        col = lit * tex.rgb;
         col = pow(col, vec3(1.0 / 2.2));
     } else {
         float h = 0.5 + 0.5 * N.y;
@@ -270,7 +277,7 @@ void main() {
         float ex = uMisc.y;
         vec3 c = tex.rgb * irr * ex * uGB.rgb;
         float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), uMisc.x) * uRim.w;
-        c += uRim.rgb * rim * ex * 0.5 * tex.rgb;
+        c += uRim.rgb * rim * ex;                              // edge light lies on top of the surface, in its own colour
         if (uFlags.y == 1) c += tex.rgb * texture(uEmi, vUv).rgb * uScroll.z * 3.0;   // the emission map brightens its own albedo, in the map's own colours
         c = mix(uAO.rgb * tex.rgb, c, clamp(length(c) * 4.0, 0.0, 1.0));   // the shadow colour tints the darkest parts (the picture stays: Sewer's bricks were flat green)
         col = pow(aces(c), vec3(1.0 / 2.2));
@@ -295,7 +302,7 @@ const char* kSkyFrag = R"(
 B3_LOC(0) in vec2 vP;
 layout(location=0) out vec4 oCol;
 void main() {
-    float y = 1.0 - vP.y;                         // 0 top .. 1 bottom
+    float y = clamp(vP.x * uSkyTop.w + (1.0 - vP.y) * uSkyMid.w, 0.0, 1.0);   // 0 top .. 1 horizon (a world with the sun at the side: across too)
     vec3 c = y < 0.5 ? mix(uSkyTop.rgb, uSkyMid.rgb, y * 2.0) : mix(uSkyMid.rgb, uSkyLow.rgb, (y - 0.5) * 2.0);
     c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGA.w) * uGB.w * uGB.rgb;
     oCol = vec4(c, 1.0);
@@ -328,14 +335,14 @@ uniform sampler2D uScene; uniform sampler2D uDepth;
 const float kGap = 0.25, kEdge = 0.025, kBand = 0.04;  // in screen heights: search range, soft-edge margin (past the DOF blur), mirrored band
 const float kFlat = 0.03;                              // strip test: the edge heights across the screen differ by less than this
 const float kBandTop = 0.10;                           // the top fill's mirrored band (kQFrag row 1, kCompFrag)
-vec3 skyAt(float v) {                                 // the sky pass's colour at uv.y v (same formula as kSkyFrag)
-    float y = 1.0 - v;
+vec3 skyAt(vec2 uv) {                                 // the sky pass's colour at uv (same formula as kSkyFrag)
+    float y = clamp(uv.x * uSkyTop.w + (1.0 - uv.y) * uSkyMid.w, 0.0, 1.0);
     vec3 c = y < 0.5 ? mix(uSkyTop.rgb, uSkyMid.rgb, y * 2.0) : mix(uSkyMid.rgb, uSkyLow.rgb, (y - 0.5) * 2.0);
     return clamp(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGA.w) * uGB.w * uGB.rgb, 0.0, 1.0);
 }
 bool covered(vec2 uv) {                               // a piece is drawn here (opaque: depth; clouds: the colour is not the sky's)
     if (texture(uDepth, uv).r < 0.99999) return true;
-    vec3 d = abs(texture(uScene, uv).rgb - skyAt(uv.y));
+    vec3 d = abs(texture(uScene, uv).rgb - skyAt(uv));
     return max(d.r, max(d.g, d.b)) > 0.02;
 }
 )";
@@ -545,6 +552,8 @@ struct Grade {
     float bloom = 1.f, dofMax = 0.f, dofStart = 170.f, dofRange = 200.f;  // post pass: bloom strength (x the palette's), far-layer blur (off: in real footage the far layers are sharp)
     float exposure = 0.2f, sat = 1.f, contrast = 1.f, lift = 0.f, fogScale = 1.f, skySat = 1.f, skyGain = 1.f, fogMix = 0.f;
     float tint[3] = {1, 1, 1}, fogTint[3] = {1, 1, 1};
+    float fogPow = 0.f;                                                 // haze curve (0: the file's Damp)
+    float sky[9] = {}, skyAcross = 0.f, skyDown = 1.f;                  // measured sky stops, top / mid / low rgb (all 0: the file's), gradient direction
 };
 
 Grade gradeFor(const std::string& theme) {
@@ -553,9 +562,14 @@ Grade gradeFor(const std::string& theme) {
     if (theme == "Mushroom") {  // reference: Course046 thumbnail. Pale pink cream: pinker + paler fog, lower contrast, lighter sky
         g.exposure = 0.24f; g.sat = 0.85f; g.contrast = 0.92f; g.lift = 0.05f; g.skyGain = 1.04f; g.fogMix = 0.7f;
         g.tint[0] = 1.f; g.tint[1] = 0.93f; g.tint[2] = 1.02f; g.fogTint[0] = 0.95f; g.fogTint[1] = 0.82f; g.fogTint[2] = 0.86f;
-    } else if (theme == "Autumn") {  // reference: the Pipe-Rock Plateau footage (E:\01 Footage Library): pink-lavender rocks in haze, deep blue sky
-        g.exposure = 0.25f; g.sat = 1.05f; g.contrast = 0.95f; g.lift = 0.03f; g.fogMix = 0.5f;
-        g.tint[0] = 1.1f; g.tint[1] = 0.9f; g.tint[2] = 1.04f; g.fogTint[0] = 0.93f; g.fogTint[1] = 0.82f; g.fogTint[2] = 0.95f;
+    } else if (theme == "Autumn") {
+        // measured on Anthony's own capture of a course in this scenery (16 frames, sky sampled between the streaks): the sky runs from
+        // deep blue at the top left to white towards the sun at the right; rocks and sand stand in about 0.35 - 0.4 haze
+        // (least-squares fits: sky to 9 / 255 on average, rock colours to 1 / 255)
+        g.exposure = 0.2f; g.tint[0] = 1.193f; g.tint[1] = 0.858f; g.tint[2] = 1.899f; g.contrast = 1.06f; g.lift = 0.03f;
+        g.fogPow = 0.86f; g.skyAcross = 0.987f; g.skyDown = 0.642f;
+        const float k[9] = {0.019f, 0.536f, 0.926f, 0.644f, 0.855f, 0.963f, 0.928f, 0.958f, 0.982f};
+        std::copy(std::begin(k), std::end(k), std::begin(g.sky));
     } else if (theme == "Overworld") {  // reference: Course001 thumbnail. Brighter sea / sky, softer white-blue haze
         g.exposure = 0.24f; g.sat = 1.12f; g.skySat = 0.9f; g.skyGain = 1.1f; g.fogMix = 0.45f;
         g.tint[0] = 0.96f; g.tint[1] = 1.04f; g.tint[2] = 1.f; g.fogTint[0] = 0.88f; g.fogTint[1] = 0.97f; g.fogTint[2] = 1.f;
@@ -573,7 +587,7 @@ Grade gradeFor(const std::string& theme) {
                 const std::string k = kv.substr(0, q);
                 const float v = static_cast<float>(std::atof(kv.c_str() + q + 1));
                 if (k == "exp") g.exposure = v; else if (k == "sat") g.sat = v; else if (k == "con") g.contrast = v; else if (k == "lift") g.lift = v;
-                else if (k == "fogs") g.fogScale = v; else if (k == "ssat") g.skySat = v; else if (k == "sgain") g.skyGain = v; else if (k == "fm") g.fogMix = v;
+                else if (k == "fogs") g.fogScale = v; else if (k == "ssat") g.skySat = v; else if (k == "sgain") g.skyGain = v; else if (k == "fm") g.fogMix = v; else if (k == "fp") g.fogPow = v;
                 else if (k == "tr") g.tint[0] = v; else if (k == "tg") g.tint[1] = v; else if (k == "tb") g.tint[2] = v;
                 else if (k == "bloom") g.bloom = v; else if (k == "dof") g.dofMax = v; else if (k == "dofs") g.dofStart = v; else if (k == "dofr") g.dofRange = v;
                 else if (k == "fr") g.fogTint[0] = v; else if (k == "fg") g.fogTint[1] = v; else if (k == "fb") g.fogTint[2] = v;
@@ -746,6 +760,7 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
     g1.PixelStorei(GL_UNPACK_SKIP_ROWS, 0);
     g1.PixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
     g1.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    const bool aniso = scene.params[40] < 0.5f && SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic");  // ground seen at a flat angle stays sharp
     for (const B3RawTex& t : scene.raw) {
         GLuint id = 0;
         if (t.w > 0 && t.h > 0) {
@@ -755,6 +770,7 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
             gl.glGenerateMipmap(GL_TEXTURE_2D);
             g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
             g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            if (aniso) g1.TexParameteri(GL_TEXTURE_2D, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY_EXT */, 8);
             g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
             g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
         }
@@ -989,7 +1005,12 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
                                   // the file holds the sky's top colour already mixed half and half with the horizon: undo that, so
                                   // the gradient runs between the palette's own two colours (deep at the top, pale at the horizon)
                                   fu.skyLow[c] = P[9 + c]; fu.skyTop[c] = std::clamp(2.f * P[6 + c] - P[9 + c], 0.f, 1.f);
-                                  fu.skyMid[c] = 0.5f * (fu.skyTop[c] + fu.skyLow[c]); }
+                                  fu.skyMid[c] = 0.5f * (fu.skyTop[c] + fu.skyLow[c]);
+                                  if (G.sky[8] > 0.f) {  // measured as seen on screen: the sky pass's own tint comes off again
+                                      const float k = 1.f / (G.tint[c] * G.skyGain);
+                                      fu.skyTop[c] = G.sky[c] * k; fu.skyMid[c] = G.sky[3 + c] * k; fu.skyLow[c] = G.sky[6 + c] * k;
+                                  } }
+    fu.skyTop[3] = G.skyAcross; fu.skyMid[3] = G.skyDown;
     fu.hemiSky[3] = E[6];
     for (int k = 0; k < 4; ++k) {
         for (int c = 0; c < 3; ++c) { fu.ldir[k][c] = E[8 + 8 * k + c]; fu.lcol[k][c] = E[11 + 8 * k + c]; }
@@ -999,7 +1020,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     fu.misc[0] = E[44]; fu.misc[1] = G.exposure; fu.misc[2] = n64 ? 1.f : 0.f;
     static const float fogEnv = std::getenv("MVR_B3_FOG_SCALE") ? static_cast<float>(std::atof(std::getenv("MVR_B3_FOG_SCALE"))) : -1.f;  // dev tuning (MVR_B3_FOG_SCALE)
     const float fogScale = fogEnv > 0 ? fogEnv : G.fogScale;
-    fu.fog[0] = P[15] * fogScale; fu.fog[1] = P[16] * fogScale; fu.fog[2] = P[27] > 0.01f ? P[27] : 1.f; fu.fog[3] = P[17];
+    fu.fog[0] = P[15] * fogScale; fu.fog[1] = P[16] * fogScale; fu.fog[2] = G.fogPow > 0.f ? G.fogPow : P[27] > 0.01f ? P[27] : 1.f; fu.fog[3] = P[17];
     gl.glBindBuffer(GL_UNIFORM_BUFFER, g->uboFrame);
     gl.glBufferData(GL_UNIFORM_BUFFER, sizeof fu, &fu, GL_DYNAMIC_DRAW);
     gl.glBindBufferBase(GL_UNIFORM_BUFFER, 0, g->uboFrame);
