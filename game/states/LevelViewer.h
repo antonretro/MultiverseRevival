@@ -897,7 +897,13 @@ private:
     static constexpr float kGroundDepth3d = 5.0f;    // tiles the ground goes back
     static constexpr int kStone64Repeat = 2;
     static bool isStone64(int id) { return id == 4 || id == 6; }  // the hard blocks: one wall of the course's stone
-    bool drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone);
+    static constexpr float kMesaDepth3d = 2.5f;      // tiles a one-way platform goes back
+    // mesa: a one-way platform's picture (mesaPicture64), 0 = the ground itself.
+    bool drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone, int mesa = 0, bool mesaTop = false);
+    SDL_FPoint project64(float x, float y, float z, int cx, int cy) const;
+    void drawShadow64(float x, float feetY, float halfW, int cx, int cy);
+    void drawShadows64(int cx, int cy);
+    std::set<std::pair<int, int>> pipeCells64_;      // cells with a pipe piece, made by blocks3d
     float depth3d(int tx, int ty) const;
     bool drawSlope64(int tx, int ty, const SDL_Rect& dst);
     B3Blocks blocks3d(int cx, int cy, int w, int h);
@@ -1253,6 +1259,11 @@ private:
     void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
     void drawPipePiece(const PipeTile& pt, int cx, int cy);
     bool pipePieceArt(const PipeTile& pt, SDL_Texture*& sheet, SDL_Rect& src);
+    struct PipeQuad64 { float p[4][3]; Uint8 shade[4]; bool front, lip; };  // front: seen by the camera from outside
+    bool pipeColour64(const PipeTile& pt, SDL_Texture*& tex, float& u, float& v);
+    void pipeShape64(const PipeTile& pt, const std::function<void(const PipeQuad64&)>& add) const;
+    bool drawPipeFront64(const PipeTile& pt, int cx, int cy);
+    int mesaPicture64(const PipeTile& pt) const;
     void drawPipeRoots(int cx, int cy);  // vertical pipe bodies one cell into the ground, behind the tiles (Demo 2.1 layer 2)
     void drawObjects(int cx, int cy);
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite

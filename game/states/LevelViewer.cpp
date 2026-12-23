@@ -1,4 +1,5 @@
 #include "engine/render/Stereo.h"
+#include <functional>
 #include "engine/core/Prof.h"
 #include "game/levels/ClearReplay.h"
 #include "game/levels/LevelLibrary.h"
@@ -1394,8 +1395,8 @@ int LevelViewer::shellHitOtherEnemies(float l, float top, float r, float bottom,
 // ---- Mario 64 style in 3D (Backdrop3D::n64) ---------------------------------------------------------------------------------
 // The ground's front: the course's own texture over several tiles, like the polygons of 64, instead of one small picture per tile;
 // a grass (snow, sand...) lip where nothing solid is above.
-bool LevelViewer::drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone) {
-    SDL_Texture* side = backdrop3d_.n64Picture(stone ? 2 : 1);
+bool LevelViewer::drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone, int mesa, bool mesaTop) {
+    SDL_Texture* side = backdrop3d_.n64Picture(mesa > 0 ? mesa : stone ? 2 : 1);
     SDL_Texture* top = backdrop3d_.n64Picture(0);
     if (!side || !top) return false;
     auto piece = [&](SDL_Texture* t, int px, int py, int h, int tilesPerRepeat, Uint8 shade) {
@@ -1409,8 +1410,8 @@ bool LevelViewer::drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone) 
         drawTexture(renderer_, t, &src, &d);
         SDL_SetTextureColorMod(t, 255, 255, 255);
     };
-    piece(side, tx, ty, T, stone ? kStone64Repeat : kGround64Repeat, 249);  // 249: 64's light on a wall that faces the camera (102 ambient + 255 x 0.577)
-    if (!stone && depth3d(tx, ty - 1) <= 0.0f) piece(top, tx, ty, 4, kGround64Repeat, 200);
+    piece(side, tx, ty, T, stone ? kStone64Repeat : kGround64Repeat, mesa > 0 ? 205 : 249);  // 249: 64's light on a wall that faces the camera (102 ambient + 255 x 0.577)
+    if (mesa > 0 ? mesaTop : !stone && depth3d(tx, ty - 1) <= 0.0f) piece(top, tx, ty, 4, kGround64Repeat, 200);
     return true;
 }
 
@@ -1454,13 +1455,163 @@ float LevelViewer::depth3d(int tx, int ty) const {
     return tileCollision(static_cast<uint16_t>(id)) == TileCollision::Solid ? 1.0f : 0.0f;
 }
 
+// A point of the 3D layer on the screen (world-target pixels), for shapes drawn between the 2D layers.
+SDL_FPoint LevelViewer::project64(float x, float y, float z, int cx, int cy) const {
+    double ox = 0, oy = 0;
+    worldSubpixel(ox, oy);
+    const float dist = backdrop3d_.scene().params[3], k = dist / std::max(1.0f, dist - z);
+    const float hw = screenLayout().worldW / 2.0f, hh = screenLayout().worldH / 2.0f;
+    const float px = x * T - static_cast<float>(cx - ox), py = (level_.heightTiles - y) * T - static_cast<float>(cy - oy);
+    return {hw + (px - hw) * k, hh + (py - hh) * k};
+}
+
+// The pipe's plain colour: one pixel from the lit middle of its body's picture.
+bool LevelViewer::pipeColour64(const PipeTile& pt, SDL_Texture*& tex, float& u, float& v) {
+    int c = 0, row = 0;
+    if (!pipeart::atlasPiece(pt.tileId, c, row) && !pipeart::isCrossing(pt.tileId)) return false;
+    PipeTile body = pt;
+    body.tileId = 31;
+    SDL_Rect src{};
+    int tw = 0, th = 0;
+    if (!pipePieceArt(body, tex, src)) return false;
+    textureSize(tex, &tw, &th);
+    if (tw <= 0 || th <= 0) return false;
+    u = (src.x + 2.5f) / tw;
+    v = (src.y + T / 2 + 0.5f) / th;
+    return true;
+}
+
+// A round pipe piece (ours): a profile turned about the pipe's axis. Each cell pair is made once, from its first half
+// (left / upper cell); a crossing holds both an upright and a lying body. Drawing only: the cells stay the hitbox.
+void LevelViewer::pipeShape64(const PipeTile& pt, const std::function<void(const PipeQuad64&)>& add) const {
+    constexpr int kRound = 8;  // few, flat sides: the low-detail look of the rest of the world (Anthony: smooth pipes looked too good)
+    constexpr float kFlat = 0.7f;  // front to back it is a little flatter than round, so it stays close to its cells at the screen's edge
+    constexpr float kBody = 0.86f, kHole = 0.74f;
+    const float rows = static_cast<float>(level_.heightTiles);
+    struct Pt { float r, along; };
+    // end: where the piece ends (the mouth of a head); dir: +1 when the mouth looks up / right.
+    auto turn = [&](bool upright, float mid, float end, float dir, const std::vector<Pt>& profile, bool inner) {
+        for (size_t i = profile.size() - 1; i > 0; --i) {  // from the body to the lip: the lip is drawn last
+            const Pt& a = profile[i - 1];
+            const Pt& b = profile[i];
+            const float dr = b.r - a.r, da = a.along - b.along, len = std::max(1e-4f, std::sqrt(dr * dr + da * da));
+            const float nr = (inner ? -da : da) / len, na = dir * (inner ? 0.0f : dr / len);  // the outside's normal: across, along
+            for (int k = 0; k < kRound; ++k) {
+                PipeQuad64 q{};
+                q.lip = !inner;
+                float facing = 0;
+                for (int c = 0; c < 4; ++c) {
+                    const float ang = 6.2831853f * (k + 0.5f + (c == 1 || c == 2 ? 1 : 0)) / kRound;  // half a step: a flat side faces the camera
+                    const float flat = 6.2831853f * (k + 1) / kRound;  // one light per side
+                    const Pt& v = c < 2 ? a : b;
+                    const float across = std::cos(ang), depth = std::sin(ang), along = end + dir * v.along;
+                    q.p[c][0] = upright ? mid + v.r * across : along;
+                    q.p[c][1] = upright ? along : mid + v.r * across;
+                    q.p[c][2] = -kFlat + v.r * depth * kFlat;
+                    const float nx = upright ? nr * std::cos(flat) : na, ny = upright ? na : nr * std::cos(flat), nz = nr * std::sin(flat);
+                    float light = 0.36f + 0.70f * std::max(0.0f, 0.42f * nx + 0.62f * ny + 0.66f * nz);
+                    if (inner) light = std::max(0.05f, 0.34f + v.along * 0.30f);  // darker the deeper
+                    q.shade[c] = static_cast<Uint8>(255 * std::min(1.0f, light));
+                    facing += nz;
+                }
+                q.front = !inner && facing > 0.02f;
+                add(q);
+            }
+        }
+    };
+    const int t = pt.tileId;
+    const float x = static_cast<float>(pt.tx), top = rows - pt.ty;
+    const std::vector<Pt> body{{kBody, 0}, {kBody, -1}};
+    const std::vector<Pt> head{{kHole, 0}, {1.0f, 0}, {1.0f, -0.62f}, {kBody, -0.62f}, {kBody, -1}};
+    const std::vector<Pt> hole{{kHole, 0}, {kHole, -0.5f}, {kHole, -1.0f}, {0.0f, -1.0f}};
+    const auto pieceAt = [&](int tx, int ty) { return pipeCells64_.count({tx, ty}) != 0; };
+    if (t == 14 || t == 46) {
+        const float end = t == 14 ? top : top - 1, dir = t == 14 ? 1.0f : -1.0f;
+        turn(true, x + 1, end, dir, hole, true);
+        turn(true, x + 1, end, dir, head, false);
+    } else if (t == 11 || t == 13) {
+        const float end = t == 13 ? x + 1 : x, dir = t == 13 ? 1.0f : -1.0f;
+        turn(false, top - 1, end, dir, hole, true);
+        turn(false, top - 1, end, dir, head, false);
+    } else if (t == 30 || t == 143 || t == 159) {  // 143 / 159: the left half of a crossing
+        if (t == 30 && !pieceAt(pt.tx, pt.ty - 1)) {  // a body with no head: open at its top
+            turn(true, x + 1, top, 1, hole, true);
+            turn(true, x + 1, top, 1, {{kHole, 0}, {kBody, 0}, {kBody, -1}}, false);
+        } else turn(true, x + 1, top, 1, body, false);
+    }
+    if (t == 12 || t == 142 || t == 143) turn(false, top - 1, x + 1, 1, body, false);
+}
+
+// The front of a round pipe, at the pipes' place in the drawing order (over Mario, so he still slides inside).
+bool LevelViewer::drawPipeFront64(const PipeTile& pt, int cx, int cy) {
+    SDL_Texture* tex = nullptr;
+    float u = 0, v = 0;
+    if (!pipeColour64(pt, tex, u, v)) return false;
+    std::vector<SDL_Vertex> verts;
+    pipeShape64(pt, [&](const PipeQuad64& q) {
+        if (!q.front) return;
+        for (const int i : {0, 1, 2, 0, 2, 3})
+            verts.push_back({project64(q.p[i][0], q.p[i][1], q.p[i][2], cx, cy), {q.shade[i], q.shade[i], q.shade[i], 255}, {u, v}});
+    });
+    if (!verts.empty()) SDL_RenderGeometry(renderer_, tex, verts.data(), static_cast<int>(verts.size()), nullptr, 0);
+    return true;
+}
+
+// A soft round shadow on the ground below a character (feet in world pixels).
+void LevelViewer::drawShadow64(float x, float feetY, float halfW, int cx, int cy) {
+    const int tx = static_cast<int>(std::floor(x / T));
+    if (tx < 0 || tx >= level_.widthTiles) return;
+    float ground = -1;
+    for (int ty = std::max(0, static_cast<int>(std::floor((feetY - 1) / T))); ty < level_.heightTiles && ty * T < feetY + 10 * T; ++ty) {
+        const TileCollision c = collisionAt(tx, ty);
+        if (c == TileCollision::None) continue;
+        const float y = isSlope(c) ? slopeSurfaceY(c, tx, ty, x) : static_cast<float>(ty * T);
+        if (y >= feetY - 3) { ground = y; break; }
+    }
+    if (ground < 0) return;
+    const float high = std::clamp((ground - feetY) / (10.0f * T), 0.0f, 1.0f);
+    const Uint8 alpha = static_cast<Uint8>(120 * (1 - high));
+    const float rx = (halfW * 1.25f + 1) / T * (1 - 0.4f * high), wy = level_.heightTiles - ground / T, wx = x / T;
+    constexpr int kSteps = 20;
+    SDL_Vertex v[kSteps * 9];
+    int n = 0;
+    auto at = [&](float k, int i, Uint8 a) {
+        const float ang = 6.2831853f * i / kSteps;
+        return SDL_Vertex{project64(wx + std::cos(ang) * rx * k, wy, -0.55f + std::sin(ang) * 0.55f * k, cx, cy), {0, 0, 0, a}, {0, 0}};
+    };
+    for (int i = 0; i < kSteps; ++i) {
+        const SDL_Vertex c = at(0, i, alpha), a0 = at(0.7f, i, alpha), a1 = at(0.7f, i + 1, alpha), b0 = at(1, i, 0), b1 = at(1, i + 1, 0);
+        for (const SDL_Vertex& o : {c, a0, a1, a0, b0, b1, a0, b1, a1}) v[n++] = o;
+    }
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    SDL_RenderGeometry(renderer_, nullptr, v, n, nullptr, 0);
+}
+
+void LevelViewer::drawShadows64(int cx, int cy) {
+    if (playing_ && pipeEnterTicks_ <= 0 && pipeExitTicks_ <= 0) drawShadow64(player_.x(), player_.y(), 7, cx, cy);
+    if (hideObjects_) return;
+    for (const Enemy& e : enemies_)
+        if (e.x() > cx - 32 && e.x() < cx + screenLayout().worldW + 32) drawShadow64(e.x(), e.y(), e.halfWidth(), cx, cy);
+}
+
+// A one-way platform's cell: which course picture its body is made of (-1: another kind of platform, its own art stays).
+int LevelViewer::mesaPicture64(const PipeTile& pt) const {
+    const int row = pt.tileId / 16, col = pt.tileId % 16;
+    if ((pt.priority != 14 && pt.priority != 15) || row < 3 || row > 6 || col < 7) return -1;
+    static constexpr int kPicture[3] = {2, 1, 3};  // SubType 0..2: stone, ground (1 is the default), brick
+    const int which = kPicture[(col - 7) / 3];
+    return backdrop3d_.n64Picture(which) ? which : 1;
+}
+
 B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) {
+    pipeCells64_.clear();
+    for (const PipeTile& pt : pipeTiles_) pipeCells64_.insert({pt.tx, pt.ty});
     B3Blocks out;
     SDL_Texture* sheet = textures_->get(theme_.tileImage);
     int sheetW = 0, sheetH = 0;
     if (sheet) textureSize(sheet, &sheetW, &sheetH);
     const int perRow = std::max(1, sheetW / T);
-    std::vector<B3Vertex> lists[4];  // 0 ground top, 1 ground side, 2 tile sheet, 3 stone
+    std::vector<B3Vertex> lists[5];  // 0 ground top, 1 ground side, 2 tile sheet, 3 stone, 4 brick
     std::map<SDL_Texture*, std::vector<B3Vertex>> pipeLists;  // by the sheet a pipe's colour is drawn from
     const int texTop = backdrop3d_.n64Tex(0), texSide = backdrop3d_.n64Tex(1);
     // One four-cornered face; the corners go round, uv with them. Shade: 64's own light (102 ambient + 255 along (1,1,1)).
@@ -1500,6 +1651,8 @@ B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) {
             const float bump = bumpOffset(tx, ty) / static_cast<float>(T);
             const float x0 = static_cast<float>(tx), x1 = x0 + 1, y1 = static_cast<float>(rows - ty) - bump, y0 = y1 - 1;
             const float k = 1.0f / (stone ? kStone64Repeat : kGround64Repeat);
+            const float past = ground && !stone ? 16.0f : 0.0f;  // seen in perspective, the ground runs on past the level's ends
+            const float gx0 = tx == 0 ? x0 - past : x0, gx1 = tx == level_.widthTiles - 1 ? x1 + past : x1;
             float cu0 = 0, cv0 = 0, cu1 = 1, cv1 = 1;
             if (!ground) {
                 if (!sheet || sheetW <= 0 || sheetH <= 0) continue;
@@ -1509,7 +1662,7 @@ B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) {
             std::vector<B3Vertex>& side = lists[stone ? 3 : ground ? 1 : 2];
             std::vector<B3Vertex>& top = lists[stone ? 3 : ground ? 0 : 2];
             if (depth3d(tx, ty - 1) < d) {
-                if (ground) face(top, {{x0, y1, 0}, {x1, y1, 0}, {x1, y1, -d}, {x0, y1, -d}}, {{x0 * k, 0}, {x1 * k, 0}, {x1 * k, -d * k}, {x0 * k, -d * k}}, kLit);
+                if (ground) face(top, {{gx0, y1, 0}, {gx1, y1, 0}, {gx1, y1, -d}, {gx0, y1, -d}}, {{gx0 * k, 0}, {gx1 * k, 0}, {gx1 * k, -d * k}, {gx0 * k, -d * k}}, kLit);
                 else face(top, {{x0, y1, 0}, {x1, y1, 0}, {x1, y1, -d}, {x0, y1, -d}}, {{cu0, cv1}, {cu1, cv1}, {cu1, cv0}, {cu0, cv0}}, kLit);
             }
             if (ty + 1 < rows && depth3d(tx, ty + 1) < d) {
@@ -1541,87 +1694,51 @@ B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) {
         std::set<std::tuple<int, int, int>> tops;  // (order, ty, tx)
         for (const PipeTile& bt : backTiles_)
             if (bt.priority == 15 && near3d(bt.tx, bt.ty)) tops.insert({bt.order, bt.ty, bt.tx});
+        std::map<std::pair<int, int>, int> mesa;  // cell -> its platform (the front one where two overlap)
         for (const PipeTile& bt : backTiles_)
-            if (bt.priority == 15 && near3d(bt.tx, bt.ty) && depth3d(bt.tx, bt.ty) <= 0.0f)
+            if (near3d(bt.tx, bt.ty) && mesaPicture64(bt) >= 0) mesa[{bt.tx, bt.ty}] = bt.order;
+        for (const PipeTile& bt : backTiles_) {
+            const int which = near3d(bt.tx, bt.ty) ? mesaPicture64(bt) : -1;
+            if (which < 0 || mesa[{bt.tx, bt.ty}] != bt.order) continue;
+            constexpr float d = kMesaDepth3d, k = 1.0f / kGround64Repeat;
+            std::vector<B3Vertex>& side = lists[which == 1 ? 1 : which + 1];
+            const float x0 = static_cast<float>(bt.tx), x1 = x0 + 1, y1 = static_cast<float>(rows - bt.ty), y0 = y1 - 1;
+            if (bt.priority == 15) face(lists[0], {{x0, y1, 0}, {x1, y1, 0}, {x1, y1, -d}, {x0, y1, -d}}, {{x0 * k, 0}, {x1 * k, 0}, {x1 * k, -d * k}, {x0 * k, -d * k}}, kLit);
+            for (const int s : {-1, 1}) {
+                const auto n = mesa.find({bt.tx + s, bt.ty});
+                if (n != mesa.end() && n->second == bt.order) continue;
+                const float x = s < 0 ? x0 : x1;
+                face(side, {{x, y0, 0}, {x, y1, 0}, {x, y1, -d}, {x, y0, -d}}, {{0, (bt.ty + 1) * k}, {0, bt.ty * k}, {d * k, bt.ty * k}, {d * k, (bt.ty + 1) * k}}, s < 0 ? kDark : kLit);
+            }
+            const auto below = mesa.find({bt.tx, bt.ty + 1});
+            if ((below == mesa.end() || below->second != bt.order) && depth3d(bt.tx, bt.ty + 1) <= 0.0f)
+                face(side, {{x0, y0, 0}, {x1, y0, 0}, {x1, y0, -d}, {x0, y0, -d}}, {{x0 * k, 0}, {x1 * k, 0}, {x1 * k, d * k}, {x0 * k, d * k}}, kDark);
+        }
+        for (const PipeTile& bt : backTiles_)
+            if (bt.priority == 15 && near3d(bt.tx, bt.ty) && mesaPicture64(bt) < 0 && depth3d(bt.tx, bt.ty) <= 0.0f)
                 platform(bt.tx, bt.ty, bt.tileId, !tops.count({bt.order, bt.ty, bt.tx - 1}), !tops.count({bt.order, bt.ty, bt.tx + 1}));
 
-        // Pipes: the picture stays the front, a round back and the opening go behind it.
-        std::set<std::pair<int, int>> cells;
-        for (const PipeTile& pt : pipeTiles_) if (near3d(pt.tx, pt.ty) && pt.tileId != 20) cells.insert({pt.tx, pt.ty});
-        constexpr int kSteps = 10;
-        constexpr float kBack = 1.7f, kHole = 0.74f;  // tiles the pipe goes back; the opening's size
+        // Pipes: the whole round shape; its front is drawn again at the pipes' own place in the order (drawPipePiece).
         for (const PipeTile& pt : pipeTiles_) {
-            const int t = pt.tileId;
-            const bool upright = t == 14 || t == 30 || t == 46, lying = t == 11 || t == 12 || t == 13;  // the first half of each pair
-            if ((!upright && !lying) || !near3d(pt.tx, pt.ty)) continue;
-            PipeTile other = pt;  // the pair's second half (right / lower): lit side
-            other.tileId = upright ? t + 1 : t + 16;
-            SDL_Texture *a = nullptr, *b = nullptr;
-            SDL_Rect sa{}, sb{};
-            if (!pipePieceArt(pt, a, sa) || !pipePieceArt(other, b, sb) || a != b) continue;
-            int tw = 0, th = 0;
-            textureSize(a, &tw, &th);
-            if (tw <= 0 || th <= 0) continue;
-            std::vector<B3Vertex>& out3 = pipeLists[a];
-            const float along0 = upright ? static_cast<float>(rows - pt.ty) - 1 : static_cast<float>(pt.tx), along1 = along0 + 1;
-            const float mid = upright ? static_cast<float>(pt.tx) + 1 : static_cast<float>(rows - pt.ty) - 1;
-            const float radius = t == 30 ? 15.0f / T : 1.0f;
-            // across: -1 left / bottom .. 1 right / top; back: 0 .. 1; along: the pipe's own direction
-            auto at = [&](float across, float back, float along, float (&p)[3]) {
-                p[0] = upright ? mid + across : along;
-                p[1] = upright ? along : mid + across;
-                p[2] = -back * kBack;
-            };
-            auto quad = [&](const float (&q)[4][3], const float (&uv)[4][2], Uint8 shade) { face(out3, q, uv, shade); };
-            const SDL_Rect& litHalf = upright ? sb : sa;   // right half, or the upper half of a lying pipe
-            const SDL_Rect& darkHalf = upright ? sa : sb;
-            for (int i = 0; i < kSteps; ++i) {
-                const float a0 = 3.14159265f * i / kSteps, a1 = 3.14159265f * (i + 1) / kSteps;
-                const float c0 = std::cos(a0), c1 = std::cos(a1), s0 = std::sin(a0), s1 = std::sin(a1), cm = std::cos((a0 + a1) / 2);
-                const SDL_Rect& half = cm >= 0 ? litHalf : darkHalf;
-                const Uint8 shade = static_cast<Uint8>(102 + 147 * std::max(0.0f, cm));
-                // the wall repeats the picture from its edge inward
-                const float e0 = (1 - std::fabs(c0)) * T * 0.8f + 1.5f, e1 = (1 - std::fabs(c1)) * T * 0.8f + 1.5f;
-                float q[4][3], uv[4][2];
-                at(c0 * radius, s0, along0, q[0]); at(c0 * radius, s0, along1, q[1]); at(c1 * radius, s1, along1, q[2]); at(c1 * radius, s1, along0, q[3]);
-                for (int j = 0; j < 4; ++j) {
-                    const float e = j < 2 ? e0 : e1;
-                    const bool far1 = j == 1 || j == 2;
-                    if (upright) { uv[j][0] = (half.x + (cm >= 0 ? T - e : e)) / tw; uv[j][1] = (half.y + (far1 ? 0.25f : T - 0.25f)) / th; }
-                    else { uv[j][0] = (half.x + (far1 ? T - 0.25f : 0.25f)) / tw; uv[j][1] = (half.y + (cm >= 0 ? e : T - e)) / th; }
+            if (!near3d(pt.tx, pt.ty)) continue;
+            SDL_Texture* tex = nullptr;
+            float u = 0, v = 0;
+            if (!pipeColour64(pt, tex, u, v)) continue;
+            std::vector<B3Vertex>& to = pipeLists[tex];
+            pipeShape64(pt, [&](const PipeQuad64& q) {
+                for (const int i : {0, 1, 2, 0, 2, 3}) {
+                    B3Vertex o{};
+                    o.x = q.p[i][0]; o.y = q.p[i][1]; o.z = q.p[i][2];
+                    o.nz = 1; o.tx = 1; o.tw = 1; o.u = u; o.v = v;
+                    o.r = o.g = o.b = q.shade[i]; o.a = 255;
+                    to.push_back(o);
                 }
-                quad(q, uv, shade);
-            }
-            // The mouth: a rim and the dark inside, on the end that faces out (nothing of a pipe beyond it).
-            const bool head = t == 14 || t == 46 || t == 11 || t == 13;
-            const bool bare = t == 30 && !cells.count({pt.tx, pt.ty - 1});
-            if (!head && !bare) continue;
-            const bool highEnd = t == 14 || t == 13 || bare;  // the end along + (up / right)
-            const float end = highEnd ? along1 : along0;
-            const Uint8 rim = highEnd ? kLit : kDark, inside = highEnd ? 46 : 26;
-            const float uMid = (litHalf.x + T / 2 + 0.5f) / tw, vMid = (litHalf.y + T / 2 + 0.5f) / th;  // the middle of one pixel
-            const float flat[4][2] = {{uMid, vMid}, {uMid, vMid}, {uMid, vMid}, {uMid, vMid}};
-            const float hb = 0.5f - kHole / 2;  // the opening's front edge
-            for (int i = 0; i < kSteps; ++i) {
-                const float a0 = 3.14159265f * i / kSteps, a1 = 3.14159265f * (i + 1) / kSteps;
-                const float c0 = std::cos(a0) * radius, c1 = std::cos(a1) * radius, s0 = std::sin(a0), s1 = std::sin(a1);
-                float q[4][3];
-                at(c0, s0, end, q[0]); at(c1, s1, end, q[1]); at(c1, 0, end, q[2]); at(c0, 0, end, q[3]);
-                quad(q, flat, rim);
-            }
-            for (int i = 0; i < 2 * kSteps; i += 1) {  // the hole: a full round in the middle, just in front of the rim
-                const float a0 = 3.14159265f * i / kSteps, a1 = 3.14159265f * (i + 1) / kSteps, up = end + (highEnd ? 0.05f : -0.05f);  // clear of the rim: no speckles at any depth precision
-                const float cb = hb + kHole / 2 * 0.8f;
-                float q[4][3];
-                at(0, cb, up, q[0]); at(std::cos(a0) * radius * kHole, cb + std::sin(a0) * kHole * 0.4f, up, q[1]);
-                at(std::cos(a1) * radius * kHole, cb + std::sin(a1) * kHole * 0.4f, up, q[2]); at(0, cb, up, q[3]);
-                quad(q, flat, inside);
-            }
+            });
         }
     }
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 5; ++i) {
         if (lists[i].empty()) continue;
-        out.runs.push_back({i == 0 ? texTop : i == 1 ? texSide : i == 3 ? backdrop3d_.n64Tex(2) : -1, i == 2 ? sheet : nullptr, static_cast<uint32_t>(out.verts.size()), static_cast<uint32_t>(lists[i].size())});
+        out.runs.push_back({i == 0 ? texTop : i == 1 ? texSide : i == 3 ? backdrop3d_.n64Tex(2) : i == 4 ? backdrop3d_.n64Tex(3) : -1, i == 2 ? sheet : nullptr, static_cast<uint32_t>(out.verts.size()), static_cast<uint32_t>(lists[i].size())});
         out.verts.insert(out.verts.end(), lists[i].begin(), lists[i].end());
     }
     for (const auto& [tex, list] : pipeLists) {
@@ -2837,6 +2954,8 @@ void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass, int priority
         SDL_Rect src{(art % 16) * T, (art / 16) * T, T, T};
         SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy, T, T};
         if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
+        if (backdrop3d_.n64())
+            if (const int mesa = mesaPicture64(pt); mesa > 0 && drawGround64(pt.tx, pt.ty, dst, false, mesa, pt.priority == 15)) continue;
         drawTexture(renderer_, tiles, &src, &dst);
     }
 }
@@ -3018,6 +3137,7 @@ void LevelViewer::ensurePipeArt() {
 
 // One pipe piece, from the style's own Pipe.png, a recoloured sheet or the tile sheet (drawStructures, drawPipeRoots).
 void LevelViewer::drawPipePiece(const PipeTile& pt, int cx, int cy) {
+    if (backdrop3d_.n64() && drawPipeFront64(pt, cx, cy)) return;
     SDL_Texture* sheet = nullptr;
     SDL_Rect src{};
     if (!pipePieceArt(pt, sheet, src)) return;
@@ -3084,6 +3204,7 @@ bool LevelViewer::pipePieceArt(const PipeTile& pt, SDL_Texture*& outSheet, SDL_R
 // ground cell gets it (287 of 287), no other piece does (head 14 / 15, horizontal 12 / 28, crossings 0x8e-0x9f: 0 of 193),
 // nor a body over a block or another pipe piece. The list (pipeRoots_) is made in buildStructures.
 void LevelViewer::drawPipeRoots(int cx, int cy) {
+    if (backdrop3d_.n64()) return;  // the 3D ground has no open parts
     const int w = screenLayout().worldW, h = screenLayout().worldH;
     for (const PipeTile& root : pipeRoots_) {
         const int x = root.tx * T - cx, y = root.ty * T - cy;
@@ -6467,6 +6588,7 @@ void LevelViewer::render(double alpha) {
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
     MVR_PROF(4, "tiles+rest");
     // Piranha Plants moving in / out of a pipe: 32 in Demo 2.1 (FUN_0046d530 [C]), behind the tile layer (33) and every pipe.
+    if (backdrop3d_.n64()) drawShadows64(cx, cy);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); const ShadowScope s(shadows); drawEnemies(cx, cy, DrawPass::Back); drawVariantPiranhas(cx, cy); }
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 0);  // Goal Post left post: 32 (FUN_004ea2f0 [C]), tinted
     tintOff();
