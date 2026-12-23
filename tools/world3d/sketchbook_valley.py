@@ -69,7 +69,28 @@ TEX = {'top': sheet(GREEN, 7), 'fill': sheet(TAN, 24), 'hard': blocks(GREY, INK)
 FLAT = {'ink': INK, 'tan': TAN, 'green': GREEN, 'deep': DEEP, 'orange': ORANGE, 'yellow': YELLOW, 'red': RED, 'white': WHITE, 'wood': WOOD,
         'pink': PINK, 'grey': GREY, 'teal': TEAL, 'lilac': LILAC, 'blue': BLUE}
 TEX.update({k: sheet(c, size=16, grain=4 if k != 'ink' else 0) for k, c in FLAT.items()})
-NAMES = list(TEX)
+# Further back = nearer to the paper's own colour, so coins, blocks and enemies stand out: (behind this z, share of paper).
+PAPER = (247, 244, 236)
+FADE = ((-53, .66), (-36, .56), (-18, .44), (-8, .20))
+
+
+def fade(z):
+    return next((k for limit, k in FADE if z < limit), 0)
+
+
+def faded(tex, z):
+    """The picture for a piece at depth z: the same one mixed with paper."""
+    share = fade(z)
+    if not share or (tex == 'top' and z > -18):                      # the near bank goes on from the level's own grass
+        return tex
+    if tex == 'ink':
+        share *= .8                                                  # the drawing stays a drawing
+    name = f'{tex}~{round(share * 100)}'
+    if name not in TEX:
+        TEX[name] = Image.blend(TEX[tex], Image.new('RGB', TEX[tex].size, PAPER), share)
+    return name
+
+
 
 
 class Model:
@@ -91,6 +112,10 @@ class Model:
             k = 1 / (uv or 4)
             flat = abs(n[1]) > 0.8
             uv = [((p[0] + (0 if abs(n[0]) < 0.8 else p[2])) * k, (p[2] if flat else -p[1]) * k) for p in pts]
+        depth = sum(p[2] for p in pts) / len(pts)
+        if shade is None:
+            s = int(s + (255 - s) * fade(depth) * .8)                # shadows soften too, else far paper turns grey
+        tex = faded(tex, depth)
         verts, idx = self.parts.setdefault(tex, ([], []))
         base = len(verts)
         for p, t in zip(pts, uv):
@@ -276,6 +301,7 @@ def write(path):
     models = [valley(), Model()]
     for k, (x, y, z, s) in enumerate(((0, 11.5, -22, 1.1), (34, 9.6, -30, 1.3), (71, 12.4, -26, 1.0))):
         models[1].plane(x, y, z, s)
+    NAMES = list(TEX)                                                # with the faded ones the models asked for
     P = [0.0] * 48
     P[2] = 15.0
     P[3] = 7.5 / math.tan(math.radians(22.5))
