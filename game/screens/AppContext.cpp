@@ -371,7 +371,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
                                 return packFetch.start(ids);
                             });
     applyLogo();  // Options > Logo: title + credits
-    options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
+    options.backdrop3dAtLaunch = config.backdrop3dMode();  // app/main.cpp read the same file before the window opened
     mvr::relaunch::captureLaunch();  // Options > Wonder 3D backgrounds > Restart now: this exe, these arguments, this folder
     mvr::kit::setFontSearchDirs(args.dataDirs);  // Mario / Mario Maker header fonts (Beta 5.1 row 46)
     {   // UI language (engine/ui/Lang.h): <ours>/lang/<code>.json

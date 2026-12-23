@@ -63,7 +63,7 @@ void Options::update(const UiInput& in) {
                 // From the pause menu the paused stage stays still behind the question (ScreenFlags: askOverPause), and it
                 // says the run's progress in this stage is lost.
                 a.askOverPause = a.optionsReturn == ScreenId::Pause;
-                a.askYesNo(mvr::OptionsScreen::restartQuestion(a.config.wonder3d, a.askOverPause), "Later", "Restart now", [this](bool yes) {
+                a.askYesNo(mvr::OptionsScreen::restartQuestion(a.config.backdrop3dMode(), a.askOverPause), "Later", "Restart now", [this](bool yes) {
                                a.askOverPause = false;
                                a.screen = ScreenId::Options;
                                if (yes) a.restartGame();  // saves, starts the new copy, quits; on failure a toast and Options stays

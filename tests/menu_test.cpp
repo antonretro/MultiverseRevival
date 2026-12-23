@@ -1002,11 +1002,17 @@ int main(int, char**) {
                   o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.showFps,
               "FPS overlay is off by default and Confirm turns it on");
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
-        o.update(press(&UiInput::down));  // Wonder 3D backgrounds: off by default until it matches the real game, restart to apply
-        o.wonder3dAtLaunch = o.config.wonder3d;  // as AppContext sets it
+        o.update(press(&UiInput::down));  // 3D backgrounds: Stickman's own world by default, the packs (Wonder) off until they are good
+        o.backdrop3dAtLaunch = o.config.backdrop3dMode();  // as AppContext sets it
         {
             GameConfig fresh;
             CHECK(!fresh.wonder3d && !OptionsScreen().config.wonder3d, "Wonder 3D backgrounds is off by default");
+            CHECK(fresh.stickman3d && fresh.backdrop3dMode() == 1 && !OptionsScreen().restartNeeded(), "Stickman's 3D world is on by default");
+            GameConfig v93;  // a config written before Stickman's world: it gets the default, and a player's Wonder choice stays
+            v93.fromJson("{\"Wonder3DGL\": false}");
+            CHECK(v93.backdrop3dMode() == 1, "An older config with Wonder 3D off: Stickman only");
+            v93.fromJson("{\"Wonder3DGL\": true}");
+            CHECK(v93.backdrop3dMode() == 2, "An older config with Wonder 3D on: all styles");
             GameConfig old;
             old.fromJson("{\"PerformanceMode\": false, \"Wonder3D\": true}");
             CHECK(!old.wonder3d, "The old opt-in Wonder3D key is ignored (Wonder3DGL is the setting)");
@@ -1015,12 +1021,14 @@ int main(int, char**) {
             CHECK(!batch10.wonder3d && batch10.toJson().find("\"Wonder3DGL\": false") != std::string::npos,
                   "Batch 10's Wonder3DOn is ignored too: those configs get the new default (Off), saved as Wonder3DGL");
         }
-        CHECK(o.focusItem() == OptionsScreen::kWonder3D && !o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Off" &&
-                  o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.wonder3d,
-              "Wonder 3D backgrounds: Confirm turns it on");
-        CHECK(o.valueText(OptionsScreen::kWonder3D) == "On - Restart to apply" &&
+        CHECK(o.focusItem() == OptionsScreen::kWonder3D && !o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Stickman only" &&
+                  o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.wonder3d && o.config.stickman3d,
+              "3D backgrounds: Confirm steps from Stickman only to All styles");
+        CHECK(OptionsScreen::kind(OptionsScreen::kWonder3D) == OptionsScreen::Kind::Choice,
+              "3D backgrounds is drawn as three buttons (a switch looked Off while Stickman's world was on)");
+        CHECK(o.valueText(OptionsScreen::kWonder3D) == "All styles - Restart to apply" &&
                   o.description(OptionsScreen::kWonder3D).rfind("Restart the game to apply.", 0) == 0,
-              "Changing Wonder 3D backgrounds says Restart to apply");
+              "Changing 3D backgrounds says Restart to apply");
         {
             GameConfig on;
             on.fromJson(o.config.toJson());
@@ -1032,10 +1040,11 @@ int main(int, char**) {
             off.fromJson(on.toJson());
             CHECK(!off.wonder3d, "Wonder3DGL off is saved and loaded");
         }
-        CHECK(o.restartNeeded(), "A changed Wonder 3D backgrounds asks for a restart (the caller offers Restart now)");
-        CHECK(OptionsScreen::restartQuestion(true, false) == "Restart now to turn on 3D backgrounds?" &&
-                  OptionsScreen::restartQuestion(false, true).find("Your progress in this stage will be lost.") != std::string::npos &&
-                  OptionsScreen::restartQuestion(true, false).find("progress") == std::string::npos,
+        CHECK(o.restartNeeded(), "A changed 3D backgrounds asks for a restart (the caller offers Restart now)");
+        CHECK(OptionsScreen::restartQuestion(2, false) == "Restart now to turn on 3D backgrounds for all styles?" &&
+                  OptionsScreen::restartQuestion(1, false) == "Restart now to use 3D backgrounds for Stickman only?" &&
+                  OptionsScreen::restartQuestion(0, true).find("Your progress in this stage will be lost.") != std::string::npos &&
+                  OptionsScreen::restartQuestion(2, false).find("progress") == std::string::npos,
               "Restart now: from the pause menu the question says the stage's progress is lost; from the title it does not");
         {   // "Restart now" (Anthony: "Shouldn't it restart it for me?"): the config is saved first, then the same exe, arguments
             // and working folder start (the spawn is mocked here); a failed save or spawn starts nothing and the game keeps running.
@@ -1081,8 +1090,15 @@ int main(int, char**) {
             fs::remove(cfgPath, ec);
             fs::remove(cfgPath.string() + ".bak", ec);
         }
-        o.update(press(&UiInput::confirm));  // back off: the same as at launch, no restart note
-        CHECK(!o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Off", "Back to the launch value: no restart note");
+        o.update(press(&UiInput::confirm));
+        CHECK(!o.config.stickman3d && !o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Off - Restart to apply", "3D backgrounds: then Off");
+        {
+            GameConfig off;
+            off.fromJson(o.config.toJson());
+            CHECK(off.backdrop3dMode() == 0, "3D backgrounds Off is saved and loaded");
+        }
+        o.update(press(&UiInput::confirm));  // round again: the same as at launch, no restart note
+        CHECK(!o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Stickman only", "Back to the launch value: no restart note");
 #endif
         o.update(press(&UiInput::down));  // HUD style
         CHECK(o.config.perGameHud && o.valueText(OptionsScreen::kHudStyle) == "Per game", "HUD style is Per game by default");

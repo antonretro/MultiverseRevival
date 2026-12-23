@@ -59,6 +59,15 @@ bool Backdrop3D::enabled() {
 #endif
 }
 
+#ifdef __ANDROID__
+static bool gBuiltIn = false;
+#else
+static bool gBuiltIn = true;
+#endif
+static bool gPacks = true;  // the desktop sets it from the option; Android draws an installed pack as before
+void Backdrop3D::allow(bool builtInWorld, bool packs) { gBuiltIn = builtInWorld; gPacks = packs; }
+bool Backdrop3D::allowed(const std::string& style) { return builtIn(style) ? gBuiltIn : gPacks; }
+
 Backdrop3D::~Backdrop3D() { clear(); }
 
 void Backdrop3D::clear() {
@@ -125,7 +134,7 @@ void Backdrop3D::budgetCheck(double ms) {
 
 bool Backdrop3D::load(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style, const std::string& theme) {
     clear();
-    if (!enabled()) return false;
+    if (!enabled() || !allowed(style)) return false;
     if (!b3glSupported(r) && !cpuPathAllowed()) return false;  // not an OpenGL renderer: the 2D layers draw (no need to read the file)
     namespace fs = std::filesystem;
     for (const std::string& root : roots) {

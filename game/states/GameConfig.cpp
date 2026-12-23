@@ -117,6 +117,7 @@ std::string GameConfig::toJson() const {
     j["ShowHitboxes"] = showHitboxes;
     j["PanAfterWarps"] = panAfterWarps;
     j["PerformanceMode"] = performanceMode;
+    j["Stickman3D"] = stickman3d;
     j["Wonder3DGL"] = wonder3d;
     j["ShowFps"] = showFps;
     j["ShowRealtimeTimer"] = showRealtimeTimer;
@@ -246,6 +247,7 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("ShowHitboxes", showHitboxes);
     flag("PanAfterWarps", panAfterWarps);
     flag("PerformanceMode", performanceMode);
+    flag("Stickman3D", stickman3d);
     flag("Wonder3DGL", wonder3d);  // "Wonder3D" (written false for everyone) and "Wonder3DOn" (batch 10 wrote true for everyone) are ignored
     flag("ShowFps", showFps);
     flag("ShowRealtimeTimer", showRealtimeTimer);

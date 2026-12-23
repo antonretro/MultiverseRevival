@@ -479,12 +479,14 @@ public:
     GameConfig config;
     // kWonder3D picks the renderer before the window opens (app/main.cpp): the value the game started with. A different
     // value shows "Restart to apply" (a renderer cannot change mid-run).
-    bool wonder3dAtLaunch = false;  // the default (off)
-    // Wonder 3D backgrounds differs from the launch value: the caller offers "Restart now" (game/screens/Options.cpp).
-    bool restartNeeded() const { return config.wonder3d != wonder3dAtLaunch; }
+    int backdrop3dAtLaunch = 1;  // GameConfig::backdrop3dMode; the default (Stickman only)
+    // 3D backgrounds differs from the launch value: the caller offers "Restart now" (game/screens/Options.cpp).
+    bool restartNeeded() const { return config.backdrop3dMode() != backdrop3dAtLaunch; }
     // Its question. From the pause menu it also says the stage's progress is lost (the new copy starts at the title).
-    static std::string restartQuestion(bool on, bool fromPause) {
-        return std::string(on ? "Restart now to turn on 3D backgrounds?" : "Restart now to turn off 3D backgrounds?") +
+    static std::string restartQuestion(int mode, bool fromPause) {
+        return std::string(mode == 2   ? "Restart now to turn on 3D backgrounds for all styles?"
+                           : mode == 1 ? "Restart now to use 3D backgrounds for Stickman only?"
+                                       : "Restart now to turn off 3D backgrounds?") +
                (fromPause ? " Your progress in this stage will be lost." : "");
     }
     // Peach on the Character row (Beta 6 #24a): only when the playing style has a real Peach sheet (the caller sets it on open).

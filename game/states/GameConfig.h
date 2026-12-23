@@ -103,7 +103,12 @@ struct GameConfig {
 #else
     bool performanceMode = false;
 #endif
-    // "Wonder3DGL" (ours, Beta 6; Options > Wonder 3D backgrounds, PC only): draw Wonder's live 3D backgrounds with the OpenGL renderer
+    // "Stickman3D" (ours; Options > 3D backgrounds, PC only): Stickman's own built-in 3D world, Sketchbook Valley. On by default
+    // (Anthony 2026-12-23). The other styles' packs stay opt-in below; the option steps Stickman only > All styles > Off.
+    bool stickman3d = true;
+    int backdrop3dMode() const { return wonder3d ? 2 : stickman3d ? 1 : 0; }  // 0 off, 1 Stickman only, 2 all styles
+    void setBackdrop3dMode(int m) { stickman3d = m > 0; wonder3d = m == 2; }
+    // "Wonder3DGL" (ours, Beta 6; Options > 3D backgrounds > All styles, PC only): draw Wonder's live 3D backgrounds with the OpenGL renderer
     // when a Backdrop3D pack is installed. Off by default until the 3D view matches the real game by the numbers (Anthony
     // 2026-12-08: it looked "really messed up", "I wanted exactly the same"); then it goes on by default. Saved as "Wonder3DGL";
     // the older keys are ignored: "Wonder3D" (opt-in, written false for everyone) and "Wonder3DOn" (batch 10 shipped it On by

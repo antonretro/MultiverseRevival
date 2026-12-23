@@ -96,19 +96,20 @@ int main(int argc, char** argv) {
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
     }
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
-    // Wonder's live 3D backgrounds draw with their own OpenGL shaders. Opt-in (review, Beta 6): only when Options > 3D
-    // backgrounds is on (config.json "Wonder3DOn", on by default, read here because the renderer is picked before the window opens) AND a Backdrop3D
-    // pack is installed (an Overworld or Mushroom .mvb3 for any style in a data folder) does the desktop use the OpenGL
-    // renderer; everyone else keeps SDL's default (Direct3D 11). If OpenGL does not come up (or is GL 1.1 / software), Window::open()
+    // The live 3D backgrounds draw with their own OpenGL shaders. Options > 3D backgrounds, read here because the renderer is picked
+    // before the window opens: Stickman's own world is on by default (config.json "Stickman3D"), the other styles' packs are opt-in
+    // ("Wonder3DGL"). Only when an allowed style has a world (an Overworld or Mushroom .mvb3 in a data folder) does the desktop use
+    // the OpenGL renderer; everyone else keeps SDL's default (Direct3D 11). If OpenGL does not come up (or is GL 1.1 / software), Window::open()
     // falls back to SDL's pick and the 2D layers draw.
     {
         mvr::GameConfig startCfg;
         const std::string user = mvr::vfs::userDir();
         startCfg.load(user.empty() ? std::string("config.json") : user + "config.json");
-        if (startCfg.wonder3d) {
+        mvr::Backdrop3D::allow(startCfg.stickman3d, startCfg.wonder3d);
+        if (startCfg.backdrop3dMode() > 0) {
             for (const std::string& d : dataDirs) {
-                // any style with a 3D world: Stickman's Sketchbook Valley ships with the game, the others are packs
                 for (const auto& style : mvr::vfs::list(std::filesystem::path(d) / "Resources" / "GameThemes")) {
+                    if (!mvr::Backdrop3D::allowed(style.path().filename().string())) continue;
                     const std::filesystem::path pack = style.path() / "Backdrop3D";
                     if (mvr::vfs::isFile(pack / "Overworld.mvb3") || mvr::vfs::isFile(pack / "Mushroom.mvb3")) { mvr::Window::preferOpenGl = true; break; }
                 }

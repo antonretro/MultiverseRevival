@@ -93,6 +93,11 @@ public:
     // Master switch (Performance mode / settings hook). Env MVR_BACKDROP3D=0 also turns it off. Always off on 3DS / Wii.
     static void setEnabled(bool on);
     static bool enabled();
+    // Options > 3D backgrounds (set once at start, app/main.cpp): the built-in world (Stickman's Sketchbook Valley, on by default,
+    // desktop only: never tried on phones) and the other styles' packs are switched apart.
+    static bool builtIn(const std::string& style) { return style == "Stickman"; }
+    static void allow(bool builtInWorld, bool packs);
+    static bool allowed(const std::string& style);
 
     // Loads <root>/Resources/GameThemes/<style>/Backdrop3D/<theme>.mvb3 for the first root that has it. False: none (2D layers).
     bool load(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style, const std::string& theme);

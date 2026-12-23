@@ -229,7 +229,7 @@ OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: case kUiSize: case kViewZoom: case kEditorSize: return Kind::Slider;
     case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kLogo: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: case kPauseMusic:
-    case kButtonHints: case kPixelPerfect: return Kind::Choice;
+    case kWonder3D: case kButtonHints: case kPixelPerfect: return Kind::Choice;
     case kShowInputsType: case kShowInputsPos: case kSpinJumpKey: case kAirSpinKey: case kRoughMovement: case kLimitSprites: case kObjectShadow: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: case kPackFiles: case kPackFilesOff: return Kind::Go;
@@ -267,7 +267,7 @@ const char* OptionsScreen::tabName(int tab) {
 std::string OptionsScreen::valueText(int item) const {
     if (item == kOnline) return onlineStatus_;
     if (item == kAlwaysRun && alwaysRunLocked) return valueTextOf(config, item) + " (locked)";
-    if (item == kWonder3D && config.wonder3d != wonder3dAtLaunch) return valueTextOf(config, item) + " - Restart to apply";
+    if (item == kWonder3D && restartNeeded()) return valueTextOf(config, item) + " - Restart to apply";
     if (item == kCharacter) {  // a saved hero the row does not offer here (Peach without real art): show who plays, keep the save
         const std::vector<int> list = characterChoices();
         const int at = character::index(config.character);
@@ -341,7 +341,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kVSync: return c.vsync ? "On" : "Off";
     case kPerformance: return c.performanceMode ? "On" : "Off";
     case kShowFps: return c.showFps ? "On" : "Off";
-    case kWonder3D: return c.wonder3d ? "On" : "Off";
+    case kWonder3D: return c.backdrop3dMode() == 2 ? "All styles" : c.backdrop3dMode() == 1 ? "Stickman only" : "Off";
     case kHudStyle: return c.perGameHud ? "Per game" : "Multiverse";
     case kAccent: return kit::accentName(c.uiAccent);
     case kControls: return "Keyboard and pads";
@@ -413,6 +413,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kMenuFont: return {"Auto", "HD", "Pixel"};
     case kDialogue: return {"Press to talk", "Automatic (original)"};
     case kPauseMusic: return {"Lower", "Off", "Keep playing"};  // GameConfig::PauseMusicMode order
+    case kWonder3D: return {"Off", "Stickman only", "All styles"};  // GameConfig::backdrop3dMode
     case kButtonHints: return {kHintLabels.begin(), kHintLabels.end()};
     case kPixelPerfect: return {"Retro", "Smooth"};
     case kShowInputsType: return {"NES pad", "SNES pad", "SNES pad (2x)"};  // ShowInputsType 0, 1, 2 (Demo 2.1)
@@ -461,6 +462,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kMenuFont: return std::clamp(config.menuFont, 0, 2);
     case kDialogue: return config.pressToTalk ? 0 : 1;
     case kPauseMusic: return std::clamp(config.pauseMusic, 0, 2);
+    case kWonder3D: return config.backdrop3dMode();
     case kButtonHints: return std::clamp(config.buttonHints, 0, 3);
     case kPixelPerfect: return config.pixelPerfect ? 0 : 1;
     case kShowInputsType: return std::clamp(config.showInputsType, 0, 2);
@@ -522,7 +524,7 @@ void OptionsScreen::resetItem(int item) {
     case kVSync: config.vsync = d.vsync; break;
     case kPerformance: config.performanceMode = d.performanceMode; break;
     case kShowFps: config.showFps = d.showFps; break;
-    case kWonder3D: config.wonder3d = d.wonder3d; break;
+    case kWonder3D: config.setBackdrop3dMode(d.backdrop3dMode()); break;
     case kHudStyle: config.perGameHud = d.perGameHud; break;
     case kCharacter: config.character = d.character; break;
     case kUpdates: config.checkUpdates = d.checkUpdates; break;
@@ -610,8 +612,8 @@ std::string OptionsScreen::description(int item) const {
     case kPerformance: return "For slow machines (on by default on 3DS and Wii): no sharper @2x pictures and no ground decorations, so the game keeps its 60 frames a second.";
     case kShowFps: return "Shows the frames a second and the time one frame takes, top-left, in every screen.";
     case kWonder3D:
-        return std::string(config.wonder3d != wonder3dAtLaunch ? "Restart the game to apply. " : "") +
-               "On: styles with a 3D world draw it live: Stickman has one built in, others need their pack (uses OpenGL). Off: the 2D background layers. Performance mode always uses the 2D layers.";
+        return std::string(restartNeeded() ? "Restart the game to apply. " : "") +
+               "Stickman only: Stickman levels are drawn in 3D. All styles: also styles with a 3D pack, like Wonder (unfinished). Off: flat backgrounds. Performance mode always uses flat backgrounds.";
     case kVSync: return config.vsync ? "On: no tearing; frames wait for the screen." : "Off: Frame rate is the limit; the picture may tear.";
     case kHudStyle: return config.perGameHud ? "Per game: each style's HUD is laid out like its real game, in its own art." : "Multiverse: the original Multiverse layout, in the style's own art.";
     case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";
@@ -752,7 +754,6 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kVSync: config.vsync = !config.vsync; break;
         case kPerformance: config.performanceMode = !config.performanceMode; break;
         case kShowFps: config.showFps = !config.showFps; break;
-        case kWonder3D: config.wonder3d = !config.wonder3d; break;
         case kHudStyle: config.perGameHud = !config.perGameHud; break;
         case kUpdates: config.checkUpdates = !config.checkUpdates; break;
         case kNeoarcPictures: config.neoarcPictures = !config.neoarcPictures; break;
@@ -786,6 +787,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kMenuFont: config.menuFont = std::clamp(next, 0, 2); break;
         case kDialogue: config.pressToTalk = next == 0; break;
         case kPauseMusic: config.pauseMusic = std::clamp(next, 0, 2); break;
+        case kWonder3D: config.setBackdrop3dMode(next); break;
         case kButtonHints: config.buttonHints = std::clamp(next, 0, 3); break;
         case kPixelPerfect: config.pixelPerfect = next == 0; break;
         case kShowInputsType: config.showInputsType = std::clamp(next, 0, 2); break;
