@@ -27,10 +27,11 @@ constexpr int kFireworkInterval = 30;   // ticks between fireworks: Demo 2.1 `(t
 constexpr int kFireworkTail = 30;       // ticks after the last firework [I]
 
 // A-80, flagpole "PlayerCanJumpOver" = false: Demo 2.1 FUN_004d3cf0 puts two InvisibleOneWayWalls (6066) at pole x -/+ 16, 32 px
-// wide and 1024 px tall, their bottom on the pole's top [C]; the right one's Direction is 2 (Left) and the left one keeps the
+// wide and 1024 px tall, their bottom at Y - Length * 16, Length 9 by default [C]; the right one's Direction is 2 (Left) and the left one keeps the
 // default 0 (Right) [I]. They let Mario in from either side but not past the pole's middle, so he drops onto the pole.
 // Returns the feet x after the walls. `prevX` = before this tick's move, `half` = half his width.
 constexpr float kPoleWallHeight = 1024.0f;
+constexpr float kPoleHeight = 144.0f;
 inline float poleWallX(float prevX, float x, float feetY, float half, float poleX, float poleTopY) {
     if (feetY > poleTopY || feetY < poleTopY - kPoleWallHeight) return x;
     if (prevX < poleX) return x + half > poleX ? poleX - half : x;

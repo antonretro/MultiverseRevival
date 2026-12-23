@@ -630,8 +630,11 @@ void LevelViewer::updateBatch1() {
         const bool touch = alive && boxesOverlap(fl, ft, fr, mb, c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y());
         const float mx = (input_.right ? 1.5f : 0.0f) - (input_.left ? 1.5f : 0.0f);
         const float my = (input_.down ? 1.5f : 0.0f) - (input_.up ? 1.5f : 0.0f);
+        const float cloudX = c.x();
         c.tick(touch, mx, my);
         if (touch) {
+            if (flagX_ >= 0 && !flagCanJumpOver_)  // the invisible walls over the flagpole stop a ridden cloud too
+                c.setX(goalseq::poleWallX(cloudX, c.x(), c.y(), player_.halfWidth(), flagX_, flagBaseY_ - goalseq::kPoleHeight));
             player_.spawn(c.x(), c.y());
             player_.push(0.0f, 0.0f);
         }

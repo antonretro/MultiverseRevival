@@ -340,6 +340,14 @@ int main() {
         CHECK(m.state() == Item::State::Active && m.hiddenRows(m.y() - 16, 16, -4) == 0, "Out of the block: never cut");
     }
 
+    // The kinds that never walk must still get out from under a low ceiling (a Key stuck in it would lock a level).
+    for (const auto kind : {Item::Kind::Key, Item::Kind::HeartContainer}) {
+        const auto low = [](int tx, int ty) { return ty == 20 || (tx == 5 && ty >= 7 && ty <= 9) ? TileCollision::Solid : TileCollision::None; };
+        Item m(kind, 5, 9);
+        for (int i = 0; i < 300; ++i) m.tick(low, g);
+        CHECK(m.y() > 200.0f, "Low ceiling: a Key / Heart Container is not left inside the ceiling");
+    }
+
     // A-134: a solid tile right above the block: walkers leave it at walking speed, never thrown sideways or up through it.
     for (const auto kind : {Item::Kind::Mushroom, Item::Kind::OneUp, Item::Kind::Star, Item::Kind::RottenMushroom})
         for (const bool winged : {false, true})

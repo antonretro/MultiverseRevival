@@ -132,7 +132,8 @@ void Item::tick(const CollisionFn& c, float stageGravity, const std::vector<Soli
             vx_ = stays ? 0.0f : 1.0f;
             // A-134: a solid tile right above the block. The wall check used to throw the item 15 px sideways, every tick when a
             // side was solid too. It now walks out of that tile's column (ours: Demo 2.1's tick for this case is not located).
-            inCeiling_ = c(blockTx(), blockTy() - 1) == TileCollision::Solid;
+            // Kinds that never walk (Key, Heart, ...) keep the old push out: walking is their only other way to leave the tile.
+            inCeiling_ = (!stays || kind_ == Kind::RottenMushroom) && c(blockTx(), blockTy() - 1) == TileCollision::Solid;
             if (kind_ == Kind::Star && !inCeiling_) vy_ = -4.0f;
         }
         return;

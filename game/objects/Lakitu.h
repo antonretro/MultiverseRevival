@@ -65,6 +65,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setX(float x) { x_ = x; }  // stopped by the flagpole's invisible wall
     float halfWidth() const { return 10.0f; }
     float height() const { return 16.0f; }
     bool occupied() const { return occupied_; }

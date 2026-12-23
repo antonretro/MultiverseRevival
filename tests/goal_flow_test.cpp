@@ -130,6 +130,23 @@ static void syntheticGoalTests(LevelViewer& v) {
 static void poleWallTest(LevelViewer& v) {
     const int ground = (Level::kPageTiles - 3) * 16;
     const float poleX = 20 * 16.0f, poleTop = ground - 160.0f;
+    {   // Lakitu's Cloud: Mario rides it into the wall above the pole
+        Level lv = makeGoalLevel("pole wall", nlohmann::json::array({ev(6001, 20, ground, {{"PlayerCanJumpOver", false}})}));
+        saveLevel(lv, "temp/goal_flow_wall_cloud.sfmb_map");
+        start(v, v.addLevelFile("temp/goal_flow_wall_cloud.sfmb_map"), false);
+        v.startPlaytest(poleX - 60.0f, poleTop - 30.0f);
+        v.setPlaying(true);
+        v.testAddCloud(poleX - 60.0f, poleTop - 20.0f);
+        float far = 0;
+        for (int t = 0; t < 120; ++t) {
+            PlayerInput in;
+            in.right = true;
+            v.setTestInput(in);
+            v.tick();
+            far = std::max(far, v.playerX());
+        }
+        check(far > poleX - 16 && far < poleX, "flagpole, jump over off: a ridden cloud stops at the wall (reached " + std::to_string(far - poleX) + ")");
+    }
     for (const bool canJumpOver : {false, true})
         for (const bool fromRight : {false, true}) {
             Level lv = makeGoalLevel("pole wall", nlohmann::json::array({ev(6001, 20, ground, {{"PlayerCanJumpOver", canJumpOver}})}));

@@ -1454,7 +1454,10 @@ void LevelViewer::updateVehicles() {
         } else {
             const int dx = (input_.right ? 1 : 0) - (input_.left ? 1 : 0);
             const int dy = input_.jump ? -1 : 0;
+            const float carX = cc.x();
             cc.tickFlight(dx, dy);
+            if (flagX_ >= 0 && !flagCanJumpOver_)  // the invisible walls over the flagpole stop the car too
+                cc.setPosition(goalseq::poleWallX(carX, cc.x(), cc.y(), player_.halfWidth(), flagX_, flagBaseY_ - goalseq::kPoleHeight), cc.y());
             player_.shift(cc.x() - px, cc.y() - py);  // Mario sits in the car, feet at its feet
             player_.push(0.0f, 0.0f);                  // no fall of his own while he is in it
         }
