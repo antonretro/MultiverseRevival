@@ -484,7 +484,7 @@ public:
     bool restartNeeded() const { return config.wonder3d != wonder3dAtLaunch; }
     // Its question. From the pause menu it also says the stage's progress is lost (the new copy starts at the title).
     static std::string restartQuestion(bool on, bool fromPause) {
-        return std::string(on ? "Restart now to turn on Wonder 3D backgrounds?" : "Restart now to turn off Wonder 3D backgrounds?") +
+        return std::string(on ? "Restart now to turn on 3D backgrounds?" : "Restart now to turn off 3D backgrounds?") +
                (fromPause ? " Your progress in this stage will be lost." : "");
     }
     // Peach on the Character row (Beta 6 #24a): only when the playing style has a real Peach sheet (the caller sets it on open).

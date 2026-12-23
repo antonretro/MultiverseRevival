@@ -96,9 +96,9 @@ int main(int argc, char** argv) {
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
     }
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
-    // Wonder's live 3D backgrounds draw with their own OpenGL shaders. Opt-in (review, Beta 6): only when Options > Wonder 3D
+    // Wonder's live 3D backgrounds draw with their own OpenGL shaders. Opt-in (review, Beta 6): only when Options > 3D
     // backgrounds is on (config.json "Wonder3DOn", on by default, read here because the renderer is picked before the window opens) AND a Backdrop3D
-    // pack is installed (an Overworld or Mushroom .mvb3 for the Wonder style in a data folder) does the desktop use the OpenGL
+    // pack is installed (an Overworld or Mushroom .mvb3 for any style in a data folder) does the desktop use the OpenGL
     // renderer; everyone else keeps SDL's default (Direct3D 11). If OpenGL does not come up (or is GL 1.1 / software), Window::open()
     // falls back to SDL's pick and the 2D layers draw.
     {
@@ -107,8 +107,12 @@ int main(int argc, char** argv) {
         startCfg.load(user.empty() ? std::string("config.json") : user + "config.json");
         if (startCfg.wonder3d) {
             for (const std::string& d : dataDirs) {
-                const std::filesystem::path pack = std::filesystem::path(d) / "Resources" / "GameThemes" / "Wonder" / "Backdrop3D";
-                if (mvr::vfs::isFile(pack / "Overworld.mvb3") || mvr::vfs::isFile(pack / "Mushroom.mvb3")) { mvr::Window::preferOpenGl = true; break; }
+                // any style with a 3D world: Stickman's Sketchbook Valley ships with the game, the others are packs
+                for (const auto& style : mvr::vfs::list(std::filesystem::path(d) / "Resources" / "GameThemes")) {
+                    const std::filesystem::path pack = style.path() / "Backdrop3D";
+                    if (mvr::vfs::isFile(pack / "Overworld.mvb3") || mvr::vfs::isFile(pack / "Mushroom.mvb3")) { mvr::Window::preferOpenGl = true; break; }
+                }
+                if (mvr::Window::preferOpenGl) break;
             }
         }
     }

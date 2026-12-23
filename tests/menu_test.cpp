@@ -1033,7 +1033,7 @@ int main(int, char**) {
             CHECK(!off.wonder3d, "Wonder3DGL off is saved and loaded");
         }
         CHECK(o.restartNeeded(), "A changed Wonder 3D backgrounds asks for a restart (the caller offers Restart now)");
-        CHECK(OptionsScreen::restartQuestion(true, false) == "Restart now to turn on Wonder 3D backgrounds?" &&
+        CHECK(OptionsScreen::restartQuestion(true, false) == "Restart now to turn on 3D backgrounds?" &&
                   OptionsScreen::restartQuestion(false, true).find("Your progress in this stage will be lost.") != std::string::npos &&
                   OptionsScreen::restartQuestion(true, false).find("progress") == std::string::npos,
               "Restart now: from the pause menu the question says the stage's progress is lost; from the title it does not");

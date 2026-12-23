@@ -1395,6 +1395,8 @@ int LevelViewer::shellHitOtherEnemies(float l, float top, float r, float bottom,
 // ---- Mario 64 style in 3D (Backdrop3D::n64) ---------------------------------------------------------------------------------
 // The ground's front: the course's own texture over several tiles, like the polygons of 64, instead of one small picture per tile;
 // a grass (snow, sand...) lip where nothing solid is above.
+static constexpr SDL_Color kInk64{20, 20, 28, 255};
+static constexpr Uint8 kInkShade64 = 22;  // the ink of the 3D layer: a paper picture, nearly black
 bool LevelViewer::drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone, int mesa, bool mesaTop) {
     SDL_Texture* side = backdrop3d_.n64Picture(mesa > 0 ? mesa : stone ? 2 : 1);
     SDL_Texture* top = backdrop3d_.n64Picture(0);
@@ -1412,6 +1414,23 @@ bool LevelViewer::drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone, 
     };
     piece(side, tx, ty, T, stone ? kStone64Repeat : kGround64Repeat, mesa > 0 ? 205 : 249);  // 249: 64's light on a wall that faces the camera (102 ambient + 255 x 0.577)
     if (mesa > 0 ? mesaTop : !stone && depth3d(tx, ty - 1) <= 0.0f) piece(top, tx, ty, 4, kGround64Repeat, 200);
+    if (backdrop3d_.inked()) {  // one world pixel of ink where the shape ends, like the style's own tiles
+        const auto same = [&](int x, int y) {
+            if (x < 0 || y < 0 || x >= level_.widthTiles || y >= level_.heightTiles) return true;
+            if (mesa <= 0) return depth3d(x, y) > 0.0f;
+            const auto a = mesaCells64_.find({tx, ty}), b = mesaCells64_.find({x, y});
+            return a != mesaCells64_.end() && b != mesaCells64_.end() && a->second == b->second;
+        };
+        double ox = 0, oy = 0;
+        worldSubpixel(ox, oy);
+        const float x = static_cast<float>(dst.x + ox), y = static_cast<float>(dst.y + oy);
+        SDL_SetRenderDrawColor(renderer_, kInk64.r, kInk64.g, kInk64.b, 255);
+        const auto line = [&](float lx, float ly, float w, float h) { const SDL_FRect f{lx, ly, w, h}; SDL_RenderFillRectF(renderer_, &f); };
+        if (!same(tx, ty - 1)) line(x, y, T, 1.25f);
+        if (!same(tx, ty + 1)) line(x, y + T - 1.25f, T, 1.25f);
+        if (!same(tx - 1, ty)) line(x, y, 1.25f, T);
+        if (!same(tx + 1, ty)) line(x + T - 1.25f, y, 1.25f, T);
+    }
     return true;
 }
 
@@ -1441,6 +1460,7 @@ bool LevelViewer::drawSlope64(int tx, int ty, const SDL_Rect& dst) {
     band(side, l, r, T, T, 249);
     const int lip = std::abs(r - l) == T ? 6 : 4;  // as thick across a steep slope as on flat ground
     band(top, l, r, l + lip, r + lip, 200);
+    if (backdrop3d_.inked()) band(top, l, r, l + (lip == 6 ? 2 : 1), r + (lip == 6 ? 2 : 1), kInkShade64);
     return true;
 }
 
@@ -1499,6 +1519,7 @@ void LevelViewer::pipeShape64(const PipeTile& pt, const std::function<void(const
             for (int k = 0; k < kRound; ++k) {
                 PipeQuad64 q{};
                 q.lip = !inner;
+                q.ink = 0;
                 float facing = 0;
                 for (int c = 0; c < 4; ++c) {
                     const float ang = 6.2831853f * (k + 0.5f + (c == 1 || c == 2 ? 1 : 0)) / kRound;  // half a step: a flat side faces the camera
@@ -1515,6 +1536,13 @@ void LevelViewer::pipeShape64(const PipeTile& pt, const std::function<void(const
                     facing += nz;
                 }
                 q.front = !inner && facing > 0.02f && !(upright && pipeart::isCrossing(pt.tileId));  // at a crossing the lying pipe is in front
+                if (!inner) {  // the profile's corners, and the outline (the last sides the camera sees)
+                    const auto seen = [&](int side) { return std::sin(6.2831853f * (side + 1) / kRound) * nr > 0.02f; };
+                    if (profile.size() > 2 && a.along > -0.99f) q.ink |= 1;
+                    if (profile.size() > 2 && b.along > -0.99f) q.ink |= 4;
+                    if (nr > 0.5f && seen(k) && !seen(k + 1)) q.ink |= 2;
+                    if (nr > 0.5f && seen(k) && !seen(k - 1)) q.ink |= 8;
+                }
                 add(q);
             }
         }
@@ -1547,13 +1575,27 @@ bool LevelViewer::drawPipeFront64(const PipeTile& pt, int cx, int cy) {
     SDL_Texture* tex = nullptr;
     float u = 0, v = 0;
     if (!pipeColour64(pt, tex, u, v)) return false;
-    std::vector<SDL_Vertex> verts;
+    std::vector<SDL_Vertex> verts, ink;
+    const bool inked = backdrop3d_.inked();
     pipeShape64(pt, [&](const PipeQuad64& q) {
         if (!q.front) return;
         for (const int i : {0, 1, 2, 0, 2, 3})
             verts.push_back({project64(q.p[i][0], q.p[i][1], q.p[i][2], cx, cy), {q.shade[i], q.shade[i], q.shade[i], 255}, {u, v}});
+        for (int e = 0; inked && e < 4; ++e) {
+            if (!(q.ink & (1 << e))) continue;
+            const float* a = q.p[e];
+            const float* b = q.p[(e + 1) % 4];
+            const SDL_FPoint p0 = project64(a[0], a[1], a[2], cx, cy), p1 = project64(b[0], b[1], b[2], cx, cy);
+            const float dx = p1.x - p0.x, dy = p1.y - p0.y, len = std::sqrt(dx * dx + dy * dy);
+            if (len < 0.01f) continue;
+            const float nx = -dy / len * 0.65f, ny = dx / len * 0.65f, tx = dx / len * 0.4f, ty = dy / len * 0.4f;  // a touch longer: no gaps at corners
+            const SDL_Vertex c[4] = {{{p0.x + nx - tx, p0.y + ny - ty}, kInk64, {0, 0}}, {{p1.x + nx + tx, p1.y + ny + ty}, kInk64, {0, 0}},
+                                     {{p1.x - nx + tx, p1.y - ny + ty}, kInk64, {0, 0}}, {{p0.x - nx - tx, p0.y - ny - ty}, kInk64, {0, 0}}};
+            for (const int i : {0, 1, 2, 0, 2, 3}) ink.push_back(c[i]);
+        }
     });
     if (!verts.empty()) SDL_RenderGeometry(renderer_, tex, verts.data(), static_cast<int>(verts.size()), nullptr, 0);
+    if (!ink.empty()) SDL_RenderGeometry(renderer_, nullptr, ink.data(), static_cast<int>(ink.size()), nullptr, 0);
     return true;
 }
 
@@ -1626,6 +1668,21 @@ B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) {
         }
     };
     constexpr Uint8 kLit = 249, kDark = 102;
+    // An ink line in the 3D layer: a thin strip that faces the camera, just in front of its edge.
+    const bool inked = backdrop3d_.inked();
+    auto ribbon = [&](std::vector<B3Vertex>& to, const float (&a)[3], const float (&b)[3], float u, float v) {
+        const float dx = b[0] - a[0], dy = b[1] - a[1], len = std::sqrt(dx * dx + dy * dy);
+        const float nx = len > 1e-4f ? -dy / len * 0.045f : 0.0f, ny = len > 1e-4f ? dx / len * 0.045f : 0.045f, z = 0.04f;
+        face(to, {{a[0] - nx, a[1] - ny, a[2] + z}, {b[0] - nx, b[1] - ny, b[2] + z}, {b[0] + nx, b[1] + ny, b[2] + z}, {a[0] + nx, a[1] + ny, a[2] + z}},
+             {{u, v}, {u, v}, {u, v}, {u, v}}, kInkShade64);
+    };
+    // The far edges of a box's open side (x) and top.
+    auto inkSide = [&](float x, float y0, float y1, float d, bool top, bool bottom) {
+        if (!inked) return;
+        ribbon(lists[0], {x, y0, -d}, {x, y1, -d}, 0.1f, 0.1f);
+        if (top) ribbon(lists[0], {x, y1, 0}, {x, y1, -d}, 0.1f, 0.1f);
+        if (bottom) ribbon(lists[0], {x, y0, 0}, {x, y0, -d}, 0.1f, 0.1f);
+    };
     const int rows = level_.heightTiles, m = 9;  // tiles just outside the screen still show their far ends inside it
     for (int ty = std::max(0, cy / T - m); ty <= std::min(rows - 1, (cy + h) / T + m); ++ty)
         for (int tx = std::max(0, cx / T - m); tx <= std::min(level_.widthTiles - 1, (cx + w) / T + m); ++tx) {
@@ -1673,6 +1730,7 @@ B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) {
                 if (tx + s >= 0 && tx + s < level_.widthTiles &&
                     (depth3d(tx + s, ty) < d || isSlopeTile(static_cast<uint16_t>(display_[static_cast<size_t>(ty) * level_.widthTiles + tx + s])))) {  // a slope leaves part of the wall open
                     const float x = s < 0 ? x0 : x1;
+                    if (ground) inkSide(x, y0, y1, d, depth3d(tx, ty - 1) < d, depth3d(tx, ty + 1) < d);
                     if (ground) face(side, {{x, y0, 0}, {x, y1, 0}, {x, y1, -d}, {x, y0, -d}}, {{0, (ty + 1) * k}, {0, ty * k}, {d * k, ty * k}, {d * k, (ty + 1) * k}}, s < 0 ? kDark : kLit);
                     else face(side, {{x, y0, 0}, {x, y1, 0}, {x, y1, -d}, {x, y0, -d}}, {{cu0, cv1}, {cu0, cv0}, {cu1, cv0}, {cu1, cv1}}, s < 0 ? kDark : kLit);
                 }
@@ -1694,7 +1752,8 @@ B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) {
         std::set<std::tuple<int, int, int>> tops;  // (order, ty, tx)
         for (const PipeTile& bt : backTiles_)
             if (bt.priority == 15 && near3d(bt.tx, bt.ty)) tops.insert({bt.order, bt.ty, bt.tx});
-        std::map<std::pair<int, int>, int> mesa;  // cell -> its platform (the front one where two overlap)
+        std::map<std::pair<int, int>, int>& mesa = mesaCells64_;  // the front one where two overlap
+        mesa.clear();
         for (const PipeTile& bt : backTiles_)
             if (near3d(bt.tx, bt.ty) && mesaPicture64(bt) >= 0) mesa[{bt.tx, bt.ty}] = bt.order;
         for (const PipeTile& bt : backTiles_) {
@@ -1709,7 +1768,9 @@ B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) {
                 if (n != mesa.end() && n->second == bt.order) continue;
                 const float x = s < 0 ? x0 : x1;
                 face(side, {{x, y0, 0}, {x, y1, 0}, {x, y1, -d}, {x, y0, -d}}, {{0, (bt.ty + 1) * k}, {0, bt.ty * k}, {d * k, bt.ty * k}, {d * k, (bt.ty + 1) * k}}, s < 0 ? kDark : kLit);
+                inkSide(x, y0, y1, d, bt.priority == 15, false);
             }
+            if (inked && bt.priority == 15) ribbon(lists[0], {x0, y1, -d}, {x1, y1, -d}, 0.1f, 0.1f);
             const auto below = mesa.find({bt.tx, bt.ty + 1});
             if ((below == mesa.end() || below->second != bt.order) && depth3d(bt.tx, bt.ty + 1) <= 0.0f)
                 face(side, {{x0, y0, 0}, {x1, y0, 0}, {x1, y0, -d}, {x0, y0, -d}}, {{x0 * k, 0}, {x1 * k, 0}, {x1 * k, d * k}, {x0 * k, d * k}}, kDark);
@@ -1733,6 +1794,8 @@ B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) {
                     o.r = o.g = o.b = q.shade[i]; o.a = 255;
                     to.push_back(o);
                 }
+                for (int e = 0; inked && e < 4; ++e)
+                    if (q.ink & (1 << e)) ribbon(to, q.p[e], q.p[(e + 1) % 4], u, v);
             });
         }
     }

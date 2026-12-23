@@ -186,7 +186,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kVSync] = "VSync";
     labels_[kPerformance] = "Performance mode";
     labels_[kShowFps] = "FPS overlay";
-    labels_[kWonder3D] = "Wonder 3D backgrounds";
+    labels_[kWonder3D] = "3D backgrounds";
     labels_[kHudStyle] = "HUD style";
     labels_[kRunMeter] = "Run speed meter";
     labels_[kCharacter] = "Character";
@@ -611,7 +611,7 @@ std::string OptionsScreen::description(int item) const {
     case kShowFps: return "Shows the frames a second and the time one frame takes, top-left, in every screen.";
     case kWonder3D:
         return std::string(config.wonder3d != wonder3dAtLaunch ? "Restart the game to apply. " : "") +
-               "On: Wonder levels draw their real 3D backgrounds (needs the Wonder 3D pack and OpenGL). Off: the 2D background layers. Performance mode always uses the 2D layers.";
+               "On: styles with a 3D world draw it live: Stickman has one built in, others need their pack (uses OpenGL). Off: the 2D background layers. Performance mode always uses the 2D layers.";
     case kVSync: return config.vsync ? "On: no tearing; frames wait for the screen." : "Off: Frame rate is the limit; the picture may tear.";
     case kHudStyle: return config.perGameHud ? "Per game: each style's HUD is laid out like its real game, in its own art." : "Multiverse: the original Multiverse layout, in the style's own art.";
     case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";

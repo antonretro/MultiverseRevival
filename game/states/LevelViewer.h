@@ -903,6 +903,7 @@ private:
     SDL_FPoint project64(float x, float y, float z, int cx, int cy) const;
     void drawShadow64(float x, float feetY, float halfW, int cx, int cy);
     void drawShadows64(int cx, int cy);
+    std::map<std::pair<int, int>, int> mesaCells64_;  // one-way platform cells -> their platform, made by blocks3d
     std::set<std::pair<int, int>> pipeCells64_;      // cells with a pipe piece, made by blocks3d
     float depth3d(int tx, int ty) const;
     bool drawSlope64(int tx, int ty, const SDL_Rect& dst);
@@ -1259,7 +1260,8 @@ private:
     void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
     void drawPipePiece(const PipeTile& pt, int cx, int cy);
     bool pipePieceArt(const PipeTile& pt, SDL_Texture*& sheet, SDL_Rect& src);
-    struct PipeQuad64 { float p[4][3]; Uint8 shade[4]; bool front, lip; };  // front: seen by the camera from outside
+    struct PipeQuad64 { float p[4][3]; Uint8 shade[4]; bool front, lip; Uint8 ink; };  // ink: edges to outline, bit i = corner i to i + 1
+     // front: seen by the camera from outside
     bool pipeColour64(const PipeTile& pt, SDL_Texture*& tex, float& u, float& v);
     void pipeShape64(const PipeTile& pt, const std::function<void(const PipeQuad64&)>& add) const;
     bool drawPipeFront64(const PipeTile& pt, int cx, int cy);

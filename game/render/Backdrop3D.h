@@ -102,6 +102,8 @@ public:
     // A Nintendo 64 world (tools/sm64/export_world3d.py, params[40]): texture x shade like the console, a 45 degree lens, the sky stays
     // the style's 2D layer (the picture is see-through where no piece is drawn), and the level's ground and blocks get real depth.
     bool n64() const { return loaded_ && scene_.params[40] > 0.5f; }
+    // params[45]: an inked world (tools/world3d/sketchbook_valley.py): the level's own shapes get ink outlines too.
+    bool inked() const { return n64() && scene_.params[45] > 0.5f; }
     int n64Tex(int which) const { return static_cast<int>(scene_.params[41 + which]) - 1; }  // 0 ground top, 1 ground side, 2 hard block, 3 brick
     // The same as SDL pictures, repeated 3 x 3: drawing from the middle one keeps smooth edges where the picture repeats.
     SDL_Texture* n64Picture(int which) const { return which >= 0 && which < 4 ? ground_[which] : nullptr; }
