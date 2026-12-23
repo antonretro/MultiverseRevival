@@ -1514,7 +1514,7 @@ void LevelViewer::pipeShape64(const PipeTile& pt, const std::function<void(const
                     q.shade[c] = static_cast<Uint8>(255 * std::min(1.0f, light));
                     facing += nz;
                 }
-                q.front = !inner && facing > 0.02f;
+                q.front = !inner && facing > 0.02f && !(upright && pipeart::isCrossing(pt.tileId));  // at a crossing the lying pipe is in front
                 add(q);
             }
         }
