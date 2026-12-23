@@ -118,6 +118,9 @@ public:
     void setWater(WaterFn fn) { waterAt_ = std::move(fn); }
 
     void spawn(float feetX, float feetY);
+    // A new play (level start, a lost life): nothing of the last one is left in him. Without it he kept facing the way he died, so
+    // his first step to the right was a turn, and the clear check's replay could go another way than the clear it had recorded.
+    void freshStart();
     // Bounce off an enemy. Holding jump gives the full bounce with a jump-hold window. Status: inferred.
     void bounce(bool jumpHeld);
     // Pushed by an object (6045 Bumper, ControllableObject::vf168): new speed, airborne. Status: confirmed speeds come

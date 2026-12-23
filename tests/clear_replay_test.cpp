@@ -4,10 +4,13 @@
 // 2. Some shipped level is cleared by a simple scripted autoplay (run right, jump now and then); its recording re-plays to the goal
 //    on exactly the last tick (determinism), and the same recording on a second viewer does too.
 // 3. A damaged recording (cut short, or inputs changed) does not verify.
+// 5. / 6. The replay is the same whatever was played before it, and with a message box in the run (nothing is drawn then).
 #include <memory>
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdio>
+#include <filesystem>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 #include "game/levels/ClearReplay.h"
@@ -33,7 +36,7 @@ static PlayerInput script(int t) {
 }
 
 // Plays `script` on level `idx` from the clear-check start; returns the recording when it reaches the goal within `maxTicks`.
-static bool tryClear(LevelViewer& v, size_t idx, int maxTicks, std::vector<uint8_t>& rec) {
+static bool tryClear(LevelViewer& v, size_t idx, int maxTicks, std::vector<uint8_t>& rec, int* boxTicks = nullptr) {
     rec.clear();
     v.setInputRecorder(&rec);
     v.newGame();
@@ -45,6 +48,7 @@ static bool tryClear(LevelViewer& v, size_t idx, int maxTicks, std::vector<uint8
     for (int t = 0; t < maxTicks; ++t) {
         v.setTestInput(script(t));
         v.tick();
+        if (boxTicks) { *boxTicks += v.lastTickWasDialogue(); v.render(1.0); }
         const LevelViewer::Event ev = v.takeEvent();
         if (ev == LevelViewer::Event::Cleared) { cleared = true; break; }
         if (ev != LevelViewer::Event::None) break;
@@ -125,6 +129,50 @@ int main(int argc, char** argv) {
             const bool plain = verifyReplay(v, found, arRec, why, false);
             std::printf("      Always run replay without the flag: %s\n", plain ? "still clears on the same tick" : why.c_str());
         }
+    }
+
+    // 5. what an earlier play left behind changes nothing: he died / stopped facing left, on a P-run, any time later
+    for (const int before : {1, 37, 260}) {
+        v.newGame();
+        v.openLevel(found);
+        v.setPlaying(true);
+        for (int t = 0; t < before; ++t) {
+            PlayerInput in;
+            in.left = in.run = true;
+            in.jump = t % 9 > 4;
+            v.setTestInput(in);
+            v.tick();
+            v.takeEvent();
+        }
+        check(verifyReplay(v, found, rec, why), "it re-plays after " + std::to_string(before) + " ticks of running left: " + why);
+    }
+
+    // 6. a clear with a message box in it: recorded with the box on screen, read and closed; the replay draws nothing.
+    {
+        v.openLevel(found);
+        v.setPlaying(true);
+        v.setTestInput({});
+        v.tick();
+        const float x = v.playerX(), y = v.playerY();
+        v.openLevel(found);
+        nlohmann::json& d = v.levelData();
+        d["EventObject"].push_back({{"Type", 6032}, {"X", x + 72.0f}, {"Y", y}, {"Message", "Hello! Jump over the gaps ahead."}, {"Trigger", 0}});
+        const std::string file = (std::filesystem::temp_directory_path() / "mvr_clear_test_box.sfmb_map").string();
+        v.saveLevelAs(file, false);
+        const size_t boxed = v.addLevelFile(file);
+        v.setClassicDialogue(true);  // the pixel box is laid out by render() itself (the kit box needs the app's UI pass)
+        std::vector<uint8_t> boxRec;
+        int boxTicks = 0;
+        const bool cleared = tryClear(v, boxed, 6000, boxRec, &boxTicks);
+        check(boxTicks > 5, "the message box opened and stayed until it was read (" + std::to_string(boxTicks) + " ticks)");
+        check(cleared, "the level with the box is cleared");
+        if (cleared) {
+            check(verifyReplay(v, boxed, boxRec, why), "the clear with a message box re-plays: " + why);
+            check(verifyReplay(v, boxed, boxRec, why), "and again: " + why);
+        }
+        v.setClassicDialogue(false);
+        std::error_code ec;
+        std::filesystem::remove(file, ec);
     }
 
     viewer.reset();

@@ -1187,8 +1187,10 @@ void LevelViewer::respawn() {
     deathReported_ = false;
     clearedReported_ = false;
     event_ = Event::None;
-    if (!keepPower_) {
+    if (!keepPower_) {  // a new play; a pipe, a door and the next stage keep him as he is
         player_.setBig(false);
+        player_.freshStart();
+        stageTick_ = 0;
         clearForm();
         costume_ = -1;
     }
@@ -5740,7 +5742,9 @@ void LevelViewer::tick() {
     if (inputLock_) input_ = {};  // the input gate (setInputLock): a transition / the intro card is up, no input reaches the stage
     // The clear-check replay records the raw buttons (N-28): Always run is not folded in, so a Run press (fireball) stays a press.
     // The proof carries "always_run" instead and verifyReplay turns the option on for the replay (game/levels/ClearReplay.h).
-    if (recorder_) recorder_->push_back(inputMask(input_));
+    // A click / tap that starts a talk is no button: it has a bit of its own (kTalkTapBit).
+    dialogueTick_ = false;
+    if (recorder_) recorder_->push_back(static_cast<uint8_t>(inputMask(input_) | (talkTap_ ? kTalkTapBit : 0)));
     // Press to talk: a fresh Up this tick, or a click / tap on the play screen while a talk prompt shows (requestTalk).
     talkPress_ = (input_.up && !talkUpPrev_) || talkTap_;
     talkHeld_ = input_.up || talkTap_;
@@ -5770,9 +5774,13 @@ void LevelViewer::tick() {
         // prevJumpHeld_, already updated this tick, so it never fired and the box stayed: Anthony 2026-11-30).
         if (dyingTicks_ == 0 && dialogueBlocking()) {  // a Message Block's or an NPC's box: play waits (tickDialogue)
             player_.slide(0.0f);  // stop horizontal momentum when talking so Mario doesn't slide on close (Anthony)
-            tickDialogue();
+            dialogueTick_ = true;
+            if (recorder_ && !recorder_->empty()) recorder_->pop_back();  // setSkipDialogue: reading is not part of the run
+            if (skipDialogue_) { msgJumpHeld_ = input_.jump; closeDialogue(); }
+            else tickDialogue();
             return;
         }
+        ++stageTick_;
         if (dyingTicks_ > 0) {
             // Death: pause, pop up, fall off the screen, then restart the level. Status: inferred timing.
             ++dyingTicks_;
@@ -6918,7 +6926,7 @@ void LevelViewer::tickGoalBoxEnd() {
     player_.tick(walk, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
     for (GoalBox& gb : b3_.goalBoxes) {
         if (!gb.hit()) continue;
-        gb.tick(static_cast<uint64_t>(tick_));
+        gb.tick(stageTick_);
         if (gb.rising() && gb.flightTicks() % 4 != 3) {  // 7.8: random twinkles round the card while it goes up
             const int t = gb.flightTicks();
             spawnEffect(FxKind::Twinkle, gb.x() + static_cast<float>((t * 13) % 32 - 16), gb.cardY() - 8.0f + static_cast<float>((t * 7) % 32 - 16));

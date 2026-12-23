@@ -23,9 +23,10 @@ bool verifyReplay(LevelViewer& v, size_t levelIndex, const std::vector<uint8_t>&
     struct AlwaysRunGuard {  // the replay plays with the recording's Always run; the viewer's own setting comes back after
         LevelViewer& v;
         bool was;
-        ~AlwaysRunGuard() { v.setAlwaysRun(was); }
+        ~AlwaysRunGuard() { v.setAlwaysRun(was); v.setSkipDialogue(false); }
     } guard{v, v.alwaysRun()};
     v.setAlwaysRun(alwaysRun);
+    v.setSkipDialogue(true);  // the recording has no ticks for the time a message box was up
     // Same start as the clear check itself (app/main.cpp startLevel): new game, open the level, play, nothing held.
     v.setInputRecorder(nullptr);
     // Runs inside the fade-out's switch, where the app's transition gate is still on: the replay is played with the gate off
@@ -37,9 +38,17 @@ bool verifyReplay(LevelViewer& v, size_t levelIndex, const std::vector<uint8_t>&
     v.openLevel(levelIndex);
     v.setPlaying(true);
     v.releaseInput();
+    int boxesInARow = 0;
     for (size_t t = 0; t < inputs.size(); ++t) {
         v.setTestInput(inputFromMask(inputs[t]));
+        if (inputs[t] & kTalkTapBit) v.requestTalk();
         v.tick();
+        if (v.lastTickWasDialogue()) {  // a box was closed: this input is still to be played
+            if (++boxesInARow > 100) { why = "a message box does not close at tick " + std::to_string(t + 1); return false; }
+            --t;  // (the loop adds it back)
+            continue;
+        }
+        boxesInARow = 0;
         switch (v.takeEvent()) {
             case LevelViewer::Event::None: break;
             case LevelViewer::Event::Cleared:

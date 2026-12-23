@@ -671,6 +671,11 @@ public:
     void setTestInput(const PlayerInput& in) { input_ = in; }
     // Clear check (game/levels/ClearReplay.h): every tick() first appends the held input as one byte to *rec. nullptr = off.
     void setInputRecorder(std::vector<uint8_t>* rec) { recorder_ = rec; }
+    // Ticks spent reading a message box are not part of a recording: play waits, and how long the text takes to type depends on
+    // its layout on screen, which a replay (nothing drawn) does not have. A replay closes each box at once (setSkipDialogue) and
+    // feeds the same input again after a tick that was one (lastTickWasDialogue).
+    void setSkipDialogue(bool on) { skipDialogue_ = on; }
+    bool lastTickWasDialogue() const { return dialogueTick_; }
     // False when the file is missing or unreadable (b6-polish3: was a hard crash further on, json type_error.306): the viewer
     // then holds an empty stage (levelData() an empty object, ticks and drawing skipped) and loadError() says why. Callers
     // that show the stage (play, editor) check it and put up openErrorText() as a toast instead.
@@ -1324,7 +1329,8 @@ private:
     int semiIconSubType_ = 0;
     std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders
     std::vector<std::string> itemSpriteDirs_;        // the same, only the version each takes its settings from (I_ sheets)
-    uint64_t tick_ = 0;
+    uint64_t tick_ = 0;       // since the game started: animation frames
+    uint64_t stageTick_ = 0;  // the stage's own timer: 0 at every new play, stopped while a message box is up. Rhythms that decide play
 
     // Enemies with behaviour (Goomba, Koopas). Other enemy types are still drawn statically.
     std::vector<Enemy> enemies_;
@@ -1346,6 +1352,7 @@ private:
     bool stopAtGoal_ = false, clearedReported_ = false;
     bool ignoreClearConditions_ = false;  // the bot's "goals need not be met" run
     std::vector<uint8_t>* recorder_ = nullptr;  // clear check: the input of every tick
+    bool skipDialogue_ = false, dialogueTick_ = false;  // setSkipDialogue / lastTickWasDialogue
     int timePercent_ = 100;
     std::string clearedNext_;
     // The shared level message box (game/ui/MessageBox.h): which popup is showing and since when (pop-in).

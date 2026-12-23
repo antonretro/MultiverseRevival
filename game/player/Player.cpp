@@ -26,6 +26,20 @@ void Player::spawn(float feetX, float feetY) {
     headCount_ = 0;
 }
 
+void Player::freshStart() {
+    facing_ = 1;
+    pMeter_ = 0;
+    prevJump_ = skidding_ = spinJump_ = false;
+    crouching_ = crouchByDown_ = penguinSlide_ = false;
+    slopeContact_ = slopeSliding_ = false;
+    slopeDir_ = 0;
+    inWater_ = false;  // slippery_ belongs to the stage, not to him
+    extraJumped_ = false;
+    extraJumps_ = 0;
+    wallJump_ = wallSliding_ = wallKicked_ = false;
+    wallLock_ = wallLockDir_ = 0;
+}
+
 void Player::bounce(bool jumpHeld) {
     vy_ = jumpHeld ? props_.jumpSpeed : -3.0f;
     holdTicks_ = jumpHeld ? props_.jumpHoldTicks : 0;

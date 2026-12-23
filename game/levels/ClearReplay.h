@@ -13,6 +13,8 @@ class LevelViewer;
 // same tick. That replay goes to the server as part of the clear proof (docs/server_api.md), and the game checks it itself first.
 constexpr int kClearFps = 60;
 
+constexpr uint8_t kTalkTapBit = 128;  // a click / tap on a talk prompt this tick (LevelViewer::requestTalk); older replays never set it
+
 inline uint8_t inputMask(const PlayerInput& in) {
     return static_cast<uint8_t>((in.left ? 1 : 0) | (in.right ? 2 : 0) | (in.up ? 4 : 0) | (in.down ? 8 : 0) | (in.run ? 16 : 0) | (in.jump ? 32 : 0) |
                                 (in.item ? 64 : 0));  // Item=64 (item box release; older replays never set it)

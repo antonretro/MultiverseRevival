@@ -1292,6 +1292,18 @@ target_link_libraries(mvr_beat_bot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_beat_bot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Can this level be finished? A search on the real engine (#69): build/mvr_level_search <level> <data folders> [--seconds N]
+add_executable(mvr_level_search tests/level_search.cpp)
+target_link_libraries(mvr_level_search PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_level_search PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Every palette object placed, saved, reopened, played (#69): build/mvr_palette_roundtrip_tests <data folders> [--style SMB]
+add_executable(mvr_palette_roundtrip_tests tests/palette_roundtrip_test.cpp)
+target_link_libraries(mvr_palette_roundtrip_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_palette_roundtrip_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Determinism of a level run (same inputs, same timeline; the online clear check needs it): build/mvr_determinism_tests <data folder>
 add_executable(mvr_determinism_tests tests/determinism_test.cpp)
 target_link_libraries(mvr_determinism_tests PRIVATE mvr_game SDL2::SDL2main)

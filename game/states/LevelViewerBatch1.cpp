@@ -291,7 +291,7 @@ void LevelViewer::updateBatch1() {
             if (boxesOverlap(ml, mt, mr, mb, ball.x - 4, ball.y - FireBar::kBallSize, ball.x + 4, ball.y) && hazard()) return;
     }
     for (Podoboo& p : b.podoboos) {
-        p.tick(stageH, static_cast<uint64_t>(tick_));
+        p.tick(stageH, stageTick_);
         if (alive && p.y() <= stageH + 16 &&
             boxesOverlap(ml, mt, mr, mb, p.x() - Podoboo::kHalfWidth, p.y() - Podoboo::kHeight, p.x() + Podoboo::kHalfWidth, p.y()) && hazard())
             return;

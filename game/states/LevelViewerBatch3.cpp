@@ -1752,7 +1752,7 @@ void LevelViewer::updateBatch3() {
     const bool goalBlocked = !clearConditionsMet();
     const float goalMw = player_.halfWidth() * 2.0f;
     for (GoalBox& gb : b3_.goalBoxes) {
-        gb.tick(static_cast<uint64_t>(tick_));
+        gb.tick(stageTick_);
         if (goalBlocked) {
             if (!gb.hit() && px + goalMw * 0.5f > gb.x() - 8.0f && px - goalMw * 0.5f < gb.x() + 8.0f && py > gb.y() - 16.0f && py - ph < gb.y())
                 goalAllowed();
