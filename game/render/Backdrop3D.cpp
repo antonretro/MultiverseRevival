@@ -65,6 +65,8 @@ void Backdrop3D::clear() {
     if (gl_) { b3glDestroy(gl_); gl_ = nullptr; }
     for (SDL_Texture* t : scene_.tex) if (t) SDL_DestroyTexture(t);
     for (SDL_Texture* t : scene_.fogTex) if (t) SDL_DestroyTexture(t);
+    for (SDL_Texture*& t : ground_) { if (t) SDL_DestroyTexture(t); t = nullptr; }
+    blocks_ = {};
     scene_ = Scene3D{};
     loaded_ = false;
     fellBack_ = false;
@@ -256,6 +258,22 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
             scene_.fogTex[i] = f;
         }
     }
+    if (scene_.params[40] > 0.5f) {
+        for (int k = 0; k < 4; ++k) {
+            const int i = static_cast<int>(scene_.params[41 + k]) - 1;
+            if (i < 0 || i >= static_cast<int>(scene_.raw.size()) || scene_.raw[i].rgba.empty()) continue;
+            B3RawTex& t = scene_.raw[i];
+            std::vector<uint8_t> big(t.rgba.size() * 9);
+            const size_t row = static_cast<size_t>(t.w) * 4;
+            for (int y = 0; y < t.h * 3; ++y)
+                for (int c = 0; c < 3; ++c) std::memcpy(big.data() + (y * 3 + c) * row, t.rgba.data() + (y % t.h) * row, row);
+            if (SDL_Surface* s = SDL_CreateRGBSurfaceWithFormatFrom(big.data(), t.w * 3, t.h * 3, 32, t.w * 12, SDL_PIXELFORMAT_RGBA32)) {
+                ground_[k] = SDL_CreateTextureFromSurface(r, s);
+                SDL_FreeSurface(s);
+                if (ground_[k]) SDL_SetTextureScaleMode(ground_[k], SDL_ScaleModeLinear);
+            }
+        }
+    }
     for (B3RawTex& t : scene_.raw) { t.rgba.clear(); t.rgba.shrink_to_fit(); }
     loaded_ = true;
     return true;
@@ -272,9 +290,9 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
     cam.screenW = screenW;
     cam.screenH = screenH;
     cam.x = (camX + screenW / 2.0) / 16.0 + P[19];  // P[19]: the course's start x offset
-    cam.y = (levelHeightPx - (camY + screenH / 2.0)) / 16.0 + P[5] + groundShift(screenH, cam.dist);
+    cam.y = (levelHeightPx - (camY + screenH / 2.0)) / 16.0 + P[5] + (n64() ? 0.0 : groundShift(screenH, cam.dist));
     if (gl_) {
-        if (SDL_Texture* t = b3glDraw(gl_, r, scene_, cam, seconds)) {
+        if (SDL_Texture* t = b3glDraw(gl_, r, scene_, cam, seconds, &blocks_)) {
             const SDL_Rect dst{0, 0, screenW, screenH};
             SDL_RenderCopyEx(r, t, nullptr, &dst, 0, nullptr, SDL_FLIP_VERTICAL);
             lastTris_ = 0;

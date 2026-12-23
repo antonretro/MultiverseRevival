@@ -1391,6 +1391,101 @@ int LevelViewer::shellHitOtherEnemies(float l, float top, float r, float bottom,
     return attackEnemies(l, top, r, bottom, hit::Shell, fromX, AttackLists::NoMain);
 }
 
+// ---- Mario 64 style in 3D (Backdrop3D::n64) ---------------------------------------------------------------------------------
+// The ground's front: the course's own texture over several tiles, like the polygons of 64, instead of one small picture per tile;
+// a grass (snow, sand...) lip where nothing solid is above.
+bool LevelViewer::drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone) {
+    SDL_Texture* side = backdrop3d_.n64Picture(stone ? 2 : 1);
+    SDL_Texture* top = backdrop3d_.n64Picture(0);
+    if (!side || !top) return false;
+    auto piece = [&](SDL_Texture* t, int px, int py, int h, int tilesPerRepeat, Uint8 shade) {
+        int w = 0, th = 0;
+        SDL_QueryTexture(t, nullptr, nullptr, &w, &th);
+        w /= 3; th /= 3;
+        const int cw = std::max(1, w / tilesPerRepeat), ch = std::max(1, th / tilesPerRepeat);
+        const SDL_Rect src{w + (px % tilesPerRepeat) * cw, th + (py % tilesPerRepeat) * ch, cw, std::max(1, ch * h / T)};
+        const SDL_Rect d{dst.x, dst.y, T, h};
+        SDL_SetTextureColorMod(t, shade, shade, shade);
+        drawTexture(renderer_, t, &src, &d);
+        SDL_SetTextureColorMod(t, 255, 255, 255);
+    };
+    piece(side, tx, ty, T, stone ? kStone64Repeat : kGround64Repeat, 249);  // 249: 64's light on a wall that faces the camera (102 ambient + 255 x 0.577)
+    if (!stone && depth3d(tx, ty - 1) <= 0.0f) piece(top, tx, ty, 4, kGround64Repeat, 200);
+    return true;
+}
+
+// How far a tile goes back from the play plane, in tiles (0: no solid shape).
+float LevelViewer::depth3d(int tx, int ty) const {
+    if (tx < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return 0.0f;
+    if (ty < 0) return 0.0f;
+    const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
+    if (id == 0 || id == 3) return 0.0f;
+    if (GroundAutoTile::isGround(static_cast<uint16_t>(id))) return kGroundDepth3d;
+    if (isStone64(id)) return 2.0f;
+    return tileCollision(static_cast<uint16_t>(id)) == TileCollision::Solid ? 1.0f : 0.0f;
+}
+
+B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) const {
+    B3Blocks out;
+    SDL_Texture* sheet = textures_->get(theme_.tileImage);
+    int sheetW = 0, sheetH = 0;
+    if (sheet) textureSize(sheet, &sheetW, &sheetH);
+    const int perRow = std::max(1, sheetW / T);
+    std::vector<B3Vertex> lists[4];  // 0 ground top, 1 ground side, 2 tile sheet, 3 stone
+    const int texTop = backdrop3d_.n64Tex(0), texSide = backdrop3d_.n64Tex(1);
+    // One four-cornered face; the corners go round, uv with them. Shade: 64's own light (102 ambient + 255 along (1,1,1)).
+    auto face = [](std::vector<B3Vertex>& to, const float (&p)[4][3], const float (&uv)[4][2], Uint8 shade) {
+        for (const int i : {0, 1, 2, 0, 2, 3}) {
+            B3Vertex v{};
+            v.x = p[i][0]; v.y = p[i][1]; v.z = p[i][2];
+            v.nz = 1; v.tx = 1; v.tw = 1;
+            v.u = uv[i][0]; v.v = uv[i][1];
+            v.r = v.g = v.b = shade; v.a = 255;
+            to.push_back(v);
+        }
+    };
+    constexpr Uint8 kLit = 249, kDark = 102;
+    const int rows = level_.heightTiles, m = 9;  // tiles just outside the screen still show their far ends inside it
+    for (int ty = std::max(0, cy / T - m); ty <= std::min(rows - 1, (cy + h) / T + m); ++ty)
+        for (int tx = std::max(0, cx / T - m); tx <= std::min(level_.widthTiles - 1, (cx + w) / T + m); ++tx) {
+            const float d = depth3d(tx, ty);
+            if (d <= 0.0f) continue;
+            const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
+            const bool stone = isStone64(id), ground = stone || d == kGroundDepth3d;  // ground: a course picture over several tiles
+            const float bump = bumpOffset(tx, ty) / static_cast<float>(T);
+            const float x0 = static_cast<float>(tx), x1 = x0 + 1, y1 = static_cast<float>(rows - ty) - bump, y0 = y1 - 1;
+            const float k = 1.0f / (stone ? kStone64Repeat : kGround64Repeat);
+            float cu0 = 0, cv0 = 0, cu1 = 1, cv1 = 1;
+            if (!ground) {
+                if (!sheet || sheetW <= 0 || sheetH <= 0) continue;
+                cu0 = ((id % perRow) * T + 0.25f) / sheetW; cu1 = ((id % perRow) * T + T - 0.25f) / sheetW;
+                cv0 = ((id / perRow) * T + 0.25f) / sheetH; cv1 = ((id / perRow) * T + T - 0.25f) / sheetH;
+            }
+            std::vector<B3Vertex>& side = lists[stone ? 3 : ground ? 1 : 2];
+            std::vector<B3Vertex>& top = lists[stone ? 3 : ground ? 0 : 2];
+            if (depth3d(tx, ty - 1) < d) {
+                if (ground) face(top, {{x0, y1, 0}, {x1, y1, 0}, {x1, y1, -d}, {x0, y1, -d}}, {{x0 * k, 0}, {x1 * k, 0}, {x1 * k, -d * k}, {x0 * k, -d * k}}, kLit);
+                else face(top, {{x0, y1, 0}, {x1, y1, 0}, {x1, y1, -d}, {x0, y1, -d}}, {{cu0, cv1}, {cu1, cv1}, {cu1, cv0}, {cu0, cv0}}, kLit);
+            }
+            if (ty + 1 < rows && depth3d(tx, ty + 1) < d) {
+                if (ground) face(side, {{x0, y0, 0}, {x1, y0, 0}, {x1, y0, -d}, {x0, y0, -d}}, {{x0 * k, 0}, {x1 * k, 0}, {x1 * k, d * k}, {x0 * k, d * k}}, kDark);
+                else face(side, {{x0, y0, 0}, {x1, y0, 0}, {x1, y0, -d}, {x0, y0, -d}}, {{cu0, cv0}, {cu1, cv0}, {cu1, cv1}, {cu0, cv1}}, kDark);
+            }
+            for (const int s : {-1, 1})
+                if (tx + s >= 0 && tx + s < level_.widthTiles && depth3d(tx + s, ty) < d) {
+                    const float x = s < 0 ? x0 : x1;
+                    if (ground) face(side, {{x, y0, 0}, {x, y1, 0}, {x, y1, -d}, {x, y0, -d}}, {{0, (ty + 1) * k}, {0, ty * k}, {d * k, ty * k}, {d * k, (ty + 1) * k}}, s < 0 ? kDark : kLit);
+                    else face(side, {{x, y0, 0}, {x, y1, 0}, {x, y1, -d}, {x, y0, -d}}, {{cu0, cv1}, {cu0, cv0}, {cu1, cv0}, {cu1, cv1}}, s < 0 ? kDark : kLit);
+                }
+        }
+    for (int i = 0; i < 4; ++i) {
+        if (lists[i].empty()) continue;
+        out.runs.push_back({i == 0 ? texTop : i == 1 ? texSide : i == 3 ? backdrop3d_.n64Tex(2) : -1, i == 2 ? sheet : nullptr, static_cast<uint32_t>(out.verts.size()), static_cast<uint32_t>(lists[i].size())});
+        out.verts.insert(out.verts.end(), lists[i].begin(), lists[i].end());
+    }
+    return out;
+}
+
 void LevelViewer::hitBlock(int tx, int ty, bool byShell, int hitterType) {
     hitFlashTx_ = tx; hitFlashTy_ = ty; hitFlashTicks_ = 12;  // hitbox overlay flash (cheap, always recorded)
     // A Solid 1027 cell: 2.1 wrote the Solid's piece over the tile (FUN_0051f430 pass 0x14), so a ? / brick / note block
@@ -6066,6 +6161,10 @@ void LevelViewer::render(double alpha) {
     if (showSceneLayer(SceneLayer::Background) && backdrop3d_.active()) {
         MVR_PROF(0, "layers3d");
         const ScreenLayout& sl = screenLayout();
+        if (backdrop3d_.n64()) {  // Mario 64: the course's own sky picture stays behind the 3D world
+            backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_, envLook.layers);
+            backdrop3d_.setBlocks(hideTiles_ ? B3Blocks{} : blocks3d(cx, cy, sl.worldW, sl.worldH));
+        }
         backdrop3d_.draw(renderer_, freeCam ? camFX : cx, freeCam ? camFY : cy, sl.worldW, sl.worldH, level_.heightTiles * 16, static_cast<double>(tick_) / 60.0);
     } else
     // A GameTheme whose pack is not installed gets no fallback backdrop, only the stage's background colour, like 2.1 [I: draw check, 47 stages].
@@ -6133,6 +6232,7 @@ void LevelViewer::render(double alpha) {
                 if (tileCollision(static_cast<uint16_t>(id)) == TileCollision::SemiSolid && (art = semiArtTile(id)) < 0) continue;
                 SDL_Rect src{(art % perRow) * T, (art / perRow) * T, T, T};
                 SDL_Rect dst{tx * T - cx, ty * T - cy + bumpOffset(tx, ty), T, T};
+                if (backdrop3d_.n64() && !isSlopeTile(static_cast<uint16_t>(id)) && (GroundAutoTile::isGround(static_cast<uint16_t>(id)) || isStone64(id)) && drawGround64(tx, ty, dst, isStone64(id))) continue;
                 drawTexture(renderer_, sheet, &src, &dst);
                 if (ty > 0 && GroundAutoTile::isGround(static_cast<uint16_t>(id))) {  // the top layer of a slope above spills in
                     const int above = display_[static_cast<size_t>(ty - 1) * level_.widthTiles + tx];

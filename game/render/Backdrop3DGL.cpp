@@ -233,6 +233,12 @@ vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59
 void main() {
     vec4 tex = texture(uAlb, vUv);
     float a = tex.a;
+    if (uMisc.z > 0.5) {                            // N64 world: texture x shade, 1-bit cut-outs, no lights / grade / fog of ours
+        if (uFlags.z == 1) { a *= vCol.a; oCol = vec4(tex.rgb * vCol.rgb * a, a); return; }
+        if (uFlags.w == 1 && a < 0.5) discard;
+        oCol = vec4(tex.rgb * vCol.rgb, 1.0);
+        return;
+    }
     if (uFlags.w == 1 && a < 0.02) discard;
     vec3 N = normalize(vN);
     vec3 V = normalize(uCam.xyz - vW);
@@ -621,6 +627,7 @@ struct B3Gl {
     float bloomThr = 0.6f, bloomI = 0.f;
     std::vector<B3GlMesh> meshes;
     std::vector<GLuint> tex;
+    GLuint blockVao = 0, blockVbo = 0;           // the level's ground and blocks (N64 worlds), refilled every frame
     GLuint fboMs = 0, rboColor = 0, rboDepth = 0, fboRes = 0;
     int w = 0, h = 0, samples = 4;
     SDL_Texture* target = nullptr;
@@ -665,7 +672,7 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
     g->blurProg = program(kSkyVert, kBlurFrag);
     g->compProg = program(kSkyVert, (std::string(kGapLib) + kCompFrag).c_str());
     g->qProg = program(kSkyVert, (std::string(kGapLib) + kQFrag).c_str());
-    g->post = g->blurProg && g->compProg && g->qProg && !std::getenv("MVR_B3_POST0");   // MVR_B3_POST0=1: no bloom / DOF (compare / fallback)
+    g->post = g->blurProg && g->compProg && g->qProg && !std::getenv("MVR_B3_POST0") && scene.params[40] < 0.5f;   // MVR_B3_POST0=1: no bloom / DOF (compare / fallback)
     if (!g->prog || !g->skyProg) {  // partial failure: free whatever did compile
         for (GLuint pr : {g->prog, g->skyProg, g->blurProg, g->compProg, g->qProg}) if (pr) gl.glDeleteProgram(pr);
         st.restore();
@@ -709,7 +716,7 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
         if (t.w > 0 && t.h > 0) {
             g1.GenTextures(1, &id);
             g1.BindTexture(GL_TEXTURE_2D, id);
-            g1.TexImage2D(GL_TEXTURE_2D, 0, t.kind == 1 ? GL_RGBA8 : GL_SRGB8_ALPHA8, t.w, t.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, t.rgba.data());
+            g1.TexImage2D(GL_TEXTURE_2D, 0, t.kind == 1 || scene.params[40] > 0.5f ? GL_RGBA8 : GL_SRGB8_ALPHA8, t.w, t.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, t.rgba.data());
             gl.glGenerateMipmap(GL_TEXTURE_2D);
             g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
             g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -763,6 +770,8 @@ void b3glDestroy(B3Gl* g) {
         if (g->prog) gl.glDeleteProgram(g->prog);
         if (g->skyProg) gl.glDeleteProgram(g->skyProg);
         if (g->skyVao) gl.glDeleteVertexArrays(1, &g->skyVao);
+        if (g->blockVao) gl.glDeleteVertexArrays(1, &g->blockVao);
+        if (g->blockVbo) gl.glDeleteBuffers(1, &g->blockVbo);
         if (g->uboFrame) gl.glDeleteBuffers(1, &g->uboFrame);
         if (g->uboDraw) gl.glDeleteBuffers(1, &g->uboDraw);
 #ifndef MVR_B3_GLES
@@ -845,8 +854,39 @@ static bool ensureTarget(B3Gl* g, SDL_Renderer* r, int w, int h) {
     return true;
 }
 
-SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Camera& cam, double seconds) {
+// The level's ground and blocks (B3Blocks): one buffer a frame, one draw per run.
+template <class Bind>
+static void drawBlocks(B3Gl* g, const B3Blocks& b, const Bind& bindTex) {
+    const GLsizei S = sizeof(B3Vertex);
+    if (!g->blockVao) { gl.glGenVertexArrays(1, &g->blockVao); gl.glGenBuffers(1, &g->blockVbo); }
+    gl.glBindVertexArray(g->blockVao);
+    gl.glBindBuffer(GL_ARRAY_BUFFER, g->blockVbo);
+    gl.glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(b.verts.size() * sizeof(B3Vertex)), b.verts.data(), GL_STREAM_DRAW);
+    gl.glEnableVertexAttribArray(0); gl.glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, S, reinterpret_cast<void*>(0));
+    gl.glEnableVertexAttribArray(1); gl.glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, S, reinterpret_cast<void*>(12));
+    gl.glEnableVertexAttribArray(2); gl.glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, S, reinterpret_cast<void*>(24));
+    gl.glEnableVertexAttribArray(3); gl.glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, S, reinterpret_cast<void*>(40));
+    gl.glEnableVertexAttribArray(4); gl.glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, S, reinterpret_cast<void*>(48));
+    struct DrawUbo { float m[16], nm[16], t[4], scroll[4]; int flags[4]; } du{};
+    for (int c = 0; c < 4; ++c) du.m[c * 5] = du.nm[c * 5] = 1.f;
+    du.flags[3] = 1;  // cut-out: a tile's see-through pixels stay open
+    gl.glBindBuffer(GL_UNIFORM_BUFFER, g->uboDraw);
+    gl.glBufferData(GL_UNIFORM_BUFFER, sizeof du, &du, GL_STREAM_DRAW);
+    bindTex(1, -1);
+    bindTex(2, -1);
+    for (const B3Blocks::Run& run : b.runs) {
+        bindTex(0, run.tex);
+        if (run.tex >= 0) {
+            g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+            g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        } else if (run.sheet) SDL_GL_BindTexture(run.sheet, nullptr, nullptr);
+        g1.DrawArrays(GL_TRIANGLES, static_cast<GLint>(run.first), static_cast<GLsizei>(run.count));
+    }
+}
+
+SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Camera& cam, double seconds, const B3Blocks* blocks) {
     if (!g) return nullptr;
+    const bool n64 = scene.params[40] > 0.5f;
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r, &sx, &sy);
     const int w = std::clamp(static_cast<int>(std::lround(cam.screenW * sx)), 64, 4096);
@@ -855,6 +895,9 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     SavedState st;
     st.save();
     if (!ensureTarget(g, r, w, h)) { st.restore(); return nullptr; }
+    if (n64)  // see-through where nothing is drawn (the 2D sky shows): colours are already multiplied by alpha
+        SDL_SetTextureBlendMode(g->target, SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD,
+                                                                      SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD));
     bool timing = false;
 #ifndef MVR_B3_GLES
     if (!g->query[0]) gl.glGenQueries(2, g->query);
@@ -885,7 +928,8 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     setMultisample(true);
     // sky
     g1.Disable(GL_DEPTH_TEST);
-    g1.ClearColor(P[9], P[10], P[11], 1);
+    if (n64) g1.ClearColor(0, 0, 0, 0);
+    else g1.ClearColor(P[9], P[10], P[11], 1);
     g1.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     // camera: looks down -Z from (x, y, dist); the play plane (z = 0) shows screenH / 16 units, like the CPU path (16 px per unit)
     const double D = cam.dist;
@@ -913,7 +957,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         fu.lcol[k][3] = E[14 + 8 * k];
     }
     fu.rim[3] = E[43];
-    fu.misc[0] = E[44]; fu.misc[1] = G.exposure;
+    fu.misc[0] = E[44]; fu.misc[1] = G.exposure; fu.misc[2] = n64 ? 1.f : 0.f;
     static const float fogEnv = std::getenv("MVR_B3_FOG_SCALE") ? static_cast<float>(std::atof(std::getenv("MVR_B3_FOG_SCALE"))) : -1.f;  // dev tuning (MVR_B3_FOG_SCALE); the real fog start/end look too clear at our fixed 110-unit camera (guess, per-world in the grade table)
     const float fogScale = fogEnv > 0 ? fogEnv : G.fogScale;
     fu.fog[0] = P[15] * fogScale; fu.fog[1] = P[16] * fogScale; fu.fog[2] = P[27] > 0.01f ? P[27] : 1.f; fu.fog[3] = P[17];
@@ -923,7 +967,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
 
     gl.glUseProgram(g->skyProg);
     gl.glBindVertexArray(g->skyVao);
-    g1.DrawArrays(GL_TRIANGLES, 0, 3);
+    if (!n64) g1.DrawArrays(GL_TRIANGLES, 0, 3);
 
     gl.glUseProgram(g->prog);
     gl.glUniform1i(g->uAlb, 0);
@@ -939,7 +983,8 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         g1.BindTexture(GL_TEXTURE_2D, index >= 0 && index < static_cast<int>(g->tex.size()) ? g->tex[static_cast<size_t>(index)] : 0);
     };
     for (int pass = 0; pass < 2; ++pass) {  // 0: opaque + cut-outs (depth buffer), 1: clouds (blended, back to front, no depth write)
-        if (pass == 1) { g1.Enable(GL_BLEND); gl.glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); g1.DepthMask(0); g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE); }
+        if (pass == 1) { g1.Enable(GL_BLEND); gl.glBlendFuncSeparate(n64 ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); g1.DepthMask(0); g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE); }
+        if (n64 && pass == 0 && blocks && !blocks->verts.empty()) drawBlocks(g, *blocks, bindTex);
         for (const B3Instance& inst : scene.instances) {
             const double dzc = D - inst.t[2];
             if (dzc < 2.0) continue;
@@ -982,7 +1027,12 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
                 du.flags[3] = (m.flags & 1) != 0;
                 du.scroll[0] = m.scrollU * static_cast<float>(seconds); du.scroll[1] = m.scrollV * static_cast<float>(seconds); du.scroll[2] = m.mp[3];
                 gl.glBufferData(GL_UNIFORM_BUFFER, sizeof du, &du, GL_STREAM_DRAW);
-                if (pass == 0) { if (m.flags & 1) g1.Enable(GL_SAMPLE_ALPHA_TO_COVERAGE); else g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE); }
+                if (n64 && m.tex >= 0) {  // the N64 tile's own wrap modes
+                    gl.glActiveTexture(GL_TEXTURE0);
+                    g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, (m.flags & 16) ? GL_CLAMP_TO_EDGE : (m.flags & 64) ? GL_MIRRORED_REPEAT : GL_REPEAT);
+                    g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, (m.flags & 32) ? GL_CLAMP_TO_EDGE : (m.flags & 128) ? GL_MIRRORED_REPEAT : GL_REPEAT);
+                }
+                if (pass == 0 && !n64) { if (m.flags & 1) g1.Enable(GL_SAMPLE_ALPHA_TO_COVERAGE); else g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE); }
                 const B3GlMesh& gm = g->meshes[mi];
                 gl.glBindVertexArray(gm.vao);
                 g1.DrawElements(GL_TRIANGLES, gm.count, GL_UNSIGNED_INT, nullptr);
@@ -1052,7 +1102,7 @@ bool b3glSupported(SDL_Renderer*) { return false; }
 B3Gl* b3glCreate(SDL_Renderer*, const Scene3D&) { return nullptr; }
 void b3glDestroy(B3Gl*) {}
 double b3glGpuMs(const B3Gl*) { return 0.0; }
-SDL_Texture* b3glDraw(B3Gl*, SDL_Renderer*, const Scene3D&, const B3Camera&, double) { return nullptr; }
+SDL_Texture* b3glDraw(B3Gl*, SDL_Renderer*, const Scene3D&, const B3Camera&, double, const B3Blocks*) { return nullptr; }
 }  // namespace mvr
 
 #endif

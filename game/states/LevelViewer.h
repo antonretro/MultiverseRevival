@@ -892,6 +892,14 @@ private:
     std::string stageTexturesKey_;                // key of the open stage's own cache (not a preview's)
     unsigned texturesResets_ = 0;                 // renderReset() count the caches were made after (set in the constructor)
     uint64_t texturesGen_ = 0;                    // bumps whenever textures_ is replaced or emptied: caches of its textures key on it
+    // Mario 64 style in 3D: the level's ground and blocks as solid shapes (LevelViewer.cpp).
+    static constexpr int kGround64Repeat = 4;        // tiles one ground picture covers
+    static constexpr float kGroundDepth3d = 5.0f;    // tiles the ground goes back
+    static constexpr int kStone64Repeat = 2;
+    static bool isStone64(int id) { return id == 4 || id == 6; }  // the hard blocks: one wall of the course's stone
+    bool drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone);
+    float depth3d(int tx, int ty) const;
+    B3Blocks blocks3d(int cx, int cy, int w, int h) const;
     std::string backdrop3dStyle_;                 // the style backdrop3d_ was loaded for (reloaded after a device reset)
     void reloadStyleTextures(bool reload3d = true);  // device reset: free and reload every picture, the stage untouched
     void useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers);

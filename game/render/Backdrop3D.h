@@ -36,7 +36,7 @@ static_assert(sizeof(B3Vertex) == 52, "the .mvb3 vertex record is 52 bytes");
 struct B3Mesh {          // one material of one model
     int tex = -1, texN = -1, texE = -1;  // albedo, normal map, emission map (texture indices; -1 none)
     float mp[8] = {};    // const_color0 rgb, emission intensity, alpha-test ref (GPU path)
-    uint32_t flags = 0;  // 1 blend, 2 additive, 4 cloud (soft), 8 double sided
+    uint32_t flags = 0;  // 1 blend, 2 additive, 4 cloud (soft), 8 double sided; 16 / 32 clamp u / v, 64 / 128 mirror u / v
     float scrollU = 0, scrollV = 0;  // texture units per second (UV scroll; 0 = none)
     std::vector<B3Vertex> verts;
     std::vector<uint32_t> tris;      // 3 indices each
@@ -75,6 +75,14 @@ struct Scene3D {
     std::vector<B3Instance> instances;           // sorted back to front
 };
 
+// The level's own ground and blocks as solid shapes behind the play plane (N64 worlds only, see n64()): their front face is the 2D
+// tile at z = 0, so nothing on the play plane moves; tops, undersides and sides go back from there.
+struct B3Blocks {
+    struct Run { int tex = -1; SDL_Texture* sheet = nullptr; uint32_t first = 0, count = 0; };  // tex: a scene texture, else sheet
+    std::vector<B3Vertex> verts;  // triangles, world units
+    std::vector<Run> runs;
+};
+
 class Backdrop3D {
 public:
     Backdrop3D() = default;
@@ -91,6 +99,13 @@ public:
     bool loadFile(SDL_Renderer* r, const std::string& path);
     void clear();
     bool active() const { return loaded_; }
+    // A Nintendo 64 world (tools/sm64/export_world3d.py, params[40]): texture x shade like the console, a 45 degree lens, the sky stays
+    // the style's 2D layer (the picture is see-through where no piece is drawn), and the level's ground and blocks get real depth.
+    bool n64() const { return loaded_ && scene_.params[40] > 0.5f; }
+    int n64Tex(int which) const { return static_cast<int>(scene_.params[41 + which]) - 1; }  // 0 ground top, 1 ground side, 2 hard block, 3 brick
+    // The same as SDL pictures, repeated 3 x 3: drawing from the middle one keeps smooth edges where the picture repeats.
+    SDL_Texture* n64Picture(int which) const { return which >= 0 && which < 4 ? ground_[which] : nullptr; }
+    void setBlocks(B3Blocks b) { blocks_ = std::move(b); }
 
     // camX / camY: the drawn camera's top-left in world pixels; levelHeightPx: the level's height (world y is up).
     // Draws the sky gradient and every visible piece. screenW / screenH in world-target pixels.
@@ -105,6 +120,8 @@ public:
     const Scene3D& scene() const { return scene_; }
 
 private:
+    B3Blocks blocks_;
+    SDL_Texture* ground_[4] = {};
     Scene3D scene_;
     B3Gl* gl_ = nullptr;  // the GL path (OpenGL backend only); null = the CPU path draws
     bool loaded_ = false;
