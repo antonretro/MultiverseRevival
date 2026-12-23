@@ -272,7 +272,7 @@ void main() {
         float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), uMisc.x) * uRim.w;
         c += uRim.rgb * rim * ex * 0.5 * tex.rgb;
         if (uFlags.y == 1) c += tex.rgb * texture(uEmi, vUv).rgb * uScroll.z * 3.0;   // the emission map brightens its own albedo, in the map's own colours
-        c = mix(uAO.rgb * 0.25, c, clamp(length(c) * 4.0, 0.0, 1.0));   // shadow colour in the darkest parts
+        c = mix(uAO.rgb * tex.rgb, c, clamp(length(c) * 4.0, 0.0, 1.0));   // the shadow colour tints the darkest parts (the picture stays: Sewer's bricks were flat green)
         col = pow(aces(c), vec3(1.0 / 2.2));
     }
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
