@@ -125,6 +125,36 @@ static void syntheticGoalTests(LevelViewer& v) {
     }
 }
 
+// A-80: Mario runs off a ledge level with 12 tiles, over the pole's top. "Player can jump over" off: the walls stop him over the
+// pole, he drops onto its top and clears (never earlier, in the air). On: he flies past it.
+static void poleWallTest(LevelViewer& v) {
+    const int ground = (Level::kPageTiles - 3) * 16;
+    const float poleX = 20 * 16.0f, poleTop = ground - 160.0f;
+    for (const bool canJumpOver : {false, true})
+        for (const bool fromRight : {false, true}) {
+            Level lv = makeGoalLevel("pole wall", nlohmann::json::array({ev(6001, 20, ground, {{"PlayerCanJumpOver", canJumpOver}})}));
+            const std::string file = std::string("temp/goal_flow_wall_") + (canJumpOver ? "on" : "off") + ".sfmb_map";
+            saveLevel(lv, file);
+            start(v, v.addLevelFile(file), false);
+            v.startPlaytest(poleX + (fromRight ? 40.0f : -40.0f), poleTop - 180.0f);  // high enough to cross from a standing start
+            v.setPlaying(true);
+            bool passed = false, clearedHigh = false, slid = false;
+            for (int t = 0; t < 200 && !slid; ++t) {
+                PlayerInput in;
+                (fromRight ? in.left : in.right) = true;
+                in.run = true;
+                v.setTestInput(in);
+                v.tick();
+                slid = v.goalSequenceRunning();
+                if (slid) clearedHigh = v.playerY() <= poleTop;
+                else if (fromRight ? v.playerX() < poleX - 12 : v.playerX() > poleX + 12) passed = true;
+            }
+            const std::string side = fromRight ? " (from the right)" : " (from the left)";
+            if (canJumpOver) check(passed, "flagpole, jump over on: Mario passes over the top" + side);
+            else check(slid && !passed && !clearedHigh, "flagpole, jump over off: the wall stops Mario and he drops onto the pole" + side);
+        }
+}
+
 // SMB3 Goal Box ending (Mario 7.8): the card flies, Mario runs off, the time counts down from tick 220, with the "COURSE CLEAR!" banner kept.
 // MVR_SHOT_DIR=<dir> saves frames of it for a visual check.
 static void goalBoxEndingTest(SDL_Renderer* r, LevelViewer& v) {
@@ -195,6 +225,7 @@ int main(int argc, char** argv) {
     LevelViewer& v = *viewer;
 
     syntheticGoalTests(v);
+    poleWallTest(v);
     goalBoxEndingTest(r, v);
     deathTest(v);
 

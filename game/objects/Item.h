@@ -157,6 +157,7 @@ private:
     int timer_ = 0;
     int hopCount_ = 0;  // winged hop: 0, 1 small, 2 big (tick)
     bool onGround_ = false, blocked_ = false;
+    bool inCeiling_ = false;  // came out into a solid tile above its block: walks out of it (A-134)
     bool winged_ = false, flee_ = false;
     bool liquidSink_ = false;  // in lava / poison (sinkInLiquid)
     bool placed_ = false;  // placed()

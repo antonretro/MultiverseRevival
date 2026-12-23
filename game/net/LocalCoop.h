@@ -219,9 +219,16 @@ private:
             return false;
         }
 
-        const float prevY = partner.y();
+        const float prevX = partner.x(), prevY = partner.y();
         partner.tick(p,[&](int tx,int ty){return v.collisionFor(tx,ty,v.kMoverPlayer);},v.stageGravity_);
         const float half = partner.halfWidth();
+        if (v.flagX_>=0 && !v.flagCanJumpOver_) {
+            const float wx = goalseq::poleWallX(prevX,partner.x(),partner.y(),half,v.flagX_,v.flagBaseY_-160);
+            if (wx!=partner.x()) {
+                if ((wx<partner.x())==(partner.vx()>0)) partner.slide(0.f);
+                partner.setFeetX(wx);
+            }
+        }
         partner.setFeetX(std::clamp(partner.x(),half,std::max(half,v.level_.widthTiles*16.f-half)));
         const float x=partner.x(), y=partner.y();
         const auto& sl=screenLayout();
@@ -275,7 +282,7 @@ private:
             playSE("Coin");
             if (v.coins_>=100) { v.coins_-=100; ++v.lives_; playSE("1UP"); }
         }
-        if (v.flagX_>=0 && std::fabs(x-v.flagX_)<half+1 && (!v.flagCanJumpOver_ || y>v.flagBaseY_-160) && v.goalAllowed())
+        if (v.flagX_>=0 && std::fabs(x-v.flagX_)<half+1 && y>v.flagBaseY_-160 && v.goalAllowed())
             return true;
         if (request) bubble=1;
         else {

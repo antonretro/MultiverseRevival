@@ -5509,8 +5509,16 @@ void LevelViewer::tick() {
             if (form_ == powerup::Form::Penguin) dashTicks_ = (belly || glide) ? 2 : 0;
             const float incomingSlide = player_.vx();
             player_.setPenguinSlide(belly || glide);
+            const float beforeX = player_.x();
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             player_.setPenguinSlide(false);
+            if (flagX_ >= 0 && !flagCanJumpOver_) {  // the invisible walls over the flagpole (GoalSequence.h poleWallX)
+                const float wx = goalseq::poleWallX(beforeX, player_.x(), player_.y(), player_.halfWidth(), flagX_, flagBaseY_ - 10 * T);
+                if (wx != player_.x()) {
+                    if ((wx < player_.x()) == (player_.vx() > 0)) player_.slide(0.0f);
+                    player_.setFeetX(wx);
+                }
+            }
             // Hexx's final ice tunnel has a pair of bricks immediately under
             // spikes. Break only the ordinary brick the low slide ran into.
             if (belly && player_.vx() == 0 && player_.crouching()) {
@@ -5637,10 +5645,10 @@ void LevelViewer::tick() {
                 spawnX_ = sx;
                 spawnY_ = sy;
             }
-        // Touching the flagpole starts the goal sequence (when PlayerCanJumpOver == false, jumping above the top also triggers it).
+        // Touching the flagpole starts the goal sequence (PlayerCanJumpOver == false: the walls above drop him onto its top).
         // A clear condition not met yet (ours, MM2 rule): no clear, a buzzer and its words; Mario plays on (goalAllowed).
         if (flagX_ >= 0 && std::fabs(player_.x() - flagX_) < player_.halfWidth() + 1 &&
-            (!flagCanJumpOver_ || player_.y() > flagBaseY_ - 10 * T) && goalAllowed()) {
+            player_.y() > flagBaseY_ - 10 * T && goalAllowed()) {
             playSE("FlagDown");  // name confirmed (preload list); played on touching the pole: inferred
             goal_ = Goal::Slide;
             stats::bump(stats::StagesCleared);

@@ -340,6 +340,32 @@ int main() {
         CHECK(m.state() == Item::State::Active && m.hiddenRows(m.y() - 16, 16, -4) == 0, "Out of the block: never cut");
     }
 
+    // A-134: a solid tile right above the block: walkers leave it at walking speed, never thrown sideways or up through it.
+    for (const auto kind : {Item::Kind::Mushroom, Item::Kind::OneUp, Item::Kind::Star, Item::Kind::RottenMushroom})
+        for (const bool winged : {false, true})
+            for (int sides = 0; sides < 4; ++sides) {  // bit 0: solid left of the ceiling tile, bit 1: solid right of it
+                const auto low = [sides](int tx, int ty) {
+                    if (ty == 20) return TileCollision::Solid;
+                    if (tx == 5 && ty >= 7 && ty <= 9) return TileCollision::Solid;
+                    if ((ty == 7 || ty == 8) && ((tx < 5 && (sides & 1)) || (tx > 5 && (sides & 2)))) return TileCollision::Solid;
+                    return TileCollision::None;
+                };
+                Item m(kind, 5, 9);
+                m.setWinged(winged);
+                m.setTarget(1000.0f, false);
+                float maxStep = 0, minY = 1000, px = m.x();
+                for (int i = 0; i < 300; ++i) {
+                    m.tick(low, g);
+                    maxStep = std::max(maxStep, std::fabs(m.x() - px));
+                    px = m.x();
+                    if (i < 40) minY = std::min(minY, m.y());
+                }
+                CHECK(maxStep <= 1.01f, "Low ceiling: the item never jumps sideways");
+                CHECK(minY >= 144.0f - 0.01f, "Low ceiling: it does not go up through the ceiling");
+                const bool chaserBlocked = kind == Item::Kind::RottenMushroom && (sides & 2);  // it only pushes toward Mario
+                if (sides != 3 && !chaserBlocked) CHECK(m.y() > 200.0f, "Low ceiling: it walks out on the open side and falls to the floor");
+            }
+
     {
         // Crates are solid to items (TileCollision.h SolidBox; Demo 2.1: the Crate blocks the shared object sweep) [C].
         // Beta 6 (Turtle Tides): a 1-UP placed on its crate fell through it.

@@ -130,7 +130,10 @@ void Item::tick(const CollisionFn& c, float stageGravity, const std::vector<Soli
                                kind_ == Kind::HeartContainer || kind_ == Kind::RottenMushroom || kind_ == Kind::BigCoin ||
                                kind_ == Kind::Key || kind_ == Kind::Clock || (kind_ == Kind::Suit && staysPut(suitForm(type_)));
             vx_ = stays ? 0.0f : 1.0f;
-            if (kind_ == Kind::Star) vy_ = -4.0f;
+            // A-134: a solid tile right above the block. The wall check used to throw the item 15 px sideways, every tick when a
+            // side was solid too. It now walks out of that tile's column (ours: Demo 2.1's tick for this case is not located).
+            inCeiling_ = c(blockTx(), blockTy() - 1) == TileCollision::Solid;
+            if (kind_ == Kind::Star && !inCeiling_) vy_ = -4.0f;
         }
         return;
     }
@@ -161,8 +164,9 @@ void Item::moveX(const CollisionFn& c) {
     const int top = static_cast<int>(std::floor((y_ - 14) / T));
     const int bottom = static_cast<int>(std::floor((y_ - 0.01f) / T));
     const int tx = static_cast<int>(std::floor((vx_ > 0 ? x_ + half - 0.01f : x_ - half) / T));
+    if (inCeiling_ && (x_ - half >= (blockTx() + 1) * T || x_ + half <= blockTx() * T)) inCeiling_ = false;  // walked out
     for (int ty = top; ty <= bottom; ++ty)
-        if (c(tx, ty) == TileCollision::Solid) {
+        if (!(inCeiling_ && tx == blockTx()) && c(tx, ty) == TileCollision::Solid) {
             x_ = vx_ > 0 ? tx * T - half : (tx + 1) * T + half;
             blocked_ = true;
             vx_ = kind_ == Kind::RottenMushroom ? 0.0f : -vx_;  // the chaser keeps pushing toward Mario
@@ -185,6 +189,7 @@ void Item::moveX(const CollisionFn& c) {
 
 void Item::moveY(const CollisionFn& c) {
     const float prevY = y_;
+    if (inCeiling_ && vy_ < 0) vy_ = 0;  // no hop or bounce up through the ceiling
     y_ += vy_;
     onGround_ = false;
     if (vy_ < 0) return;
