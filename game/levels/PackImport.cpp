@@ -100,7 +100,7 @@ Result importZip(const std::string& zipPath, const std::string& myDir) {
         for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&zip.z); ++i) {
             mz_zip_archive_file_stat st;
             if (!mz_zip_reader_file_stat(&zip.z, i, &st) || st.m_is_directory) continue;
-            std::string name = st.m_filename;
+            std::string name = validUtf8(st.m_filename);  // fs::path throws on other bytes on Windows
             std::replace(name.begin(), name.end(), '\\', '/');
             const size_t slash = name.rfind('/');
             const std::string dir = slash == std::string::npos ? std::string() : name.substr(0, slash);

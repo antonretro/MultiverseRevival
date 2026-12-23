@@ -131,8 +131,10 @@ struct FileResult {
     std::string path;   // the new / renamed file
     std::string error;  // readable reason when !ok
 };
-// A safe file name: Windows-forbidden characters and control codes dropped, spaces trimmed, at most 64 chars.
+// A safe file name: Windows-forbidden characters and control codes dropped, spaces trimmed, at most 64 bytes, always whole UTF-8 characters.
 std::string sanitizeLevelName(const std::string& name);
+// The same text with every byte that is not valid UTF-8 as "_" (old zip tools store names in other encodings).
+std::string validUtf8(const std::string& s);
 // "<dir>/<stem><ext>", or "<stem> (2)<ext>", "(3)"... when taken.
 std::string uniqueLevelPath(const std::string& dir, const std::string& stem, const std::string& ext);
 // Renames the file in its folder (keeps the extension). Fails when the new name is empty or taken.

@@ -483,7 +483,25 @@ void LevelMetaCache::store(const LevelInfo& lv) {
 
 // --- file operations ---
 
-std::string sanitizeLevelName(const std::string& name) {
+std::string validUtf8(const std::string& s) {
+    std::string out;
+    for (size_t i = 0; i < s.size();) {
+        const auto at = [&](size_t k) { return k < s.size() ? static_cast<unsigned char>(s[k]) : 0u; };
+        const unsigned a = at(i), b = at(i + 1);
+        size_t n = a < 0x80 ? 1 : a >= 0xC2 && a <= 0xDF ? 2 : (a & 0xF0) == 0xE0 ? 3 : a >= 0xF0 && a <= 0xF4 ? 4 : 0;
+        for (size_t k = 1; k < n; ++k)
+            if ((at(i + k) & 0xC0) != 0x80) { n = 0; break; }
+        // Overlong forms, surrogates and anything above U+10FFFF: Windows refuses those too.
+        if ((a == 0xE0 && b < 0xA0) || (a == 0xED && b > 0x9F) || (a == 0xF0 && b < 0x90) || (a == 0xF4 && b > 0x8F)) n = 0;
+        if (n) out.append(s, i, n);
+        else out += '_';
+        i += n ? n : 1;
+    }
+    return out;
+}
+
+std::string sanitizeLevelName(const std::string& raw) {
+    const std::string name = validUtf8(raw);
     std::string out;
     for (char c : name) {
         const unsigned char u = static_cast<unsigned char>(c);
@@ -491,8 +509,12 @@ std::string sanitizeLevelName(const std::string& name) {
         out += c;
     }
     while (!out.empty() && (out.front() == ' ' || out.front() == '.')) out.erase(out.begin());
+    if (out.size() > 64) {  // never through the middle of a character: Windows cannot make a path from half of one
+        size_t n = 64;
+        while (n > 0 && (static_cast<unsigned char>(out[n]) & 0xC0) == 0x80) --n;
+        out.resize(n);
+    }
     while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
-    if (out.size() > 64) out.resize(64);
     return out;
 }
 

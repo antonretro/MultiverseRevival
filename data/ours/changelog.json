@@ -2,6 +2,21 @@
 	"Comment": "The game's own changelog. Newest first, one sentence per change (the game and the README wrap them). The game shows it in Options > What's new and once after an update; tools/make_readme.py (called by tools/make_release.ps1) writes the release README's What's new and Changelog from it.",
 	"Versions": [
 		{
+			"Version": "1.0 Beta 9.3",
+			"Date": "2026-12-23",
+			"Title": "The Import Update",
+			"Changes": [
+				"Import levels on Android: the Import buttons now open your phone's file picker.",
+				"Import a stage pack from a .zip on every platform.",
+				"Export a level as an older .map for Mario Multiverse versions before Demo 2.1.",
+				"Choose Original in Options > Video > Main menu for a picture grid like Demo 2.1's.",
+				"A damaged sub-stage no longer closes the game.",
+				"Objects hidden by one style no longer leak into the next level.",
+				"Placed Cannon Balls wait until they are near the screen.",
+				"What's new now appears after small updates too."
+			]
+		},
+		{
 			"Version": "1.0 Beta 9.2",
 			"Date": "2026-12-20",
 			"Title": "The Power-Up Update",

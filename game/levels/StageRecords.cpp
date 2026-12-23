@@ -46,7 +46,9 @@ bool StageRecords::save() const {
     if (path_.empty()) return false;
     nlohmann::json j = nlohmann::json::object();
     for (const auto& [k, r] : map_) j[k] = {{"TimeMs", r.timeMs}, {"Score", r.score}};
-    return vfs::writeFileSafe(path_, j.dump(2), jsonObjectText);  // tmp + flush + rename, the last good copy as .bak
+    // A file name can hold bytes that are not UTF-8 (Linux, Android): replaced, never thrown on when a level is cleared.
+    const std::string text = j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+    return vfs::writeFileSafe(path_, text, jsonObjectText);  // tmp + flush + rename, the last good copy as .bak
 }
 
 // "x.mmr" saved from "x.sfmb_map" (#122) keeps that level's records: the legacy key is read when the .mmr has none.

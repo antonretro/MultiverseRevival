@@ -21,6 +21,7 @@
 #include "game/levels/OnlineStageService.h"
 #include "game/levels/PackImport.h"
 #include "game/levels/PlayModes.h"
+#include "game/levels/StageRecords.h"
 #include "game/levels/StageService.h"
 #include "game/states/LevelsHub.h"
 
@@ -189,6 +190,23 @@ int main(int argc, char** argv) {
         for (const auto& e : fs::directory_iterator(dir / "Case")) { (void)e; ++caseFiles; }
         CHECK(r.ok() && r.packLevels + r.skipped == 3 && static_cast<int>(caseFiles) == r.packLevels &&
               readAll(dir / "Case" / "Cave.map") == a, "Zip: names that differ only in capitals never lose the first level");
+        // Names that are not English: 25 Japanese characters (75 bytes, cut at 64) and bytes from an old code page.
+        std::string kana;
+        for (int i = 0; i < 25; ++i) kana += "\xE3\x81\x82";
+        CHECK(sanitizeLevelName(kana) == kana.substr(0, 63), "A long name is cut between characters");
+        CHECK(validUtf8("a\x82" "b") == "a_b" && validUtf8("\xED\xA0\x80") == "___" && validUtf8("\xC0\xAF") == "__" && validUtf8("\xE3\x81") == "__" &&
+              validUtf8(kana) == kana && validUtf8("\xF0\x9F\x8D\x84") == "\xF0\x9F\x8D\x84", "Bytes that are not UTF-8 become _");
+        r = packimport::importZip(zip("kana.zip", {{"Kana/StagePack.json", "{\"Name\":\"" + kana + "\"}"}, {"Kana/" + kana + ".map", a}, {"Kana/1-2.map", b}}), dir.string());
+        CHECK(r.ok() && r.packLevels == 2 && r.skipped == 0 && r.error.empty(), "Zip: long Japanese level and pack names import");
+        r = packimport::importZip(zip("cp850.zip", {{"Caf\x82/Ch\x83teau.map", a}, {"Caf\x82/1-2.map", b}, {"Caf\x82/pic\x82.png", "x"}}), dir.string());
+        CHECK(r.ok() && r.packLevels == 2 && r.skipped == 0 && fs::exists(dir / "Caf_" / "Ch_teau.map"), "Zip: old code page names import");
+        {
+            StageRecords rec;
+            const std::string file = (root / "odd_records.json").string();
+            CHECK(rec.load(file), "Records: a new file");
+            rec.add("caf\x82.map", 1000, 5);
+            CHECK(rec.save() && StageRecords().load(file), "Records: a name that is not UTF-8 still saves");
+        }
         CHECK(!packimport::importZip(zip("none.zip", {{"a.txt", "x"}}), dir.string()).ok(), "Zip: no levels is an error");
         std::ofstream(root / "fake.zip") << "nope";
         CHECK(!packimport::importZip((root / "fake.zip").string(), dir.string()).ok(), "Zip: not a zip is an error");
