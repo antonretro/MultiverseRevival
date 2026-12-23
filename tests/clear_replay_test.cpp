@@ -149,14 +149,16 @@ int main(int argc, char** argv) {
 
     // 6. a clear with a message box in it: recorded with the box on screen, read and closed; the replay draws nothing.
     {
+        // Next to the start: the level is short, and the script would jump over a speaker further on.
+        v.newGame();
         v.openLevel(found);
         v.setPlaying(true);
         v.setTestInput({});
         v.tick();
-        const float x = v.playerX(), y = v.playerY();
+        const float x = v.playerX() + 24.0f, y = v.playerY() - 8.0f;
         v.openLevel(found);
         nlohmann::json& d = v.levelData();
-        d["EventObject"].push_back({{"Type", 6032}, {"X", x + 72.0f}, {"Y", y}, {"Message", "Hello! Jump over the gaps ahead."}, {"Trigger", 0}});
+        d["EventObject"].push_back({{"Type", 6032}, {"X", x}, {"Y", y}, {"Message", "Hello! Jump over the gaps ahead."}, {"Trigger", 0}});
         const std::string file = (std::filesystem::temp_directory_path() / "mvr_clear_test_box.sfmb_map").string();
         v.saveLevelAs(file, false);
         const size_t boxed = v.addLevelFile(file);
