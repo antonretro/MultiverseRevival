@@ -5608,7 +5608,7 @@ void LevelViewer::tick() {
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             player_.setPenguinSlide(false);
             if (flagX_ >= 0 && !flagCanJumpOver_) {  // the invisible walls over the flagpole (GoalSequence.h poleWallX)
-                const float wx = goalseq::poleWallX(beforeX, player_.x(), player_.y(), player_.halfWidth(), flagX_, flagBaseY_ - 10 * T);
+                const float wx = goalseq::poleWallX(beforeX, player_.x(), player_.y(), player_.halfWidth(), flagX_, flagBaseY_ - goalseq::kPoleHeight);
                 if (wx != player_.x()) {
                     if ((wx < player_.x()) == (player_.vx() > 0)) player_.slide(0.0f);
                     player_.setFeetX(wx);

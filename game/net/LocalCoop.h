@@ -223,7 +223,7 @@ private:
         partner.tick(p,[&](int tx,int ty){return v.collisionFor(tx,ty,v.kMoverPlayer);},v.stageGravity_);
         const float half = partner.halfWidth();
         if (v.flagX_>=0 && !v.flagCanJumpOver_) {
-            const float wx = goalseq::poleWallX(prevX,partner.x(),partner.y(),half,v.flagX_,v.flagBaseY_-160);
+            const float wx = goalseq::poleWallX(prevX,partner.x(),partner.y(),half,v.flagX_,v.flagBaseY_-goalseq::kPoleHeight);
             if (wx!=partner.x()) {
                 if ((wx<partner.x())==(partner.vx()>0)) partner.slide(0.f);
                 partner.setFeetX(wx);

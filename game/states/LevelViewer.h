@@ -1820,6 +1820,7 @@ public:
         if (content == 2024) ++keyCoinMax_;  // the real count is made when the stage loads
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
+    void testAddCloud(float x, float y) { b1_.clouds.emplace_back(x, y); }
     void testWingBlockItem(int tx, int ty) { wingedBlockItems_[ty * level_.widthTiles + tx] = true; }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
     // A thrown POW dropped from half a tile up (tests).
