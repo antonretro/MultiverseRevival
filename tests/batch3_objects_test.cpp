@@ -294,6 +294,16 @@ static void expandedBatch3() {
     for (int i = 0; i < 96; ++i) refired |= placed.tick();
     CHECK(!refired && placed.balls().size() == 1 && placed.balls()[0].x() < 160,
           "Placed cannon ball: moves without a launcher or additional shots");
+    Cannon waiting = Cannon::placedBall(2000, 160, 0);
+    for (int i = 0; i < 600; ++i) waiting.tick(false);
+    CHECK(waiting.balls().size() == 1 && waiting.balls()[0].x() == 2000, "Placed cannon ball: waits until it is on screen");
+    waiting.tick(true);
+    for (int i = 0; i < 9; ++i) waiting.tick(false);
+    CHECK(waiting.balls()[0].x() == 1985, "Placed cannon ball: once seen it keeps flying");
+    Cannon busy(160, 160, 0, 1);
+    size_t most = 0;
+    for (int i = 0; i < 24 * 400; ++i) { busy.cullBalls(320, 240); busy.tick(); most = std::max(most, busy.balls().size()); }
+    CHECK(most > 0 && most < 10, "Cannon: balls that left the stage are removed");
     Cannon can(160, 160, 4, 1); // dir 4 = right (#117 cb8f9fa7: 0 left / 2 up / 4 right / 6 down, Demo 2.1), Interval 1 = 24 ticks
     int firedAt = -1;
     for (int i = 0; i < 24; ++i) if (can.tick() && firedAt < 0) firedAt = i;

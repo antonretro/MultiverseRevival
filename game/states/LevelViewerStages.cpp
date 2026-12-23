@@ -37,10 +37,13 @@ void LevelViewer::takeSubStages() {
     stage_ = 0;
     mainStage_ = Level{};
     subStages_ = json::array();
+    hiddenObjects_ = json::object();  // the last level's (setupLevel would put them into this one)
     if (auto it = level_.raw.find("SubStage"); it != level_.raw.end()) {
         if (it->is_array()) subStages_ = *it;
         level_.raw.erase(it);
     }
+    for (json& s : subStages_)  // a "Name" that is no text is no name: everything that looks a stage up reads it as a string
+        if (auto n = s.is_object() ? s.find("Name") : s.end(); s.is_object() && n != s.end() && !n->is_string()) s.erase(n);
 }
 
 bool LevelViewer::stageExists(int stage) const {
@@ -96,8 +99,9 @@ void LevelViewer::inheritMainSettings() {
     if (!level_.raw.contains("Theme")) { level_.theme = mainStage_.theme; level_.themeSet = mainStage_.themeSet; }
 }
 
-void LevelViewer::switchStage(int stage) {
-    if (stage < 0 || stage >= kStageCount || stage == stage_) return;
+bool LevelViewer::switchStage(int stage) {
+    if (stage < 0 || stage >= kStageCount || stage == stage_) return stage == stage_;
+    const int from = stage_;
 #if defined(__3DS__) || defined(__WII__)
     // Row 173 (Anthony, playing on 3DS: sub-areas "take a while to load, feeling frozen"): a sub-area is a full stage set-up on the
     // main thread, seconds on the 3DS; the "Loading" card goes up at once (one presented frame) and setupLevel's loading::pump()
@@ -109,6 +113,23 @@ void LevelViewer::switchStage(int stage) {
     if (stage_ == 0) mainStage_ = openStageLevel();
     else storeSubStage(subStages_, openStageLevel());
 
+    try {
+        enterStage(stage);
+        return true;
+    } catch (const std::exception& ex) {
+        // A sub-stage with a value of the wrong kind (a damaged or hand-edited file) threw out of the set-up and ended the game.
+        // The stage that was open comes back instead; the damaged one stays in subStages_ as it is, so a save keeps it.
+        SDL_Log("%s not opened: %s", stageName(stage).c_str(), ex.what());
+        hopNotice_ = "Could not open " + stageName(stage) + ": this part of the level is damaged";
+    }
+    if (stage == 0) mainStage_ = openStageLevel();  // enterStage had taken it out
+    enterStage(from);
+    return false;
+}
+
+// Sets up a stage from mainStage_ / subStages_ as the open one. Throws on a value of the wrong kind.
+void LevelViewer::enterStage(int stage) {
+    hiddenObjects_ = json::object();  // stored with the stage that was open (openStageLevel); never moves into this one
     if (stage == 0) {
         level_ = mainStage_;
         mainStage_ = Level{};
@@ -168,7 +189,11 @@ bool LevelViewer::goToSubStage(const std::string& stage, int exitIndex) {
     const bool big = player_.big();
     const powerup::Form form = form_;
     keepPower_ = true;
-    if (target != stage_) switchStage(target);
+    if (!switchStage(target)) {  // damaged: Mario starts this stage again (toast), never an empty stage or a crash
+        player_.setBig(big);
+        setForm(form);
+        return true;
+    }
     spawnAtPipeExit(exitIndex, big, form);
     return true;
     if (auto e = pipeExits_.find(exitIndex); e != pipeExits_.end()) {

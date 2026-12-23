@@ -51,7 +51,7 @@ std::vector<Entry> load(const std::vector<std::string>& dirs) {
 namespace {
 // "1.0 Beta 4" -> {1, 0, 0, beta 4}; a final release counts as beta 1000000.
 struct Key {
-    int major = 0, minor = 0, patch = 0, beta = 1000000;
+    int major = 0, minor = 0, patch = 0, beta = 1000000, revision = 0;
 };
 Key keyOf(std::string_view s) {
     Key k;
@@ -78,6 +78,8 @@ Key keyOf(std::string_view s) {
         bool any = false;
         while (p < low.size() && std::isdigit(static_cast<unsigned char>(low[p]))) { v = v * 10 + (low[p] - '0'); ++p; any = true; }
         k.beta = any ? v : 1;  // "1.0 Beta" is Beta 1
+        if (any && p < low.size() && low[p] == '.')  // "1.0 Beta 9.2": the 2
+            for (++p; p < low.size() && std::isdigit(static_cast<unsigned char>(low[p])); ++p) k.revision = k.revision * 10 + (low[p] - '0');
     }
     return k;
 }
@@ -85,8 +87,8 @@ Key keyOf(std::string_view s) {
 
 int compareVersions(std::string_view a, std::string_view b) {
     const Key x = keyOf(a), y = keyOf(b);
-    const int xa[4] = {x.major, x.minor, x.patch, x.beta}, ya[4] = {y.major, y.minor, y.patch, y.beta};
-    for (int i = 0; i < 4; ++i)
+    const int xa[5] = {x.major, x.minor, x.patch, x.beta, x.revision}, ya[5] = {y.major, y.minor, y.patch, y.beta, y.revision};
+    for (int i = 0; i < 5; ++i)
         if (xa[i] != ya[i]) return xa[i] < ya[i] ? -1 : 1;
     return 0;
 }

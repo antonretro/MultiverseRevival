@@ -268,9 +268,10 @@ bool LevelViewer::enterDoor() {
             const bool big = player_.big();
             const powerup::Form form = form_;
             keepPower_ = true;
-            switchStage(destStage);
-            spawnX_ = tx;
-            spawnY_ = ty;
+            if (switchStage(destStage)) {  // a damaged stage: Mario starts this one again (toast)
+                spawnX_ = tx;
+                spawnY_ = ty;
+            }
             keepPower_ = true;
             player_.setBig(big);
             setForm(form);

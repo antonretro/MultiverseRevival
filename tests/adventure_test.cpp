@@ -173,6 +173,9 @@ int main(int argc, char** argv) {
     check(changelog::decide("", false, "1.0 Beta 4") == Show::Welcome, "first launch: welcome");
     check(changelog::decide("", true, "1.0 Beta 4") == Show::WhatsNew, "a Beta 1-3 config: what's new");
     check(changelog::decide("1.0 Beta 3", true, "1.0 Beta 4") == Show::WhatsNew, "older version seen: what's new");
+    check(changelog::decide("1.0 Beta 9.1", true, "1.0 Beta 9.2") == Show::WhatsNew && compareVersions("1.0 Beta 9", "1.0 Beta 9.1") < 0 &&
+              compareVersions("1.0 Beta 9.2", "1.0 Beta 10") < 0 && compareVersions("1.0 Beta 9.2", "1.0 Beta 9.10") < 0,
+          "a point release (Beta 9.2) is newer: what's new");
     check(changelog::decide("1.0 Beta 4", true, "1.0 Beta 4") == Show::None, "same version: nothing");
     check(changelog::decide("1.0 Beta 5", true, "1.0 Beta 4") == Show::None, "newer seen (downgrade): nothing");
     {  // shown once after a version bump, through the config file

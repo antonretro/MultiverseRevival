@@ -39,6 +39,7 @@ void LevelViewer::endPreview() {
     const auto saved = preview_;
     preview_.reset();
     level_ = saved->level;
+    hiddenObjects_ = json::object();  // saved->level holds them
     pristineTiles_.clear();
     setupLevel();
     playing_ = saved->playing;
@@ -68,6 +69,7 @@ void LevelViewer::loadPreviewStage(const std::string& style, const std::string& 
     }
     refreshObjects(lv);
     level_ = std::move(lv);
+    hiddenObjects_ = json::object();  // the open level's: kept in preview_, not in the sample
     pristineTiles_.clear();
     setupLevel();
     playing_ = false;

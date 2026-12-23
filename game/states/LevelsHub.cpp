@@ -2151,7 +2151,7 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
     if (label == "Export level file") {
         closePopup();
         // Revival's own format, everything kept (#122). The original's format: Export for classic (2.1) below.
-        std::string dst = saveFileDialog("Export level", "Multiverse Revival level (*.mmr)\0*.mmr\0",
+        std::string dst = saveFileDialog("Export level", mmrFileFilter(),
                                          fs::path(actionPath_).stem().string() + levelfile::kMmrExt, myDir_, levelfile::kMmrExt);
         if (dst.empty()) return true;
         dst = withFileExt(dst, levelfile::kMmrExt);  // appended by the dialog, which asked before replacing it
@@ -2168,7 +2168,7 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         std::error_code ec;
         fs::create_directories(dir, ec);
 #ifdef _WIN32
-        dst = saveFileDialog("Export for classic (2.1)", "Mario Multiverse 2.1 level (*.sfmb_map)\0*.sfmb_map\0",
+        dst = saveFileDialog("Export for classic (2.1)", classicFileFilter(),
                              fs::path(actionPath_).stem().string() + levelfile::kClassicExt, dir.string(), levelfile::kClassicExt);
         if (dst.empty()) return true;
 #else

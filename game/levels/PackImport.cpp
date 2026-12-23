@@ -134,9 +134,14 @@ Result importZip(const std::string& zipPath, const std::string& myDir) {
             for (const auto& [index, file] : folder.levels) {
                 const std::string clean = cleanFileName(file);
                 const fs::path to = work / clean;
-                if (clean.empty() || fs::exists(to) || !extract(zip.z, index, to) || !opens(to)) {
+                // Already there: the first one stays. On Windows and Android "cave.map" is also "Cave.map".
+                if (clean.empty() || fs::exists(to)) {
                     ++r.skipped;
-                    if (!clean.empty() && std::find(good.begin(), good.end(), to) == good.end()) fs::remove(to, ec);
+                    continue;
+                }
+                if (!extract(zip.z, index, to) || !opens(to)) {
+                    ++r.skipped;
+                    fs::remove(to, ec);
                     continue;
                 }
                 good.push_back(to);

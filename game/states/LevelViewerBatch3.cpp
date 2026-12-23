@@ -1853,7 +1853,9 @@ void LevelViewer::updateBatch3() {
 
     // Cannons (6024) and Cannon Balls (3037).
     for (Cannon& c : b3_.cannons) {
-        if (c.tick()) {
+        c.cullBalls(stageW, stageH);
+        // A placed ball wakes in the object window every enemy wakes in (updateEnemies, FUN_00588d40).
+        if (c.tick(c.x() > camL - 128.0f && c.x() < camR + 32.0f && c.y() > camT - 256.0f && c.y() < camB + 128.0f)) {
             playSE("Cannon");
             if (const int shot = c.pendingShot()) {  // FireType 2 / 3 / 4: an item or a Bob-omb instead of a ball (Cannon.h)
                 c.clearPending();

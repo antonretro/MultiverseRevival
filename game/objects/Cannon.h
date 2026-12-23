@@ -124,8 +124,23 @@ public:
     int interval() const { return interval_; }
     const std::vector<CannonBall>& balls() const { return balls_; }
 
-    // Advances cannon timer and spawns a new CannonBall when timer expires.
-    bool tick() {
+    // Removes balls that left the stage (they never land): without this a cannon's balls piled up for as long as the level ran.
+    void cullBalls(float stageW, float stageH) {
+        constexpr float kOut = 64.0f;
+        balls_.erase(std::remove_if(balls_.begin(), balls_.end(),
+                                    [&](const CannonBall& b) {
+                                        return b.x() < -kOut || b.x() > stageW + kOut || b.y() < -kOut || b.y() > stageH + kOut;
+                                    }),
+                     balls_.end());
+    }
+
+    // Advances cannon timer and spawns a new CannonBall when timer expires. `onScreen`: a placed ball waits where it was put
+    // until it is first seen, like every other placed enemy; a cannon does not read it.
+    bool tick(bool onScreen = true) {
+        if (ballOnly_ && !awake_) {
+            if (!onScreen) return false;
+            awake_ = true;
+        }
         for (auto& b : balls_) b.tick();
         // Remove dead balls
         balls_.erase(std::remove_if(balls_.begin(), balls_.end(),
@@ -161,7 +176,7 @@ private:
     int dir_ = 4;
     int interval_ = 72;
     int chance_ = 100, fireType_ = 0;
-    bool ignited_ = false, ballOnly_ = false;
+    bool ignited_ = false, ballOnly_ = false, awake_ = false;
     int age_ = 0, pending_ = 0;
     uint32_t rng_ = 1;
     std::vector<CannonBall> balls_;

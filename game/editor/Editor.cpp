@@ -685,7 +685,7 @@ void Editor::importLevel() {
 // original's format is written only by Export for classic (2.1) below, which says what it had to strip.
 void Editor::exportLevel() {
     // The dialog appends ".mmr" (never cuts a name like "World 1.5") and asks before replacing the final file.
-    const std::string path = saveFileDialog("Export level", "Multiverse Revival level (*.mmr)\0*.mmr\0",
+    const std::string path = saveFileDialog("Export level", mmrFileFilter(),
                                             viewer_.worldName() + levelfile::kMmrExt, fs::path(saveDir_).string(),
                                             levelfile::kMmrExt);
     if (path.empty()) return;
@@ -707,7 +707,7 @@ void Editor::exportClassic() {
     std::error_code ec;
     fs::create_directories(dir, ec);
 #ifdef _WIN32
-    path = saveFileDialog("Export for classic (2.1)", "Mario Multiverse 2.1 level (*.sfmb_map)\0*.sfmb_map\0",
+    path = saveFileDialog("Export for classic (2.1)", classicFileFilter(),
                           viewer_.worldName() + levelfile::kClassicExt, dir.string(), levelfile::kClassicExt);
     if (path.empty()) return;
 #else
@@ -907,9 +907,18 @@ void Editor::switchStage(int stage) {
     const bool existed = viewer_.stageExists(stage);
     selItemCell_ = -1;
     region_ = {};
-    stageUndo_[static_cast<size_t>(viewer_.stage())] = std::move(undo_);
-    stageRedo_[static_cast<size_t>(viewer_.stage())] = std::move(redo_);
-    viewer_.switchStage(stage);
+    const size_t from = static_cast<size_t>(viewer_.stage());
+    stageUndo_[from] = std::move(undo_);
+    stageRedo_[from] = std::move(redo_);
+    if (!viewer_.switchStage(stage)) {  // damaged: the open stage stays, with its undo steps
+        undo_ = std::move(stageUndo_[from]);
+        redo_ = std::move(stageRedo_[from]);
+        clearSelection();
+        drag_ = Drag::None;
+        viewer_.setCamera(camX_, camY_);
+        toast(viewer_.takeHopNotice());
+        return;
+    }
     undo_ = std::move(stageUndo_[static_cast<size_t>(stage)]);
     redo_ = std::move(stageRedo_[static_cast<size_t>(stage)]);
     editStage_ = stage;

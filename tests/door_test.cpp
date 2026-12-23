@@ -5,8 +5,11 @@
 #include <SDL_image.h>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
+#include "engine/assets/LevelWriter.h"
 #include "game/objects/Door.h"
 #include "game/objects/Item.h"
 #include "game/states/LevelViewer.h"
@@ -229,6 +232,45 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.setTestInput({});
         for (int i = 0; i < 80; ++i) v.tick();
         CHECK(v.pairUnlockedForTest(0, 3) && v.pairUnlockedForTest(1, 3), "Door: a key opens a StageName-less Main door and its locked Sub1 return door");
+
+        // A sub-stage with a value of the wrong kind (a damaged or hand-edited file): the player stays in the stage that works,
+        // with a message, and the sub-stage's data is kept. It used to end the game (an uncaught json type error).
+        {
+            v.newLevel("damagedsub");
+            v.switchStage(1);
+            v.switchStage(2);
+            v.switchStage(0);
+            nlohmann::json doc = v.documentJson();
+            CHECK(doc["SubStage"].size() == 2, "Damaged sub-stage: the level has two");
+            doc["SubStage"][0]["Enemy"] = nlohmann::json::array({{{"Type", "abc"}, {"X", 100}, {"Y", 100}}});
+            nlohmann::json odd = doc["SubStage"][1];
+            odd["Name"] = 7;
+            doc["SubStage"].insert(doc["SubStage"].begin(), odd);
+            const std::string file = (std::filesystem::temp_directory_path() / "mvr_damaged_sub.sfmb_map").string();
+            const auto bytes = encodeLevelFile(doc, file);
+            std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            bool threw = false, stayed = false, fromSub = false, kept = false, noticed = false;
+            try {
+                stayed = v.openLevel(v.addLevelFile(file));
+                v.takeHopNotice();
+                stayed = !v.switchStage(1) && stayed && v.stage() == 0 && !v.loadFailed();
+                noticed = !v.takeHopNotice().empty();
+                fromSub = v.switchStage(2) && !v.switchStage(1) && v.stage() == 2;
+                v.switchStage(0);
+                v.startPlaytest(100, 208);
+                for (int i = 0; i < 5; ++i) v.tick();
+                v.render(1.0);
+                v.stopPlaytest();
+                const nlohmann::json back = v.documentJson();
+                for (const auto& s : back["SubStage"])
+                    kept |= s.contains("Enemy") && s["Enemy"].is_array() && !s["Enemy"].empty() && s["Enemy"][0]["Type"] == "abc";
+            } catch (const std::exception&) { threw = true; }
+            CHECK(!threw, "Damaged sub-stage: no uncaught error");
+            CHECK(stayed && noticed, "Damaged sub-stage: the player stays in the main stage, with a message");
+            CHECK(fromSub, "Damaged sub-stage: from another sub-stage too");
+            CHECK(kept, "Damaged sub-stage: its data is still in the level");
+            std::filesystem::remove(file);
+        }
 
         // P door + P switch: the switch arms the stage timer (0x2d0 = 720 ticks), then the P door opens.
         v.newLevel("doorp");

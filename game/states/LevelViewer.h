@@ -728,7 +728,8 @@ public:
     const nlohmann::json& subStagesView() const { return subStages_; }
     const Level& mainStageView() const { return stage_ == 0 ? level_ : mainStage_; }
     // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
-    void switchStage(int stage);
+    // False: that stage could not be set up (a damaged file), the open one stays, set up afresh (takeHopNotice says why).
+    bool switchStage(int stage);
     // The whole level as saved: main stage + "SubStage" list with the open stage's edits.
     nlohmann::json documentJson() const;
     // documentJson() plus the old-style style/theme restore, shared by the .sfmb_map and .map writers.
@@ -1261,6 +1262,7 @@ private:
     bool hideNoArt_ = true;
     int clearOverride_ = -1;
     nlohmann::json withHiddenObjects(nlohmann::json raw) const;
+    void enterStage(int stage);  // switchStage's second half (LevelViewerStages.cpp)
     void mergeHiddenObjects();
     void hideNoArtObjects();
     StyleCatalog catalog_;               // every style, newest data first (v3 / E add-ons merged)

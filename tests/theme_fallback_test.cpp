@@ -116,25 +116,32 @@ int main(int argc, char** argv) {
         }
         CHECK(opened > 0 && errors == 0, "every level (" + std::to_string(opened) + ") opens in the one-theme style");
 
-        // 3. Hidden objects are kept: an object SM64 has no art for (if any) placed, hidden, saved back.
-        if (const auto table = StyleRules::noArtPictures(); table.count("SM64") && !table.at("SM64").empty()) {
-            // An enemy SM64 still has no art for (entries whose art was added since are in the style again).
-            v.newLevel("probe");
-            v.levelData()["GameTheme"] = "SM64";
-            v.applySettings();
-            const std::set<int> hiddenNow = v.noArtTypes();
+        // 3. Hidden objects are kept: an object a style has no art for (if any) placed, hidden, saved back.
+        if (const auto table = StyleRules::noArtPictures(); !table.empty()) {
+            // The first style that still has no art for an object (entries whose art was added since are in the style again;
+            // SM64, the first choice, has them all now, which had quietly skipped this part).
+            std::string bare;
             int type = 0;
-            for (const auto& [t, pictures] : table.at("SM64")) if (t >= 3000 && t < 4000 && hiddenNow.count(t)) { type = t; break; }
-            if (type == 0) std::printf("skip: SM64 has art for every enemy now (nothing to hide)\n");
+            std::vector<std::string> names = {"SM64"};
+            for (const auto& [name, entries] : table) names.push_back(name);
+            for (const std::string& name : names) {
+                if (type != 0 || !table.count(name) || cat.missing(name)) continue;
+                v.newLevel("probe");
+                v.levelData()["GameTheme"] = name;
+                v.applySettings();
+                const std::set<int> hiddenNow = v.noArtTypes();
+                for (const auto& [t, pictures] : table.at(name)) if (hiddenNow.count(t)) { type = t; bare = name; break; }
+            }
+            std::printf(type == 0 ? "skip: every installed style has art for every object now (nothing to hide)\n" : "hidden: object %d in %s\n", type, bare.c_str());
             v.newLevel("hide");
             v.levelData()["GameTheme"] = "SMB";
             v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", type}, {"X", 200}, {"Y", 192}}});
             v.levelData()["MapObject"] = nlohmann::json::array({{{"Type", type}, {"X", 12}, {"Y", 11}}});
             v.applySettings();
-            v.levelData()["GameTheme"] = "SM64";
+            v.levelData()["GameTheme"] = bare;
             v.applySettings();
             if (type != 0 && v.noArtTypes().count(type)) {
-                CHECK(v.hiddenObjectCount() == 2, "SM64 leaves out the objects it has no art for");
+                CHECK(v.hiddenObjectCount() == 2, "the style leaves out the objects it has no art for");
                 v.startPlaytest();
                 for (int k = 0; k < 10; ++k) v.tick();
                 bool spawned = false;
@@ -151,6 +158,26 @@ int main(int argc, char** argv) {
                 for (const char* g : {"Enemy", "MapObject"})
                     if (snap.raw.contains(g)) for (const auto& o : snap.raw[g]) n += o.value("Type", 0) == type;
                 CHECK(n == 2, "and the level holds both");
+                // The hidden list belongs to the open stage: it never moves into a sub-stage or the next level.
+                auto count = [&](const nlohmann::json& raw) {
+                    size_t c = 0;
+                    for (const char* g : {"Enemy", "MapObject"})
+                        if (raw.contains(g) && raw[g].is_array()) for (const auto& o : raw[g]) c += o.value("Type", 0) == type;
+                    return c;
+                };
+                v.levelData()["GameTheme"] = bare;
+                v.applySettings();
+                v.switchStage(1);
+                CHECK(count(v.snapshot().raw) == 0, "hidden objects of the main stage do not move into a sub-stage");
+                v.switchStage(0);
+                CHECK(count(v.snapshot().raw) == 2, "and the main stage still holds both");
+                v.beginPreview();
+                v.openStyleSample("SMB", "Overworld");
+                CHECK(count(v.snapshot().raw) == 0, "nor into a theme preview");
+                v.endPreview();
+                CHECK(count(v.snapshot().raw) == 2, "and they are back after the preview");
+                v.newLevel("next");
+                CHECK(count(v.snapshot().raw) == 0, "nor into the next level");
             }
         }
     }

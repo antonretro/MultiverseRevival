@@ -145,6 +145,8 @@ int main(int argc, char** argv) {
             CHECK(loadLevel(before).gameTheme == "SMA4Atlantis", "Substitution leaves imported file untouched");
         }
     }
+    CHECK(matchesFileFilter("A.mmr", mmrFileFilter()) && !matchesFileFilter("A.txt", mmrFileFilter()) &&
+          matchesFileFilter("A.sfmb_map", classicFileFilter()) && !matchesFileFilter("A.mmr", classicFileFilter()), "Export dialogs list their own kind of file");
     // #78: stage packs as .zip, and the file picker's own check of the file names (Android's picker shows every file).
     {
         const auto bytes = [](const fs::path& p) { return readAll(p); };
@@ -173,14 +175,19 @@ int main(int argc, char** argv) {
         CHECK(scanned.size() == 1 && scanned[0].name == "Sky Tour", "Zip: the pack is in the Stage Packs list");
         r = packimport::importZip(good, dir.string());
         CHECK(r.ok() && fs::exists(dir / "Sky Tour (2)") && readAll(dir / "Sky Tour" / "1-1.sfmb_map") == a, "Zip: again makes a second pack, the first stays");
-        r = packimport::importZip(zip("evil.zip", {{"../../evil/1-1.map", a}, {"../../evil/1-2.map", b}, {"C:\\x\\1-3.map", a}}), (root / "Evil" / "In").string());
+        r = packimport::importZip(zip("evil.zip", {{"../../evil/1-1.map", a}, {"../../evil/1-2.map", b}, {"C:\\x\\1-3.map", a}}), (root / "Guard" / "In").string());
         size_t outside = 0;
-        for (const auto& e : fs::directory_iterator(root / "Evil")) outside += e.path().filename() != "In";
+        for (const auto& e : fs::directory_iterator(root / "Guard")) outside += e.path().filename() != "In";
         CHECK(r.ok() && outside == 0 && !fs::exists(root / "evil"), "Zip: a path with .. stays inside MyLevels");
         r = packimport::importZip(zip("one.zip", {{"Solo.map", a}}), dir.string());
         CHECK(r.ok() && r.packs.empty() && r.levels.size() == 1 && fs::exists(dir / "Solo.mmr"), "Zip: one level alone is a level, not a pack");
         r = packimport::importZip(zip("odd.zip", {{"Odd/StagePack.json", R"({"Name":7})"}, {"Odd/1-1.map", a}}), dir.string());
         CHECK(r.ok() && fs::exists(dir / "Odd" / "1-1.map"), "Zip: a broken pack file still gives a pack");
+        r = packimport::importZip(zip("case.zip", {{"Case/Cave.map", a}, {"Case/cave.map", b}, {"Case/Sky.map", b}}), dir.string());
+        size_t caseFiles = 0;
+        for (const auto& e : fs::directory_iterator(dir / "Case")) { (void)e; ++caseFiles; }
+        CHECK(r.ok() && r.packLevels + r.skipped == 3 && static_cast<int>(caseFiles) == r.packLevels &&
+              readAll(dir / "Case" / "Cave.map") == a, "Zip: names that differ only in capitals never lose the first level");
         CHECK(!packimport::importZip(zip("none.zip", {{"a.txt", "x"}}), dir.string()).ok(), "Zip: no levels is an error");
         std::ofstream(root / "fake.zip") << "nope";
         CHECK(!packimport::importZip((root / "fake.zip").string(), dir.string()).ok(), "Zip: not a zip is an error");
