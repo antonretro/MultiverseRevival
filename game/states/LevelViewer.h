@@ -899,7 +899,8 @@ private:
     static bool isStone64(int id) { return id == 4 || id == 6; }  // the hard blocks: one wall of the course's stone
     bool drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone);
     float depth3d(int tx, int ty) const;
-    B3Blocks blocks3d(int cx, int cy, int w, int h) const;
+    bool drawSlope64(int tx, int ty, const SDL_Rect& dst);
+    B3Blocks blocks3d(int cx, int cy, int w, int h);
     std::string backdrop3dStyle_;                 // the style backdrop3d_ was loaded for (reloaded after a device reset)
     void reloadStyleTextures(bool reload3d = true);  // device reset: free and reload every picture, the stage untouched
     void useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers);
@@ -1251,6 +1252,7 @@ private:
     void drawBackStructures(int cx, int cy, DrawPass pass, int priority);
     void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
     void drawPipePiece(const PipeTile& pt, int cx, int cy);
+    bool pipePieceArt(const PipeTile& pt, SDL_Texture*& sheet, SDL_Rect& src);
     void drawPipeRoots(int cx, int cy);  // vertical pipe bodies one cell into the ground, behind the tiles (Demo 2.1 layer 2)
     void drawObjects(int cx, int cy);
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite

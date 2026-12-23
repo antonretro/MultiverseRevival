@@ -1414,24 +1414,54 @@ bool LevelViewer::drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone) 
     return true;
 }
 
+// A slope's front: the same pictures, cut along the slope, with the lip lying on it.
+bool LevelViewer::drawSlope64(int tx, int ty, const SDL_Rect& dst) {
+    SDL_Texture* side = backdrop3d_.n64Picture(1);
+    SDL_Texture* top = backdrop3d_.n64Picture(0);
+    if (!side || !top) return false;
+    int l = 0, r = 0;
+    slopeHeights(tileCollision(static_cast<uint16_t>(display_[static_cast<size_t>(ty) * level_.widthTiles + tx])), l, r);
+    double ox = 0, oy = 0;
+    worldSubpixel(ox, oy);
+    // The band between two heights at the left edge and two at the right edge (pixels from the tile's top).
+    auto band = [&](SDL_Texture* t, int l0, int r0, int l1, int r1, Uint8 shade) {
+        SDL_Vertex v[4];
+        const int px[4] = {0, T, T, 0}, py[4] = {l0, r0, r1, l1};
+        for (int i = 0; i < 4; ++i) {
+            v[i].position = {static_cast<float>(dst.x + px[i] + ox), static_cast<float>(dst.y + py[i] + oy)};
+            v[i].color = {shade, shade, shade, 255};
+            const float u = (tx % kGround64Repeat + px[i] / static_cast<float>(T)) / kGround64Repeat;
+            const float w = (ty % kGround64Repeat + py[i] / static_cast<float>(T)) / kGround64Repeat;
+            v[i].tex_coord = {(1 + u) / 3.0f, (1 + w) / 3.0f};  // the middle one of the 3 x 3 repeats
+        }
+        const int idx[6] = {0, 1, 2, 0, 2, 3};
+        SDL_RenderGeometry(renderer_, t, v, 4, idx, 6);
+    };
+    band(side, l, r, T, T, 249);
+    const int lip = std::abs(r - l) == T ? 6 : 4;  // as thick across a steep slope as on flat ground
+    band(top, l, r, l + lip, r + lip, 200);
+    return true;
+}
+
 // How far a tile goes back from the play plane, in tiles (0: no solid shape).
 float LevelViewer::depth3d(int tx, int ty) const {
     if (tx < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return 0.0f;
     if (ty < 0) return 0.0f;
     const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
     if (id == 0 || id == 3) return 0.0f;
-    if (GroundAutoTile::isGround(static_cast<uint16_t>(id))) return kGroundDepth3d;
+    if (GroundAutoTile::isGround(static_cast<uint16_t>(id)) || isSlopeTile(static_cast<uint16_t>(id))) return kGroundDepth3d;
     if (isStone64(id)) return 2.0f;
     return tileCollision(static_cast<uint16_t>(id)) == TileCollision::Solid ? 1.0f : 0.0f;
 }
 
-B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) const {
+B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) {
     B3Blocks out;
     SDL_Texture* sheet = textures_->get(theme_.tileImage);
     int sheetW = 0, sheetH = 0;
     if (sheet) textureSize(sheet, &sheetW, &sheetH);
     const int perRow = std::max(1, sheetW / T);
     std::vector<B3Vertex> lists[4];  // 0 ground top, 1 ground side, 2 tile sheet, 3 stone
+    std::map<SDL_Texture*, std::vector<B3Vertex>> pipeLists;  // by the sheet a pipe's colour is drawn from
     const int texTop = backdrop3d_.n64Tex(0), texSide = backdrop3d_.n64Tex(1);
     // One four-cornered face; the corners go round, uv with them. Shade: 64's own light (102 ambient + 255 along (1,1,1)).
     auto face = [](std::vector<B3Vertex>& to, const float (&p)[4][3], const float (&uv)[4][2], Uint8 shade) {
@@ -1451,6 +1481,21 @@ B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) const {
             const float d = depth3d(tx, ty);
             if (d <= 0.0f) continue;
             const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
+            if (isSlopeTile(static_cast<uint16_t>(id))) {
+                int l = 0, r = 0;
+                slopeHeights(tileCollision(static_cast<uint16_t>(id)), l, r);
+                const float k = 1.0f / kGround64Repeat, x0 = static_cast<float>(tx), x1 = x0 + 1, yb = static_cast<float>(rows - ty) - 1;
+                const float yl = yb + 1 - l / static_cast<float>(T), yr = yb + 1 - r / static_cast<float>(T);
+                const float rise = yr - yl, light = std::max(0.0f, (1 - rise) / std::sqrt(1 + rise * rise));  // the face's normal along (1,1,1)
+                face(lists[0], {{x0, yl, 0}, {x1, yr, 0}, {x1, yr, -d}, {x0, yl, -d}}, {{x0 * k, 0}, {x1 * k, 0}, {x1 * k, -d * k}, {x0 * k, -d * k}},
+                     static_cast<Uint8>(std::min(255.0f, 102 + 147 * light)));
+                for (const int s : {-1, 1}) {
+                    const float y = s < 0 ? yl : yr, x = s < 0 ? x0 : x1;
+                    if (y <= yb || depth3d(tx + s, ty) >= d) continue;
+                    face(lists[1], {{x, yb, 0}, {x, y, 0}, {x, y, -d}, {x, yb, -d}}, {{0, (ty + 1) * k}, {0, (ty + 1 - (y - yb)) * k}, {d * k, (ty + 1 - (y - yb)) * k}, {d * k, (ty + 1) * k}}, s < 0 ? kDark : kLit);
+                }
+                continue;
+            }
             const bool stone = isStone64(id), ground = stone || d == kGroundDepth3d;  // ground: a course picture over several tiles
             const float bump = bumpOffset(tx, ty) / static_cast<float>(T);
             const float x0 = static_cast<float>(tx), x1 = x0 + 1, y1 = static_cast<float>(rows - ty) - bump, y0 = y1 - 1;
@@ -1472,16 +1517,116 @@ B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) const {
                 else face(side, {{x0, y0, 0}, {x1, y0, 0}, {x1, y0, -d}, {x0, y0, -d}}, {{cu0, cv0}, {cu1, cv0}, {cu1, cv1}, {cu0, cv1}}, kDark);
             }
             for (const int s : {-1, 1})
-                if (tx + s >= 0 && tx + s < level_.widthTiles && depth3d(tx + s, ty) < d) {
+                if (tx + s >= 0 && tx + s < level_.widthTiles &&
+                    (depth3d(tx + s, ty) < d || isSlopeTile(static_cast<uint16_t>(display_[static_cast<size_t>(ty) * level_.widthTiles + tx + s])))) {  // a slope leaves part of the wall open
                     const float x = s < 0 ? x0 : x1;
                     if (ground) face(side, {{x, y0, 0}, {x, y1, 0}, {x, y1, -d}, {x, y0, -d}}, {{0, (ty + 1) * k}, {0, ty * k}, {d * k, ty * k}, {d * k, (ty + 1) * k}}, s < 0 ? kDark : kLit);
                     else face(side, {{x, y0, 0}, {x, y1, 0}, {x, y1, -d}, {x, y0, -d}}, {{cu0, cv1}, {cu0, cv0}, {cu1, cv0}, {cu1, cv1}}, s < 0 ? kDark : kLit);
                 }
         }
+    // One-way platforms: a top that goes back, and its two ends (the body below stays the wall it is).
+    auto platform = [&](int tx, int ty, int id, bool openLeft, bool openRight) {
+        if (!sheet || sheetW <= 0 || sheetH <= 0 || id < 0) return;
+        constexpr float d = 2.0f, thick = 6.0f / T;
+        const float cu0 = ((id % perRow) * T + 0.25f) / sheetW, cu1 = ((id % perRow) * T + T - 0.25f) / sheetW;
+        const float cv0 = ((id / perRow) * T + 0.25f) / sheetH, cv1 = cv0 + thick * T / sheetH;
+        const float x0 = static_cast<float>(tx), x1 = x0 + 1, y1 = static_cast<float>(rows - ty), y0 = y1 - thick;
+        face(lists[2], {{x0, y1, 0}, {x1, y1, 0}, {x1, y1, -d}, {x0, y1, -d}}, {{cu0, cv1}, {cu1, cv1}, {cu1, cv0}, {cu0, cv0}}, kLit);
+        face(lists[2], {{x0, y0, 0}, {x1, y0, 0}, {x1, y0, -d}, {x0, y0, -d}}, {{cu0, cv0}, {cu1, cv0}, {cu1, cv1}, {cu0, cv1}}, kDark);
+        if (openLeft) face(lists[2], {{x0, y0, 0}, {x0, y1, 0}, {x0, y1, -d}, {x0, y0, -d}}, {{cu0, cv1}, {cu0, cv0}, {cu1, cv0}, {cu1, cv1}}, kDark);
+        if (openRight) face(lists[2], {{x1, y0, 0}, {x1, y1, 0}, {x1, y1, -d}, {x1, y0, -d}}, {{cu0, cv1}, {cu0, cv0}, {cu1, cv0}, {cu1, cv1}}, kLit);
+    };
+    const auto near3d = [&](int tx, int ty) { return tx >= cx / T - m && tx <= (cx + w) / T + m && ty >= cy / T - m && ty <= (cy + h) / T + m; };
+    if (!hideObjects_) {
+        std::set<std::tuple<int, int, int>> tops;  // (order, ty, tx)
+        for (const PipeTile& bt : backTiles_)
+            if (bt.priority == 15 && near3d(bt.tx, bt.ty)) tops.insert({bt.order, bt.ty, bt.tx});
+        for (const PipeTile& bt : backTiles_)
+            if (bt.priority == 15 && near3d(bt.tx, bt.ty) && depth3d(bt.tx, bt.ty) <= 0.0f)
+                platform(bt.tx, bt.ty, bt.tileId, !tops.count({bt.order, bt.ty, bt.tx - 1}), !tops.count({bt.order, bt.ty, bt.tx + 1}));
+
+        // Pipes: the picture stays the front, a round back and the opening go behind it.
+        std::set<std::pair<int, int>> cells;
+        for (const PipeTile& pt : pipeTiles_) if (near3d(pt.tx, pt.ty) && pt.tileId != 20) cells.insert({pt.tx, pt.ty});
+        constexpr int kSteps = 10;
+        constexpr float kBack = 1.7f, kHole = 0.74f;  // tiles the pipe goes back; the opening's size
+        for (const PipeTile& pt : pipeTiles_) {
+            const int t = pt.tileId;
+            const bool upright = t == 14 || t == 30 || t == 46, lying = t == 11 || t == 12 || t == 13;  // the first half of each pair
+            if ((!upright && !lying) || !near3d(pt.tx, pt.ty)) continue;
+            PipeTile other = pt;  // the pair's second half (right / lower): lit side
+            other.tileId = upright ? t + 1 : t + 16;
+            SDL_Texture *a = nullptr, *b = nullptr;
+            SDL_Rect sa{}, sb{};
+            if (!pipePieceArt(pt, a, sa) || !pipePieceArt(other, b, sb) || a != b) continue;
+            int tw = 0, th = 0;
+            textureSize(a, &tw, &th);
+            if (tw <= 0 || th <= 0) continue;
+            std::vector<B3Vertex>& out3 = pipeLists[a];
+            const float along0 = upright ? static_cast<float>(rows - pt.ty) - 1 : static_cast<float>(pt.tx), along1 = along0 + 1;
+            const float mid = upright ? static_cast<float>(pt.tx) + 1 : static_cast<float>(rows - pt.ty) - 1;
+            const float radius = t == 30 ? 15.0f / T : 1.0f;
+            // across: -1 left / bottom .. 1 right / top; back: 0 .. 1; along: the pipe's own direction
+            auto at = [&](float across, float back, float along, float (&p)[3]) {
+                p[0] = upright ? mid + across : along;
+                p[1] = upright ? along : mid + across;
+                p[2] = -back * kBack;
+            };
+            auto quad = [&](const float (&q)[4][3], const float (&uv)[4][2], Uint8 shade) { face(out3, q, uv, shade); };
+            const SDL_Rect& litHalf = upright ? sb : sa;   // right half, or the upper half of a lying pipe
+            const SDL_Rect& darkHalf = upright ? sa : sb;
+            for (int i = 0; i < kSteps; ++i) {
+                const float a0 = 3.14159265f * i / kSteps, a1 = 3.14159265f * (i + 1) / kSteps;
+                const float c0 = std::cos(a0), c1 = std::cos(a1), s0 = std::sin(a0), s1 = std::sin(a1), cm = std::cos((a0 + a1) / 2);
+                const SDL_Rect& half = cm >= 0 ? litHalf : darkHalf;
+                const Uint8 shade = static_cast<Uint8>(102 + 147 * std::max(0.0f, cm));
+                // the wall repeats the picture from its edge inward
+                const float e0 = (1 - std::fabs(c0)) * T * 0.8f + 1.5f, e1 = (1 - std::fabs(c1)) * T * 0.8f + 1.5f;
+                float q[4][3], uv[4][2];
+                at(c0 * radius, s0, along0, q[0]); at(c0 * radius, s0, along1, q[1]); at(c1 * radius, s1, along1, q[2]); at(c1 * radius, s1, along0, q[3]);
+                for (int j = 0; j < 4; ++j) {
+                    const float e = j < 2 ? e0 : e1;
+                    const bool far1 = j == 1 || j == 2;
+                    if (upright) { uv[j][0] = (half.x + (cm >= 0 ? T - e : e)) / tw; uv[j][1] = (half.y + (far1 ? 0.25f : T - 0.25f)) / th; }
+                    else { uv[j][0] = (half.x + (far1 ? T - 0.25f : 0.25f)) / tw; uv[j][1] = (half.y + (cm >= 0 ? e : T - e)) / th; }
+                }
+                quad(q, uv, shade);
+            }
+            // The mouth: a rim and the dark inside, on the end that faces out (nothing of a pipe beyond it).
+            const bool head = t == 14 || t == 46 || t == 11 || t == 13;
+            const bool bare = t == 30 && !cells.count({pt.tx, pt.ty - 1});
+            if (!head && !bare) continue;
+            const bool highEnd = t == 14 || t == 13 || bare;  // the end along + (up / right)
+            const float end = highEnd ? along1 : along0;
+            const Uint8 rim = highEnd ? kLit : kDark, inside = highEnd ? 46 : 26;
+            const float uMid = (litHalf.x + T / 2 + 0.5f) / tw, vMid = (litHalf.y + T / 2 + 0.5f) / th;  // the middle of one pixel
+            const float flat[4][2] = {{uMid, vMid}, {uMid, vMid}, {uMid, vMid}, {uMid, vMid}};
+            const float hb = 0.5f - kHole / 2;  // the opening's front edge
+            for (int i = 0; i < kSteps; ++i) {
+                const float a0 = 3.14159265f * i / kSteps, a1 = 3.14159265f * (i + 1) / kSteps;
+                const float c0 = std::cos(a0) * radius, c1 = std::cos(a1) * radius, s0 = std::sin(a0), s1 = std::sin(a1);
+                float q[4][3];
+                at(c0, s0, end, q[0]); at(c1, s1, end, q[1]); at(c1, 0, end, q[2]); at(c0, 0, end, q[3]);
+                quad(q, flat, rim);
+            }
+            for (int i = 0; i < 2 * kSteps; i += 1) {  // the hole: a full round in the middle, just in front of the rim
+                const float a0 = 3.14159265f * i / kSteps, a1 = 3.14159265f * (i + 1) / kSteps, up = end + (highEnd ? 0.05f : -0.05f);  // clear of the rim: no speckles at any depth precision
+                const float cb = hb + kHole / 2 * 0.8f;
+                float q[4][3];
+                at(0, cb, up, q[0]); at(std::cos(a0) * radius * kHole, cb + std::sin(a0) * kHole * 0.4f, up, q[1]);
+                at(std::cos(a1) * radius * kHole, cb + std::sin(a1) * kHole * 0.4f, up, q[2]); at(0, cb, up, q[3]);
+                quad(q, flat, inside);
+            }
+        }
+    }
     for (int i = 0; i < 4; ++i) {
         if (lists[i].empty()) continue;
         out.runs.push_back({i == 0 ? texTop : i == 1 ? texSide : i == 3 ? backdrop3d_.n64Tex(2) : -1, i == 2 ? sheet : nullptr, static_cast<uint32_t>(out.verts.size()), static_cast<uint32_t>(lists[i].size())});
         out.verts.insert(out.verts.end(), lists[i].begin(), lists[i].end());
+    }
+    for (const auto& [tex, list] : pipeLists) {
+        out.runs.push_back({-1, tex, static_cast<uint32_t>(out.verts.size()), static_cast<uint32_t>(list.size())});
+        out.verts.insert(out.verts.end(), list.begin(), list.end());
     }
     return out;
 }
@@ -2873,6 +3018,18 @@ void LevelViewer::ensurePipeArt() {
 
 // One pipe piece, from the style's own Pipe.png, a recoloured sheet or the tile sheet (drawStructures, drawPipeRoots).
 void LevelViewer::drawPipePiece(const PipeTile& pt, int cx, int cy) {
+    SDL_Texture* sheet = nullptr;
+    SDL_Rect src{};
+    if (!pipePieceArt(pt, sheet, src)) return;
+    // bumpOffset: a Message Block (MapObject 1022, tile 0x14, drawn here, not by the tile layer) hops when hit, like a ?
+    // block (Anthony: the NSMBU / NSMBWii "speaker" block gave no sign it was hit; its bump was set but not drawn).
+    SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy + bumpOffset(pt.tx, pt.ty), T, T};
+    if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) return;
+    drawTexture(renderer_, sheet, &src, &dst);
+}
+
+// The sheet and the 16 x 16 cell a pipe piece is drawn from (also the 3D pipes', blocks3d). False: no art.
+bool LevelViewer::pipePieceArt(const PipeTile& pt, SDL_Texture*& outSheet, SDL_Rect& outSrc) {
     ensurePipeArt();
     PipeArtCache& pa = pipeArt_;
     SDL_Texture* tiles = pa.tiles;
@@ -2914,14 +3071,11 @@ void LevelViewer::drawPipePiece(const PipeTile& pt, int cx, int cy) {
             if (said.insert(line).second) SDL_Log("%s", line.c_str());
         }
         if (crossing && !own && !sheetCross) { tileId = pipeart::plainBodyFor(tileId); col = tileId % 16; row = tileId / 16; }
-        if (!sheet) return;
-        SDL_Rect src{col * T, row * T, T, T};
-        // bumpOffset: a Message Block (MapObject 1022, tile 0x14, drawn here, not by the tile layer) hops when hit, like a ?
-        // block (Anthony: the NSMBU / NSMBWii "speaker" block gave no sign it was hit; its bump was set but not drawn).
-        SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy + bumpOffset(pt.tx, pt.ty), T, T};
-        if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) return;
-        drawTexture(renderer_, sheet, &src, &dst);
+        if (!sheet) return false;
+        outSheet = sheet;
+        outSrc = {col * T, row * T, T, T};
     }
+    return true;
 }
 
 // The root of a vertical pipe in the ground: a body piece (30 / 31) standing on a ground tile is drawn once more in that
@@ -6211,6 +6365,7 @@ void LevelViewer::render(double alpha) {
                 // drawn, the piece is (drawBackStructures' Solid layer, right after this pass). Editor with the Platforms layer
                 // hidden: no pieces, so the tile shows (no hole).
                 if (solidsShown && solidCovers(tx, ty)) continue;
+                if (isSlopeTile(static_cast<uint16_t>(id)) && backdrop3d_.n64() && drawSlope64(tx, ty, {tx * T - cx, ty * T - cy, T, T})) continue;
                 if (isSlopeTile(static_cast<uint16_t>(id))) { drawTile(static_cast<uint16_t>(id), tx * T - cx, ty * T - cy); continue; }
                 // Custom Blocks 900-907 and tile overrides (Import TileSet): drawn from their level picture (CustomBlock.h).
                 if (id != 0 && (CustomBlocks::isCustom(id) || !custom_.overrides.empty()) &&
