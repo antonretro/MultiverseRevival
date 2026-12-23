@@ -5,6 +5,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
@@ -18,7 +19,7 @@ using namespace mvr;
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::printf("usage: mvr_title_preview <Resources/Sprite> <out folder> [EditorCard.png]\n");
+        std::printf("usage: mvr_title_preview <Resources/Sprite> <out folder> [EditorCard.png] [main menu 0-2] [folder with Data/Demo 2.1, ends in /]\n");
         return 2;
     }
     const std::string spriteDir = argv[1], out = argv[2];
@@ -51,6 +52,8 @@ int main(int argc, char** argv) {
                 TitleScreen title;
                 title.load(spriteDir);
                 if (argc > 3) title.loadEditorCard(argv[3]);
+                if (argc > 4) title.setHome(static_cast<TitleScreen::Home>(std::atoi(argv[4])));
+                if (argc > 5) title.setCoreCards(r, true, argv[5]);
                 title.setVersion("Revival 1.0 (build preview)");
                 const pixelart::Bitmap face = profile::characterFace({spriteDir}, "Mario");
                 title.setProfile("AntonRetro", face, 0, 3);

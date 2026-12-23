@@ -356,7 +356,28 @@ void TitleScreen::layout(float w, float h) const {
     for (int i = 0; i < kItemCount; ++i) rects_[i] = {};
     for (Item it : kModes)
         if (menu_.items[it].enabled) rects_[it] = {std::round(x0 + pitch * k++), y, tw, th};
-    if (classicHome_ && !pressStart_) {
+    if (home_ == Home::Original && !pressStart_) {
+        // Demo 2.1's home screen on its 416 x 240 page: 100 x 64 pictures, 36 between the columns and 26 between the rows
+        // (measured on a devlog screenshot). The name under each picture and the Editor button below the grid are ours.
+        const float cs = kit::canvas().scale, nameH = pix ? 10.0f : 9.0f, editH = 11.0f;
+        const float top = m + chipH + 5, bottom = h - 15 - 2 - editH - 3, room = bottom - top;
+        float pw = std::min({100.0f, (w - 2 * m - 12) / 2, (room - 2 * nameH - 4) / 2 * kCardW / kCardH});
+        if (const float px = std::floor(pw * cs / kCardW + 0.001f); cs >= 1.5f && px >= 1) pw = kCardW * px / cs;  // whole pixels
+        const float ph = pw * kCardH / kCardW;
+        const float gx = std::min(36.0f, w - 2 * m - 2 * pw), gy = std::clamp(room - 2 * ph - nameH, nameH + 1, 26.0f);
+        const float left = std::round((w - 2 * pw - gx) / 2), y0 = std::round(top + std::max(0.0f, (room - 2 * ph - gy - nameH) / 2));
+        int order[5];
+        const int count = modeOrder(order);
+        int slot = 0;
+        for (int i = 0; i < count; ++i) {
+            if (order[i] == kEditor) rects_[kEditor] = {std::round((w - pw) / 2), bottom + 3, pw, editH};
+            else {
+                rects_[order[i]] = {left + static_cast<float>(slot % 2) * (pw + gx), y0 + static_cast<float>(slot / 2) * (ph + gy), pw, ph};
+                ++slot;
+            }
+        }
+    }
+    if (home_ == Home::List && !pressStart_) {
         const float width = std::min(w - 2 * m, 151.0f);
         const float height = std::min(21.0f, std::floor(h * .38f / n));
         float top = std::round(h * .42f);
@@ -419,10 +440,18 @@ void TitleScreen::pointer(int x, int y, bool click) {
     if (click) pendingClick_ = true;
 }
 
+int TitleScreen::modeOrder(int (&out)[5]) const {
+    // Demo 2.1's grid, read left to right, top to bottom (its pictures; devlog screenshot), then ours: the Editor.
+    static constexpr Item kGrid[] = {kStagePack, kNewGame, kStageSelect, kChallenge, kEditor};
+    int n = 0;
+    for (Item it : home_ == Home::Original ? kGrid : kModes)
+        if (menu_.items[it].enabled) out[n++] = it;
+    return n;
+}
+
 void TitleScreen::step(int dir) {
-    int order[5], n = 0;
-    for (Item it : kModes)
-        if (menu_.items[it].enabled) order[n++] = it;
+    int order[5];
+    const int n = modeOrder(order);
     if (n == 0) return;
     int idx = 0;
     for (int i = 0; i < n; ++i)
@@ -538,9 +567,32 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
         return Action::None;
     }
     if (zone_ == Zone::Row) {
-        if (in.left) step(-1);
+        if (home_ == Home::Original && (in.left || in.right || in.up || in.down)) {
+            // The 2 x 2 grid, the Editor button under it: Left / Right change the column, Up / Down the row.
+            int order[5];
+            const int n = modeOrder(order);
+            const int grid = n > 0 && order[n - 1] == kEditor ? n - 1 : n;
+            int at = 0;
+            for (int i = 0; i < n; ++i)
+                if (order[i] == menu_.focus()) at = i;
+            int to = at;
+            if (in.left || in.right) {
+                if (at < grid && (at ^ 1) < grid) to = at ^ 1;
+            } else if (in.up) {
+                if (at >= grid && grid > 0) to = (grid - 1) / 2 * 2;
+                else if (at >= 2) to = at - 2;
+                else { zone_ = Zone::Top; top_ = lastTop_; }
+            } else {
+                if (at + 2 < grid) to = at + 2;
+                else if (at / 2 < (grid - 1) / 2) to = grid - 1;  // a short last row (a mode is hidden)
+                else if (at < grid && grid < n) to = grid;
+                else zone_ = Zone::Foot;
+            }
+            if (n > 0) menu_.setFocus(order[to]);
+        }
+        else if (in.left) step(-1);
         else if (in.right) step(1);
-        else if (classicHome_ && (in.up || in.down)) {
+        else if (home_ == Home::List && (in.up || in.down)) {
             // Step to the toolbar and credits at the ends, skipping hidden modes.
             int previous = -1, next = -1;
             bool passed = false;
@@ -635,6 +687,11 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     const float stripH = namesShown ? std::max(0.0f, rc.h - 4 - picH) : 0.0f;
     FRect art = rc.inset(2);
     art.h -= stripH;
+    drawPicture(r, item, art, lit);
+    if (namesShown) drawTileName(r, item, rc, art, stripH, lit);
+}
+
+void TitleScreen::drawPicture(SDL_Renderer* r, int item, FRect art, float lit) const {
     const Uint8 mod = static_cast<Uint8>(0xA8 + static_cast<int>(0x57 * lit));
     const Uint8 alpha = static_cast<Uint8>(255.0f * kit::opacity());
     const int fi = sheetFrame(item);
@@ -698,12 +755,41 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         const float q = art.h * 0.34f;
         kit::icon(r, ic, art.cx(), art.y + (gy - art.y) / 2, q, kit::mix(kit::argb(0x000000), kit::argb(0xFFFFFF), dim), true);
     }
+}
+
+// Options > Main menu > Original (GH-77): the bare pictures over the stage, as in Demo 2.1. Ours: the focused one's white
+// frame, a small name under each picture (a phone has no hover to tell them apart) and the Editor button.
+void TitleScreen::drawOriginal(SDL_Renderer* r, float slide) const {
+    const kit::Look& L = kit::look();
+    const bool pix = kit::canvas().pixel;
+    kit::Opacity opacity(slide);
+    for (Item it : kModes) {
+        if (!menu_.items[it].enabled) continue;
+        const FRect rc = rects_[it];
+        const bool selected = zone_ == Zone::Row && menu_.focus() == it;
+        const float size = pix ? 4.4f : 5.0f;
+        const kit::Argb ink = selected ? kit::argb(0xFFE070) : kit::argb(0xFFFFFF);
+        if (it == kEditor) {
+            kit::fill(r, rc.inset(-1), selected ? kit::argb(0xFFFFFF) : kit::argb(0x000000));
+            kit::fill(r, rc, selected ? L.hover : kit::argb(0x103878));
+            kit::textMid(r, modeName(it), rc.cx(), rc.y, rc.h, size, ink, kit::Align::Center, kit::Weight::Heavy);
+            continue;
+        }
+        if (selected) kit::fill(r, rc.inset(-1.5f), kit::argb(0xFFFFFF));
+        drawPicture(r, it, rc, 1.0f);
+        const float w = kit::textW(modeName(it), size, kit::Weight::Heavy) + 8, h = pix ? 8.0f : 7.5f;
+        const FRect name{rc.cx() - w / 2, rc.b() + 2, w, h};
+        kit::captionBand(r, name);
+        kit::textMid(r, modeName(it), name.cx(), name.y, name.h, size, ink, kit::Align::Center, kit::Weight::Heavy);
+    }
+}
+
+void TitleScreen::drawTileName(SDL_Renderer* r, int item, FRect rc, FRect art, float stripH, float lit) const {
     // The name strip: solid in the mode's area colour, a darker 1 u lip under it, white heavy name (design pass).
     const kit::Argb col = tileColour(item);
     const FRect strip{art.x, art.b(), art.w, stripH};  // under the picture, not over it
     // (the strip is drawn last, below, with its label)
-    const bool pix = pixCanvas;
-    if (!namesShown) return;
+    const bool pix = kit::canvas().pixel;
     // The name fits its tile: smaller tiles shrink the text instead of running into the next one. The pixel font (3DS touch
     // screen, 320 px) cannot get smaller, so a name that does not fit is left off: the tile is its picture, and the caption
     // under the row names the focused mode.
@@ -933,7 +1019,8 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     // --- logo (above the row)
     const float barBottom = topRects_[kTopProfile].b();
-    drawLogo(r, W, barBottom + 6, rowTop - 14, static_cast<float>(logoOffsetY()) * 0.85f);
+    if (pressStart_ || home_ != Home::Original)  // the original's home screen has no logo
+        drawLogo(r, W, barBottom + 6, rowTop - 14, static_cast<float>(logoOffsetY()) * 0.85f);
 
     // --- top bar
     FRect focusRc{};
@@ -996,7 +1083,9 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::Opacity words(std::max(0.45f, alpha));
             kit::displayText(r, press, band.cx(), band.y, band.h, size, kit::Align::Center, kit::argb(0xFFFFFF));
         }
-    } else if (classicHome_) {
+    } else if (home_ == Home::Original) {
+        drawOriginal(r, slideT);
+    } else if (home_ == Home::List) {
         kit::Opacity opacity(slideT);
         float bottom = rowTop;
         for (Item it : kModes) {

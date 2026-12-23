@@ -26,6 +26,10 @@ inline std::string classicFileFilter() {
     static constexpr char k[] = "Mario Multiverse 2.1 level (*.sfmb_map)\0*.sfmb_map\0";
     return std::string(k, sizeof k);
 }
+inline std::string oldMapFileFilter() {
+    static constexpr char k[] = "Older Mario Multiverse level (*.map)\0*.map\0";
+    return std::string(k, sizeof k);
+}
 // `ext` (".mmr", ".sfmb_map"): the file must end with it. The dialog adds it to a name typed without it, and a name typed
 // with another ending gets it APPENDED ("World 1.5" -> "World 1.5.mmr", never cut to "World 1.mmr"). When that appended
 // name already exists, the player is asked before it is replaced (No: the dialog opens again), because the dialog's own

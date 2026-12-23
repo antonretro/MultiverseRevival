@@ -159,7 +159,8 @@ std::string GameConfig::toJson() const {
     j["UiAccent"] = uiAccent;
     j["UiTheme"] = uiTheme;
     j["MenuLook"] = "Modern";  // Older clients must not enable legacy submenus.
-    j["ClassicHome"] = classicMenus;
+    j["ClassicHome"] = homeLayout == 1;
+    j["HomeLayout"] = homeLayout;
     j["Logo"] = logo;
     j["MenuFont"] = menuFont == 1 ? "HD" : menuFont == 2 ? "Pixel" : "Auto";
     j["MenuAnimations"] = menuAnimations;
@@ -296,7 +297,10 @@ bool GameConfig::fromJson(std::string_view text) {
     num("UiAccent", uiAccent, 0, 5);
     num("UiTheme", uiTheme, 0, 9);
     // Ignore legacy MenuLook values from before the row was removed (#55).
-    flag("ClassicHome", classicMenus);
+    bool list = false;
+    flag("ClassicHome", list);
+    if (list) homeLayout = 1;
+    num("HomeLayout", homeLayout, 0, 2);
     if (auto it = j.find("Logo"); it != j.end() && it->is_string()) logo = titlelogo::normalise(it->get<std::string>());
     if (auto it = j.find("MenuFont"); it != j.end() && it->is_string()) {
         const std::string s = it->get<std::string>();

@@ -124,7 +124,10 @@ public:
     bool hasUpdateNotice() const { return !notice_.empty(); }
     bool hitNotice(int x, int y) const;
     // Ours-only mode (no graphics pack): a small pill "Graphics pack not installed ..." with a real "How to add the graphics" button.
-    void setClassicHome(bool on) { classicHome_ = on; }
+    // Options > Main menu (GH-77): Cards, a vertical List, or Original = Demo 2.1's home screen, its four 100x64 pictures in a
+    // 2x2 grid over the plain stage, no logo. The Editor (its own program there) and Multiplayer are ours.
+    enum class Home { Cards, List, Original };
+    void setHome(Home h) { home_ = h; }
     void setGraphicsNotice(bool on) { graphicsNotice_ = on; }
     bool hitGraphicsButton(int x, int y) const;
     // The local profile's name, flag (WorldFlag frame, -1 = none) and avatar, shown in the chip. Call when it changes.
@@ -183,7 +186,11 @@ private:
     int sheetFrame(int item) const;  // bundled MenuCards atlas slot or -1
     void step(int dir);              // moves the mode focus by dir over the enabled modes (wraps)
     Action activate();
+    int modeOrder(int (&out)[5]) const;  // the shown modes in the order the layout reads (Original: its own grid order)
     void drawTile(SDL_Renderer* r, int item, kit::FRect rc, float lit) const;
+    void drawPicture(SDL_Renderer* r, int item, kit::FRect art, float lit) const;  // the mode's picture, pixel-sharp
+    void drawTileName(SDL_Renderer* r, int item, kit::FRect rc, kit::FRect art, float stripH, float lit) const;
+    void drawOriginal(SDL_Renderer* r, float slide) const;
     void drawChip(SDL_Renderer* r, kit::FRect rc, float lit, float alpha) const;
     void drawLogo(SDL_Renderer* r, float cw, float top, float bottom, float dy) const;
     mutable float logoBottom_ = 0;  // where drawLogo's picture ended (UI units): PRESS ANY KEY stays below it (N-9)
@@ -218,7 +225,7 @@ private:
     std::string logoPng_, version_, stageName_;
     std::string notice_;  // the update notice (setUpdateNotice)
     mutable kit::FRect noticeRect_{};   // in kit units
-    bool classicHome_ = false;
+    Home home_ = Home::Cards;
     bool graphicsNotice_ = false;       // setGraphicsNotice
     mutable kit::FRect graphicsBtn_{};  // its button, in kit units
     std::string profileName_;

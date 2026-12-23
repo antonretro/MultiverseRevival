@@ -3,6 +3,7 @@
 #include <set>
 #include <stdexcept>
 #include "engine/assets/AbilityFlag.h"
+#include "engine/assets/Codec.h"
 #include "engine/assets/LevelWriter.h"
 #include "engine/platform/Vfs.h"
 
@@ -220,8 +221,11 @@ struct Tally {
     }
 };
 
-// Strips one stage in place. `sub`: a SubStage entry (its own keys, "Name"..., are not level keys and stay).
-void stripStage(Level& lv, bool sub, Tally& removed) {
+bool isOldMapObjectType(int t);  // with the .map export below
+
+// Strips one stage in place. `sub`: a SubStage entry (its own keys, "Name"..., are not level keys and stay). `oldMap`: for
+// the .map export, what only the older versions have stays too.
+void stripStage(Level& lv, bool sub, Tally& removed, bool oldMap) {
     json& raw = lv.raw;
     if (!raw.is_object()) return;
 
@@ -259,7 +263,8 @@ void stripStage(Level& lv, bool sub, Tally& removed) {
         json kept = json::array();
         for (json& o : *it) {
             if (!o.is_object()) { kept.push_back(std::move(o)); continue; }
-            if (!isOriginalObjectType(o.value("Type", 0))) { removed.bump("new objects"); continue; }
+            const int type = o.value("Type", 0);
+            if (!isOriginalObjectType(type) && !(oldMap && isOldMapObjectType(type))) { removed.bump("new objects"); continue; }
             std::vector<std::string> drop;
             for (auto f = o.begin(); f != o.end(); ++f) {
                 if (f.key() == "Layer") { drop.push_back(f.key()); removed.bump("object layers"); }
@@ -278,6 +283,7 @@ void stripStage(Level& lv, bool sub, Tally& removed) {
         const std::string& k = f.key();
         if (startsWithMvr(k) || k == "CostumePool" || k == "CostumePoolOnce") { drop.push_back(k); removed.bump("Revival data"); }
         // A SubStage entry also has its "Name" (the only extra key in the 90 sub-stages of the 2.1 / 2019 / 7.8 data). [C]
+        else if (oldMap && (k == "InitialX" || k == "InitialY")) continue;  // v7.8's 3-3 and 4-3 [C]
         else if (!originalLevelKeys().count(k) && !(sub && k == "Name")) { drop.push_back(k); removed.bump("level field " + k); }
     }
     for (const auto& k : drop) raw.erase(k);
@@ -297,15 +303,13 @@ void stripStage(Level& lv, bool sub, Tally& removed) {
     refreshObjects(lv);
 }
 
-}  // namespace
-
-ClassicExport makeClassicExport(const Level& lv) {
+ClassicExport stripLevel(const Level& lv, bool oldMap) {
     ClassicExport e;
     OriginalCopy main = makeOriginalCopy(lv);
     e.level = std::move(main.level);
     e.converted = std::move(main.converted);
     Tally removed;
-    stripStage(e.level, false, removed);
+    stripStage(e.level, false, removed, oldMap);
 
     // Sub-stages: each entry is level JSON of its own; tiles are re-encoded only when something changed.
     auto subs = e.level.raw.find("SubStage");
@@ -323,7 +327,7 @@ ClassicExport makeClassicExport(const Level& lv) {
                 // are renumbered there): only fields and objects are dropped, TileData is re-encoded only when tiles change.
                 sl.raw = s;
                 Tally mine;
-                stripStage(sl, true, mine);
+                stripStage(sl, true, mine, oldMap);
                 // A sub-stage with nothing to strip stays exactly as it was (levelFromJson normalises a few keys).
                 if (mine.rows.empty() && sl.tiles == before.tiles) continue;
                 for (const auto& [what, n] : mine.rows) removed.bump(what, n);
@@ -342,6 +346,10 @@ ClassicExport makeClassicExport(const Level& lv) {
     return e;
 }
 
+}  // namespace
+
+ClassicExport makeClassicExport(const Level& lv) { return stripLevel(lv, false); }
+
 ClassicExport exportClassic(const Level& lv, const std::string& path) {
     ClassicExport e = makeClassicExport(lv);
     const std::vector<uint8_t> bytes = encodeBJson(levelToJson(e.level));  // always the original's bJson, whatever the name
@@ -350,11 +358,157 @@ ClassicExport exportClassic(const Level& lv, const std::string& path) {
     return e;
 }
 
-std::string classicNote(const ClassicExport& e) {
+// ---------------------------------------------------------------- Export for older versions (.map), GH-79
+
+namespace {
+
+// Object types the pre-2.1 builds create: the four factories of the 2019 decompile (0049fae0, 004a23c0, 00541af0, 004a0e30)
+// plus every type placed in the .map levels shipped with v5.22 and v7.8. [C]
+bool isOldMapObjectType(int t) {
+    static const std::set<int> extra = {2040, 2041, 2042, 2047, 2100, 2101, 2102, 2103, 2104, 2106, 2108, 2109, 2110, 2800, 2802,
+                                        2805, 2811, 2812, 2822, 2890, 2908, 2959, 3048, 3054, 3056, 3064, 6043, 6044, 6045, 6050,
+                                        8001, 8002, 8003, 8004};
+    static const std::set<int> gone = {1002, 1004, 1005, 1007, 1012, 3031, 3038, 3040};  // gaps in the factory ranges
+    const bool factory = (t >= 1001 && t <= 1025) || (t >= 2001 && t <= 2005) || (t >= 2017 && t <= 2039) ||
+                         (t >= 3001 && t <= 3046) || (t >= 6001 && t <= 6042);
+    return extra.count(t) != 0 || (factory && !gone.count(t));
+}
+
+// The styles in Resources/GameThemes of v5.22 (v7.8 has the same ones without the "v3" sets), any letter case: they are
+// Windows folder names, and shipped levels say "smb3" and "smw". [C]
+bool isOldMapStyle(std::string s) {
+    static const std::set<std::string> k = {
+        "candyarcade", "city", "marioarcade", "marioinka", "megasmm", "megasmmv3", "nsmb", "nsmbr", "nsmbu", "nsmbwii", "sma4",
+        "smas", "smase", "smasv3", "smb", "smb1e", "smb2", "smb2e", "smb2v3", "smb3", "smb3e", "smb3v3", "smbll", "smbs", "smew",
+        "sml2", "sml2v3", "smo", "smw", "smwe", "smwv3", "wl2", "warioland", "yoshiisland"};
+    for (char& c : s)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return s.empty() || k.count(s) != 0;
+}
+
+// A setting worth telling the player about when it is dropped: not null, false, 0, "" or an empty list.
+bool isSet(const json& v) {
+    if (v.is_null()) return false;
+    if (v.is_boolean()) return v.get<bool>();
+    if (v.is_number()) return v.get<double>() != 0.0;
+    if (v.is_string()) return !v.get_ref<const std::string&>().empty();
+    return !v.empty();
+}
+
+// One stage (already stripped for 2.1) -> the v1.6 JSON. The old reader asks each key for one type, so a key holding another
+// type is converted or dropped.
+json oldMapStage(json raw, bool sub, Tally& removed) {
+    Level lv = levelFromJson(raw, "export");
+    std::vector<uint8_t> bytes;
+    bytes.reserve(lv.tiles.size());
+    int newer = 0;
+    for (uint16_t t : lv.tiles) {
+        if (t > 0xFF) ++newer;
+        bytes.push_back(t > 0xFF ? 0 : static_cast<uint8_t>(t));
+    }
+    removed.bump("newer tiles", newer);
+
+    static const std::set<std::string> ints = {"AbilityFlag", "AutoScroll", "BackgroundColor", "BackgroundTheme", "EntranceType",
+                                               "Environment", "InitialHP", "InitialShape", "LiquidLayer", "LiquidLayerHeight",
+                                               "MaxHP", "MaxPage",
+                                               "MaxVerticalPage", "Revision", "ThemeSet", "Time"};
+    static const std::set<std::string> texts = {"Creator", "CustomThemeName", "GameTheme", "NextStageName", "PlayableCharacters",
+                                                "SkyStageName", "Tags", "Title", "UniqueId"};
+    static const std::set<std::string> lists = {"Enemy", "EventObject", "Helmet", "Item", "MapObject", "Texture", "Vehicle"};
+    json out = json::object();
+    for (auto f = raw.begin(); f != raw.end(); ++f) {
+        const std::string& k = f.key();
+        const json& v = f.value();
+        if (k == "Version" || k == "TileData" || k == "SubStage") continue;  // written below
+        if (ints.count(k)) {
+            if (v.is_number()) {
+                // A colour may be stored as 0xAARRGGBB; the old files hold it as a signed 32-bit number.
+                const double d = v.get<double>();
+                if (d >= -2147483648.0 && d <= 4294967295.0)
+                    out[k] = static_cast<int32_t>(static_cast<uint32_t>(static_cast<int64_t>(d)));
+            }
+        } else if (texts.count(k)) {
+            if (v.is_string()) out[k] = v;
+        } else if (k == "Gravity" || k == "InitialX" || k == "InitialY") {
+            if (v.is_number()) out[k] = v.get<double>();
+        } else if (k == "CanGoBack") {
+            if (v.is_boolean()) out[k] = v;
+        } else if (k == "Theme") {
+            if (v.is_string() || v.is_number_integer()) out[k] = v;  // a name (v1.6) or the older number
+        } else if (k == "Design") {
+            if (v.is_object()) out[k] = v;
+        } else if (sub && k == "Name") {
+            out[k] = v;
+        } else if (lists.count(k)) {
+            json kept = json::array();
+            if (v.is_array())
+                for (const json& o : v) {
+                    if (!o.is_object()) continue;
+                    if (k != "Texture" && !isOldMapObjectType(o.value("Type", 0))) removed.bump("newer objects");
+                    else kept.push_back(o);
+                }
+            out[k] = kept.empty() ? json(nullptr) : std::move(kept);
+        } else if (isSet(v)) {
+            removed.bump("setting " + k);  // 2.1 only
+        }
+    }
+    for (const char* k : {"Enemy", "EventObject", "Helmet", "Item", "MapObject", "Vehicle"})
+        if (!out.contains(k)) out[k] = nullptr;
+    const std::string style = out.value("GameTheme", std::string());
+    if (!isOldMapStyle(style)) {
+        out["GameTheme"] = "SMB";
+        removed.bump(style + " style (now SMB)");
+    }
+    out["MaxPage"] = lv.widthTiles / Level::kPageTiles;
+    out["MaxVerticalPage"] = lv.heightTiles / Level::kPageTiles;
+    out["TileData"] = codec::base64Encode(codec::zlibDeflate(bytes));
+    out["Version"] = "Neoarc's Mario Map v1.6";
+    json subs = json::array();
+    if (!sub)
+        if (auto it = raw.find("SubStage"); it != raw.end() && it->is_array())
+            for (const json& s : *it) {
+                if (!s.is_object()) continue;
+                json one;
+                Tally mine;
+                try {
+                    one = oldMapStage(s, true, mine);
+                } catch (const std::exception&) {
+                    removed.bump("damaged sub-stages");
+                    continue;
+                }
+                for (const auto& [what, n] : mine.rows) removed.bump(what, n);
+                subs.push_back(std::move(one));
+            }
+    out["SubStage"] = subs.empty() ? json(nullptr) : std::move(subs);
+    return out;
+}
+
+}  // namespace
+
+OldMapExport makeOldMapExport(const Level& lv) {
+    if (!tilesMatchGrid(lv)) throw std::runtime_error(tileSizeError(lv));
+    OldMapExport e;
+    e.report = stripLevel(lv, true);
+    Tally removed;
+    e.document = oldMapStage(levelToJson(e.report.level), false, removed);
+    for (const auto& [what, n] : removed.rows)
+        e.report.removed.push_back(n > 1 ? what + " (" + std::to_string(n) + ")" : what);
+    return e;
+}
+
+OldMapExport exportOldMap(const Level& lv, const std::string& path) {
+    OldMapExport e = makeOldMapExport(lv);
+    const std::string text = e.document.dump(1, '\t', false, json::error_handler_t::replace);
+    if (!vfs::writeFileSafe(path, text.data(), text.size(), [](std::string_view s) { return levelBytesReadable(s.data(), s.size()); }))
+        throw std::runtime_error("cannot write " + path);
+    return e;
+}
+
+std::string classicNote(const ClassicExport& e, const std::string& target) {
     std::vector<std::string> all = e.removed;
     all.insert(all.end(), e.converted.begin(), e.converted.end());
-    if (all.empty()) return "Nothing removed: it plays the same in 2.1";
-    std::string s = "Removed for 2.1: ";
+    if (all.empty()) return "Nothing removed: it plays the same in " + target;
+    std::string s = "Removed for " + target + ": ";
     for (size_t i = 0; i < all.size(); ++i) s += (i ? ", " : "") + all[i];
     return s;
 }

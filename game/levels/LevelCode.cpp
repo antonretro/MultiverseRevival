@@ -306,6 +306,16 @@ bool exportClassicFile(const std::string& src, const std::string& dst, std::stri
     }
 }
 
+bool exportOldMapFile(const std::string& src, const std::string& dst, std::string& note, std::string& error) {
+    try {
+        note = compat::classicNote(compat::exportOldMap(loadLevel(src), dst).report, "older versions");
+        return true;
+    } catch (const std::exception& ex) {
+        error = ex.what();
+        return false;
+    }
+}
+
 FileResult importLevelFile(const std::string& src, const std::string& myDir) {
     FileResult r;
     try {

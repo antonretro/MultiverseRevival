@@ -701,19 +701,37 @@ void Editor::exportLevel() {
 // Export for classic (2.1) (#122): the original's .sfmb_map, Revival-only data stripped (compat::exportClassic); the toast
 // says what was removed. It goes to "<MyLevels>/.classic/" by default (a file picker opening there on Windows): never next to
 // the player's own levels, where "<name>.sfmb_map" may be their original 2.1 file (#122 review).
-void Editor::exportClassic() {
+void Editor::exportClassic(bool oldMap) {
+    const char* ext = oldMap ? levelfile::kOldMapExt : levelfile::kClassicExt;
     std::string path;
     const fs::path dir = fs::path(saveDir_) / ".classic";
     std::error_code ec;
     fs::create_directories(dir, ec);
 #ifdef _WIN32
-    path = saveFileDialog("Export for classic (2.1)", classicFileFilter(),
-                          viewer_.worldName() + levelfile::kClassicExt, dir.string(), levelfile::kClassicExt);
+    path = saveFileDialog(oldMap ? "Export for older versions" : "Export for classic (2.1)", oldMap ? oldMapFileFilter() : classicFileFilter(),
+                          viewer_.worldName() + ext, dir.string(), ext);
     if (path.empty()) return;
 #else
-    path = (dir / (viewer_.worldName() + levelfile::kClassicExt)).string();
+    path = (dir / (viewer_.worldName() + ext)).string();
 #endif
-    exportClassicTo(path);
+    if (oldMap) exportOldMapTo(path);
+    else exportClassicTo(path);
+}
+
+// Export for older versions (.map) (GH-79): the format of the releases before 2.1 (compat::exportOldMap).
+bool Editor::exportOldMapTo(const std::string& path, std::string* noteOut) {
+    const fs::path p(withFileExt(path, levelfile::kOldMapExt));
+    try {
+        const Level lv = levelFromJson(viewer_.documentForSave(), viewer_.currentFile());
+        const std::string note = compat::classicNote(compat::exportOldMap(lv, p.string()).report, "older versions");
+        if (noteOut) *noteOut = note;
+        toast("Exported " + p.filename().string() + " for older versions");
+        toast(note);
+        return true;
+    } catch (const std::exception& ex) {
+        toast(std::string("Export failed: ") + ex.what());
+        return false;
+    }
 }
 
 bool Editor::exportClassicTo(const std::string& path, std::string* noteOut) {
@@ -952,6 +970,7 @@ void Editor::command(const std::string& id) {
     else if (id == "import") importLevel();
     else if (id == "export") exportLevel();
     else if (id == "exportclassic") exportClassic();
+    else if (id == "exportoldmap") exportClassic(true);
     else if (id == "copycode") copyLevelCode();
     else if (id == "uploadcode") uploadLevelCode();
     else if (id == "entercode") enterLevelCode();

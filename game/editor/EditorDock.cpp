@@ -50,7 +50,7 @@ static_assert(sizeof(kMenus) / sizeof(kMenus[0]) == Editor::kTitleMenus);
 struct DockItem { const char* id; const char* label; const char* key; };
 const std::vector<DockItem> kMenuItems[] = {
     {{"new", "New", "Ctrl+N"}, {"open", "Open...", "Ctrl+O"}, {"save", "Save", "Ctrl+S"},
-     {"saveas", "Save as...", "Ctrl+Shift+S"}, {"savepack", "Save to stage pack...", ""}, {"import", "Import level...", ""}, {"export", "Export level...", ""}, {"exportclassic", "Export for classic (2.1)...", ""},
+     {"saveas", "Save as...", "Ctrl+Shift+S"}, {"savepack", "Save to stage pack...", ""}, {"import", "Import level...", ""}, {"export", "Export level...", ""}, {"exportclassic", "Export for classic (2.1)...", ""}, {"exportoldmap", "Export for older versions (.map)...", ""},
      {"copycode", "Copy level code", ""}, {"uploadcode", "Upload level online", ""}, {"entercode", "Enter level code (clipboard)", ""},
      // Editor UX piece 1: the menus are the complete list, each command in one menu (the Home / General / View tabs keep
      // the everyday buttons, each in one tab)

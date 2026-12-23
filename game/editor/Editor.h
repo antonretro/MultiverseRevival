@@ -252,6 +252,7 @@ public:
     // "Export for classic (2.1)" without the file dialog (#122): the open level, Revival-only data stripped, as the
     // original's .sfmb_map at `path`. The note ("Removed for 2.1: ...") is also a toast. False + toast on failure.
     bool exportClassicTo(const std::string& path, std::string* note = nullptr);
+    bool exportOldMapTo(const std::string& path, std::string* note = nullptr);  // the same as a pre-2.1 .map (GH-79)
     // Save as: the name a typed name is saved under. A name taken in MyLevels by another level (any kind) becomes "<name> (2)".
     std::string saveAsName(const std::string& name) const;
     const std::string& lastSaveNote() const { return lastSaveNote_; }  // tests: the save note's feature line ("" = none)
@@ -381,7 +382,7 @@ private:
     void newLevel();
     void importLevel();  // native file picker: copy a .mmr / .map / .sfmb_map into MyLevels and open it
     void exportLevel();  // native save picker: a copy of the open level as .mmr (Revival's format, nothing stripped)
-    void exportClassic();  // native save picker: "Export for classic (2.1)", exportClassicTo (#122)
+    void exportClassic(bool oldMap = false);  // native save picker: "Export for classic (2.1)" (#122), or an older .map (GH-79)
     void saveNote(const std::string& file, bool keptLegacy);  // the toasts after a save: name + Revival-only features
     std::string lastSaveNote_;
     void uploadLevelCode();  // level code -> the online server (via the hook set by main)

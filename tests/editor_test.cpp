@@ -1990,6 +1990,10 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(ed.exportClassicTo((cdir / "World 1.5").string()) && fs::exists(cdir / "World 1.5.sfmb_map") &&
                   !fs::exists(cdir / "World 1.sfmb_map"),
               "Export for classic: 'World 1.5' becomes 'World 1.5.sfmb_map' (appended, not cut)");
+        fs::remove(cdir / "World 1.5.map", ec);
+        CHECK(ed.exportOldMapTo((cdir / "World 1.5").string()) && fs::exists(cdir / "World 1.5.map") &&
+                  loadLevel((cdir / "World 1.5.map").string()).tiles.size() == loadLevel((cdir / "World 1.5.sfmb_map").string()).tiles.size(),
+              "Export for older versions writes a .map that opens (GH-79)");
         CHECK(withFileExt("X.map", ".sfmb_map") == "X.map.sfmb_map" && withFileExt("A.MMR", ".mmr") == "A.MMR" &&
                   withFileExt("World 1.5", ".mmr") == "World 1.5.mmr",
               "withFileExt appends unless the name already ends with it (any case)");

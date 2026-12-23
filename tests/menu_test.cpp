@@ -5,6 +5,7 @@
 #include "game/states/ProfileHub.h"
 #include <cmath>
 #include <SDL.h>
+#include <set>
 #include <cstdio>
 #include "engine/audio/PauseMusic.h"
 #include "game/states/GameConfig.h"
@@ -256,9 +257,10 @@ int main(int, char**) {
         using A = T::Action;
         for (bool hidden : {false, true}) {
             std::vector<A> reference;
-            for (bool classic : {false,true}) {
+            for (T::Home look : {T::Home::Cards, T::Home::List, T::Home::Original}) {
+                const bool classic = look != T::Home::Cards, grid = look == T::Home::Original;
                 T home;
-                home.setClassicHome(classic);
+                home.setHome(look);
                 home.showMenu();
                 home.setEnabled(T::kStagePack, !hidden);
                 home.layout(416,240);
@@ -281,7 +283,46 @@ int main(int, char**) {
                     actions.push_back(action);
                 }
                 if (!classic) reference = actions;
-                else CHECK(actions == reference, "List and Cards open identical destinations");
+                else CHECK(actions == reference, "List, Original and Cards open identical destinations");
+                if (grid) {
+                    // Demo 2.1's grid: 2 x 2 pictures, the Editor under them, nothing overlapping on any canvas size.
+                    for (auto [w, h] : {std::pair{416, 240}, {427, 240}, {400, 240}, {320, 240}, {240, 426}}) {
+                        home.layout(static_cast<float>(w), static_cast<float>(h));
+                        for (int i = 0; i < T::kItemCount; ++i) {
+                            const auto p = home.modeRect(i);
+                            if (p.w <= 0) continue;
+                            CHECK(p.x >= 0 && p.r() <= w && p.y >= home.topRect(T::kTopProfile).b() && p.b() <= h - 15, "Original: inside the screen");
+                            for (int j = i + 1; j < T::kItemCount; ++j) {
+                                const auto q = home.modeRect(j);
+                                CHECK(q.w <= 0 || p.r() <= q.x || q.r() <= p.x || p.b() <= q.y || q.b() <= p.y, "Original: no overlap");
+                            }
+                        }
+                    }
+                    home.layout(416, 240);
+                    if (!hidden) {
+                        const auto pack = home.modeRect(T::kStagePack), multi = home.modeRect(T::kNewGame), levels = home.modeRect(T::kStageSelect);
+                        CHECK(pack.w == 100 && pack.h == 64 && multi.y == pack.y && levels.x == pack.x && multi.x - pack.x == 136, "Original: Demo 2.1's picture sizes and columns");
+                    }
+                    // Every mode by D-pad: down the left column, across, and back up to the toolbar.
+                    std::vector<int> seen;
+                    const auto visit = [&] { if (home.zone() == T::Zone::Row) seen.push_back(home.menu().focus()); };
+                    click(home.modeRect(hidden ? T::kNewGame : T::kStagePack));
+                    visit();
+                    home.update(press(&UiInput::right)); visit();
+                    home.update(press(&UiInput::down)); visit();
+                    if (!hidden) { home.update(press(&UiInput::left)); visit(); }
+                    home.update(press(&UiInput::down)); visit();
+                    CHECK(std::set<int>(seen.begin(), seen.end()).size() == (hidden ? 4u : 5u) && home.menu().focus() == T::kEditor, "Original: the D-pad reaches every mode");
+                    home.update(press(&UiInput::down));
+                    CHECK(home.update(press(&UiInput::confirm)) == A::Credits, "Original: Down from the Editor reaches Credits");
+                    home.update(press(&UiInput::up));
+                    home.update(press(&UiInput::up));
+                    CHECK(home.menu().focus() == (hidden ? T::kChallenge : T::kStageSelect), "Original: Up from the Editor returns to the grid");
+                    home.update(press(&UiInput::up));
+                    home.update(press(&UiInput::up));
+                    CHECK(home.zone() == T::Zone::Top, "Original: Up from the top row reaches the toolbar");
+                    continue;
+                }
                 click(home.modeRect(T::kNewGame));
                 home.update(press(&UiInput::up));
                 CHECK(home.zone() == T::Zone::Top, "Up from the first mode reaches the toolbar");
@@ -1067,16 +1108,25 @@ int main(int, char**) {
         {  // GH-55: ignore the legacy key so upgrades still start in Modern.
             GameConfig back;
             back.fromJson(R"({"MenuLook": "Classic"})");
-            CHECK(!back.classicMenus, "GH-55: a saved MenuLook Classic is ignored (game menus are always Modern)");
+            CHECK(back.homeLayout == 0, "GH-55: a saved MenuLook Classic is ignored (game menus are always Modern)");
+            back.fromJson(R"({"ClassicHome": true})");
+            CHECK(back.homeLayout == 1, "GH-77: a List chosen in Beta 9 stays a List");
+            back.homeLayout = 2;
+            GameConfig again;
+            again.fromJson(back.toJson());
+            CHECK(again.homeLayout == 2, "GH-77: Original is saved and loaded");
         }
         o.update(press(&UiInput::down));
-        CHECK(o.focusItem() == OptionsScreen::kMenuLook && !o.config.classicMenus && o.valueText(OptionsScreen::kMenuLook) == "Cards", "Cards by default");
+        CHECK(o.focusItem() == OptionsScreen::kMenuLook && o.config.homeLayout == 0 && o.valueText(OptionsScreen::kMenuLook) == "Cards", "Cards by default");
         o.update(press(&UiInput::right));
         GameConfig savedHome;
         savedHome.fromJson(o.config.toJson());
-        CHECK(savedHome.classicMenus && !savedHome.classicPauseMenus && o.valueText(OptionsScreen::kMenuLook) == "List", "List persists independently of pause");
+        CHECK(savedHome.homeLayout == 1 && !savedHome.classicPauseMenus && o.valueText(OptionsScreen::kMenuLook) == "List", "List persists independently of pause");
+        o.update(press(&UiInput::right));
+        CHECK(o.config.homeLayout == 2 && o.valueText(OptionsScreen::kMenuLook) == "Original", "Original is the third choice");
         o.update(press(&UiInput::left));
-        CHECK(!o.config.classicMenus, "Return to Cards");
+        o.update(press(&UiInput::left));
+        CHECK(o.config.homeLayout == 0, "Return to Cards");
         OptionsScreen findHome;
         findHome.open();
         findHome.setQuery("list");
@@ -1121,7 +1171,7 @@ int main(int, char**) {
         o.update(press(&UiInput::left));
         CHECK(o.footerFocus() == 0, "Left: Reset tab");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.zoom == GameConfig().zoom &&
-                  o.config.uiAccent == 0 && !o.config.classicMenus && o.config.logo == "Auto" && !o.config.fullscreen && o.config.pixelPerfect && o.config.vsync &&
+                  o.config.uiAccent == 0 && o.config.homeLayout == 0 && o.config.logo == "Auto" && !o.config.fullscreen && o.config.pixelPerfect && o.config.vsync &&
                   o.config.volumeBGM == 90,
               "Reset tab restores the Video rows only (Music keeps 90)");
         o.update(press(&UiInput::right));

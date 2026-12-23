@@ -46,6 +46,7 @@ Why not just rename `.sfmb_map`? The own header keeps the original from ever mis
 | New level, Duplicate, Edit a copy, Import level file, Neoarc "save as mine", level code -> MyLevels | `.mmr` |
 | Editor File > Export level..., hub "Export level file" | `.mmr` (a copy, everything kept) |
 | Editor File > **Export for classic (2.1)...**, the ribbon button, the save note's "Export classic" button, hub "Export for classic (2.1)" | `.sfmb_map`, stripped (`compat::exportClassic`) |
+| Editor File > **Export for older versions (.map)...**, hub "Export as old .map" (GH-79) | `.map`, the plain JSON "Mario Map v1.6" of the releases before 2.1 (v5.22, v7.8), stripped further (`compat::exportOldMap`: newer objects, tiles above 255 and 2.1-only settings go, a style they lack becomes SMB); same `.classic` folder |
 | Level codes (`MVR1-`/`MVR2-`), online upload | bJson inside the code (wire format, unchanged; see below) |
 | Online / Discord downloads (`MyLevels/Downloaded/<Title> [<id>].sfmb_map`) | the server's bytes, as before |
 | `mvr_level_compat --export` (tool) | `.sfmb_map`, only when it already works in the original |

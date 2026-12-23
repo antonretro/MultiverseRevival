@@ -146,7 +146,8 @@ int main(int argc, char** argv) {
         }
     }
     CHECK(matchesFileFilter("A.mmr", mmrFileFilter()) && !matchesFileFilter("A.txt", mmrFileFilter()) &&
-          matchesFileFilter("A.sfmb_map", classicFileFilter()) && !matchesFileFilter("A.mmr", classicFileFilter()), "Export dialogs list their own kind of file");
+          matchesFileFilter("A.sfmb_map", classicFileFilter()) && !matchesFileFilter("A.mmr", classicFileFilter()) &&
+          matchesFileFilter("A.map", oldMapFileFilter()) && !matchesFileFilter("A.sfmb_map", oldMapFileFilter()), "Export dialogs list their own kind of file");
     // #78: stage packs as .zip, and the file picker's own check of the file names (Android's picker shows every file).
     {
         const auto bytes = [](const fs::path& p) { return readAll(p); };

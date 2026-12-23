@@ -223,8 +223,34 @@ int main(int argc, char** argv) {
         CHECK(!c.worksInOriginal() && has(c.remaining, "invalid level") && c.converted.empty(), "makeOriginalCopy returns an error for it");
     }
 
+    {   // 5. Export for older versions (.map) (GH-79).
+        json j = baseJson();
+        const json clean = compat::makeOldMapExport(make(j)).document;
+        CHECK(clean.at("Version") == "Neoarc's Mario Map v1.6" && clean.at("MaxPage") == 2 && clean.at("SubStage").is_null(), "old .map: the v1.6 header");
+        const Level same = levelFromJson(clean, "memory");
+        CHECK(same.tiles == make(j).tiles && clean.at("Item") == j.at("Item") && clean.at("Enemy").size() == 1, "old .map: the same tiles, items and enemies");
+        CHECK(compat::makeOldMapExport(make(j)).report.removed.empty(), "old .map: nothing removed from a level those versions can hold");
+        json sub = baseJson();
+        sub["Name"] = "Sub 1";
+        setTile(sub, 4, 4, 256);
+        j["SubStage"] = json::array({sub});
+        setTile(j, 3, 3, 256);  // the Marimba block: a 2.1 tile that does not fit one byte
+        j["GameTheme"] = "SMA4Atlantis";
+        j["Enemy"].push_back(json{{"Type", 3031}, {"X", 5.0}, {"Y", 5.0}});
+        const auto e = compat::makeOldMapExport(make(j));
+        const Level old = levelFromJson(e.document, "memory");
+        CHECK(old.tileAt(3, 3) == 0 && old.tileAt(0, 14) == 121 && old.gameTheme == "SMB", "old .map: newer tiles become empty, an unknown style SMB");
+        CHECK(e.document.at("Enemy").size() == 1 && e.document.at("SubStage").size() == 1 && e.document.at("SubStage")[0].at("Name") == "Sub 1", "old .map: newer objects go, sub-stages stay");
+        CHECK(has(e.report.removed, "newer tiles (2)") || has(e.report.removed, "newer tiles"), "old .map: the note counts the tiles");
+        Level broken = make(j);
+        broken.tiles.pop_back();
+        bool threw = false;
+        try { compat::makeOldMapExport(broken); } catch (const std::exception&) { threw = true; }
+        CHECK(threw, "old .map: a damaged level is refused");
+    }
+
     // 4. Shipped original levels.
-    int checked = 0, flagged = 0;
+    int checked = 0, flagged = 0, oldBad = 0, oldLost = 0;
     for (int a = 1; a < argc; ++a) {
         const fs::path maps = fs::path(argv[a]) / "Resources" / "Map";
         if (!fs::exists(maps)) continue;
@@ -235,6 +261,42 @@ int main(int argc, char** argv) {
             Level lv;
             try { lv = loadLevel(e.path().string()); } catch (const std::exception&) { continue; }
             ++checked;
+            try {  // the .map export of every shipped level reads back; one that was a .map loses nothing
+                const auto e = compat::makeOldMapExport(lv);
+                const Level back = levelFromJson(json::parse(e.document.dump()), "memory");
+                const bool sameTiles = back.tiles == lv.tiles;
+                if (back.widthTiles != lv.widthTiles || back.heightTiles != lv.heightTiles || (ext == ".map" && !sameTiles)) {
+                    ++oldBad;
+                    std::printf("  .map export differs: %s\n", e.report.level.gameTheme.c_str());
+                }
+                if (ext == ".map") {  // every setting and object of the old file, sub-stages too, is in the new one
+                    const auto same = [&](const json& a, const json& b, const std::string& where) {
+                        for (auto f = a.begin(); f != a.end(); ++f) {
+                            const std::string& k = f.key();
+                            if (k == "TileData" || k == "Version" || k == "SubStage" || f->is_null() || (f->is_array() && f->empty())) continue;
+                            if (b.contains(k) && b.at(k) == *f) continue;
+                            ++oldBad;
+                            std::printf("  .map export changes %s%s in \"%s\": %s -> %s\n", where.c_str(), k.c_str(), lv.title.c_str(),
+                                        f->dump().substr(0, 60).c_str(), b.contains(k) ? b.at(k).dump().substr(0, 60).c_str() : "missing");
+                        }
+                    };
+                    same(lv.raw, e.document, "");
+                    const json none = json::array();
+                    const json& s0 = lv.raw.contains("SubStage") && lv.raw.at("SubStage").is_array() ? lv.raw.at("SubStage") : none;
+                    const json& s1 = e.document.at("SubStage").is_array() ? e.document.at("SubStage") : none;
+                    if (s0.size() != s1.size()) { ++oldBad; std::printf("  .map export: %zu sub-stages became %zu\n", s0.size(), s1.size()); }
+                    else for (size_t i = 0; i < s0.size(); ++i) {
+                        same(s0[i], s1[i], "sub-stage ");
+                        if (levelFromJson(s0[i], "a").tiles != levelFromJson(s1[i], "b").tiles) { ++oldBad; std::printf("  .map export: sub-stage tiles differ\n"); }
+                    }
+                }
+                if (ext == ".map" && !e.report.removed.empty()) {
+                    ++oldLost;
+                    std::printf("  .map loses data %s: %s\n", lv.raw.value("Title", std::string()).c_str(), compat::classicNote(e.report, "older versions").c_str());
+                }
+            } catch (const std::exception& ex) {
+                if (lv.tiles.size() == static_cast<size_t>(lv.widthTiles) * lv.heightTiles) { ++oldBad; std::printf("  .map export failed: %s\n", ex.what()); }
+            }
             auto f = compat::revivalOnlyFeatures(lv);
             if (!f.empty()) {
                 ++flagged;
@@ -244,7 +306,9 @@ int main(int argc, char** argv) {
     }
     if (argc > 1) {
         std::printf("shipped levels checked: %d, flagged: %d\n", checked, flagged);
-        CHECK(flagged == 0, "no original level is called Revival only");
+        CHECK(flagged <= 2, "no original level is called Revival only (v7.8's 3-3 and 4-3 have InitialX / InitialY, which 2.1 lacks)");
+        std::printf(".map export: %d wrong, %d old levels losing data\n", oldBad, oldLost);
+        CHECK(oldBad == 0 && oldLost == 0, "every shipped level exports to .map, an old .map without loss");
     }
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

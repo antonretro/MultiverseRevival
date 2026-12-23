@@ -1541,6 +1541,7 @@ void LevelsHub::openActions() {
     }
     popMenu_.add("Export level file");
     popMenu_.add("Export for classic (2.1)");  // #122: the original's format, Revival-only data stripped
+    popMenu_.add("Export as old .map");        // GH-79: the releases before 2.1 (short: it must fit the 3DS)
     popMenu_.add("Back");
     setColumns(6);
     popup_ = Popup::Actions;
@@ -2160,7 +2161,9 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         else showToast("Exported " + fs::path(dst).filename().string());
         return true;
     }
-    if (label == "Export for classic (2.1)") {
+    if (label == "Export for classic (2.1)" || label == "Export as old .map") {
+        const bool old = label == "Export as old .map";  // closePopup() may clear the label
+        const char* ext = old ? levelfile::kOldMapExt : levelfile::kClassicExt;
         closePopup();
         // Default folder "<MyLevels>/.classic/": next to the player's levels "<name>.sfmb_map" may be their own 2.1 original.
         std::string dst;
@@ -2168,15 +2171,16 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         std::error_code ec;
         fs::create_directories(dir, ec);
 #ifdef _WIN32
-        dst = saveFileDialog("Export for classic (2.1)", classicFileFilter(),
-                             fs::path(actionPath_).stem().string() + levelfile::kClassicExt, dir.string(), levelfile::kClassicExt);
+        dst = saveFileDialog(old ? "Export for older versions" : "Export for classic (2.1)", old ? oldMapFileFilter() : classicFileFilter(),
+                             fs::path(actionPath_).stem().string() + ext, dir.string(), ext);
         if (dst.empty()) return true;
 #else
-        dst = (dir / (fs::path(actionPath_).stem().string() + levelfile::kClassicExt)).string();
+        dst = (dir / (fs::path(actionPath_).stem().string() + ext)).string();
 #endif
-        dst = withFileExt(dst, levelfile::kClassicExt);
+        dst = withFileExt(dst, ext);
         std::string note, error;
-        if (!exportClassicFile(actionPath_, dst, note, error)) showToast("Export failed: " + error);
+        const bool ok = old ? exportOldMapFile(actionPath_, dst, note, error) : exportClassicFile(actionPath_, dst, note, error);
+        if (!ok) showToast("Export failed: " + error);
         else showToast("Exported " + fs::path(dst).filename().string() + ". " + note);
         return true;
     }

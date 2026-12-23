@@ -52,6 +52,8 @@ bool exportLevelFile(const std::string& src, const std::string& dst, std::string
 // "Export for classic (2.1)" (#122): any level to `dst` as the original's .sfmb_map with Revival-only data stripped
 // (compat::exportClassic); `note` gets the player-facing "Removed for 2.1: ..." line.
 bool exportClassicFile(const std::string& src, const std::string& dst, std::string& note, std::string& error);
+// "Export for older versions (.map)" (GH-79): the same for the releases before 2.1 (compat::exportOldMap).
+bool exportOldMapFile(const std::string& src, const std::string& dst, std::string& note, std::string& error);
 // Copies a .mmr / .map / .sfmb_map into myDir under its own name (numbered when taken), normalised to .mmr.
 FileResult importLevelFile(const std::string& src, const std::string& myDir);
 

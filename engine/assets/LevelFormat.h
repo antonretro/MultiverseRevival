@@ -13,7 +13,7 @@
 //   .sfmb_map  the original's format (Demo 2.1, "Neoarc's bJson v0.1|"). Legacy: still opens (old, Discord and official
 //              levels), written only by an explicit "Export for classic (2.1)", by the level-code / upload wire format,
 //              and by the original-compat tool. Revival never saves over one: Save writes "<name>.mmr" next to it.
-//   .map       older original formats (2019 JSON / encrypted). Opens, never written by a save.
+//   .map       older original formats (2019 JSON / encrypted). Opens, never written by a save (only by "Export for older versions").
 //
 // A folder holding both "X.mmr" and "X.sfmb_map" (a legacy level saved once in Revival) lists only X.mmr: the old file
 // stays on disk untouched, as the classic copy.

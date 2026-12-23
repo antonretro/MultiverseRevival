@@ -167,7 +167,7 @@ void Title::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] in
         a.mailAll = mvr::mail::build(a.changes, mvr::profile::current().name);
         a.mailBuilt = true;
     }
-    a.title->setClassicHome(a.config.classicMenus || a.args.classicMenus);
+    a.title->setHome(a.args.classicMenus ? TitleScreen::Home::List : static_cast<TitleScreen::Home>(a.config.homeLayout));
     a.title->setGraphicsNotice(a.args.oursOnly);
     a.title->setUnreadMail(mvr::mail::unread(a.mailAll));
     a.title->setProfile(mvr::profile::current().name, mvr::profile::shownAvatar(mvr::profile::current().avatar, a.avatarFace),

@@ -312,6 +312,9 @@ static void fileChecks(const fs::path& tmp) {
     CHECK(exportClassicFile((my / "C.mmr").string(), (tmp / "exp.sfmb_map").string(), note, err) &&
               startsWith(readAll(tmp / "exp.sfmb_map"), "Neoarc's bJson v0.1|") && note.find("wings on items") != std::string::npos,
           "Export for classic writes stripped bJson with a note");
+    CHECK(exportOldMapFile((my / "C.mmr").string(), (tmp / "exp.map").string(), note, err) && startsWith(readAll(tmp / "exp.map"), "{") &&
+              note.find("Removed for older versions") != std::string::npos && loadLevel((tmp / "exp.map").string()).widthTiles == loadLevel((my / "C.mmr").string()).widthTiles,
+          "Export for older versions writes a plain JSON .map with a note (GH-79)");
     // Stage packs: "1-1.mmr" beside "1-1.sfmb_map" is one stage.
     const fs::path pack = tmp / "Pack";
     fs::remove_all(pack);

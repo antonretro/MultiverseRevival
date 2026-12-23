@@ -318,7 +318,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kUpdates: return c.checkUpdates ? "On" : "Off";
     case kNeoarcPictures: return c.neoarcPictures ? "On" : "Off";
     case kTextOutline: return c.textOutline == 1 ? "On" : "Off";
-    case kMenuLook: return c.classicMenus ? "List" : "Cards";
+    case kMenuLook: return c.homeLayout == 2 ? "Original" : c.homeLayout == 1 ? "List" : "Cards";
     case kLogo: return titlelogo::normalise(c.logo);
     case kHeaderFont: {
         static constexpr const char* kNames[] = {"Default", "Mario", "Mario Maker", "Pixel"};
@@ -407,7 +407,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kFrameRate: return {"60", "Monitor", "Unlimited"};
     case kTextOutline: return {"Off", "On"};
     case kShake: return {"Off", "Weak", "Normal", "Strong", "Double"};  // ScreenShakeStrength 0, 25, 50, 75, 100
-    case kMenuLook: return {"Cards", "List"};
+    case kMenuLook: return {"Cards", "List", "Original"};
     case kLogo: return titlelogo::choices();
     case kHeaderFont: return {"Default", "Mario", "Mario Maker", "Pixel"};
     case kMenuFont: return {"Auto", "HD", "Pixel"};
@@ -452,7 +452,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kFrameRate: return config.frameRate;
     case kTextOutline: return config.textOutline == 1 ? 1 : 0;
     case kShake: return std::clamp((config.screenShakeStrength + 12) / 25, 0, 4);
-    case kMenuLook: return config.classicMenus ? 1 : 0;
+    case kMenuLook: return config.homeLayout;
     case kLogo: {
         const std::vector<std::string>& v = titlelogo::choices();
         return static_cast<int>(std::find(v.begin(), v.end(), titlelogo::normalise(config.logo)) - v.begin());
@@ -529,7 +529,7 @@ void OptionsScreen::resetItem(int item) {
     case kNeoarcPictures: config.neoarcPictures = d.neoarcPictures; break;
     case kTextOutline: config.textOutline = d.textOutline; break;
     case kAccent: config.uiAccent = d.uiAccent; break;
-    case kMenuLook: config.classicMenus = d.classicMenus; break;
+    case kMenuLook: config.homeLayout = d.homeLayout; break;
     case kLogo: config.logo = d.logo; break;
     case kHeaderFont: config.headerFont = d.headerFont; break;
     case kMenuFont: config.menuFont = d.menuFont; break;
@@ -621,7 +621,7 @@ std::string OptionsScreen::description(int item) const {
     case kLanguage: return "The language of the editor and menus. Text not translated yet stays in English.";
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
     case kUiTheme: return "The colours of every menu and the editor. Each part of the game keeps its own accent on top.";
-    case kMenuLook: return "Choose illustrated cards or a vertical list. Both layouts keep the same modes and toolbar.";
+    case kMenuLook: return "Cards, a vertical list, or Original: the four pictures of Demo 2.1's menu. All keep the same modes and toolbar.";
     case kLogo: return "The logo on the title, loading and credits screens. Auto: a holiday logo at Halloween, Christmas, New Year and Easter, "
                        "the Revival logo the rest of the year. Classic: the original Super Fanmade Mario Bros. logo.";
     case kMenuFont: return "Menu text: Auto (smooth on big screens and phones, pixel on small ones), HD (smooth), or Pixel (the game's bitmap font). Levels keep each style's pixel font.";
@@ -656,7 +656,7 @@ std::vector<int> OptionsScreen::visibleItems() const {
         for (const RowDef& d : rowDefs()) {
             std::string terms = lower(labels_[static_cast<size_t>(d.item)]);
             if (d.item == kPixelPerfect) terms += " retro smooth scrolling smooth camera";
-            if (d.item == kMenuLook) terms += " cards list menu layout title screen";
+            if (d.item == kMenuLook) terms += " cards list original classic demo 2.1 menu layout title screen";
             if (terms.find(q) != std::string::npos) v.push_back(d.item);
         }
         return v;
@@ -780,7 +780,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kFrameRate: config.frameRate = next; break;
         case kTextOutline: config.textOutline = next; break;
         case kShake: config.screenShakeStrength = next * 25; break;
-        case kMenuLook: config.classicMenus = next == 1; break;
+        case kMenuLook: config.homeLayout = std::clamp(next, 0, 2); break;
         case kLogo: config.logo = titlelogo::choices()[static_cast<size_t>(std::clamp(next, 0, static_cast<int>(titlelogo::choices().size()) - 1))]; break;
         case kHeaderFont: config.headerFont = std::clamp(next, 0, 3); break;
         case kMenuFont: config.menuFont = std::clamp(next, 0, 2); break;

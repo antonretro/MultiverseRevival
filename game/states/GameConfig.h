@@ -175,11 +175,11 @@ struct GameConfig {
     // colours of kit::Accent (AntonCut Red, Anton Blue, SMW Gold, Arcade Orange, Studio Purple).
     int uiAccent = 0;
     int uiTheme = 0;  // UI theme for the menus and the editor (edlook::Id; 0 = Dark, the Modern default)
-    // "MenuLook" (ours, Anthony: "a more classic look ... it has the colors and stuff"): Options > Menu look. false = Modern
-    // (the kit, default); true = Classic, the Beta 4 orange-box pixel menus where a screen still has them (Adventure save
-    // files, Select World). Saved as "Modern" / "Classic". GH-55: no Options row and never read back (always Modern);
-    // only --classic-menus (screenshots) turns it on for one run.
-    bool classicMenus = false;
+    // GH-55: the old "MenuLook" (the Beta 4 orange-box menus) has no Options row and is never read back; only --classic-menus
+    // (screenshots) shows them for one run.
+    // Options > Main menu (GH-77), the title's layout: 0 Cards, 1 List, 2 Original (Demo 2.1's picture grid); the order of
+    // TitleScreen::Home. Saved as "HomeLayout"; "ClassicHome" (Beta 9: true = List) is still read, and written for it.
+    int homeLayout = 0;
     // "Logo" (ours, Anthony 2026-12-08): Options > Video > Logo, the title / boot / credits logo. A plain string: "Auto"
     // (default, seasonal), "Revival", "Classic", "Christmas", "Halloween", "New Year", "Easter" (game/ui/TitleLogos.h).
     std::string logo = "Auto";
