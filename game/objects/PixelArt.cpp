@@ -1,6 +1,7 @@
 #include "game/objects/PixelArt.h"
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 #include "engine/assets/Codec.h"
 
 namespace mvr {
@@ -21,6 +22,13 @@ std::vector<PixelArtImage> loadPixelArtImages(const nlohmann::json& textures) {
             continue;
         }
         if (img.rgba.size() < static_cast<size_t>(img.width) * img.height * 4) continue;
+        if (const auto hd = t.find("MVR_HD"); hd != t.end() && hd->is_string()) {
+            std::istringstream in(hd->get<std::string>());
+            // a plain picture name only: it comes from a level file
+            if (!(in >> img.hdSheet >> img.hdX >> img.hdY >> img.hdW >> img.hdH) || img.hdX < 0 || img.hdY < 0 || img.hdW <= 0 || img.hdH <= 0 ||
+                img.hdSheet.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos)
+                img.hdSheet.clear();
+        }
         // SFMB stores ZippedBase64 textures bottom-up (OpenGL / DIB row order); flip to top-down for SDL (Beta 5.1, row 48).
         const size_t rowBytes = static_cast<size_t>(img.width) * 4;
         for (int y = 0; y < img.height / 2; ++y) {

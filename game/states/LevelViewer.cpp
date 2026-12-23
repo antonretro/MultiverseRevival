@@ -1466,6 +1466,104 @@ bool LevelViewer::drawSlope64(int tx, int ty, const SDL_Rect& dst) {
     return true;
 }
 
+// ---- Ground from parts (Super Mario Bros. Wonder) ----------------------------------------------------------------------------
+// The sheet: cells of 64 px with a 2 px rim, 15 per row; 105 edge pictures in the game's own order, then the wall's 8 x 8 cells.
+SDL_Texture* LevelViewer::groundParts() {
+    if (!hdTextures_ || !textures_ || theme_.tileImage.compare(0, 4, "Tile") != 0) return nullptr;
+    SDL_Texture* t = textures_->get("Ground" + theme_.tileImage.substr(4));
+    // Once, right after it is made: SDL's GL renderer binds the picture here without noting it, so doing it every frame drew the blocks with
+    // the ground's picture.
+    if (SDL_ScaleMode m; t && SDL_GetTextureScaleMode(t, &m) == 0 && m != SDL_ScaleModeLinear) SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+    return t;
+}
+
+bool LevelViewer::drawPlatformParts(int art, int tx, int ty, const SDL_Rect& dst) {
+    const int row = art / 16 - 3, col = art % 16 - 7;
+    if (row < 0 || row > 3 || col < 0 || col > 5) return false;
+    SDL_Texture* parts = groundParts();
+    int w = 0, h = 0;
+    if (!parts || SDL_QueryTexture(parts, nullptr, nullptr, &w, &h) != 0 || h < 17 * 68) return false;
+    const auto cell = [&](int i, int first) {
+        const SDL_Rect s{i % 15 * 68 + 2, (first + i / 15) * 68 + 2, 64, 64};
+        drawTexture(renderer_, parts, &s, &dst);
+    };
+    cell((ty % 8) * 8 + tx % 8, col < 3 ? 12 : 7);  // the first kind has its own wall, the second the ground's
+    if (row == 0) cell(col % 3 == 0 ? 65 : col % 3 == 2 ? 66 : 64, 12);
+    return true;
+}
+
+bool LevelViewer::drawGroundParts(SDL_Texture* parts, int tx, int ty, const SDL_Rect& dst) {
+    constexpr int kPitch = 68, kRim = 2, kScale = 4, kCols = 15, kPages = 105;
+    const auto at = [&](int x, int y) -> int {  // the same rule as GroundAutoTile: outside left / right is air, y stays in the level
+        if (x < 0 || x >= level_.widthTiles) return 0;
+        return display_[static_cast<size_t>(std::clamp(y, 0, level_.heightTiles - 1)) * level_.widthTiles + x];
+    };
+    const auto solid = [&](int x, int y) { return GroundAutoTile::isGround(static_cast<uint16_t>(at(x, y))); };
+    const auto cell = [&](int i, int x, int y, int w, int h) {  // a part of cell i, in game pixels
+        if (w <= 0 || h <= 0) return;
+        const SDL_Rect s{i % kCols * kPitch + kRim + x * kScale, i / kCols * kPitch + kRim + y * kScale, w * kScale, h * kScale};
+        const SDL_Rect d{dst.x + x, dst.y + y, w, h};
+        drawTexture(renderer_, parts, &s, &d);
+    };
+    const int wall = kPages + (ty % 8) * 8 + tx % 8;
+    constexpr int kIn = 3;  // the wall stops this far inside an open side; the edge picture covers the rest (its corners are round)
+    const int id = at(tx, ty);
+    if (isSlopeTile(static_cast<uint16_t>(id))) {
+        int l = 0, r = 0;
+        slopeHeights(tileCollision(static_cast<uint16_t>(id)), l, r);
+        for (int c = 0; c < T; ++c) {
+            const int top = l + static_cast<int>((r - l) * (c + 0.5f) / T) + kIn;
+            cell(wall, c, top, 1, T - top);
+        }
+        cell(l > r ? (l - r == T ? 13 : l == T ? 33 : 34) : (r - l == T ? 14 : l == 0 ? 36 : 35), 0, 0, T, T);
+        return true;
+    }
+    const bool l = !solid(tx - 1, ty), r = !solid(tx + 1, ty), t = !solid(tx, ty - 1), b = !solid(tx, ty + 1);
+    cell(wall, l ? kIn : 0, t ? kIn : 0, T - (l ? kIn : 0) - (r ? kIn : 0), T - (t ? kIn : 0) - (b ? kIn : 0));
+    // A long straight edge now and then grows one of the two four-tile clusters. Which ones: ours (hashed from the place).
+    const auto straight = [&](int x, int y, bool flat) {
+        if (!solid(x, y)) return false;
+        const bool L = !solid(x - 1, y), R = !solid(x + 1, y), U = !solid(x, y - 1), B = !solid(x, y + 1);
+        return flat ? !L && !R && U == t && B == b : !U && !B && L == l && R == r;
+    };
+    const auto cluster = [&](bool flat, int first, int second) {  // -1: none
+        const int along = flat ? tx : ty, across = flat ? ty : tx, g = along / 4;
+        const uint32_t h = (static_cast<uint32_t>(g) * 2654435761u) ^ (static_cast<uint32_t>(across + 7) * 40503u * 65537u);
+        if ((h >> 13) % 3 != 0) return -1;
+        for (int i = 0; i < 4; ++i)
+            if (!straight(flat ? g * 4 + i : tx, flat ? ty : g * 4 + i, flat)) return -1;
+        return ((h >> 17) & 1 ? second : first) + along % 4;
+    };
+    const auto page = [&](bool L, bool R, bool U, bool B) {
+        if (U) return L ? 1 : R ? 2 : 7;
+        if (B) return L ? 3 : R ? 4 : 8;
+        return L ? 5 : R ? 6 : 0;
+    };
+    const int nx = l && r ? 2 : 1, ny = t && b ? 2 : 1;  // open on both sides: each half gets its own side's picture
+    for (int j = 0; j < ny; ++j)
+        for (int i = 0; i < nx; ++i) {
+            const bool L = l && i == 0, R = r && (nx == 1 || i == 1), U = t && j == 0, B = b && (ny == 1 || j == 1);
+            int p = page(L, R, U, B);
+            if (nx == 1 && ny == 1) {
+                const int c = p == 7 ? cluster(true, 81, 97) : p == 8 ? cluster(true, 85, 101) : p == 5 ? cluster(false, 73, 89) : p == 6 ? cluster(false, 77, 93) : -1;
+                if (c >= 0) p = c;
+            }
+            if (p) cell(p, i * T / 2, j * T / 2, T / nx, T / ny);
+        }
+    const int above = at(tx, ty - 1);
+    if (isSlopeTile(static_cast<uint16_t>(above))) {  // the slope's edge reaches into the tile under it
+        int sl = 0, sr = 0;
+        slopeHeights(tileCollision(static_cast<uint16_t>(above)), sl, sr);
+        cell(sl > sr ? (sl - sr == T ? 17 : sl == T ? 41 : 42) : (sr - sl == T ? 18 : sl == 0 ? 44 : 43), 0, 0, T, T);
+    } else {
+        if (!t && !l && !solid(tx - 1, ty - 1)) cell(9, 0, 0, T, T);
+        if (!t && !r && !solid(tx + 1, ty - 1)) cell(10, 0, 0, T, T);
+    }
+    if (!b && !l && !solid(tx - 1, ty + 1)) cell(11, 0, 0, T, T);
+    if (!b && !r && !solid(tx + 1, ty + 1)) cell(12, 0, 0, T, T);
+    return true;
+}
+
 // How far a tile goes back from the play plane, in tiles (0: no solid shape).
 float LevelViewer::depth3d(int tx, int ty) const {
     if (tx < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return 0.0f;
@@ -3021,6 +3119,7 @@ void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass, int priority
         if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
         if (backdrop3d_.n64())
             if (const int mesa = mesaPicture64(pt); mesa > 0 && drawGround64(pt.tx, pt.ty, dst, false, mesa, pt.priority == 15)) continue;
+        if (drawPlatformParts(art, pt.tx, pt.ty, dst)) continue;
         drawTexture(renderer_, tiles, &src, &dst);
     }
 }
@@ -3335,6 +3434,7 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
                         if (cell < structureSolid_.size() && structureSolid_[cell] == 2 && (art = semiArtTile(bt->tileId)) < 0) continue;
                         const SDL_Rect src{(art % 16) * T, (art / 16) * T, T, T};
                         const SDL_Rect dst{x, y, T, T};
+                        if (drawPlatformParts(art, pt.tx, pt.ty, dst)) continue;
                         drawTexture(renderer_, tiles, &src, &dst);
                     }
             }
@@ -6539,6 +6639,8 @@ void LevelViewer::render(double alpha) {
             ~TileTintReset() { SDL_SetTextureColorMod(t, 255, 255, 255); }
         } tileTintReset{sheet};
         SDL_SetTextureColorMod(sheet, (envLook.tiles >> 16) & 255, (envLook.tiles >> 8) & 255, envLook.tiles & 255);  // Environment 3 / 4: dark tile layer
+        SDL_Texture* parts = groundParts();
+        if (parts) SDL_SetTextureColorMod(parts, (envLook.tiles >> 16) & 255, (envLook.tiles >> 8) & 255, envLook.tiles & 255);
         for (int ty = cy / T; ty <= (cy + screenLayout().worldH) / T; ++ty)
             for (int tx = cx / T; tx <= (cx + screenLayout().worldW) / T; ++tx) {
                 if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
@@ -6557,6 +6659,10 @@ void LevelViewer::render(double alpha) {
                 // drawn, the piece is (drawBackStructures' Solid layer, right after this pass). Editor with the Platforms layer
                 // hidden: no pieces, so the tile shows (no hole).
                 if (solidsShown && solidCovers(tx, ty)) continue;
+                if (parts && custom_.overrides.empty() && GroundAutoTile::isGround(static_cast<uint16_t>(id))) {
+                    drawGroundParts(parts, tx, ty, {tx * T - cx, ty * T - cy, T, T});
+                    continue;
+                }
                 if (isSlopeTile(static_cast<uint16_t>(id)) && backdrop3d_.n64() && drawSlope64(tx, ty, {tx * T - cx, ty * T - cy, T, T})) continue;
                 if (isSlopeTile(static_cast<uint16_t>(id))) { drawTile(static_cast<uint16_t>(id), tx * T - cx, ty * T - cy); continue; }
                 // Custom Blocks 900-907 and tile overrides (Import TileSet): drawn from their level picture (CustomBlock.h).
@@ -6580,6 +6686,7 @@ void LevelViewer::render(double alpha) {
                 SDL_Rect src{(art % perRow) * T, (art / perRow) * T, T, T};
                 SDL_Rect dst{tx * T - cx, ty * T - cy + bumpOffset(tx, ty), T, T};
                 if (backdrop3d_.n64() && !isSlopeTile(static_cast<uint16_t>(id)) && (GroundAutoTile::isGround(static_cast<uint16_t>(id)) || isStone64(id)) && drawGround64(tx, ty, dst, isStone64(id))) continue;
+                if (parts && custom_.overrides.empty() && drawPlatformParts(art, tx, ty, dst)) continue;
                 drawTexture(renderer_, sheet, &src, &dst);
                 if (ty > 0 && GroundAutoTile::isGround(static_cast<uint16_t>(id))) {  // the top layer of a slope above spills in
                     const int above = display_[static_cast<size_t>(ty - 1) * level_.widthTiles + tx];

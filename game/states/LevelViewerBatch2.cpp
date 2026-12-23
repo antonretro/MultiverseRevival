@@ -692,6 +692,18 @@ void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
     }
 }
 
+SDL_Texture* LevelViewer::sharpPicture(const PixelArtImage& im, SDL_Rect& src) {
+    if (im.hdSheet.empty() || !hdTextures_ || !textures_ || !textures_->exists(im.hdSheet)) return nullptr;
+    SDL_Texture* t = textures_->get(im.hdSheet);
+    int w = 0, h = 0;
+    if (t) textureSize(t, &w, &h);
+    if (!t || im.hdX > w - im.hdW || im.hdY > h - im.hdH) return nullptr;
+    // once, right after it is made (LevelViewer::groundParts)
+    if (SDL_ScaleMode m; SDL_GetTextureScaleMode(t, &m) == 0 && m != SDL_ScaleModeLinear) SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+    src = {im.hdX, im.hdY, im.hdW, im.hdH};
+    return t;
+}
+
 // 3068 Custom Enemy: the current picture of its walk / jump / throw / base list drawn over its box (feet at X/Y, box HitBoxWidth x
 // HitBoxHeight) [guess for the fit]. Mirrors with the facing when AbleToFlip, spins when rolling, is flat when squashed, flipped
 // when knocked out, blue-tinted when frozen, blinks after a hit. False when no picture exists (the placeholder is drawn).
@@ -710,9 +722,10 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
     // (8, 24); off = scale 1.0; same anchor and flip as ours (E:/mvr_tmp/b65/gh11).
     const float big = ce.spec().powerUp != 0 ? 2.0f : 1.0f;
     const float w = static_cast<float>(im.width) * big, h = static_cast<float>(im.height) * big * ce.squashScale();
-    const WorldDst dst = worldDst(ce.x() - w * 0.5f, ce.y() - h, w, h, cx, cy);
+    const WorldDst dst = worldDst(ce.x() - w * 0.5f, ce.y() - h + ce.spec().pictureDrop * big, w, h, cx, cy);
     if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) return true;
     SDL_Rect src{0, 0, im.width, im.height};
+    if (SDL_Texture* sharp = sharpPicture(im, src)) tex = sharp;
     if (ce.frozen()) SDL_SetTextureColorMod(tex, 150, 200, 255);
     if (ce.flashing()) SDL_SetTextureAlphaMod(tex, 110);
     // The placed flip (FlipH / FlipV): the picture fills the box, so mirroring it in place keeps the box.
@@ -747,7 +760,9 @@ bool LevelViewer::drawCustomIcon(const std::string& templateId, SDL_Rect box) {
     const PixelArtImage& im = b.images[idx];
     const float scale = std::min(1.0f, std::min(box.w / static_cast<float>(im.width), box.h / static_cast<float>(im.height)));
     const int w = std::max(1, static_cast<int>(im.width * scale)), h = std::max(1, static_cast<int>(im.height * scale));
-    const SDL_Rect src{0, 0, im.width, im.height}, dst{box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h};
+    SDL_Rect src{0, 0, im.width, im.height};
+    const SDL_Rect dst{box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h};
+    if (SDL_Texture* sharp = sharpPicture(im, src)) tex = sharp;
     drawTexture(renderer_, tex, &src, &dst);
     return true;
 }

@@ -26,9 +26,11 @@ void LevelViewer::updateCustomEnemies() {
     };
     auto oneWayTop = [this](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::SemiSolid; };
 
+    std::vector<CustomEnemy> thrown;  // MVR_Shot: joins the list after the loop
     for (CustomEnemy& ce : list) {
         if (ce.gone()) continue;
         if (!ce.inPlay()) continue;  // no template, no picture: nothing to touch either (CustomEnemy.h inPlay)
+        if (ce.shot() && (ce.x() < nearL || ce.x() > nearR || ce.y() < -8 * T)) ce.vanish();
         if (ce.x() < nearL || ce.x() > nearR) continue;  // asleep far from the screen (the other batch-3 enemies do the same) [guess range]
         ce.setPlatformTest(oneWayTop);
         ce.setMarioMotion(player_.onGround(), player_.vy());
@@ -105,6 +107,16 @@ void LevelViewer::updateCustomEnemies() {
         CustomEnemyEvents ev = ce.takeEvents();
         for (const std::string& s : ev.sounds) playSE(s.c_str());
         for (const FireRequest& f : ev.fires) {
+            if (const nlohmann::json* tpl = f.templateId.empty() ? nullptr : findCustomTemplate(b3_.customTemplates.get(), f.templateId)) {
+                CustomEnemySpec spec = resolveCustomTemplate(*tpl);
+                spec.shotId.clear();  // what is thrown throws nothing itself: a template that names itself would fill the level
+                spec.weapon = Weapon::None;
+                spec.flyAngle = f.dir < 0 ? 180.0f : 0.0f;
+                thrown.emplace_back(f.x, f.y + spec.height * 0.5f, std::move(spec), b3_.customTemplates);
+                thrown.back().setFaceLeft(f.dir < 0);
+                thrown.back().setShot();
+                continue;
+            }
             switch (f.weapon) {
                 case Weapon::Hammer: b1_.hammers.emplace_back(f.x, f.y, f.dir); break;
                 case Weapon::FireBall: b1_.fireBalls.emplace_back(f.x, f.y, f.dir); break;
@@ -135,6 +147,10 @@ void LevelViewer::updateCustomEnemies() {
         // ev.smoke: no smoke puff exists in the level yet (the enemy just vanishes) [not built]. ev.dropPowerUp: not dropped [not built].
     }
     list.erase(std::remove_if(list.begin(), list.end(), [](const CustomEnemy& e) { return e.gone(); }), list.end());
+    constexpr size_t kMaxThrown = 64;
+    size_t flying = static_cast<size_t>(std::count_if(list.begin(), list.end(), [](const CustomEnemy& e) { return e.shot(); }));
+    for (CustomEnemy& t : thrown)
+        if (flying++ < kMaxThrown) list.push_back(std::move(t));
 }
 
 // The extras around the picture: wings (a stand-in, off: Demo 2.1 draws none), the HP bar.

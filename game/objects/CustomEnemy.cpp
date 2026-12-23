@@ -183,6 +183,9 @@ CustomEnemySpec resolveFrom(const json* obj, const json* tpl) {
     s.soundDie = str("MVR_SoundDie");
     s.soundJump = str("MVR_SoundJump");
     s.soundShoot = str("MVR_SoundShoot");
+    s.shotId = str("MVR_Shot");
+    s.runAway = flag(get("MVR_RunAway"), false);
+    s.pictureDrop = clampf(num(get("MVR_PictureDrop"), 0.0), 0.0, 256.0);
     return s;
 }
 
@@ -316,7 +319,7 @@ void CustomEnemy::walkX(const SolidFn& solid, float mx) {
     const bool chase = spec_.walkStyle == WalkStyle::Chase || spec_.walkStyle == WalkStyle::ChaseSmooth;
     if (chase && marioKnown && ++aiTimer_ >= spec_.aiUpdateFrequency) {
         aiTimer_ = 0;
-        if (std::fabs(mx - x_) > 2.0f) faceLeft_ = mx < x_;
+        if (std::fabs(mx - x_) > 2.0f) faceLeft_ = (mx < x_) != spec_.runAway;
     }
     int dir = faceLeft_ ? -1 : 1;
     switch (spec_.walkStyle) {
@@ -331,7 +334,7 @@ void CustomEnemy::walkX(const SolidFn& solid, float mx) {
         case WalkStyle::Chase: {
             // Never steps past Mario's x: before, a chaser on top of him shuffled back and forth every AIUpdate ticks (#81, where
             // the Koopa is meant to shadow him) [guess, verify vs 2.1]
-            const float step = marioKnown ? std::min(spd, std::fabs(mx - x_)) : spd;
+            const float step = marioKnown && !spec_.runAway ? std::min(spd, std::fabs(mx - x_)) : spd;
             if (!wallAhead(solid, dir)) x_ += dir * step;
             break;
         }
@@ -468,7 +471,7 @@ void CustomEnemy::jumpLogic() {
 }
 
 void CustomEnemy::weaponLogic(float mx, float my) {
-    if (spec_.weapon == Weapon::None) return;
+    if (spec_.weapon == Weapon::None && spec_.shotId.empty()) return;
     const int period = spec_.weaponInterval > 0 ? spec_.weaponInterval * 60 : 30;  // seconds [guess]; 0 = every half second [guess]
     if (++weaponTimer_ < period) return;
     weaponTimer_ = 0;
@@ -477,7 +480,8 @@ void CustomEnemy::weaponLogic(float mx, float my) {
     if (marioKnown && spec_.behavior != Behavior::Walk) faceLeft_ = mx < x_;  // shooters that stand or fly face Mario
     FireRequest f;
     f.weapon = spec_.weapon;
-    f.dir = faceLeft_ ? -1 : 1;
+    f.dir = faceLeft_ != spec_.runAway ? -1 : 1;
+    f.templateId = spec_.shotId;
     f.x = x_ + f.dir * spec_.halfWidth;
     f.y = y_ - spec_.height * 0.6f;
     f.targetY = marioKnown ? my : y_;
@@ -606,7 +610,13 @@ void CustomEnemy::tickImpl(const SolidFn& solid, float floorY, float mx, float m
                 jumpLogic();
                 grounded_ = fall(solid, floorY);
                 break;
-            case Behavior::Fly: fly(solid, mx, my); break;
+            case Behavior::Fly:
+                if (shot_ && spec_.flyStyle == FlyStyle::Straight && (stuck_ > 0 || wallAhead(solid, faceLeft_ ? -1 : 1))) {
+                    if (++stuck_ > kStuckTicks || !spec_.canPlayerStandOn) mode_ = Mode::Gone;
+                    break;
+                }
+                fly(solid, mx, my);
+                break;
         }
         weaponLogic(mx, my);
     }
@@ -716,12 +726,13 @@ CustomEnemyContact CustomEnemy::checkMario(float mx, float my, float mw, float m
         }
         return c;
     }
-    if (spec_.canHurtPlayer && paralyzed_ == 0) c.hurt = true;  // a paralyzed one is harmless [guess]
+    if (spec_.canHurtPlayer && paralyzed_ == 0 && stuck_ == 0) c.hurt = true;  // a paralyzed one is harmless [guess]
     return c;
 }
 
 HitResult CustomEnemy::hit(HitKind kind, float fromX) {
     if (mode_ != Mode::Alive) return HitResult::Ignored;
+    if (stuck_ > 0) return HitResult::Ignored;
     if (kind == HitKind::SpinJump) {
         StompAction act = spec_.onHitSpinJump != StompAction::None ? spec_.onHitSpinJump : spec_.onStomp;
         return applyAction(act, fromX);

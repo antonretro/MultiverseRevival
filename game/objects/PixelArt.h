@@ -29,6 +29,10 @@ struct PixelArtImage {
     std::string id;
     int width = 0, height = 0;
     std::vector<uint8_t> rgba;
+    // OURS, "MVR_HD": "<picture> <x> <y> <w> <h>": the same picture, sharper, in the style's own Sprite folder (Wonder's enemies). Drawn when
+    // that picture is there and HD textures are on; the level's own pixels everywhere else (the original ignores the key).
+    std::string hdSheet;
+    int hdX = 0, hdY = 0, hdW = 0, hdH = 0;
 };
 
 // The level's pictures by ID (empty or broken entries are skipped).

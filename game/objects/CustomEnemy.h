@@ -137,6 +137,11 @@ struct CustomEnemySpec {
     float gravity = kDefaultGravity;  // MVR_Gravity
     std::string soundStomp, soundHit, soundDie, soundJump, soundShoot;  // MVR_SoundStomp / Hit / Die / Jump / Shoot (names as playSE takes them)
 
+    // OURS, for Wonder's own enemies (tools/wonder/make_wonder_library.py):
+    std::string shotId;               // MVR_Shot: the template it throws in place of Weapon's shot (Spike's ball); the original throws Weapon
+    bool runAway = false;             // MVR_RunAway: the chasing walk styles run from Mario; what it throws still goes his way
+    float pictureDrop = 0.0f;         // MVR_PictureDrop: px the picture reaches below the box (wings, spikes of a flyer)
+
     const std::string& firstPicture() const { return pictureId; }
 };
 
@@ -159,6 +164,7 @@ struct FireRequest {
     float x = 0, y = 0;  // the hand
     int dir = -1;        // -1 left, 1 right
     float targetY = 0;   // Mario's feet when it fired (FlyingFireBall)
+    std::string templateId;  // MVR_Shot: this template flies out instead
 };
 
 // What happened since the last takeEvents(): sounds to play (names as playSE takes them), shots, effects.
@@ -241,6 +247,12 @@ public:
     float hpRatio() const { return maxHp_ > 0 ? static_cast<float>(hp_ < 0 ? 0 : hp_) / static_cast<float>(maxHp_) : 0.0f; }
     bool faceLeft() const { return faceLeft_; }
     int weaponTimer() const { return weaponTimer_; }  // ticks since the last shot (read-only, for the level bot)
+    // Something another enemy threw: gone once it is off the screen; one that flies straight sticks to the first wall when Mario can stand
+    // on it (the Blewbird's beak, kStuckTicks), else it breaks there.
+    static constexpr int kStuckTicks = 480;   // [guess]
+    void setShot() { shot_ = true; }
+    bool shot() const { return shot_; }
+    void vanish() { mode_ = Mode::Gone; }
     void setFaceLeft(bool left) { faceLeft_ = left; heading_ = left ? 180.0f : 0.0f; }  // start facing (the level may set it)
     bool grounded() const { return grounded_; }
     bool frozen() const { return frozen_ > 0; }
@@ -298,6 +310,8 @@ private:
     float originX_, originY_;
     float vx_ = 0, vy_ = 0;
     bool faceLeft_ = true;
+    bool shot_ = false;
+    int stuck_ = 0;
     bool grounded_ = false;
     Mode mode_ = Mode::Alive;
     int modeTimer_ = 0;

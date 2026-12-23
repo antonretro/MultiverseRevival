@@ -799,7 +799,11 @@ private:
     std::filesystem::path libraryDir() const;
     void loadLibrary();
     bool drawLibraryIcon(const std::string& stem, SDL_Rect box);
-    std::map<std::string, nlohmann::json> library_;  // by file name (the tile "lib:<name>")
+    std::map<std::string, nlohmann::json> library_;  // by file name (the tile "lib:<name>"); "@<name>": the open style's own (its EnemyLibrary folder)
+    std::vector<std::string> libraryFrom_;           // the style's folders those came from
+    struct LibraryIcon { PixelArtImage image; SDL_Texture* tex = nullptr; };
+    std::map<std::string, LibraryIcon> libraryIcons_;  // each tile's first picture (unpacked once, not every frame)
+    void clearLibraryIcons();
     bool libraryDirty_ = true;
     std::unique_ptr<TrueTypeFont> uiFont_;
     Mode mode_ = Mode::Edit;

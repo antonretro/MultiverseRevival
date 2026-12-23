@@ -647,6 +647,7 @@ public:
     // False when it has none here (the editor keeps the DesignPalette icon).
     // A custom enemy template's own picture fitted into `box`; false when it has none.
     bool drawCustomIcon(const std::string& templateId, SDL_Rect box);
+    SDL_Texture* sharpPicture(const PixelArtImage& im, SDL_Rect& src);  // its "MVR_HD" picture (PixelArt.h), or nullptr: draw its own pixels
     bool typeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
     SDL_Texture* slopeTexture();                    // slope sheet of the open theme (generated, SlopeArt)
     void drawSlopeSpill(int slopeIdx, int x, int y);  // the top layer running on into the cell under a slope
@@ -905,6 +906,11 @@ private:
     static constexpr float kMesaDepth3d = 2.5f;      // tiles a one-way platform goes back
     // mesa: a one-way platform's picture (mesaPicture64), 0 = the ground itself.
     bool drawGround64(int tx, int ty, const SDL_Rect& dst, bool stone, int mesa = 0, bool mesaTop = false);
+    // Ground put together from parts (an add-on sheet Ground<Theme> next to Tile<Theme>, tools/wonder/make_wonder_ground.py): a wall that
+    // repeats every 8 tiles and one edge picture per shape. False: the theme has no such sheet (or HD textures are off), draw the tile.
+    SDL_Texture* groundParts();
+    bool drawGroundParts(SDL_Texture* parts, int tx, int ty, const SDL_Rect& dst);
+    bool drawPlatformParts(int art, int tx, int ty, const SDL_Rect& dst);  // the wall-like one-way platforms (tiles 55-60 and below) from the same sheet
     SDL_FPoint project64(float x, float y, float z, int cx, int cy) const;
     void drawShadow64(float x, float feetY, float halfW, int cx, int cy);
     void drawShadows64(int cx, int cy);
