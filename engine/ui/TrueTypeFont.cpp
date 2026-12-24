@@ -11,6 +11,10 @@
 
 namespace mvr {
 
+// Where a pixel's alpha is in an ARGB8888 picture filled byte by byte: last on a PC, first on the Wii U and Wii (big-endian).
+// Always "last" gave every letter there a solid yellow box.
+static constexpr int kAlphaByte = SDL_BYTEORDER == SDL_BIG_ENDIAN ? 0 : 3;
+
 struct TrueTypeFont::Face {
     std::vector<uint8_t> data;
     stbtt_fontinfo info{};
@@ -160,8 +164,8 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
                             for (int x = 0; x < gw; ++x) {
                                 const unsigned char al = bmp[static_cast<size_t>(y) * gw + x];
                                 unsigned char* d = &atlas[(static_cast<size_t>(penY + y) * W + (penX + x)) * 4];
-                                d[0] = d[1] = d[2] = 255;
-                                d[3] = al;
+                                d[0] = d[1] = d[2] = d[3] = 255;
+                                d[kAlphaByte] = al;
                             }
                         g.u0 = static_cast<float>(penX) / W;
                         g.v0 = static_cast<float>(penY) / H;
@@ -192,8 +196,8 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
                 std::vector<unsigned char> next(static_cast<size_t>(nw) * nh * 4, 255);
                 for (int y = 0; y < nh; ++y)
                     for (int x = 0; x < nw; ++x) {
-                        auto al = [&](int px, int py) { return static_cast<int>(level[(static_cast<size_t>(py) * lw + px) * 4 + 3]); };
-                        next[(static_cast<size_t>(y) * nw + x) * 4 + 3] = static_cast<unsigned char>(
+                        auto al = [&](int px, int py) { return static_cast<int>(level[(static_cast<size_t>(py) * lw + px) * 4 + kAlphaByte]); };
+                        next[(static_cast<size_t>(y) * nw + x) * 4 + kAlphaByte] = static_cast<unsigned char>(
                             (al(2 * x, 2 * y) + al(2 * x + 1, 2 * y) + al(2 * x, 2 * y + 1) + al(2 * x + 1, 2 * y + 1) + 2) / 4);
                     }
                 mip = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, nw, nh);

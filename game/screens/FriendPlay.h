@@ -317,7 +317,7 @@ class FriendPlay {
                 }
                 v->setDemo(true); // leave the title music alone
                 v->setPlaying(true);
-                targets[i] = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, sl.worldW, sl.worldH);
+                targets[i] = SDL_CreateTexture(r, mvr::kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, sl.worldW, sl.worldH);
                 if (!targets[i]) { release(); message = "Rendering is unavailable on this device."; return; }
             }
         } catch (const std::exception&) {
@@ -656,3 +656,4 @@ public:
     }
 };
 } // namespace mvr::screens
+#include "engine/render/RenderTarget.h"

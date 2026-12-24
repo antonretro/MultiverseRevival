@@ -1,4 +1,5 @@
 #include "engine/ui/BitmapFont.h"
+#include "engine/render/RenderTarget.h"
 #include <algorithm>
 #include <filesystem>
 #include <map>
@@ -395,7 +396,7 @@ const OutlineAtlas* outlineAtlas(SDL_Renderer* r, SDL_Texture* font, const std::
     const int cols = 16, rows = (static_cast<int>(frames.size()) + cols - 1) / cols;
     OutlineAtlas a;
     a.srcW = fw; a.srcH = fh;
-    a.tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, cols * cw, std::max(1, rows) * ch);
+    a.tex = SDL_CreateTexture(r, mvr::kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, cols * cw, std::max(1, rows) * ch);
     if (!a.tex) { m[key] = a; return nullptr; }
     SDL_SetTextureBlendMode(a.tex, SDL_BLENDMODE_BLEND);
     // Save the caller's target state (UI scale, menu-area viewport, clip, draw colour) and restore it after.

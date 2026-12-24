@@ -1,4 +1,5 @@
 #include "engine/render/Stereo.h"
+#include "engine/render/RenderTarget.h"
 #include <functional>
 #include "engine/core/Prof.h"
 #include "game/levels/ClearReplay.h"
@@ -164,7 +165,7 @@ void LevelViewer::warmFirstFrame() {
 #if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)  // consoles: unchanged (small render-target budgets)
     if (!renderer_ || !error_.empty()) return;
     const ScreenLayout& sl = screenLayout();  // the world view's size: the same tiles and backdrop pictures as the real frame
-    SDL_Texture* scratch = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, std::max(1, sl.worldW),
+    SDL_Texture* scratch = SDL_CreateTexture(renderer_, mvr::kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, std::max(1, sl.worldW),
                                              std::max(1, sl.worldH));
     if (!scratch) return;  // no render targets: the first frame loads them, as before
     SDL_Texture* target = SDL_GetRenderTarget(renderer_);

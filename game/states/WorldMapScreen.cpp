@@ -1,4 +1,5 @@
 #include "game/states/WorldMapScreen.h"
+#include "engine/render/RenderTarget.h"
 #include "engine/platform/GamePad.h"
 #include <algorithm>
 #include <cstring>
@@ -646,7 +647,7 @@ void WorldMapScreen::drawPictureArea(SDL_Renderer* r, const worldmap::Area& a) c
 void WorldMapScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // The whole map (terrain, sprites, HUD) is drawn into one 416 x 240 picture first, then shown at the largest whole-number
     // pixel scale that fits the window, centred, with the sea tiled around it: crisp pixels, no seams between cells.
-    if (!canvas_) canvas_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, kW, 240);
+    if (!canvas_) canvas_ = SDL_CreateTexture(r, mvr::kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, kW, 240);
     if (!canvas_ || !map_ || !progress_ || map_->areas.empty()) {
         drawEmpty(r, skin);
         return;

@@ -1,5 +1,6 @@
 // The boot loading screen and snapshot mode (D1b: were in main() in app/main.cpp).
 #include "engine/platform/Teardown.h"
+#include "engine/render/RenderTarget.h"
 #include "game/screens/Boot.h"
 #include <SDL.h>
 #include <SDL_image.h>
@@ -211,7 +212,7 @@ void BootScreen::saveProofShots() {
     if (w <= 0 || h <= 0) return;
     SDL_Renderer* r = window.renderer();
     SDL_Texture* prev = SDL_GetRenderTarget(r);
-    SDL_Texture* t = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
+    SDL_Texture* t = SDL_CreateTexture(r, mvr::kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, w, h);
     SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
     if (t && s) {
         for (int i = 0; i <= 10; ++i) {

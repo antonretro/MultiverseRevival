@@ -1,6 +1,7 @@
 // The display layer (D1b, docs/screens_refactor.md): the window's own pixels after the UI pass (the touch overlay) and the
 // secondary target (the New 3DS bottom screen; D17 adds the Wii U GamePad here). Was the end of main()'s render.
 #include "game/screens/Display.h"
+#include "engine/render/RenderTarget.h"
 #include <SDL.h>
 #include <string>
 #include <string_view>
@@ -125,7 +126,7 @@ void Display::drawSecondary([[maybe_unused]] SDL_Renderer* r, [[maybe_unused]] c
                 a.fx.draw(r, lay.uiW, lay.uiH);
             } else {
                 if (!menuCanvas_) {
-                    menuCanvas_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, lay.uiW, lay.uiH);
+                    menuCanvas_ = SDL_CreateTexture(r, mvr::kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, lay.uiW, lay.uiH);
                     if (menuCanvas_) SDL_SetTextureScaleMode(menuCanvas_, SDL_ScaleModeLinear);  // smooth, not uneven pixels
                 }
                 if (menuCanvas_) {

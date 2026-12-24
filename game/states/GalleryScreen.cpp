@@ -1,4 +1,5 @@
 #include "game/states/GalleryScreen.h"
+#include "engine/render/RenderTarget.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -22,7 +23,7 @@ SDL_Texture* makeThumb(SDL_Renderer* r, const std::string& path) {
     if (!full) return nullptr;
     int w = 0, h = 0;
     SDL_QueryTexture(full, nullptr, nullptr, &w, &h);
-    SDL_Texture* t = (w > 0 && h > 0) ? SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, kThumbW, kThumbH) : nullptr;
+    SDL_Texture* t = (w > 0 && h > 0) ? SDL_CreateTexture(r, mvr::kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, kThumbW, kThumbH) : nullptr;
     if (!t) return full;
     SDL_Texture* prev = SDL_GetRenderTarget(r);
     float sx = 1, sy = 1;

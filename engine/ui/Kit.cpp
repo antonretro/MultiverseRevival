@@ -1,4 +1,5 @@
 #include "engine/ui/Kit.h"
+#include "engine/render/RenderTarget.h"
 #include <SDL.h>
 #include <algorithm>
 #include <atomic>
@@ -2272,7 +2273,7 @@ bool Layer::begin(SDL_Renderer* r) {
     else SDL_GetRendererOutputSize(r, &ow, &oh);
     if (!tex_ || ow != w_ || oh != h_) {
         if (tex_) SDL_DestroyTexture(tex_);
-        tex_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, ow, oh);
+        tex_ = SDL_CreateTexture(r, mvr::kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, ow, oh);
         w_ = ow;
         h_ = oh;
         if (!tex_) return false;
