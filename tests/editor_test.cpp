@@ -153,7 +153,7 @@ static void modernShot(Editor& ed, SDL_Renderer* r, const std::string& name, con
 }
 // The D7 layout (Demo 2.1's MapEditor modernized): title bar menus, the ribbon (Home, General, palette tabs with
 // search), the Properties grid and the dock (Palette, Layers, Objects... panels), UI scale, the classic switch.
-static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir) {
+static void modernChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const fs::path& saveDir) {
     int x = 0, y = 0;
     ed.setClassicLayout(false);
     ed.tick();
@@ -2150,6 +2150,19 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         ed.setUiScale(1);
         ed.tick();
         int bx = 0, by = 0;
+        {  // Small sizes draw their text larger (editorTextScale): a click measures the tabs the same way (it opened the next tab)
+            const ScreenLayout& sl = screenLayout();
+            int dx = 0, dy = 0;
+            kit::beginScaled(r, static_cast<float>(sl.uiScale));
+            kit::end(r);
+            kit::setMinTextScale(sl.editorTextScale);  // the drawing's ruler
+            const bool drawn = ed.findButton("rtab:7", dx, dy);
+            kit::setMinTextScale(0);
+            kit::begin(r);  // whatever drew last (a toast, the FPS counter) leaves its own scale
+            kit::end(r);
+            CHECK(sl.editorTextScale > sl.uiScale && drawn && ed.findButton("rtab:7", bx, by) && bx == dx && by == dy,
+                  "Small editor size: a click finds a tab where it was drawn");
+        }
         // Editor UX piece 1 (Anthony, Dec 16: "home and general seem like the exact same thing ... shouldn't theme stuff
         // be in general?"): each tab has one job and no button is in two tabs. Home = file / undo / play test; General =
         // the level (style and theme, stage settings, sub-stages, size); View = zoom, overlays, hide / lock, size, help.
@@ -3838,7 +3851,7 @@ int main(int argc, char** argv) {
         }
         if (!std::getenv("MVR_SKIP_NEWFEATURE")) newFeatureChecks(ed, viewer, skin, saveDir);  // (low-RAM machines: the theme-menu previews run out of memory)
         if (std::getenv("MVR_EDITOR_SHOTS") || std::getenv("MVR_DOCK_SHOTS")) gDragShotR = r;
-        modernChecks(ed, viewer, saveDir);
+        modernChecks(ed, viewer, r, saveDir);
         gDragShotR = nullptr;
         {  // review of Beta 6.5 #1: an editor_ui.json from before the percent keeps its old size once (Scale 3 -> 120%)
             const fs::path oldDir = saveDir / "legacy_scale";

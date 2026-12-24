@@ -26,6 +26,8 @@
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "game/editor/Editor.h"
+
+#include "game/editor/EditorRuler.h"
 #include "engine/assets/Level.h"
 #include "game/editor/EditorLook.h"
 
@@ -445,6 +447,7 @@ std::vector<Editor::DockHit> Editor::panelHits(dock::Panel p, UiRect rc) const {
 }
 
 bool Editor::findButton(const std::string& id, int& x, int& y) const {
+    const EditorRuler ruler(r_, screenLayout().uiScale, modern() ? screenLayout().editorTextScale : 0.0f);  // measures like the drawing
     auto at = [&](UiRect rc) { x = rc.x + rc.w / 2; y = rc.y + rc.h / 2; return true; };
     if (ctx_.open) {  // right-click menu actions: "ctx:<id>" (rows below the settings and a 3-unit gap)
         const UiRect rc = contextRect();

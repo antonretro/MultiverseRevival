@@ -1,5 +1,7 @@
 #include "engine/core/Prof.h"
 #include "game/editor/Editor.h"
+
+#include "game/editor/EditorRuler.h"
 #include "engine/assets/AbilityFlag.h"
 #include "game/abilities/AbilityCards.h"
 #include "game/player/Character.h"
@@ -2942,6 +2944,7 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
 }
 
 void Editor::handleEvent(const SDL_Event& event) {
+    const EditorRuler ruler(r_, screenLayout().uiScale, modern() ? screenLayout().editorTextScale : 0.0f);  // measures like the drawing
     SDL_Event e = event;  // mouse in UI units; pop-ups get it relative to the menu area
     if (fxTicks_ > 0 && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) fxTicks_ = 0;  // any input skips the sweep
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) hoverSince_ = ticks_;  // the hover bubble waits for a rest
