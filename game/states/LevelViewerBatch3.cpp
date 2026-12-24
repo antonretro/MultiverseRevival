@@ -2976,7 +2976,12 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const int mc = mk.castCounter();
         const char* manim = mk.teleporting() ? "Teleport" : mc >= 0x3d ? "Aim" : mc >= 0x25 ? "ThrowMagicBlast" : "Idle";
         enemyFrame(3041, manim, mk.frame(), mk.x(), mk.y(), player_.x() > mk.x());
-        for (const EnemyShot& b : mk.blasts()) enemyFrame(3041, "", 152, b.x, b.y, b.vx > 0);
+        for (const EnemyShot& b : mk.blasts()) {  // the spell: Bullet.sprite 26-28, 4 ticks each (7.8 MagicBlast.c:393-400 [C]); 152 is his own body
+            const SpriteSheet* bs = nullptr;
+            SDL_Texture* bt = nullptr;
+            const int bf = 0x1a + (b.age % 12) / 4;
+            if (sheetWithFrame("Bullet", bf, bs, bt)) drawFrame(bs, bt, bf, b.x, b.y, cx, cy);
+        }
     }
     for (const FishBone& fb : band(b3_.fishBones, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.fishBones, fb);
         if (fb.gone()) continue;

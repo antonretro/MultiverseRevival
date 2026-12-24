@@ -44,13 +44,17 @@ ENEMIES = {
                              "EmptyShellSpin": ("Walk", 0, 0, SPIN + SHELL), "Egg": ("PaipoFall", 0, 1)}, "feet"),
     "Thwomp": ("Dossun", 0, {"Idle": ("Wait", 0, 0), "Near": ("PreAttack", 1, 1), "Anger": ("Attack", 1, 1), "HorzNear": ("PreAttack", 1, 1),
                              "HorzAnger": ("Attack", 1, 1)}, "feet"),
-    # Bowser has one clip in the game's files (his wait); Kamek rides his broom through all of them
+    # Bowser has one clip in the game's files (his wait); Kamek only has the map's scenes, which fly him about: each picture is
+    # drawn round his body, standing (see STAY)
     "Bowser": ("BossKoopa", 62, {"Idle": ("Wait", 0, 1), "AimFire": ("Wait", 0, 1), "Die": ("Wait", 0, 0)}, "feet"),
-    "MagiKoopa": ("EnemyKameck", 55, {"Idle": ("ChaseKoopaJr", 0, 1), "Laugh": ("ChaseKoopaJr", 0, 1), "Teleport": ("ChaseKoopaJr", 0, 0), "Aim": ("Appear", 0.9, 1),
-                                 "Fall": ("ChaseKoopaJr", 0, 0), "FindTarget": ("ChaseKoopaJr", 0, 1), "ThrowMagicBlast": ("SummonKoopaSenkanWM", 0, 1)}, "feet"),
+    "MagiKoopa": ("EnemyKameck", 55, {"Idle": ("SummonKoopaSenkanStWM", 0, 0.1), "Laugh": ("SummonKoopaSenkanStWM", 0.2, 0.42),
+                                 "Teleport": ("SummonKoopaSenkanStWM", 0, 0), "Aim": ("SummonKoopaSenkanStWM", 0.5, 0.8),
+                                 "Fall": ("SummonKoopaSenkanStWM", 0, 0), "FindTarget": ("SummonKoopaSenkanStWM", 0, 0.1),
+                                 "ThrowMagicBlast": ("SummonKoopaSenkanWM", 0, 1)}, "feet"),
     "Wiggler": ("EnemyHanachan", 42, {"Head": ("Wait", 0, 1), "AngerHead": ("Dash", 0, 1, "red"), "Body": ("BodyWait", 0, 1, "body"),
                                       "AngerBody": ("BodyDash", 0, 1, "body red")}, "feet"),
 }
+STAY = {"MagiKoopa": "Body_Model"}          # name: the piece kept in the middle, whatever the clip does with it
 BIG = {"Bowser": (112, 96, 56, 84)}        # name: cell size and anchor (the others: 72 x 72, 36, 48)
 MAX_PHASES = 12
 from make_wonder_library import LOOK  # noqa: E402  (one light for all of them; unturned: see there)
@@ -114,6 +118,10 @@ def build(name, out):
             if anim == "Egg":                                  # a rolled-up ball: its own middle in the middle, never past the ground
                 q = pts(spec[0], f)
                 lo_y, y_px, mx = (q[:, 1].min() + q[:, 1].max()) / 2, (b[1] + b[3]) / 2, (q[:, 0].min() + q[:, 0].max()) / 2
+            if name in STAY:
+                q = a.parts(a.pose(spec[0], f))[0]
+                body = np.concatenate([v[0] for v, m in zip(q, a.shapes) if m["shape"].startswith(STAY[name])])
+                lo_y, mx = np.concatenate([v[0] for v in q])[:, 1].min(), (body[:, 0].min() + body[:, 0].max()) / 2
             top = lo_y + (y_px + ay) / ppu
             bx = (mx - (ax + cx) / ppu, top - cell_h / ppu, mx + (cell_w - ax - cx) / ppu, top)
             hd = a.shot(spec[0], f, bx, ppu * HDK, yaw=yaw + 360 * k / phases if SPIN in mode else None).convert("RGBA")
