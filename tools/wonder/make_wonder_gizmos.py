@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import actors  # noqa: E402
+import make_wonder_actors  # noqa: E402
 import make_wonder_blocks as B  # noqa: E402
 
 actors.RAW = HERE / "cache" / "raw"
@@ -253,13 +254,15 @@ def build(src: Path, out: Path):
         put((post,), lambda i, w, h, s=s: strip[s].crop((0, 24 * K, 16 * K, 40 * K)))
     put((80,), lambda i, w, h: bar.crop((0, 0, 192, 64)).resize((w * K, h * K), Image.LANCZOS))
 
+    # the goal house (the Poplin house at the end of W1-1), standing on its own floor
+    home = actor("ObjectGoalToride", "ObjectGoalNPCHouse", pitch=make_wonder_actors.PITCH)
+    put((81,), lambda i, w, h: shot(home, w, h))
     # the piece in front of Mario as he walks in: the same house, not another castle
     x0, y0, _, _ = R[81]
     dx, dy = O[81][0] - O[82][0], O[81][1] - O[82][1]
 
     def front(i, w, h):
-        k2 = hd.width // px.width
-        house = hd.crop(tuple(v * k2 for v in R[81])).resize((80 * K, 80 * K), Image.LANCZOS)
+        house = art[81]
         im = Image.new("RGBA", (w * K, h * K))
         im.paste(house, (int(-dx * K), int(-dy * K)))
         cut = int((O[82][0] + 4) * K)

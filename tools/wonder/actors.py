@@ -102,7 +102,7 @@ class Actor:
         parts, mats = [], {}
         for mid, m in enumerate(self.shapes):
             sk = self.skel_of(m)
-            p, n = sk.skin(m["attrs"], W if sk is self.sk else sk.world({}), m["palette"], m["skin"])
+            p, n = sk.skin(m["attrs"], W if sk is self.sk else sk.world({}), m["palette"] or ([m["bone"]] if not m["skin"] else ()), m["skin"])  # a rigid piece rides its own bone
             p = p + np.array([0.0, self.lift, 0.0])
             uv = m["attrs"]["_u0"][:, :2] if "_u0" in m["attrs"] else np.zeros((len(p), 2))  # some pieces have no UVs
             parts.append((p @ Ry.T, n @ Ry.T, uv, np.ones((len(p), 4)), m["tris"], mid))
