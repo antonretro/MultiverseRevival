@@ -97,6 +97,27 @@ float num(const json& d, const char* key, float fallback) {
 }
 }  // namespace
 
+bool Backdrop::useFlat(const json& file) {
+    const auto it = file.is_object() ? file.find("layers") : file.end();
+    if (!file.is_object() || it == file.end() || !it->is_array()) return false;
+    std::vector<Layer> flat;
+    for (const json& d : *it) {
+        Layer l;
+        l.name = l.imageName = jsonGet(d, "image", "");
+        if (l.imageName.empty()) continue;
+        l.ratioX = num(d, "x", 0);
+        l.ratioY = num(d, "y", 0);
+        l.autoX = num(d, "drift", 0);
+        l.fill = jsonGet(d, "fill", false);
+        l.front = jsonGet(d, "front", false);
+        flat.push_back(std::move(l));
+    }
+    if (flat.empty()) return false;
+    layers_ = std::move(flat);
+    missing_.clear();
+    return true;
+}
+
 void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles, int heightTiles,
                     const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists, const LayerFn& layerImage) {
     layers_.clear();
@@ -283,7 +304,7 @@ unsigned Backdrop::topColour(const TextureCache& tex, unsigned fallback) const {
     return fallback;
 }
 
-void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint) const {
+void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint, bool front) const {
     // Free rendering: the layers are placed from the float camera themselves, so no extra sub-pixel shift.
     const bool free = worldFree();
     double subX = 0, subY = 0;
@@ -294,6 +315,7 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
     const double t = static_cast<double>(tick);
     bool sky = true;  // the first layer drawn is the back-most one (the sky)
     for (const Layer& l : layers_) {
+        if (l.front != front) continue;
         SDL_Texture* img = tex.get(l.imageName);
         if (!img) continue;
         struct TintReset {
@@ -319,6 +341,12 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
         }
         const int w = src.w, h = src.h;
         if (w <= 0 || h <= 0) continue;
+        if (l.fill) {  // the sky of a flat 3D world: fixed on the screen
+            const SDL_Rect dst{0, 0, W, H};
+            drawTexture(r, img, &src, &dst);
+            sky = false;
+            continue;
+        }
 
         // Horizontal (FUN_006102d0): x = tick*AutoScrollH - camX*ScrollRatio, wrapped into (-w, 0], tiled right.
         double x = t * l.autoX - camX * l.ratioX;

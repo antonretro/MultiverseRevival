@@ -31,7 +31,11 @@ public:
               const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists = {}, const LayerFn& layer = {});
     // camX / camY: the drawn camera (whole pixels when pixel-perfect, the exact float camera when free).
     // tint: 0xRRGGBB colour modulation of the pictures (Environment 3 / 4 / 5 darken the backdrop this way); white = none.
-    void drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint = 0xFFFFFF) const;
+    // front: only the layers in front of the level (a flat 3D world's nearest flowers), else only those behind it.
+    void drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint = 0xFFFFFF, bool front = false) const;
+    // Ours: a live 3D world (Backdrop3D) as flat pictures, one for each of its scroll speeds, for the consoles and for a PC that does
+    // not draw the 3D (<style>/Backdrop3D/<Theme>.layers.json, tools/wonder/bake_layers.cpp). Replaces the theme's own layers.
+    bool useFlat(const nlohmann::json& file);
     void drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick, uint32_t tint = 0xFFFFFF) const;
 
     // FixedTo enum strings from the exe (PTR_00c9ce54).
@@ -43,6 +47,7 @@ public:
         float ratioX = 0.33f, ratioY = 0.33f;
         float autoX = 0, autoY = 0;  // pixels per frame
         int fixedTo = Bottom;
+        bool fill = false, front = false;  // useFlat: the sky, stretched over the screen / drawn over the level
     };
     // x = centre, y = bottom (pixels); tx / ty / width: its tiles (row ty, columns tx .. tx + width - 1); ground: Placement 1,
     // which needs plain ground (0x79) on every one of those cells.

@@ -125,7 +125,7 @@ def entries(play, ours, only=None):
         for dp, dn, fn in os.walk(src):
             dn.sort()
             for f in sorted(fn):
-                if "@2x" in f.lower():
+                if "@2x" in f.lower() or f.lower().endswith(".mvb3"):  # the live 3D worlds: consoles draw their flat layers (Backdrop::useFlat)
                     continue
                 p = os.path.join(dp, f)
                 yield p, APP + "/" + rel + "/" + os.path.relpath(p, src).replace("\\", "/")

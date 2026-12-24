@@ -793,6 +793,13 @@ void LevelViewer::setupLevel() {
                        }
                        return false;
                    });
+    // Where the live 3D world below does not draw (3DS, Wii, Wii U, switched off, a busy graphics card): the same world as flat
+    // pictures, when the style has them.
+    for (const auto& root : roots) {
+        std::string text;
+        const fs::path f = fs::path(root) / "Resources" / "GameThemes" / style / "Backdrop3D" / (theme_.name + ".layers.json");
+        if (vfs::isFile(f) && vfs::readText(f.string(), text) && backdrop_.useFlat(nlohmann::json::parse(text, nullptr, false))) break;
+    }
     // A-139: the HUD's light-sky outline judges what is really behind it, the back-most picture when it covers the top
     // (SML1's cream: ColorSky says blue, so its white HUD stayed bare), else ColorSky. Claude's pick, Anthony can change it.
     if (!preview_) hudSky_ = textures_ ? backdrop_.topColour(*textures_, static_cast<unsigned>(theme_.bgColor)) : static_cast<unsigned>(theme_.bgColor);
@@ -6912,6 +6919,7 @@ void LevelViewer::render(double alpha) {
         tintOn();  // GoalPoint's front castle piece: the same event
         drawCastleFront(cx, cy);
         tintOff();
+        if (playing_ && !backdrop3d_.active()) backdrop_.drawLayers(renderer_, *textures_, cx, cy, tick_, 0xFFFFFF, true);
         if (playing_ && backdrop3d_.active()) backdrop3d_.drawFront(renderer_, cx, cy, screenLayout().worldW, screenLayout().worldH, level_.heightTiles * 16);
         drawFireworks(cx, cy);
         drawSnow(cx, cy);

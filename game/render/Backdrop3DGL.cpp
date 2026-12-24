@@ -191,6 +191,7 @@ layout(std140) uniform Frame {            // once per frame: camera + the course
     vec4 uGE;                             // post: x DOF max blur, y near plane, z far plane, w 1: flat layers (no perspective)
     vec4 uCloud[4];                       // the palette's CloudLight: sky fill, ground fill, lamp direction, lamp colour; w: haze colour r, g, b, exposure (0: none)
     vec4 uSkyGrid[288];                   // the course's own sky, 24 x 12 colours as seen on screen, top row first (used when uHemiGnd.w is above 0.5; w - 1 is then the brightness curve, see tone)
+    vec4 uBake;                           // baking flat layers (B3Bake): x scale, y offset of the sky height behind a piece, z 1: no gap fill
 };
 vec3 skyColour(vec2 uv) {                 // the sky at a place on the screen (uv: 0, 0 = bottom left)
     if (uHemiGnd.w > 0.5) {
@@ -250,7 +251,9 @@ uniform sampler2D uAlb; uniform sampler2D uNrm; uniform sampler2D uEmi; uniform 
 layout(location=0) out vec4 oCol;
 vec3 skyBehind() {                                  // the sky pass's colour at this place (same as kSkyFrag)
     vec4 p = uVP * vec4(vW, 1.0);
-    return skyColour(clamp(p.xy / p.w * 0.5 + 0.5, 0.0, 1.0));
+    vec2 at = p.xy / p.w * 0.5 + 0.5;
+    if (uBake.x > 0.0) at = vec2(0.5, at.y * uBake.x + uBake.y);
+    return skyColour(clamp(at, 0.0, 1.0));
 }
 // light to screen: worlds with their own sky use the curve that sky was fitted with, 1 - exp(-k x); the two measured worlds keep theirs
 vec3 aces(vec3 x) { if (uHemiGnd.w > 1.0) return 1.0 - exp(-max(x, vec3(0.0)) * (uHemiGnd.w - 1.0)); return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -349,7 +352,9 @@ void main() {
         haze = min(skyBehind() * vec3(uCloud[0].w, uCloud[1].w, uCloud[2].w), vec3(1.0));
         if (uGC.w > 0.0) {                                 // the haze measured at two heights: the horizon's colour low, the sky's higher up
             vec4 p = uVP * vec4(vW, 1.0);
-            haze = mix(haze, mix(uFogCol.rgb, uGC.rgb, smoothstep(0.30, 0.72, p.y / p.w * 0.5 + 0.5)), uGC.w);
+            float up = p.y / p.w * 0.5 + 0.5;
+            if (uBake.x > 0.0) up = up * uBake.x + uBake.y;
+            haze = mix(haze, mix(uFogCol.rgb, uGC.rgb, smoothstep(0.30, 0.72, up)), uGC.w);
         }
         haze = mix(haze, max(haze, col), uAO.w);
     }
@@ -476,6 +481,7 @@ vec4 colQ(float x, int row) {                         // kQFrag's result for the
 vec4 colQ(float x) { return colQ(x, 0); }
 void main() {
     vec2 uv = vP;                                     // vP.y 0 = screen bottom
+    if (uBake.x > 0.0) { oCol = vec4(shade(uv), 1.0); return; }
     if (uv.y > 1.0 - (kGap + kEdge)) {                // the top: a wall ending below the screen top, mirrored up (kQFrag row 1)
         vec4 T = colQ(uv.x, 1);
         float q = T.r * kGap, e = q + kEdge, d0 = 1.0 - uv.y;
@@ -1075,6 +1081,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     // sky
     g1.Disable(GL_DEPTH_TEST);
     if (n64) g1.ClearColor(0, 0, 0, 0);
+    else if (gB3Bake.on && gB3Bake.plain) g1.ClearColor(gB3Bake.grey, gB3Bake.grey, gB3Bake.grey, 1);
     else g1.ClearColor(P[9], P[10], P[11], 1);
     g1.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     // camera: looks down -Z from (x, y, dist); the play plane (z = 0) shows screenH / 16 units, like the CPU path (16 px per unit)
@@ -1089,7 +1096,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         vp.m[12] = static_cast<float>(-cam.x * sx); vp.m[13] = static_cast<float>(-cam.y * sy);
     }
     struct FrameUbo {
-        float vp[16], cam[4], hemiSky[4], hemiGnd[4], ldir[4][4], lcol[4][4], rim[4], misc[4], ao[4], fogCol[4], fog[4], skyTop[4], skyMid[4], skyLow[4], gA[4], gB[4], gC[4], gD[4], gE[4], cloud[4][4], skyGrid[288][4];
+        float vp[16], cam[4], hemiSky[4], hemiGnd[4], ldir[4][4], lcol[4][4], rim[4], misc[4], ao[4], fogCol[4], fog[4], skyTop[4], skyMid[4], skyLow[4], gA[4], gB[4], gC[4], gD[4], gE[4], cloud[4][4], skyGrid[288][4], bake[4];
     } fu{};
     Grade G = g->grade;
     if (!g->sky.empty() && G.sky[8] <= 0.f) {  // the course's own sky, where none was measured on a real picture; the haze is that sky when
@@ -1101,6 +1108,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         if (G.fogCam <= 0.f) G.fogCam = 200.f;
         if (G.fogPow == 0.f) G.fogPow = -std::max(P[27], 1.f);  // a Damp below 1 counts as 1: less hid the whole scenery (GUESS)
     }
+    if (gB3Bake.on) { G.bloom = 0.f; fu.bake[0] = gB3Bake.skyScale; fu.bake[1] = gB3Bake.skyOffset; }  // bloom depends on what is behind: not in a layer
     fu.gA[0] = G.sat; fu.gA[1] = G.contrast; fu.gA[2] = G.lift; fu.gA[3] = G.skySat;
     for (int c = 0; c < 3; ++c) { fu.gB[c] = G.tint[c]; fu.gC[c] = G.fogTint[c]; }
     fu.gB[3] = G.skyGain; fu.gC[3] = G.fogMix;
@@ -1148,7 +1156,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
 
     gl.glUseProgram(g->skyProg);
     gl.glBindVertexArray(g->skyVao);
-    if (!n64) g1.DrawArrays(GL_TRIANGLES, 0, 3);
+    if (!n64 && !(gB3Bake.on && gB3Bake.plain)) g1.DrawArrays(GL_TRIANGLES, 0, 3);
 
     gl.glUseProgram(g->prog);
     gl.glUniform1i(g->uAlb, 0);

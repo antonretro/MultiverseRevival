@@ -16,6 +16,11 @@ namespace mvr {
 
 struct B3Gl;  // GL objects: shaders, per-mesh buffers, textures, FBOs
 
+// Only for tools/wonder/bake_layers.cpp, which turns a layered world into flat see-through pictures for the consoles (Backdrop::
+// useFlat): a plain grey behind the pieces instead of the sky, and the sky height the haze is read at (screen height * scale + offset).
+struct B3Bake { bool on = false, plain = false; float grey = 0, skyScale = 1, skyOffset = 0; };
+inline B3Bake gB3Bake;
+
 bool b3glSupported(SDL_Renderer* r);  // the renderer is the OpenGL backend and GL 3.3 functions load
 B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene);  // uploads the scene; nullptr on failure
 void b3glDestroy(B3Gl* g);
