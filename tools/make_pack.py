@@ -126,6 +126,8 @@ def main():
                     help='pack only the files under this folder (an add-on pak; no data_folders.txt, Ours or logos)')
     ap.add_argument('--no-hd', action='store_true',
                     help='leave out the <name>@2x.png HD pictures (the game falls back to the normal ones; Android, 3DS)')
+    ap.add_argument('--no-live3d', action='store_true',
+                    help="leave out the .mvb3 live 3D worlds (a device without OpenGL ES 3 draws the same worlds' flat layers)")
     ap.add_argument('--optimize-png', metavar='CACHE_DIR',
                     help='recompress PNGs losslessly (pixels checked identical), caching results in CACHE_DIR')
     a = ap.parse_args()
@@ -144,6 +146,8 @@ def main():
             sys.exit(f'--only-folder {a.only_folder}: no files (is the folder listed in data_folders.txt?)')
     if a.no_hd:
         entries = [(rel, path) for rel, path in entries if '@2x.' not in os.path.basename(rel).lower()]
+    if a.no_live3d:
+        entries = [(rel, path) for rel, path in entries if not rel.lower().endswith('.mvb3')]
     tmp = a.out + '.tmp'
     shutil.copyfile(a.exe, tmp)
     start = os.path.getsize(tmp)

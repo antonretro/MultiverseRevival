@@ -30,6 +30,8 @@ param(
     # Opt-in: leave the @2x HD pictures out of the pack (about 190 MB smaller). Off by default: TV boxes run at 1080p / 4K,
     # where the HD styles matter (Beta 5 decision).
     [switch]$NoHd,
+    # Leave the .mvb3 live 3D worlds out (old TV boxes have no OpenGL ES 3: they draw the flat layers).
+    [switch]$NoLive3D,
     # Already-built native code (tools/package_from_ci.ps1: the CI's jniLibs\<abi>\libmain.so): skips step 1.
     [string]$PrebuiltLibs = '',
     # The Ours folder to pack (make_release.ps1 -Base: the base game's own copy). Default: the repo's data\ours.
@@ -116,6 +118,7 @@ if (-not $SkipPack -or -not (Test-Path "$stage\assets\mvr.pack")) {
     $packArgs = @('--exe', $empty, '--src', $PlayFolder, '--list', $list, '--ours', $OursDir, '--out', "$stage\assets\mvr.pack",
                   '--optimize-png', "$env:LOCALAPPDATA\mvr_png_cache")
     if ($NoHd) { $packArgs += '--no-hd' }
+    if ($NoLive3D) { $packArgs += '--no-live3d' }
     python -I "$repo\tools\make_pack.py" @packArgs @excludeArgs
     if ($LASTEXITCODE) { throw 'make_pack failed' }
     # Add-on packs: old ones from an earlier run go first, then one asset per add-on folder and the list that names them.
@@ -129,6 +132,7 @@ if (-not $SkipPack -or -not (Test-Path "$stage\assets\mvr.pack")) {
             $addonArgs = @('--exe', $empty, '--src', $PlayFolder, '--list', $list, '--out', "$stage\assets\$name", '--only-folder', $f,
                            '--optimize-png', "$env:LOCALAPPDATA\mvr_png_cache")
             if ($NoHd) { $addonArgs += '--no-hd' }
+            if ($NoLive3D) { $addonArgs += '--no-live3d' }
             python -I "$repo\tools\make_pack.py" @addonArgs
             if ($LASTEXITCODE) { throw "make_pack (add-on $f) failed" }
             $names += $name
