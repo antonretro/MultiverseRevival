@@ -9,7 +9,7 @@ names=sorted((p[6:-9] for p in files if p.startswith('Model/') and p.endswith('.
 idxp=scene3d.HERE/'cache/fmdl_index.json'
 for th in sys.argv[1:]:
     t0=time.time(); 
-    if shutil.disk_usage('E:/').free<230e6: print(th,'STOP: E: nearly full'); break
+    if shutil.disk_usage('E:/').free<150e6: print(th,'STOP: E: nearly full'); break
     orig=idxp.read_text(); idx=json.loads(orig); c=MB.THEMES[th][0]; new=[]
     course=sorted(p for p in files if p.startswith(f'BancMapUnit/Course{c:03d}') and p.endswith('_Main.bcett.byml.zs')) 
     print(th,'course files',course[:2])

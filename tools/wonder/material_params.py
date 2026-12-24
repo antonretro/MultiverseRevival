@@ -155,6 +155,7 @@ def shader_options(d: bytes) -> dict[str, dict]:
       shader assign: +0x00 archive name, +0x08 model name, +0x40 option dictionary (bool options first, then strings)
     Bool options come back as 0 / 1, string options as their text ("0", "1000", "-1", ...)."""
     out: dict[str, dict] = {}
+    owner = _owner(d)
     i = -1
     while True:
         i = d.find(b"FMAT", i + 1)
@@ -177,7 +178,7 @@ def shader_options(d: bytes) -> dict[str, dict]:
                     opts[nm] = (d[bits + k // 8] >> (k % 8)) & 1
                 else:
                     opts[nm] = _s(d, _q(d, strs + 8 * (k - nb)))
-            out[name] = {"archive": _s(d, _q(d, sa)), "model": _s(d, _q(d, sa + 8)), "options": opts}
+            out[name] = out[f"{owner(i)}/{name}"] = {"archive": _s(d, _q(d, sa)), "model": _s(d, _q(d, sa + 8)), "options": opts}
         except Exception:  # noqa: BLE001
             continue
     return out

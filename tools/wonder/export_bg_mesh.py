@@ -345,6 +345,8 @@ def export(theme: str, out_dir: Path) -> Path:
                 flags |= 4 | 1
             elif alpha is not None:
                 flags |= 1
+            if FULL and ex["lamp_off"]:
+                flags |= 512                              # the main lamp does not reach it (CONFIRMED: its material switches it off)
             light = FULL and any(k in ex["material"] for k in scene3d.LIGHT)
             if light:                                     # a light piece is only its picture: the albedo, or the glow map when it has no albedo
                 mat = dict(mat, alb=mat.get("alb") if mat.get("alb") is not None else ex["emi"])
@@ -436,7 +438,7 @@ def export(theme: str, out_dir: Path) -> Path:
             r = rate_of(model, T)
             w(struct.pack("<2f", r["X"], r["Y"]))
         import sky_lut
-        w(b"SKYG" + struct.pack("<I", 1) + sky_lut.grid(pal["Sky"]).tobytes())      # the course's own sky
+        w(b"SKYG" + struct.pack("<I", 1) + sky_lut.grid(pal["Sky"], theme=theme).tobytes())      # the course's own sky
     out_dir = out_dir / "Backdrop3D"
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / (f"{theme}.3ds.mvb3" if LOWPOLY else f"{theme}.mvb3")

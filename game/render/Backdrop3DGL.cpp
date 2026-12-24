@@ -190,7 +190,7 @@ layout(std140) uniform Frame {            // once per frame: camera + the course
     vec4 uGD;                             // post: x bloom intensity, y bloom threshold, z DOF blur starts at this distance, w DOF ramp length
     vec4 uGE;                             // post: x DOF max blur, y near plane, z far plane, w 1: flat layers (no perspective)
     vec4 uCloud[4];                       // the palette's CloudLight: sky fill, ground fill, lamp direction, lamp colour; w: haze colour r, g, b, exposure (0: none)
-    vec4 uSkyGrid[288];                   // the course's own sky, 24 x 12 colours as seen on screen, top row first (used when uHemiGnd.w is 1)
+    vec4 uSkyGrid[288];                   // the course's own sky, 24 x 12 colours as seen on screen, top row first (used when uHemiGnd.w is above 0.5; w - 1 is then the brightness curve, see tone)
 };
 vec3 skyColour(vec2 uv) {                 // the sky at a place on the screen (uv: 0, 0 = bottom left)
     if (uHemiGnd.w > 0.5) {
@@ -209,7 +209,7 @@ layout(std140) uniform Draw {             // per mesh instance
     mat4 uNM;                             // normal matrix
     vec4 uT;                              // translation xyz
     vec4 uScroll;                         // uv scroll xy, emission intensity z, alpha-test level w
-    ivec4 uFlags;                         // x has normal map, y has emission map, z 1 cloud / 2 - 4 light (lightKind + 1), w cut-out
+    ivec4 uFlags;                         // x has normal map, y has emission map, z 1 cloud / 2 - 4 light (lightKind + 1), w 1 cut-out + 2 the main lamp does not reach it
     vec4 uMat;                            // x self-lit picture's gain (0: lit), y wind strength, z has a roughness / metal / shade map, w seconds
 };
 )";
@@ -252,13 +252,14 @@ vec3 skyBehind() {                                  // the sky pass's colour at 
     vec4 p = uVP * vec4(vW, 1.0);
     return skyColour(clamp(p.xy / p.w * 0.5 + 0.5, 0.0, 1.0));
 }
-vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+// light to screen: worlds with their own sky use the curve that sky was fitted with, 1 - exp(-k x); the two measured worlds keep theirs
+vec3 aces(vec3 x) { if (uHemiGnd.w > 1.0) return 1.0 - exp(-max(x, vec3(0.0)) * (uHemiGnd.w - 1.0)); return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main() {
     vec4 tex = texture(uAlb, vUv);
     float a = tex.a;
     if (uMisc.z > 0.5) {                            // N64 world: texture x shade, 1-bit cut-outs, no lights / grade / fog of ours
         if (uFlags.z == 1) { a *= vCol.a; oCol = vec4(tex.rgb * vCol.rgb * a, a); return; }
-        if (uFlags.w == 1 && a < 0.5) discard;
+        if ((uFlags.w & 1) == 1 && a < 0.5) discard;
         oCol = vec4(tex.rgb * vCol.rgb, 1.0);
         return;
     }
@@ -272,7 +273,7 @@ void main() {
         oCol = vec4(pow(aces(s * uScroll.z * uMisc.y), vec3(1.0 / 2.2)) * (1.0 - f), 0.0);
         return;
     }
-    if (uFlags.w == 1) {                            // cut-out: the edge sits at the material's own alpha-test level, one pixel wide
+    if ((uFlags.w & 1) == 1) {                            // cut-out: the edge sits at the material's own alpha-test level, one pixel wide
         if (uScroll.w > 0.0) a = clamp((a - uScroll.w) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0);
         if (a < 0.02) discard;
     }
@@ -317,7 +318,8 @@ void main() {
     } else {
         float h = 0.5 + 0.5 * N.y;
         vec3 irr = mix(uHemiGnd.rgb, uHemiSky.rgb, h) * uHemiSky.w;
-        for (int i = 0; i < 4; ++i) irr += uLCol[i].rgb * uLCol[i].w * max(dot(N, uLDir[i].xyz), 0.0);
+        float lamp = uFlags.w > 1 ? 0.0 : 1.0;                  // the material switches the main lamp off (Castle's gate)
+        for (int i = 0; i < 4; ++i) irr += (i == 0 ? lamp : 1.0) * uLCol[i].rgb * uLCol[i].w * max(dot(N, uLDir[i].xyz), 0.0);
         float ex = uMisc.y;
         vec3 mx = uMat.z > 0.5 ? texture(uMix, vUv).rgb : vec3(1.0, 0.0, 1.0);   // roughness, metal, shade in the folds
         mx.z = mix(1.0, mx.z, 0.6);                            // the shade map darkens the fill light, less the sun
@@ -328,7 +330,7 @@ void main() {
             float nl = max(dot(N, L), 0.0), nh = max(dot(N, H), 0.0), lh = max(dot(L, H), 0.05), a2 = r * r * r * r;
             float d = nh * nh * (a2 - 1.0) + 1.0;
             vec3 fr = f0 + (1.0 - f0) * pow(1.0 - lh, 5.0);
-            c += fr * (a2 / (d * d) * 0.25 / (lh * lh * (r + 0.5)) * nl) * uLCol[0].rgb * uLCol[0].w * ex * mx.z * uCam.w;
+            c += fr * (a2 / (d * d) * 0.25 / (lh * lh * (r + 0.5)) * nl) * uLCol[0].rgb * uLCol[0].w * ex * mx.z * uCam.w * lamp;
             vec3 fe = f0 + (max(vec3(1.0 - r), f0) - f0) * pow(1.0 - nv, 5.0);
             c += fe * pow(skyBehind(), vec3(2.2)) * mx.z * 0.5 * uCam.w;
         }
@@ -619,6 +621,8 @@ struct Grade {
     bool hazeSky = false;                                               // the haze takes the sky's colour behind each piece
     float fogPow = 0.f;                                                 // haze curve (0: the file's Damp; below 0: thin early, the game's own way)
     float fogCam = 0.f;                                                 // the haze is measured from a camera this far in front of the level (0: the file's)
+    float tone = 1.8f;                                                  // brightness curve 1 - exp(-tone x) of worlds with their own sky (0: the old one)
+    float lampPow = 1.f;                                                // the lamps' colours to this power
     float shine = 1.f;                                                  // strength of the highlights and the sky mirror
     float sky[9] = {}, skyAcross = 0.f, skyDown = 1.f;                  // measured sky stops, top / mid / low rgb (all 0: the file's), gradient direction
 };
@@ -662,7 +666,7 @@ Grade gradeFor(const std::string& theme) {
                 if (k == "exp") g.exposure = v; else if (k == "sat") g.sat = v; else if (k == "con") g.contrast = v; else if (k == "lift") g.lift = v;
                 else if (k == "fogs") g.fogScale = v; else if (k == "ssat") g.skySat = v; else if (k == "sgain") g.skyGain = v; else if (k == "fm") g.fogMix = v; else if (k == "fp") g.fogPow = v; else if (k == "li") g.light = v; else if (k == "cl") g.cloud = v;
                 else if (k == "lr") g.hazeLow[0] = v; else if (k == "lg") g.hazeLow[1] = v; else if (k == "lb") g.hazeLow[2] = v;
-                else if (k == "hs") g.hazeSky = v > 0; else if (k == "fd") g.fogCam = v; else if (k == "sh") g.shine = v;
+                else if (k == "hs") g.hazeSky = v > 0; else if (k == "fd") g.fogCam = v; else if (k == "tc") g.tone = v; else if (k == "lp") g.lampPow = v; else if (k == "sh") g.shine = v;
                 else if (k == "tr") g.tint[0] = v; else if (k == "tg") g.tint[1] = v; else if (k == "tb") g.tint[2] = v;
                 else if (k == "bloom") g.bloom = v; else if (k == "dof") g.dofMax = v; else if (k == "dofs") g.dofStart = v; else if (k == "dofr") g.dofRange = v;
                 else if (k == "fr") g.fogTint[0] = v; else if (k == "fg") g.fogTint[1] = v; else if (k == "fb") g.fogTint[2] = v;
@@ -1089,7 +1093,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     } fu{};
     Grade G = g->grade;
     if (!g->sky.empty() && G.sky[8] <= 0.f) {  // the course's own sky, where none was measured on a real picture; the haze is that sky when
-        fu.hemiGnd[3] = 1.f;                                   // the palette says so (E[51]: SkyColorRatio 1). It replaces the haze matched by eye
+        fu.hemiGnd[3] = 1.f + G.tone;                                   // the palette says so (E[51]: SkyColorRatio 1). It replaces the haze matched by eye
         for (size_t i = 0; i < 288; ++i) for (size_t c = 0; c < 3; ++c) fu.skyGrid[i][c] = g->sky[i * 3 + c];
         if (E[51] > 0.f) { G.hazeSky = true; G.fogMix = 0.f; }
         // 200 in front with the file's Damp as a plain power: gives the haze seen on the rock world (0.33 against 0.35 - 0.4 measured) and on
@@ -1119,7 +1123,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     fu.skyTop[3] = G.skyAcross; fu.skyMid[3] = G.skyDown; fu.skyLow[3] = G.light;
     fu.hemiSky[3] = E[6];
     for (int k = 0; k < 4; ++k) {
-        for (int c = 0; c < 3; ++c) { fu.ldir[k][c] = E[8 + 8 * k + c]; fu.lcol[k][c] = E[11 + 8 * k + c]; }
+        for (int c = 0; c < 3; ++c) { fu.ldir[k][c] = E[8 + 8 * k + c]; fu.lcol[k][c] = G.lampPow == 1.f ? E[11 + 8 * k + c] : std::pow(std::max(E[11 + 8 * k + c], 0.f), G.lampPow); }
         fu.lcol[k][3] = E[14 + 8 * k];
     }
     fu.rim[3] = E[43];
@@ -1216,7 +1220,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
                 du.flags[0] = m.texN >= 0;
                 du.flags[1] = m.texE >= 0;
                 du.flags[2] = light ? light + 1 : cloud;
-                du.flags[3] = (m.flags & 1) != 0;
+                du.flags[3] = ((m.flags & 1) ? 1 : 0) + ((m.flags & 512) ? 2 : 0);
                 du.scroll[3] = m.mp[4];
                 if (pass == 1 && !n64) {  // light adds up towards white (1 - (1 - a)(1 - b)), a cloud covers
                     if (light) gl.glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_COLOR, GL_ZERO, GL_ONE);

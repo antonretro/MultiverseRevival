@@ -7,6 +7,10 @@ import numpy as np
 
 FIT = dict(gain=2.16, top=(0.793, -0.189), left=(1.461, 0.709), diag=(1.921, 0.484))
 W, H = 24, 12
+# Under water the camera looks at one part of the top ramp, and the course's height haze (Fog.MainWorld, colour 2, 2, 2: twice the sky)
+# brightens it upwards. FIT on course 310's own picture, 2.7 of 255 off on average: (ramp at the top, change downwards, gain at the bottom,
+# extra gain at the top)
+WATER = {"Underwater": (0.56, -0.1, 3.0, 3.0)}
 
 
 def curve(lut, t):
@@ -34,7 +38,7 @@ def ramp(lut, t):
     return g * lut["Intensity"]
 
 
-def grid(sky, w=W, h=H):
+def grid(sky, w=W, h=H, theme=""):
     """h x w x 3 colours as seen on screen (sRGB 0..1), top row first."""
     u, v = np.meshgrid(np.linspace(0, 1, w), np.linspace(0, 1, h))
 
@@ -43,5 +47,8 @@ def grid(sky, w=W, h=H):
         return FIT["diag"][1] + ((u - .5) * 16 / 9 * np.cos(r) + (v - .5) * np.sin(r)) / FIT["diag"][0]
     c = (ramp(sky["LutTexTop"], v * FIT["top"][0] + FIT["top"][1]) + ramp(sky["LutTexLeft"], (u - .5) * FIT["left"][0] + FIT["left"][1])
          + ramp(sky["LutTexLeftTop"], diag(sky["RotDegLeftTop"])) + ramp(sky["LutTexRightTop"], diag(sky["RotDegRightTop"])))
+    if theme in WATER:
+        t0, t1, g0, g1 = WATER[theme]
+        c = ramp(sky["LutTexTop"], t0 + t1 * v) * (g0 + g1 * (1 - v))[..., None]
     c = 1 - np.exp(-np.clip(c * FIT["gain"], 0, None))
     return np.where(c <= .0031308, 12.92 * c, 1.055 * np.clip(c, 1e-9, None) ** (1 / 2.4) - .055).astype("<f4")

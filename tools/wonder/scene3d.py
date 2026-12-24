@@ -163,9 +163,9 @@ def piece_gpu(model: str):
             emi = None
         pr = _own(a.params, model, mat, {})
         # what the material switches on (CONFIRMED switches; 11 / 12 / 14 = red / green / alpha of its combined map, 500 = off, 600+ = its colour)
-        op = _options(_index()[model]).get(mat, {})
+        op = _own(_options(_index()[model]), model, mat, {})
         cf = lambda k, d: float(pr.get(k, (d,))[0])
-        mix = next((a.tex[x] for x in refs if "__mix0" in x), None) if op.get("enable_specular") else None
+        mix = next((a.tex[x] for x in refs if "__mix0" in x), None) if op.get("enable_specular") or op.get("enable_ibl_specular") else None
         if mix is not None:
             one = np.ones(mix.shape[:2])
             shade = str(op.get("material_select_occlusion")) != "502" and mix.shape[-1] > 3      # 502: no shade map (its channel is empty: black)
@@ -174,7 +174,8 @@ def piece_gpu(model: str):
             and cf("const_float0", 0.0) > 0 else 0.0
         if FULL and model.startswith("Cloud"):            # how glassy: how far the material bends what is behind it (0.24 the glass cloud, 0.02 the white ones)
             self_lit = float(np.clip(np.hypot(*pr.get("indirect_scale", (0.0, 0.0))[:2]) / 0.24, 0, 1)) if op.get("is_use_dst_tex") else 0.0
-        out.append(dict(mix=mix, self_lit=self_lit, wind=cf("vtx_anm_wind_intensity", 0.0) if op.get("is_vtx_anm_wind") else 0.0,
+        lamp_off = str(op.get("enable_diffuse")) == "0" and str(op.get("material_diffuse_color")) == "600"   # Castle's "NoMainLight" gate
+        out.append(dict(lamp_off=lamp_off, mix=mix, self_lit=self_lit, wind=cf("vtx_anm_wind_intensity", 0.0) if op.get("is_vtx_anm_wind") else 0.0,
                         cloud_a=cf("const_float1", 1.0) if model.startswith("Cloud") else 1.0, tan=np.c_[t, w], nmap=nmap, emi=emi, cc0=list(pr.get("const_color0", (1, 1, 1, 1)))[:3],
                         emi_k=float(pr.get("material_emission_intensity", (1.0,))[0]),
                         alpha_ref=float(pr.get("gsys_alpha_test_ref_value", (0.5,))[0]),
