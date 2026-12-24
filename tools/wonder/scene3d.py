@@ -234,6 +234,11 @@ def _bleed(rgb: np.ndarray, alpha: np.ndarray, steps: int = 3) -> np.ndarray:
     return rgb
 
 
+# The castle's gate is two models at one spot: Mario walks in between the back half (z -35) and the front half (z 55). Drawn as one whole
+# gate behind the level; the back half alone ends in a straight cut.
+FRONT_HALF = {"DVCommonTorideMiddleMonAATemae": -35.0}
+
+
 def instances(course_main: Path, zmax=-20.0, zmin=-1e9):
     root = byml.load(course_main)
     idx = _index()
@@ -241,6 +246,8 @@ def instances(course_main: Path, zmax=-20.0, zmin=-1e9):
         g = a.get("Gyaml", "")
         g = g[4:] if g.startswith("Rich") else g
         t = a.get("Translate", [0, 0, 0])
+        if g in FRONT_HALF:                               # its other half's place, a hair nearer
+            t = [t[0], t[1], FRONT_HALF[g] + 0.05]
         if t[2] > zmax or t[2] <= zmin or g not in idx or any(s in g for s in (("EDV", "FarYamaMe") if FULL else SKIP)):
             continue
         sc = np.array(a.get("Scale", [1, 1, 1]), float)

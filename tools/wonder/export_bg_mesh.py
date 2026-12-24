@@ -226,6 +226,10 @@ def layer_rates(theme, roots, loc):
     rates = byml.load(path_t)["LayerParams"]
     lay = {(a["Gyaml"][4:] if a["Gyaml"].startswith("Rich") else a["Gyaml"], tuple(round(float(v), 4) for v in a["Translate"])): a.get("Layer", "")
            for a in roots}
+    for (g, t), _ in list(lay.items()):               # a front half moved to its back half slides with it
+        if g in scene3d.FRONT_HALF:
+            z = scene3d.FRONT_HALF[g]
+            lay[(g, (t[0], t[1], round(z + 0.05, 4)))] = next((l for (_, u), l in lay.items() if u == (t[0], t[1], z)), "")
     return lambda model, T: rates.get(lay.get((model, tuple(round(float(v), 4) for v in T)), ""), {"X": 1.0, "Y": 1.0})
 
 
