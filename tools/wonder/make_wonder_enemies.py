@@ -44,14 +44,22 @@ ENEMIES = {
                              "EmptyShellSpin": ("Walk", 0, 0, SPIN + SHELL), "Egg": ("PaipoFall", 0, 1)}, "feet"),
     "Thwomp": ("Dossun", 0, {"Idle": ("Wait", 0, 0), "Near": ("PreAttack", 1, 1), "Anger": ("Attack", 1, 1), "HorzNear": ("PreAttack", 1, 1),
                              "HorzAnger": ("Attack", 1, 1)}, "feet"),
+    # Bowser has one clip in the game's files (his wait); Kamek rides his broom through all of them
+    "Bowser": ("BossKoopa", 62, {"Idle": ("Wait", 0, 1), "AimFire": ("Wait", 0, 1), "Die": ("Wait", 0, 0)}, "feet"),
+    "MagiKoopa": ("EnemyKameck", 55, {"Idle": ("ChaseKoopaJr", 0, 1), "Laugh": ("ChaseKoopaJr", 0, 1), "Teleport": ("ChaseKoopaJr", 0, 0), "Aim": ("Appear", 0.9, 1),
+                                 "Fall": ("ChaseKoopaJr", 0, 0), "FindTarget": ("ChaseKoopaJr", 0, 1), "ThrowMagicBlast": ("SummonKoopaSenkanWM", 0, 1)}, "feet"),
+    "Wiggler": ("EnemyHanachan", 42, {"Head": ("Wait", 0, 1), "AngerHead": ("Dash", 0, 1, "red"), "Body": ("BodyWait", 0, 1, "body"),
+                                      "AngerBody": ("BodyDash", 0, 1, "body red")}, "feet"),
 }
+BIG = {"Bowser": (112, 96, 56, 84)}        # name: cell size and anchor (the others: 72 x 72, 36, 48)
 MAX_PHASES = 12
 from make_wonder_library import LOOK  # noqa: E402  (one light for all of them; unturned: see there)
 
 
 def build(name, out):
     model, yaw, anims, sit = ENEMIES[name]
-    a = actors.Actor("Enemy" + model, yaw=yaw, pitch=1)
+    full = model if model.startswith(("Boss", "Enemy")) else "Enemy" + model
+    a = actors.Actor(full, yaw=yaw, pitch=1)
     a.look = LOOK
     meta = json.loads((NSMBU / f"E_{name}.sprite").read_text(encoding="utf-8-sig"))
     src = np.asarray(Image.open(NSMBU / f"E_{name}.png").convert("RGBA"))[..., 3] > 40
@@ -62,7 +70,7 @@ def build(name, out):
         ox, oy = map(float, meta["Frames"][i]["Offset"].split())
         yy, xx = np.nonzero(src[y0:y1, x0:x1])
         return xx.min() - ox, yy.min() - oy, xx.max() + 1 - ox, yy.max() + 1 - oy
-    idle = names.get("Idle") or [0]
+    idle = names.get("Idle") or names.get("Head") or [0]
     b0 = np.median([box(i) for i in idle], 0)
     first = next(iter(anims.values()))
     clips = a.anim.by_name if a.anim else {}
@@ -71,9 +79,19 @@ def build(name, out):
         return np.concatenate([q[0] for q in a.parts(a.pose(clip, f))[0]])
     p0 = pts(first[0], 0)
     ppu = (b0[3] - b0[1]) / (p0[:, 1].max() - p0[:, 1].min())
-    cell_w, cell_h, ax, ay = 72, 72, 36, 48
+    cell_w, cell_h, ax, ay = BIG.get(name, (72, 72, 36, 48))
     pics, frame_cell = [], {}
+    head = (a, clips, p0, ppu, b0)
     for anim, spec in anims.items():
+        a, clips, p0, ppu, b0 = head
+        if len(spec) > 3 and "body" in spec[3]:                # Wiggler's body is a model of its own: one of its four parts
+            a = actors.Actor(full + "Body", yaw=yaw, pitch=1)
+            a.look = LOOK
+            a.shapes = [m for m in a.shapes if m["model"] == "HanachanBody0"]
+            clips = a.anim.by_name
+            p0 = np.concatenate([q[0] for q in a.parts(a.pose(spec[0], 0))[0]])
+            b0 = np.median([box(i) for i in names[anim]], 0)
+            ppu = (b0[3] - b0[1]) / (p0[:, 1].max() - p0[:, 1].min())
         if anim not in names or spec[0] not in clips:
             print(f"  ! {name}.{anim}: no clip {spec[0]}" if spec[0] not in clips else f"  ! {name}: no animation {anim}")
             continue
@@ -81,7 +99,7 @@ def build(name, out):
         phases = 1 if spec[1] == spec[2] and SPIN not in mode else min(len(ids), MAX_PHASES)
         cells, every = [], a.shapes
         if mode == "covered":                                  # Boo hiding: the file's second body (hands over the face) and its eyelids
-            a.shapes = [m for m in bfres_mesh.meshes(bntx.load(actors.RAW / "Model" / f"Enemy{model}.bfres.zs"))
+            a.shapes = [m for m in bfres_mesh.meshes(bntx.load(actors.RAW / "Model" / f"{full}.bfres.zs"))
                         if m["shape"].startswith(("Tail", "BodyB", "ShyEyelid"))]
         if SHELL in mode:
             a.shapes = [m for m in every if not any(t in m["material"] for t in ("Skin", "Eye", "Body"))]
@@ -100,7 +118,7 @@ def build(name, out):
             bx = (mx - (ax + cx) / ppu, top - cell_h / ppu, mx + (cell_w - ax - cx) / ppu, top)
             hd = a.shot(spec[0], f, bx, ppu * HDK, yaw=yaw + 360 * k / phases if SPIN in mode else None).convert("RGBA")
             hd = hd.resize((cell_w * HDK, cell_h * HDK), Image.LANCZOS)
-            if mode == "red":
+            if "red" in mode:
                 arr = np.asarray(hd).astype(float)
                 arr[..., 0] = arr[..., 0] * 0.5 + 127
                 arr[..., 1:3] *= 0.6

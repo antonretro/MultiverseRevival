@@ -1449,6 +1449,7 @@ private:
     void tickBrickDebris();                  // EffectBrickDebris: fall, gone off screen (FUN_004c7180)
     void drawBrickDebris(int cx, int cy);    // at 81 with the other effects
     int coins_ = 0, lives_ = 3;
+    int flowerCoins_ = 0;  // worth of the 10 / 30 / 50 coins taken this play (the Wonder HUD's flower coins); starts over with coins_
     // HUD (game/ui/Hud, original Hud.sprite). Score values and the timer rate are classic SMB rules (inferred):
     // stomp 100, coin 200, power-up 1000, enemy knocked out 200; time counts down once per second (60 ticks).
     Hud hud_;

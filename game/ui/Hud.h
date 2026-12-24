@@ -18,11 +18,13 @@ struct HudValues {
     Character character = Character::Mario;
     int lives = 5;
     int coins = 0;
+    int flowerCoins = 0;     // Wonder look only: the worth of the 10 / 30 / 50 coins taken (its purple flower coins)
     int score = 0;
     int time = 300;          // seconds left; < 0 or > 999 shows "---" (no time limit)
     int pMeter = -1;         // run speed 0..70+ (one arrow per 10); < 0 hides the P-meter
     int collected = 0;       // collectible bar (red coins / keys?); hidden when collectMax <= 0
     int collectMax = 0;
+    bool collectIsKeys = false;  // the first bar counts door keys (no KeyCoins in the stage); only the Wonder look tells them apart
     int collected2 = 0;      // a second bar below the first (door keys when KeyCoins use the first); hidden when collectMax2 <= 0
     int collectMax2 = 0;
     int pSwitch = -1;        // "P%03d" counter (P-switch timer?); < 0 hides it

@@ -36,7 +36,7 @@ GAIN, AMBIENT = 1.9, 0.40                # GUESS: fitted to the rock world's cap
 UNITS = {"Overworld": "HajimariSougen", "Autumn": "SavannaHeigen", "Forest": "HajimariMori", "Beach": "HajimariKaigan", "Underground": "HajimariChika",
          "Desert": "SabakuChijou", "DesertCave": "SabakuChika", "Castle": "CastleSiro", "AirShip": "CommonSenkan", "GhostHouse": "CommonYashiki",
          "Volcano": "NettaiYogan", "Snow": "YamaTijyo", "Mountain": "YamaJyoku", "IceCave": "YamaDokutu", "Underwater": "WaKaigan",
-         "Sewer": "KinSlime", "SkyLand": "CommonSora"}
+         "Sewer": "KinSlime", "SkyLand": "CommonSora", "Mushroom": "KinMori", "Tower": "CastleFactory"}
 
 
 def lin(a):

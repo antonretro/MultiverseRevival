@@ -599,6 +599,7 @@ void LevelViewer::collectV78Item(const Item& it) {
             // ticks, then its score sign adds 1000 / 2000 / 5000 (game/objects/Effects.h BigCoinFx / ScoreFx) [C]. It used to
             // just vanish with the small "Coin" sound and 200 points a coin (Anthony: "right now it's weird").
             playSE("BigCoin");
+            flowerCoins_ += it.coinValue();
             cc_.coins += it.coinValue();  // clear conditions: a 10 / 30 / 50 coin counts its value
             for (int i = 0; i < it.coinValue(); ++i) {
                 stats::bump(stats::Coins);

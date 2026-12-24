@@ -13,7 +13,7 @@ class TextureCache;
 
 // Which real game's HUD arrangement a style gets in "Per game" mode (Options > Display > HUD style; ours).
 // Multiverse = the original Multiverse arrangement (FUN_00480900), used for fan / arcade styles with no real game.
-enum class HudLook { Multiverse, SMB, SMB2, SMB3, SMW, NSMB, SML2, YoshiIsland, WarioLand, SM64, SMO };
+enum class HudLook { Multiverse, SMB, SMB2, SMB3, SMW, NSMB, SML2, YoshiIsland, WarioLand, SM64, SMO, Wonder };
 
 // The in-level HUD for one game style.
 //
@@ -127,6 +127,8 @@ private:
     void drawWario(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
     void drawSM64(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
     void drawSMO(SDL_Renderer* r, const HudValues& v, int tick, int w) const;
+    void drawWonder(SDL_Renderer* r, const HudValues& v, int w) const;
+    void wonderDigits(SDL_Renderer* r, std::string_view s, int x, int y, bool big = false) const;
     void drawHearts(SDL_Renderer* r, const HudValues& v, int x, int y) const;
     void lives(SDL_Renderer* r, const HudValues& v, int x, int y, int tick, int width) const;
     void coins(SDL_Renderer* r, const HudValues& v, int x, int y, int tick, int width) const;

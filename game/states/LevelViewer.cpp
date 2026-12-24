@@ -865,12 +865,14 @@ bool enemyKind(int type, Enemy::Kind& kind) {
 }
 
 void LevelViewer::spawnEnemies() {
-    // Ours (Mario Maker rule): a style marked "MvrSkipHidden" (the SM64 style) does not spawn the object types it hides
-    // (UnsupportedTypes) when a level is played in it - they have no art there. The level data is filtered only while
+    // Ours (Mario Maker rule, every style; Anthony 2026-12-24: "a rule for pretty much every single theme"): a style does not show the object types it hides
+    // (UnsupportedTypes), in play and in the editor view: the game has no such thing, so it disappears when a level is switched to the
+    // style and is back when it is switched away (Anthony 2026-12-24). Not tied to playing_: the level list and packs fill the
+    // lists before they set it. The level data is filtered only while
     // the spawners run and is put back after, so the editor and saved levels keep every object.
     std::vector<PlacedObject> keptObjects;
     nlohmann::json keptRaw;
-    const bool skipHidden = playing_ && themeSettings_.rawValue("MvrSkipHidden", false);
+    const bool skipHidden = themeSettings_.rawValue("MvrSkipHidden", true);
     if (skipHidden) {
         keptObjects = level_.objects;
         keptRaw = nlohmann::json::object();
@@ -2652,6 +2654,7 @@ void LevelViewer::newGame() {
     bonusAbility_ = 0;  // a Shop card lasts one play
     lives_ = 3;
     coins_ = 0;
+    flowerCoins_ = 0;
     score_ = 0;
     resetDoors();
 }
@@ -6933,6 +6936,7 @@ void LevelViewer::renderHudPreview(int screenW) {
     hv.character = static_cast<HudValues::Character>(character::hudIndex(character_));
     hv.lives = lives_;
     hv.coins = coins_;
+        hv.flowerCoins = flowerCoins_;
     hv.score = score_;
     hv.time = timeLeft_;
     hv.worldName = hudWorldName();
@@ -6965,6 +6969,7 @@ void LevelViewer::renderHud() {
         hv.character = static_cast<HudValues::Character>(character::hudIndex(character_));  // Hud heads: Mario/Luigi/Toad/Peach
         hv.lives = lives_;
         hv.coins = coins_;
+        hv.flowerCoins = flowerCoins_;
         hv.score = score_;
         hv.time = timeLeft_;
         hv.pMeter = runSpeedMeter_ ? player_.pMeter() : -1;  // Options > Run speed meter Off: hidden (#118). The real run meter, Demo +0x13c (Player.h) [C]; the HUD lights one arrow per 10, all at 70
@@ -6980,6 +6985,7 @@ void LevelViewer::renderHud() {
             hv.collectMax = keyCoinMax_;
             if (keyBar) { hv.collected2 = keys_; hv.collectMax2 = std::max(keyNeeded, keys_); }  // door keys on a second row
         } else if (keyBar) {
+            hv.collectIsKeys = true;
             hv.collected = keys_;
             hv.collectMax = std::max(keyNeeded, keys_);
         }

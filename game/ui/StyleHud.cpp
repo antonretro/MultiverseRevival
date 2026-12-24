@@ -1,6 +1,7 @@
 #include "game/ui/StyleHud.h"
 #include "game/levels/WorldLabel.h"
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <map>
 #include <unordered_map>
@@ -38,7 +39,7 @@ constexpr LookRule kLooks[] = {
     {"SMB3", HudLook::SMB3},        {"SMB3E", HudLook::SMB3},       {"SMB3v3", HudLook::SMB3},
     {"SMA4", HudLook::SMB3},        {"SMW", HudLook::SMW},          {"SMWE", HudLook::SMW},
     {"SMWv3", HudLook::SMW},        {"NSMB", HudLook::NSMB},        {"NSMBR", HudLook::NSMB},
-    {"NSMBWii", HudLook::NSMB},     {"NSMBU", HudLook::NSMB},       {"Wonder", HudLook::NSMB},       {"SML2", HudLook::SML2},
+    {"NSMBWii", HudLook::NSMB},     {"NSMBU", HudLook::NSMB},       {"Wonder", HudLook::Wonder},      {"SML2", HudLook::SML2},
     {"SML2v3", HudLook::SML2},      {"SML2Color", HudLook::SML2}, {"SML2DX", HudLook::SML2},   {"YoshiIsland", HudLook::YoshiIsland},
     {"WarioLand", HudLook::WarioLand}, {"WL2", HudLook::WarioLand}, {"SM64", HudLook::SM64},
     {"SMO", HudLook::SMO},
@@ -172,6 +173,7 @@ HudTreatment StyleHud::treatmentFor(HudLook look) {
         return HudTreatment::Outline;        // black outline
     case HudLook::NSMB: return HudTreatment::OutlineShadow;
     case HudLook::SMO: return HudTreatment::Shadow;
+    case HudLook::Wonder: return HudTreatment::None;  // its icons and digits carry their own dark rim
     default: return HudTreatment::Outline;   // Multiverse fan styles keep the original look
     }
 }
@@ -273,6 +275,7 @@ const char* StyleHud::lookName(HudLook look) {
     case HudLook::WarioLand: return "Wario Land";
     case HudLook::SM64: return "SM64";
     case HudLook::SMO: return "Odyssey";
+    case HudLook::Wonder: return "Wonder";
     default: return "Multiverse";
     }
 }
@@ -407,6 +410,13 @@ void StyleHud::piece(SDL_Renderer* r, int frame, int x, int y, unsigned argb) co
 bool StyleHud::reserveBoxCenter(Mode mode, int screenW, int& cx, int& cy, int* bottom) const {
     if (!shared_) return false;
     const bool multiverse = mode == Mode::Multiverse || look_ == HudLook::Multiverse;
+    if (!multiverse && look_ == HudLook::Wonder) {  // the stock circle, under the lives; it leaves the top centre free (*bottom untouched)
+        const ScreenLayout& ws = screenLayout();
+        const int left = ws.uiW == screenW ? ws.hudInsetX() : 0;
+        cx = left + std::max(10, 18 - ws.hudInsetX()) + 3;
+        cy = (left ? ws.hudInsetY() : 0) + std::max(10, 18 - ws.hudInsetY()) + 44;
+        return true;
+    }
     if (!multiverse && look_ != HudLook::SMW) return false;  // only these two draw the box (draw / drawSMW)
     // The same safe-area inset as draw() / Hud::draw.
     const ScreenLayout& sl = screenLayout();
@@ -518,6 +528,7 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
     case HudLook::WarioLand: drawWario(r, v, tick, w); break;
     case HudLook::SM64: drawSM64(r, v, tick, w); break;
     case HudLook::SMO: drawSMO(r, v, tick, w); break;
+    case HudLook::Wonder: drawWonder(r, v, w); break;
     default: break;
     }
     if (ix) SDL_RenderSetViewport(r, &old);
@@ -725,6 +736,54 @@ void StyleHud::drawSMO(SDL_Renderer* r, const HudValues& v, int tick, int w) con
     lives(r, v, 16, 28, tick, 2);
     if (v.hpSlots > 0) drawHearts(r, v, w - 16 - v.hpSlots * 12, 16);
     if (v.time >= 0 && v.time <= 999) time(r, v, w - 16, v.hpSlots > 0 ? 32 : 12, tick, true);
+}
+
+// Super Mario Bros. Wonder: the real game's own layout (Layout/GameDisplay, LZankiSet, LItemStock, GameDisplayTimer: pane places at
+// 1920 x 1080, here x 240 / 1080). Row 1 coins and flower coins, row 2 the lives, then the stock circle; the clock in the top middle;
+// the course's coin tokens at the top right. The real game shows no score, world name or run meter.
+// Frames past the standard ones (tools/wonder/make_wonder_hud.py): 44 coin, 45 flower coin, 46 stock circle, 47 clock, 48 / 49 token
+// taken / missing, 50-61 digits '/' '-', 62-72 the clock's bigger digits and '-', 73 key. Icons are anchored at their centre.
+void StyleHud::wonderDigits(SDL_Renderer* r, std::string_view s, int x, int y, bool big) const {
+    float pen = static_cast<float>(x);
+    for (const char c : s) {
+        const int n = c >= '0' && c <= '9' ? c - '0' : big ? 10 : c == '/' ? 10 : 11;
+        hud().frame(r, tex(), (big ? 62 : 50) + n, static_cast<int>(std::lround(pen)), y);
+        pen += big ? 7.5f : 6.0f;
+    }
+}
+
+void StyleHud::drawWonder(SDL_Renderer* r, const HudValues& v, int w) const {
+    const ScreenLayout& sl = screenLayout();
+    const int x = std::max(10, 18 - sl.hudInsetX()), y = std::max(10, 18 - sl.hudInsetY());  // the panes sit 80 px in: the safe inset is part of that
+    const auto counter = [&](int icon, int cx, int cy, int value, int most) {
+        hud().frame(r, tex(), icon, cx, cy);
+        wonderDigits(r, std::to_string(std::clamp(value, 0, most)), cx + 4, cy + 3);
+    };
+    counter(44, x, y, v.coins, 999);
+    counter(45, x + (v.coins > 99 ? 28 : 22), y, v.flowerCoins, 999);
+    counter(kHeadFrame[std::clamp(static_cast<int>(v.character), 0, 4)], x, y + 20, v.lives, 99);
+    if (v.showReserve) hud().frame(r, tex(), 46, x + 3, y + 44);
+    if (v.time >= 0 && v.time <= 999) {  // no time limit: no clock, like the real game
+        hud().frame(r, tex(), 47, w / 2 - 11, y);
+        wonderDigits(r, Hud::digits(v.time, 3), w / 2 - 1, y + 2, true);
+    }
+    int row = y;
+    const auto tokens = [&](int have, int most, int icon, bool blanks) {
+        if (most <= 0) return;
+        const int n = std::clamp(have, 0, most);
+        if (blanks && most <= 5) {
+            for (int i = 0; i < most; ++i) hud().frame(r, tex(), i < n ? icon : 49, w - x - (most - 1 - i) * 13, row);
+        } else {
+            const std::string s = std::to_string(n) + "/" + std::to_string(most);
+            const int left = w - x + 9 - static_cast<int>(s.size()) * 6;
+            hud().frame(r, tex(), icon, left - 4, row);
+            wonderDigits(r, s, left, row + 3);
+        }
+        row += 20;
+    };
+    tokens(v.collected, v.collectMax, v.collectIsKeys ? 73 : 48, !v.collectIsKeys);
+    tokens(v.collected2, v.collectMax2, 73, false);
+    if (v.hpSlots > 0) drawHearts(r, v, x + 28, y + 20);
 }
 
 }  // namespace mvr

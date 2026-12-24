@@ -154,22 +154,14 @@ def apply(name, src: Path, out: Path):
     import make_wonder_style as M
     if not M.KIT.exists():                       # run from a copy of the tools: the repo's kit
         M.KIT = Path(os.environ["MVR_KIT"])
-    old = Image.open(src / f"Tile{name}@2x.png").convert("RGBA")
+    old = Image.open(src / "TileOverworld@2x.png").convert("RGBA")       # the pipes and the extra rows are the same in every world
     k = old.width // 256
     sheet = old.resize((old.width * 4 // k, old.height * 4 // k), Image.LANCZOS)
-    base = Image.open(G.NSMBU / "TileOverworld@2x.png").convert("RGBA")
-    base = base.resize((1024, base.height * 1024 // base.width), Image.LANCZOS)
     pics = PICS or PICS.update({w: BLOCKS[w]() for w in set(KIND.values())}) or PICS
     ids = KIND
 
     def put(i, im):
         sheet.paste(im, (i % 16 * CELL, i // 16 * CELL))
-    for i in range(184):                         # no Wonder block of that kind: the base style's real one, not a stand-in
-        c = base.crop((i % 16 * CELL, i // 16 * CELL, i % 16 * CELL + CELL, i // 16 * CELL + CELL))
-        if i not in PIPES and i != 121 and i != 3 and c.getbbox():
-            put(i, c)
-    for i in (112, 114, 128, 129, 130, 144):     # not used by the base style
-        pass
     for i, w in ids.items():
         put(i, pics[w])
     for i, s in zip((2, 160, 161, 162, 163), (1, 1, 1.08, 1.15, 1.08)):
@@ -210,12 +202,188 @@ def apply(name, src: Path, out: Path):
                 part = (h * (gx or 0), h * (gy or 0), h * (gx or 0) + (h if gx is not None else CELL), h * (gy or 0) + (h if gy is not None else CELL))
                 cell.alpha_composite(g.pages[p].crop(part), part[:2])
         put(i, cell)
+    wonder_only(sheet)
+    save(sheet, name, out)
+
+
+def save(sheet, name, out):
     sheet.save(out / f"Tile{name}@2x.png")
     sheet.resize((256, sheet.height // 4), Image.BOX).save(out / f"Tile{name}.png")
     print(name, sheet.size)
 
 
+# ---- nothing in the sheet may come from another game: what Wonder has no block for repeats one of Wonder's own, or stays empty
+def three(m, cols):
+    """A mask picture's shade -> its material's colours (0.5 = const_color1, 0 = const_color2, 1 = const_color0)."""
+    c0, c1, c2 = (np.array(c[:3], np.float32) for c in cols)
+    return np.where(m > 0.5, c1 + (c0 - c1) * (m - 0.5) * 2, c2 + (c1 - c2) * m * 2)
+
+
+def tex_of(model):
+    d = bntx.load(RAW / "Model" / f"{model}.bfres.zs")
+    return d, {n: im for n, im, _ in bntx.textures(d)}, material_params.params(d)
+
+
+def bridge(page):
+    """The wooden bridge (UnitHashiKiA): rope and planks, half a tile high; the ends are the pages where the rope starts and stops."""
+    d, _, par = tex_of("UnitHashiKiA")
+    k = "UnitHashiKiAMat"
+    alb, nrm, op = (bntx.pages(d, f"{k}_{t}")[page] for t in ("Alb", "Nrm", "OP"))
+    m = np.asarray(alb.convert("RGB")).astype(np.float32)[..., :1] / 255
+    dif, sp = light(normal(nrm.resize(alb.size)), spec=0.05)
+    return picture(three(m, [par[k][f"const_color{i}"] for i in range(3)]) * dif + sp, np.asarray(op.resize(alb.size).getchannel(0)) / 255.0)
+
+
+def bikkuri():
+    """The ! block: grey card = const_color0 (orange), the mark stays white."""
+    rgb, t = card("BlockBikkuri", "BlockBikkuriMat", alb="_Alb.0")
+    m = lin(np.asarray(t["BlockBikkuriMat_Alb.0"].convert("RGB")) / 255.0)[..., :1]
+    c = np.array(tex_of("ObjectBlockBikkuri")[2]["BlockBikkuriMat"]["const_color0"][:3])
+    k = np.clip((m - 0.3) / 0.5, 0, 1)
+    return chamfer(picture(rgb / np.maximum(m, 0.05) * (c * (1 - k) + k)))
+
+
+def switch_part(kind, colour):
+    """The blocks an ON/OFF switch turns solid (BlockRed) or leaves as an outline (BlockDottedLine), in the switch's own colour."""
+    mat = {"solid": "BlockRedMat", "line": "BlockDottedLineMat"}[kind]
+    return flat("BlockDottedLine", mat, "BlockRed" if kind == "solid" else None, colour=colour)
+
+
+def push_ice():
+    """The ice block: no colour map, const_color0 with its relief, a light rim and the bubbles in it."""
+    _, t, par = tex_of("ObjectBlockPushIce")
+    n = normal(t["FrontMat_Nrm"])
+    dif, sp = light(n, amb=0.75, gain=1.25, spec=0.35)
+    rgb = np.array(par["FrontMat"]["const_color0"][:3]) * dif + sp
+    rgb = rgb + lin(np.asarray(t["FrontMat_Emi"].convert("RGB")) / 255.0) * 0.25
+    y, x = np.mgrid[0:rgb.shape[0], 0:rgb.shape[1]] / (rgb.shape[0] - 1.0)
+    edge = np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y))
+    return chamfer(picture(rgb + (np.clip(1 - edge / 0.09, 0, 1) ** 1.5)[..., None] * np.array((0.25, 0.42, 0.5))))
+
+
+def model_card(model, part, size=CELL):
+    import actors
+    actors.RAW = RAW
+    a = actors.Actor(model, yaw=0)
+    a.shapes = [m for m in a.shapes if m["model"] == part]
+    p = np.concatenate([q[0] for q in a.parts({})[0]])
+    lo, hi = p.min(0), p.max(0)
+    s = max(hi[0] - lo[0], hi[1] - lo[1])
+    cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+    return a.shot(None, 0, (cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2), size * 4 / s).convert("RGBA").resize((size, size), Image.LANCZOS)
+
+
+def turned(im, h):                       # the turn block seen part of the way round
+    out = Image.new("RGBA", im.size)
+    out.paste(im.resize((im.width, h), Image.LANCZOS), (0, (im.height - h) // 2))
+    return out
+
+
+FLUID = {"water": ("SystemWaterDefault", "SystemWaterDefaultMat", "SystemWaterDefaultMat01_Alb", "SystemWaterDefaultMat02_Alb", 1.0, 0.45),
+         "poison": ("SystemFluidPoisonousSwamp", "SystemFluidPoisonousSwampMat", "SystemFluidPoisonousSwampMat_01_Alb", "SystemFluidPoisonousSwampMat_02_Alb", 0.6, 0.94),
+         "lava": ("SystemFluidLava", "SystemFluidLavaMat", "SystemDefaultLavaMat_01_Alb", "SystemDefaultLavaMat_02_Alb", 0.27, 1.0)}
+
+
+def fluid(kind):
+    """Four tiles of surface over four of the body. The two maps and the three colours are the game's; how they mix, the exposure
+    and the waves' height are ours (its shader is not in the file)."""
+    model, mat, t1, t2, expo, alpha = FLUID[kind]
+    _, t, par = tex_of(model)
+    W, H = 4 * CELL, 2 * CELL
+    g = lambda im, w, h: np.asarray(im.convert("L").resize((w, h), Image.BICUBIC)).astype(np.float32) / 255
+    top = np.tile(g(t[t1], W // 2, CELL), (1, 2))
+    blob = g(t[t2], W, H)
+    f = np.linspace(0, 1, H)[:, None]
+    blob = np.where(f > 0.5, blob * (2 - 2 * f) + np.roll(blob, H // 2, 0) * (2 * f - 1), blob)
+    x = np.arange(W)
+    line = 4.0 * CELL / 16 + 1.6 * CELL / 16 * np.cos(x / (W / 2) * 2 * np.pi)              # low where the first map dips
+    y = np.arange(H)[:, None]
+    dep = np.clip((y - line[None]) / CELL, 0, 4)                                          # tiles below the surface
+    iy = np.clip(dep * CELL, 0, CELL - 1).astype(int)
+    v1 = np.where(dep < 1, top[iy, np.broadcast_to(x, iy.shape)], 0)
+    fade = np.clip((CELL - 1 - y) / (0.45 * CELL), 0, 1)                                  # the row's foot meets the body's even colour
+    v = np.clip(np.maximum(v1, 0.0) * fade + (0.27 + 0.6 * (blob - 0.5) * fade) * np.clip(dep * 1.6, 0, 1), 0, 1)
+    cols = [np.array(par[mat][f"const_color{i}"][:3], np.float32) for i in range(3)]
+    if kind == "water":
+        rgb = three(v[..., None], cols) + np.clip(1 - np.abs(dep - 0.05) / 0.07, 0, 1)[..., None] * np.array(par[mat]["const_color3"][:3]) * 0.6
+    else:
+        rgb = three(v[..., None], cols)
+    rgb = 1 - np.exp(-rgb * expo * 1.4)
+    a = np.clip((y - line[None]) + 0.5, 0, 1) * (alpha + (1 - alpha) * np.clip(1 - dep / 0.22, 0, 1))
+    img = Image.fromarray((np.dstack([srgb(rgb), a]) * 255).round().astype(np.uint8), "RGBA")
+    surf = img.crop((0, 0, W, CELL))
+    mean = (np.append(srgb(1 - np.exp(-three(np.full((1, 1, 1), 0.27, np.float32), cols)[0, 0] * expo * 1.4)), alpha) * 255).round()
+    return surf, Image.new("RGBA", (CELL, CELL), tuple(int(c) for c in mean))
+
+
+def liquid_sheet(out):
+    """Liquid.png in the game's layout: rows of 16, water from 0, poison from 32, lava from 64; 1-4 the surface, 16 the still body,
+    17-20 the moving one. Each column of a pool shows the next frame, so the four frames are four neighbouring tiles of one wave."""
+    S = Image.new("RGBA", (1024, 1024))
+    for base, kind in ((0, "water"), (32, "poison"), (64, "lava")):
+        surf, still = fluid(kind)
+        at = lambda i: (i % 16 * CELL, i // 16 * CELL)
+        S.paste(surf.crop((0, 0, CELL, CELL)), at(base))
+        S.paste(still, at(base + 16))
+        for j in range(4):
+            box = (j * CELL, 0, (j + 1) * CELL, CELL)
+            S.paste(surf.crop(box), at(base + 1 + j))
+            S.paste(still, at(base + 17 + j))
+    S.save(out / "Liquid@2x.png")
+    S.resize((256, 256), Image.BOX).save(out / "Liquid.png")
+
+
+OWN = {}
+
+
+def own_cells():
+    if OWN:
+        return OWN
+    c = lambda name, k: np.asarray(BLOCKS[name]().convert("RGB")).astype(np.float32)[4:16, 20:44].mean((0, 1)) / 255
+    red, blue = lin(c("on", 0)), lin(c("off", 0))
+    turn = model_card("ObjectBlockTurnAround", "BlockTurnAroundOnly")
+    OWN.update({7: model_card("ObjectCoin", "Coin"), 19: flat("BlockDottedLine", "BlockDottedLineMat"), 20: bikkuri(), 120: push_ice(),
+                48: bridge(1), 49: bridge(0), 50: bridge(16), 178: switch_part("solid", red), 179: switch_part("line", red),
+                182: switch_part("solid", blue), 183: switch_part("line", blue),
+                152: turn, 153: turned(turn, 36), 154: turned(turn, 10), 155: turned(turn, 40)})
+    hard = BLOCKS["hard"]()
+    OWN.update({i: hard for i in (8, 9, 10, 24, 25, 26, 40, 41, 42, 80, 138, 139)})
+    for kind, top, first in (("poison", 82, 131), ("lava", 83, 147), ("water", 85, 115)):
+        surf, still = fluid(kind)
+        OWN[top], OWN[top + 16] = surf.crop((0, 0, CELL, CELL)), still
+        for j in range(4):
+            OWN[first + j] = surf.crop((j * CELL, 0, (j + 1) * CELL, CELL))
+    return OWN
+
+
+def wonder_only(sheet):
+    cell = lambda i: (i % 16 * CELL, i // 16 * CELL, i % 16 * CELL + CELL, i // 16 * CELL + CELL)
+    own = dict(own_cells())
+    for row in range(4):                     # the third semi-solid look: the first one again
+        for j in range(3):
+            own[61 + row * 16 + j] = sheet.crop(cell(55 + row * 16 + j))
+    own[113], own[114] = sheet.crop(cell(72)), sheet.crop(cell(88))
+    line = Image.new("RGBA", (CELL, CELL))
+    line.paste((255, 255, 255, 255), (CELL // 2 - 4, 0, CELL // 2 + 4, CELL))
+    own[145] = line
+    keep = set(KIND) | PIPES | {2, 160, 161, 162, 163, 121, 119, 135, 151, 22, 23, 38, 39, 54, 70} | {r + j for r in (35, 51, 67) for j in range(3)} \
+        | {f + r * 16 + j for f in (55, 58) for r in range(4) for j in range(3)}
+    for i in range(184):
+        if i in own or i not in keep:
+            sheet.paste(own.get(i, Image.new("RGBA", (CELL, CELL))), cell(i)[:2])
+
+
 if __name__ == "__main__":
     from make_wonder_ground import UNITS
+    if sys.argv[1] == "--patch":             # the sheets that already have Wonder's ground: only the borrowed cells change
+        src, out = Path(sys.argv[2]), Path(sys.argv[3])
+        liquid_sheet(out)
+        for theme in sys.argv[4:]:
+            im = Image.open(src / f"Tile{theme}@2x.png").convert("RGBA")
+            k = 1024 // im.width
+            im = im.resize((1024, im.height * k), Image.LANCZOS) if k > 1 else im
+            wonder_only(im)
+            save(im, theme, out)
+        sys.exit()
     for theme in sys.argv[3:] or UNITS:
         apply(theme, Path(sys.argv[1]), Path(sys.argv[2]))
