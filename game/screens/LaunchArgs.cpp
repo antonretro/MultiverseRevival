@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -123,13 +124,17 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
 #ifdef __3DS__
     for (const std::string& a : mvr::n3ds::sdArgs()) args.push_back(a);  // args.txt on the SD card (no command line there)
 #endif
-#ifdef __WII__
-    // args.txt next to boot.dol (Dolphin's -e passes no arguments; the Homebrew Channel's meta.xml <arguments> work too):
+#if defined(__WII__) || defined(__WIIU__)
+    // args.txt in the app's folder (Wii: next to boot.dol; Wii U: next to MultiverseRevival.pak). "MVR_NAME=value" words are
+    // the dev switches that are environment variables on a PC. (Dolphin's -e passes no arguments; the Homebrew Channel's meta.xml <arguments> work too):
     // e.g. "--editor" or "--play SMB" for the emulator checks (tools/dolphin_hidden.ps1). Words; '#' skips one.
     if (FILE* f = std::fopen((vfs::baseDir() + "args.txt").c_str(), "r")) {
         char word[512];
         while (std::fscanf(f, "%511s", word) == 1)
-            if (word[0] != '#') args.push_back(word);
+            if (char* eq = std::strncmp(word, "MVR_", 4) == 0 ? std::strchr(word, '=') : nullptr) {
+                *eq = 0;
+                setenv(word, eq + 1, 1);
+            } else if (word[0] != '#') args.push_back(word);
         std::fclose(f);
     }
 #endif

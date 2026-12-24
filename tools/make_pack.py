@@ -128,6 +128,8 @@ def main():
                     help='leave out the <name>@2x.png HD pictures (the game falls back to the normal ones; Android, 3DS)')
     ap.add_argument('--no-live3d', action='store_true',
                     help="leave out the .mvb3 live 3D worlds (a device without OpenGL ES 3 draws the same worlds' flat layers)")
+    ap.add_argument('--small-ogg', metavar='DIR',
+                    help='use DIR/<sha1 of the song>.ogg instead of a song when it is there (smaller copies for a full TV box)')
     ap.add_argument('--optimize-png', metavar='CACHE_DIR',
                     help='recompress PNGs losslessly (pixels checked identical), caching results in CACHE_DIR')
     a = ap.parse_args()
@@ -161,6 +163,11 @@ def main():
                 data = fh.read()
             if a.optimize_png and rel.lower().endswith('.png'):
                 data = optimize_png(data, a.optimize_png)
+            if a.small_ogg and rel.lower().endswith('.ogg'):
+                small = os.path.join(a.small_ogg, hashlib.sha1(data).hexdigest() + '.ogg')
+                if os.path.isfile(small):
+                    with open(small, 'rb') as fh:
+                        data = fh.read()
             raw_total += len(data)
             h = hashlib.sha1(data).digest()
             if h in seen:

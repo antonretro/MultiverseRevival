@@ -600,7 +600,8 @@ void AppContext::render(double alpha) {
         static std::array<float, 90> samples{};
         static size_t next = 0;
         static double avgMs = 16.7;
-        if (config.showFps) {
+        static const bool testFps = std::getenv("MVR_SHOW_FPS") != nullptr;  // console checks (args.txt)
+        if (config.showFps || testFps) {
             const double ms = frameSeconds * 1000.0;
             avgMs += (std::min(ms, 250.0) - avgMs) * 0.05;
             samples[next] = static_cast<float>(ms);
