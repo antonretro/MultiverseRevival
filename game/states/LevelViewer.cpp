@@ -7005,7 +7005,7 @@ void LevelViewer::renderHud() {
                 // StyleHud::reserveBoxCenter: the box picture's own middle, safe-area inset included. A look with no box keeps
                 // the old spot (W/2, 26: the middle of the shared 28x28 box at bottom 40), moved by the inset.
                 const SDL_Rect idst{bx - isrc.w / 2, by - isrc.h / 2, isrc.w, isrc.h};
-                reserveBottom = std::max(reserveBottom, idst.y + idst.h);
+                if (bx > s.uiW / 4) reserveBottom = std::max(reserveBottom, idst.y + idst.h);  // a box at the left (Wonder) is clear of the counters
                 drawUiPicture(renderer_, itex, &isrc, &idst, false);  // rect scaled if the sheet is stored smaller (row 41)
             }
         }
