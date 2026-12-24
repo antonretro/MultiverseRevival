@@ -804,6 +804,7 @@ private:
     struct LibraryIcon { PixelArtImage image; SDL_Texture* tex = nullptr; };
     std::map<std::string, LibraryIcon> libraryIcons_;  // each tile's first picture (unpacked once, not every frame)
     void clearLibraryIcons();
+    const nlohmann::json* libraryEntry(const std::string& stem);  // the whole enemy: a style's own is read when first needed
     bool libraryDirty_ = true;
     std::unique_ptr<TrueTypeFont> uiFont_;
     Mode mode_ = Mode::Edit;

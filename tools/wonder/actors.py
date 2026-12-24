@@ -25,6 +25,8 @@ TINT = {"Moustache": (0.20, 0.10, 0.05), "Eyebrow": (0.16, 0.08, 0.04), "Mouth":
 
 
 class Actor:
+    look = {}   # other lights for shot(): render3d.shade's own arguments
+
     def __init__(self, model: str, yaw: float = 20.0, hide=(), variant: int = 0, body_tint=None, pitch: float = 0.0):
         d = bntx.load(RAW / "Model" / f"{model}.bfres.zs")
         self.prefix = model.replace("Player", "").replace("Enemy", "").replace("Item", "").replace("Object", "")
@@ -126,7 +128,7 @@ class Actor:
         if squash != 1.0:
             parts = [(p * np.array([1.0, squash, 1.0]), n, u, c, t, i) for p, n, u, c, t, i in parts]
         g = render3d.rasterize(parts, units_box, ppu, ss=2)
-        return render3d.shade(g, mats, ambient=0.62, diffuse=0.55, rim=0.35, spec=0.25)
+        return render3d.shade(g, mats, **{**dict(ambient=0.62, diffuse=0.55, rim=0.35, spec=0.25), **self.look})
 
     def height(self, anim="Wait"):
         p = np.concatenate([q[0] for q in self.parts(self.pose(anim, 0))[0]])

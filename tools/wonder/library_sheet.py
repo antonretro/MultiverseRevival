@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 from PIL import Image, ImageDraw
-O=Path('E:/mvr_wonder_export/overlay/Resources/GameThemes/Wonder'); fs=sorted((O/'EnemyLibrary').glob('*.json')); print(len(fs))
+O=Path('E:/mvr_wonder_export/overlay/Resources/GameThemes/Wonder'); fs=sorted(f for f in (O/'EnemyLibrary').glob('*.json') if f.stem!='index'); print(len(fs))
 S=Image.new('RGB',(10*150,((len(fs)+9)//10)*165),(110,160,220)); D=ImageDraw.Draw(S); tot=0
 for i,f in enumerate(fs):
     e=json.loads(f.read_text(encoding='utf8')); tot+=f.stat().st_size; P={t['ID']:t for t in e['Texture']}

@@ -1395,9 +1395,9 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     }
     std::string tpl = current_.tpl;
     if (tpl.rfind("lib:", 0) == 0) {  // copy the saved enemy into this level first
-        const auto it = library_.find(tpl.substr(4));
-        if (it == library_.end()) return false;
-        tpl = enemytpl::importLibraryEntry(viewer_.levelData(), it->second);
+        const nlohmann::json* entry = libraryEntry(tpl.substr(4));
+        if (!entry) return false;
+        tpl = enemytpl::importLibraryEntry(viewer_.levelData(), *entry);
         if (tpl.empty()) return false;
     }
     if (!placeable(current_.type)) {  // armed by Pick or the classic ribbon: not in the game yet

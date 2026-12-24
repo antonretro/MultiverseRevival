@@ -1,10 +1,10 @@
 # showlib.py: showcase levels with every Wonder enemy, a few to a screen: E:/mvr_tmp/w3dt/lib<k>.map
 import json,os,zlib,base64,struct
 from pathlib import Path
-m0=json.load(open('E:/mvr_tmp/w3dt/show.map',encoding='utf-8-sig')); raw=zlib.decompress(base64.b64decode(m0['TileData'])); H=16; W=len(raw)//2//H
+m0=json.load(open('E:/mvr_tmp/w3dt/show.map',encoding='utf-8-sig')); raw=zlib.decompress(base64.b64decode(m0["TileData"])); H=16; W=len(raw)//2//H
 t=struct.unpack(f'<{W*H}H',raw); G=[y for y in range(H) if t[y*W+60]==121][0]
 g=[121 if y>=G else 0 for y in range(H) for x in range(W)]
-D=Path('E:/mvr_wonder_export/overlay/Resources/GameThemes/Wonder/EnemyLibrary'); fs=sorted(D.glob('*.json')); k=0; i=0
+D=Path('E:/mvr_wonder_export/overlay/Resources/GameThemes/Wonder/EnemyLibrary'); fs=sorted(f for f in D.glob('*.json') if f.stem!='index'); k=0; i=0
 while i<len(fs):
     m=json.loads(json.dumps(m0)); m['TileData']=base64.b64encode(zlib.compress(struct.pack(f'<{W*H}H',*g))).decode()
     m['Enemy']=[]; m['CustomEnemyTemplate']=[]; m['Texture']=[]; x=6.0; names=[]

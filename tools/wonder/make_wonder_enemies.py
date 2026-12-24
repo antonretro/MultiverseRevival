@@ -26,31 +26,33 @@ SHELL = "shell"         # the shell alone (the model without its skin and eyes)
 # name: model, yaw, {animation: (clip, first frame, last frame)} (fractions of the clip; SPIN: the clip's first frame turned round),
 # how the model sits: "feet" (bottom of the borrowed picture) or "mid" (its centre: flyers)
 ENEMIES = {
-    "Bobomb": ("Bombhei", 30, {"Idle": ("Walk", 0, 1), "Walk": ("Walk", 0, 1), "Damaged": ("Fall", 0, 0), "DamagedIgnite1": ("Fall", 0, 0),
+    "Bobomb": ("Bombhei", 0, {"Idle": ("Walk", 0, 1), "Walk": ("Walk", 0, 1), "Damaged": ("Fall", 0, 0), "DamagedIgnite1": ("Fall", 0, 0),
                                "DamagedIgnite2": ("Fall", 0, 0, "red"), "WalkIgnite1": ("Walk", 0, 1), "WalkIgnite2": ("Walk", 0, 1, "red")}, "feet"),
-    "Boo": ("Teresa", 40, {"Idle": ("Move", 0, 1), "Shy": ("Shy", 0.5, 0.5, "covered")}, "mid"),
-    "BulletBill": ("Killer", -10, {"Idle": ("Fly", 0, 1)}, "mid"),
-    "BuzzyBeetle": ("Met", 30, {"Idle": ("Walk", 0, 1), "Walk": ("Walk", 0, 1), "Die": ("ShellMode", 0, 0), "ShellIdle": ("ShellMode", 0, 0),
+    "Boo": ("Teresa", 0, {"Idle": ("Move", 0, 1), "Shy": ("Shy", 0.5, 0.5, "covered")}, "mid"),
+    "BulletBill": ("Killer", 0, {"Idle": ("Fly", 0, 1)}, "mid"),
+    "BuzzyBeetle": ("Met", 0, {"Idle": ("Walk", 0, 1), "Walk": ("Walk", 0, 1), "Die": ("ShellMode", 0, 0), "ShellIdle": ("ShellMode", 0, 0),
                                 "ShellSpin": ("ShellMode", 0, 0, SPIN), "EmptyShellSpin": ("ShellMode", 0, 0, SPIN)}, "feet"),
-    "RedCheepCheep": ("Pukupuku", 55, {"Idle": ("Swim", 0, 1)}, "mid"),
-    "CheepCheep": ("Pukupuku", 55, {"Idle": ("Swim", 0, 1), "Die": ("Swim", 0, 0)}, "mid"),   # the name the game asks for (types 3011, 3012)
-    "DryBone": ("Karon", 30, {"Idle": ("Walk", 0, 1), "Walk": ("Walk", 0, 1), "Stomped": ("Stamp", 0, 1), "Falter": ("Stamp", 0, 1)}, "feet"),
-    "HammerBros": ("Bros", 30, {"Idle": ("Move", 0, 1), "AimWeapon": ("Throw", 0, 1), "Die": ("Stamp", 0, 0)}, "feet"),
-    "Lakitu": ("Jugemu", 25, {"Idle": ("Wait", 0, 0), "Die": ("Wait", 0, 0), "Hide": ("Wait", 0.5, 0.5)}, "feet"),
+    "RedCheepCheep": ("Pukupuku", 0, {"Idle": ("Swim", 0, 1)}, "mid"),
+    "CheepCheep": ("Pukupuku", 0, {"Idle": ("Swim", 0, 1), "Die": ("Swim", 0, 0)}, "mid"),   # the name the game asks for (types 3011, 3012)
+    "DryBone": ("Karon", 0, {"Idle": ("Walk", 0, 1), "Walk": ("Walk", 0, 1), "Stomped": ("Stamp", 0, 1), "Falter": ("Stamp", 0, 1)}, "feet"),
+    "HammerBros": ("Bros", 0, {"Idle": ("Move", 0, 1), "AimWeapon": ("Throw", 0, 1), "Die": ("Stamp", 0, 0)}, "feet"),
+    "Lakitu": ("Jugemu", 0, {"Idle": ("Wait", 0, 0), "Die": ("Wait", 0, 0), "Hide": ("Wait", 0.5, 0.5)}, "feet"),
     "Muncher": ("PackunBlack", 0, {"Idle": ("Wait", 0, 1)}, "feet"),
     "Podoboo": ("Bubble", 0, {"Idle": ("Jump", 0, 1), "Fly1": ("Jump", 0, 1), "Fly2": ("Jump", 0, 1)}, "mid"),
-    "Spiny": ("Togezo", 30, {"Idle": ("Walk", 0, 1), "Walk": ("Walk", 0, 1), "Fly": ("Walk", 0, 0), "Die": ("Walk", 0, 0, SHELL),
+    "Spiny": ("Togezo", 0, {"Idle": ("Walk", 0, 1), "Walk": ("Walk", 0, 1), "Fly": ("Walk", 0, 0), "Die": ("Walk", 0, 0, SHELL),
                              "ShellAwake": ("Walk", 0, 0, SHELL), "ShellSpin": ("Walk", 0, 0, SPIN + SHELL),
                              "EmptyShellSpin": ("Walk", 0, 0, SPIN + SHELL), "Egg": ("PaipoFall", 0, 1)}, "feet"),
     "Thwomp": ("Dossun", 0, {"Idle": ("Wait", 0, 0), "Near": ("PreAttack", 1, 1), "Anger": ("Attack", 1, 1), "HorzNear": ("PreAttack", 1, 1),
                              "HorzAnger": ("Attack", 1, 1)}, "feet"),
 }
 MAX_PHASES = 12
+from make_wonder_library import LOOK  # noqa: E402  (one light for all of them; unturned: see there)
 
 
 def build(name, out):
     model, yaw, anims, sit = ENEMIES[name]
     a = actors.Actor("Enemy" + model, yaw=yaw, pitch=1)
+    a.look = LOOK
     meta = json.loads((NSMBU / f"E_{name}.sprite").read_text(encoding="utf-8-sig"))
     src = np.asarray(Image.open(NSMBU / f"E_{name}.png").convert("RGBA"))[..., 3] > 40
     names = {n["Name"]: [int(v) for v in str(n["Frames"]).split(",")] for n in meta["NamedAnimations"]}

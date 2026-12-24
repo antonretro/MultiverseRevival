@@ -1355,15 +1355,24 @@ void Editor::loadLibrary() {
     clearLibraryIcons();
     // The style's own enemies: GameThemes/<style>/EnemyLibrary, beside its Sprite folder (Wonder's).
     libraryFrom_ = viewer_.styleSpriteDirs();
-    for (const std::string& dir : libraryFrom_)
-        for (const vfs::Entry& f : vfs::list(std::filesystem::path(dir).parent_path() / "EnemyLibrary")) {
-            std::string text;
-            if (f.is_directory() || f.path().extension() != ".json" || !vfs::readText(f.path(), text)) continue;
-            json e = json::parse(text, nullptr, false);
-            if (!e.is_object() || !e.contains("Templates")) continue;
-            const auto stem = f.path().stem().u8string();
-            library_.try_emplace("@" + std::string(stem.begin(), stem.end()), std::move(e));
+    // Its index.json names them, with one small picture of all the icons ({"Icons": sheet, "Size": px, "Enemies": [names]}), so opening the
+    // editor reads two small files; each enemy ("File") is read when it is first placed.
+    for (const std::string& dir : libraryFrom_) {
+        const std::filesystem::path folder = std::filesystem::path(dir).parent_path() / "EnemyLibrary";
+        std::string text;
+        if (!vfs::readText(folder / "index.json", text)) continue;
+        const json index = json::parse(text, nullptr, false);
+        if (!index.is_object() || !index.contains("Enemies") || !index["Enemies"].is_array()) continue;
+        const std::string sheet = index.contains("Icons") && index["Icons"].is_string() ? index["Icons"].get<std::string>() : std::string();
+        const int size = std::clamp(index.contains("Size") && index["Size"].is_number_integer() ? index["Size"].get<int>() : 64, 8, 512);
+        int k = 0;
+        for (const json& n : index["Enemies"]) {
+            const std::string name = n.is_string() ? n.get<std::string>() : std::string();
+            const int at = k++;
+            if (name.empty() || name.find_first_of("/\\:") != std::string::npos) continue;
+            library_.try_emplace("@" + name, json{{"File", (folder / (name + ".json")).generic_string()}, {"Sheet", sheet}, {"Size", size}, {"At", at}});
         }
+    }
     std::error_code ec;
     for (const auto& f : std::filesystem::directory_iterator(libraryDir(), ec)) {
         if (f.path().extension() != ".json") continue;
@@ -1374,6 +1383,21 @@ void Editor::loadLibrary() {
             library_[std::string(stem.begin(), stem.end())] = std::move(e);
         }
     }
+}
+
+const json* Editor::libraryEntry(const std::string& stem) {
+    const auto it = library_.find(stem);
+    if (it == library_.end()) return nullptr;
+    json& entry = it->second;
+    if (!entry.contains("Templates")) {
+        std::string text;
+        if (!entry.contains("File") || !vfs::readText(entry["File"].get<std::string>(), text)) return nullptr;
+        json whole = json::parse(text, nullptr, false);
+        if (!whole.is_object() || !whole.contains("Templates")) return nullptr;
+        for (const char* key : {"Templates", "Texture", "Maker"})
+            if (whole.contains(key)) entry[key] = std::move(whole[key]);
+    }
+    return &entry;
 }
 
 void Editor::clearLibraryIcons() {
@@ -1407,14 +1431,32 @@ bool Editor::saveToLibrary(const std::string& templateId) {
 bool Editor::drawLibraryIcon(const std::string& stem, SDL_Rect box) {
     const auto it = library_.find(stem);
     if (it == library_.end()) return false;
+    if (const std::string sheet = it->second.value("Sheet", std::string()); !sheet.empty()) {  // the style's own: from its icon picture
+        constexpr int kPerRow = 8;
+        const int size = it->second.value("Size", 64), at = it->second.value("At", 0);
+        PixelArtImage im;
+        im.hdSheet = sheet;
+        im.hdX = at % kPerRow * size;
+        im.hdY = at / kPerRow * size;
+        im.hdW = im.hdH = size;
+        SDL_Rect src{};
+        if (SDL_Texture* tex = viewer_.sharpPicture(im, src)) {
+            const int side = std::min(box.w, box.h);
+            const SDL_Rect dst{box.x + (box.w - side) / 2, box.y + (box.h - side) / 2, side, side};
+            drawTexture(r_, tex, &src, &dst);
+            return true;
+        }
+    }
     if (!libraryIcons_.count(stem)) {
         LibraryIcon& icon = libraryIcons_[stem];
-        const json& templates = it->second["Templates"];
+        const json* entry = libraryEntry(stem);
+        if (!entry) return false;
+        const json& templates = (*entry)["Templates"];
         if (!templates.is_array() || templates.empty()) return false;
         const CustomEnemy ce(0.0f, 0.0f, resolveCustomTemplate(templates[0]), std::make_shared<const json>(templates));
         const std::string id = ce.currentPictureId();
         json one = json::array();  // only that picture is unpacked
-        for (const json& t : it->second.value("Texture", json::array()))
+        for (const json& t : entry->value("Texture", json::array()))
             if (!id.empty() && t.is_object() && t.value("ID", std::string()) == id) one.push_back(t);
         std::vector<PixelArtImage> art = loadPixelArtImages(one);
         if (art.empty()) return false;
@@ -1460,7 +1502,7 @@ void Editor::openEnemyTemplate(int index) {
     if (!art.is_array()) art = json::array();
     std::vector<std::pair<std::string, json>> donors;
     for (const auto& [stem, entry] : library_) {
-        if (stem[0] == '@' || !entry["Templates"].is_array() || entry["Templates"].empty()) continue;
+        if (stem[0] == '@' || !entry.contains("Templates") || !entry["Templates"].is_array() || entry["Templates"].empty()) continue;
         donors.push_back({stem + " (My library)", entry["Templates"][0]});
         for (const json& t : entry.value("Texture", json::array()))
             if (std::none_of(art.begin(), art.end(), [&](const json& a) { return a.value("ID", std::string()) == t.value("ID", std::string()); })) art.push_back(t);

@@ -98,7 +98,7 @@ def env_light(env, n, alb, occ=1.0, vc=1.0):
 
 
 def shade(g, materials, ambient=0.62, diffuse=0.55, rim=0.35, spec=0.3, shininess=28.0, bands=3,
-          outline=(0.12, 0.10, 0.10), outline_px=1, env=None) -> Image.Image:
+          outline=(0.12, 0.10, 0.10), outline_px=1, env=None, key=None, tone=(1, 1, 1)) -> Image.Image:
     """materials[mid] = dict(alb=HxWx3 float 0..1 or None, tint=(r,g,b) 0..1, nrm=HxWx3 tangent normal map or None,
     occ=HxW or None, uv_scale=(su, sv))."""
     H, W = g["mat"].shape
@@ -121,14 +121,15 @@ def shade(g, materials, ambient=0.62, diffuse=0.55, rim=0.35, spec=0.3, shinines
         alb = alb * np.array(m.get("tint", (1, 1, 1)))
         occ = _sample(m["occ"], uv) if m.get("occ") is not None else 1.0
         vc = g["col"][sel][:, :1] if m.get("vcol_ao") else 1.0
-        ndl = n @ KEY
+        K = KEY if key is None else np.array(key) / np.linalg.norm(key)
+        ndl = n @ K
         d = np.clip((ndl + 0.35) / 1.35, 0, 1)             # wrapped diffuse: soft, never black
         if bands:                                          # Wonder's toon-ish look: soft steps, not a smooth ramp
             q = d * bands
             d = (np.floor(q) + np.clip((q - np.floor(q) - 0.5) * 4 + 0.5, 0, 1)) / bands
         sky = 0.5 + 0.5 * n[:, 1]                          # hemisphere ambient: lighter from above
         r = (1 - np.clip(n[:, 2], 0, 1)) ** 3 * rim
-        h = KEY + np.array([0, 0, 1.0])
+        h = K + np.array([0, 0, 1.0])
         h = h / np.linalg.norm(h)
         sp = np.clip(n @ h, 0, 1) ** shininess * spec
         if env is not None:                                # a game palette's lights (scene3d.env_lights)
@@ -137,7 +138,7 @@ def shade(g, materials, ambient=0.62, diffuse=0.55, rim=0.35, spec=0.3, shinines
             light = (ambient * (0.75 + 0.25 * sky) + diffuse * d) * (occ if np.ndim(occ) == 0 else occ[:, None].squeeze())
             if np.ndim(light) == 1:
                 light = light[:, None]
-            rgb = alb * light * (vc if np.ndim(vc) == 0 else (0.55 + 0.45 * vc)) + r[:, None] * 0.9 + sp[:, None]
+            rgb = alb * np.array(tone) * light * (vc if np.ndim(vc) == 0 else (0.55 + 0.45 * vc)) + r[:, None] * 0.9 + sp[:, None]
         if m.get("emi") is not None:                       # the material's emissive map (glow)
             rgb = rgb + _sample(m["emi"], uv)[:, :3] * m.get("emi_k", 0.35)
         out[sel, :3] = rgb
