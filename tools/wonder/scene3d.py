@@ -20,6 +20,13 @@ import skeletal
 
 HERE = Path(__file__).resolve().parent
 SKIP = ("SpotLight", "Hikari", "EDV")              # light shafts / sparkles / tiny background extras
+FULL = False                                        # export_bg_mesh --full: everything the course places, as stored (light pieces, cloud
+                                                    # streaks, unblurred ground, white clouds: the engine shades them from the relief map)
+LIGHT = ("SpotLight", "Hikari", "Komorebi", "FarSuimen", "FarFarFog")         # light pieces: black / white picture, faded by the vertex colour
+
+
+def _dropped(mat: str) -> bool:
+    return "hadow" in mat or "AlphaBlend" in mat or ("Suji" in mat and not FULL)   # translucent overlays / cloud wind streaks
 
 
 @lru_cache(maxsize=None)
@@ -63,7 +70,7 @@ def piece(model: str):
         sk = a.skel_of(m)
         p, n = sk.skin(m["attrs"], sk.world({}), m["palette"], m["skin"])
         mat = m["material"]
-        if "hadow" in mat or "AlphaBlend" in mat or "Suji" in mat:   # translucent overlays / cloud wind streaks
+        if _dropped(mat):
             continue
         alb = a._albedo(mat)
         alpha = None
@@ -78,7 +85,7 @@ def piece(model: str):
                 alpha = a.tex[op[0]][..., 0]
         tint = (1, 1, 1)
         alb = _ramp(alb, a.params.get(mat, {}))
-        if alb is not None and "Ground" in mat:          # the strata texture is fine noise: smooth it like the game's
+        if alb is not None and "Ground" in mat and not FULL:          # the strata texture is fine noise: smooth it like the game's
             from PIL import ImageFilter                  # mip-mapped far view
             im = Image.fromarray((alb * 255).clip(0, 255).astype(np.uint8))
             im = im.resize((48, 48), Image.BOX).resize(im.size, Image.BICUBIC).filter(ImageFilter.GaussianBlur(4))
@@ -88,11 +95,60 @@ def piece(model: str):
             from material_params import srgb
             tint = tuple(srgb(c0)) if c0 is not None and max(c0[:3]) > 0.02 else (1, 1, 1)
         warm = any(k in mat for k in ("Ground", "Yama", "Iwa", "Ki"))   # the warm DV light: land, not flowers / clouds
-        cloud = "Cloud" in mat
+        cloud = "Cloud" in mat or (FULL and model.startswith("Cloud"))
         nmap = next((a.tex[t] for t in refs if "_Nrm" in t and "02" not in t), None) if cloud else None
+        if cloud and alb is None and nmap is not None and not FULL:
+            # The real cloud material: self-lit sprite. The _Nrm map is the puff's relief, lit from the upper left and mapped through
+            # the const_color ramp (pale lit side -> mid blue -> deep blue shadow side); the _OP red channel is the soft alpha.
+            from material_params import srgb
+            pr = a.params.get(mat, {})
+            cols = [srgb(pr[k]) for k in ("const_color0", "const_color1", "const_color2") if k in pr and len(pr[k]) >= 3]
+            if len(cols) == 3:
+                tn = nmap[..., :3] * 2.0 - 1.0
+                sh = np.clip(0.55 + 0.75 * tn[..., 1] - 0.35 * tn[..., 0], 0.0, 1.0)
+                sh = sh[..., None]
+                lo = cols[2] * (1 - sh / 0.5) + cols[1] * (sh / 0.5)
+                hi = cols[1] * (1 - (sh - 0.5) / 0.5) + cols[0] * ((sh - 0.5) / 0.5)
+                alb = np.where(sh < 0.5, lo, hi)
+                nmap = None
         out.append((p, n, m["attrs"]["_u0"][:, :2], m["tris"],
                     dict(alb=alb, tint=(1, 1, 1) if cloud else tint, warm=warm, cloud=cloud, nmap=nmap,
                          clump="Hana" in mat), alpha))
+    return out
+
+
+@lru_cache(maxsize=None)
+def piece_gpu(model: str):
+    """Per shape of piece() (same filter, same order): what the GPU shader needs on top: tangents (x, y, z, handedness), the
+    material's normal map and emission map, const_color0, emission intensity, alpha-test reference."""
+    a = _file_actor(_index()[model])
+    out = []
+    for m in a.shapes:
+        if m["model"] != model:
+            continue
+        mat = m["material"]
+        if _dropped(mat):
+            continue
+        sk = a.skel_of(m)
+        at = m["attrs"]
+        n = len(at["_p0"])
+        if "_t0" in at:
+            at2 = dict(at)
+            at2["_n0"] = at["_t0"][:, :3]
+            _, t = sk.skin(at2, sk.world({}), m["palette"], m["skin"])
+            w = at["_t0"][:, 3] if at["_t0"].shape[1] > 3 else np.ones(n)
+            w = np.where(w < 0, -1.0, 1.0)
+        else:
+            t, w = np.tile([1.0, 0.0, 0.0], (n, 1)), np.ones(n)
+        refs = a.refs.get(mat, []) or [nm for nm in sorted(a.tex) if nm.startswith(mat)]
+        nmap = next((a.tex[x][..., :3] for x in refs if "_Nrm" in x and "02" not in x), None)
+        emi = next((a.tex[x][..., :3] for x in refs if "_Emi" in x), None)
+        pr = a.params.get(mat, {})
+        out.append(dict(tan=np.c_[t, w], nmap=nmap, emi=emi, cc0=list(pr.get("const_color0", (1, 1, 1, 1)))[:3],
+                        emi_k=float(pr.get("material_emission_intensity", (1.0,))[0]),
+                        alpha_ref=float(pr.get("gsys_alpha_test_ref_value", (0.5,))[0]),
+                        material=mat,   # for the bring-your-own shader export: the raw extra vertex streams (None when absent)
+                        u1=at.get("_u1"), u2=at.get("_u2"), c0=at.get("_c0")))
     return out
 
 
@@ -145,10 +201,10 @@ def instances(course_main: Path, zmax=-20.0, zmin=-1e9):
         g = a.get("Gyaml", "")
         g = g[4:] if g.startswith("Rich") else g
         t = a.get("Translate", [0, 0, 0])
-        if t[2] > zmax or t[2] <= zmin or g not in idx or any(s in g for s in SKIP):
+        if t[2] > zmax or t[2] <= zmin or g not in idx or any(s in g for s in (("EDV",) if FULL else SKIP)):
             continue
         sc = np.array(a.get("Scale", [1, 1, 1]), float)
-        if g.startswith("DVCommonEnkei"):                  # the far kingdom / mountains: x2 so they read at our camera
+        if g.startswith("DVCommonEnkei") and not FULL:                  # the far kingdom / mountains: x2 so they read at our camera
             sc = sc * 2.0                                  # (ours: the game's DV camera shows them bigger)
         yield g, np.array(t, float), np.array(a.get("Rotate", [0, 0, 0]), float), sc
 
@@ -349,7 +405,7 @@ def panorama(course_main: Path, k: int = 1, cam=(100.0, 8.0, 30.0), fov_v=26.0, 
     band = 6 * k
     refs = np.array([im[max(0, int(lowest[x]) - band):int(lowest[x]) + 1, x, :3].mean(0) if lowest[x] < H - 1
                      else im[-1, x, :3] for x in range(W)])
-    kern = np.ones(15 * k) / (15 * k)                      # smooth along x: no vertical streaks in the fill
+    kern = np.ones(14 * k + 1) / (14 * k + 1)                      # smooth along x: no vertical streaks in the fill
     refs = np.stack([np.convolve(np.pad(refs[:, c], (7 * k, 7 * k), mode="edge"), kern, "valid")[:W] for c in range(3)], 1)
     for x in range(W):
         y0 = int(lowest[x])

@@ -28,7 +28,7 @@ class Actor:
     def __init__(self, model: str, yaw: float = 20.0, hide=(), variant: int = 0, body_tint=None, pitch: float = 0.0):
         d = bntx.load(RAW / "Model" / f"{model}.bfres.zs")
         self.prefix = model.replace("Player", "").replace("Enemy", "").replace("Item", "").replace("Object", "")
-        self.tex = {n: np.asarray(im.convert("RGBA")).astype(float) / 255.0 for n, im, _ in bntx.textures(d)}
+        self.tex = {n: np.asarray(im.convert("RGBA")).astype(np.float32) / 255.0 for n, im, _ in bntx.textures(d)}
         self.params = material_params.params(d)          # the materials' own colours (const_color0...)
         self.refs = material_params.texture_refs(d, set(self.tex))   # each material's own textures
         f = d.find(b"FSKL")

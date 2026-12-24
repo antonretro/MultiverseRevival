@@ -43,8 +43,37 @@ def deswizzle(data: bytes, wblk: int, hblk: int, bpp: int, bh: int) -> bytes:
     return src[addr].tobytes()
 
 
-def textures(d: bytes):
-    """Yield (name, PIL image) for every texture in the first BNTX inside d."""
+def _bc4_snorm(blk: np.ndarray, w: int, h: int) -> np.ndarray:
+    """Signed BC4 blocks (n x 8 bytes) -> h x w bytes, 128 = 0. The library decodes them as unsigned: every block whose two end values
+    have different signs came out wrong (dotted lines wherever a relief map crosses zero)."""
+    e = np.maximum(blk[:, :2].astype(np.int8).astype(np.float32), -127.0)
+    a, b = e[:, :1], e[:, 1:2]
+    k = np.arange(1, 7, dtype=np.float32)[None, :]
+    seven = ((7 - k) * a + k * b) / 7
+    five = np.concatenate([((5 - k[:, :4]) * a + k[:, :4] * b) / 5, np.full_like(a, -127), np.full_like(a, 127)], 1)
+    pal = np.concatenate([a, b, np.where(a > b, seven, five)], 1)
+    bits = np.zeros(len(blk), np.uint64)
+    for i in range(6):
+        bits |= blk[:, 2 + i].astype(np.uint64) << np.uint64(8 * i)
+    idx = (bits[:, None] >> (np.arange(16, dtype=np.uint64) * np.uint64(3))[None, :]) & np.uint64(7)
+    px = np.take_along_axis(pal, idx.astype(np.int64), 1)
+    wb, hb = (w + 3) // 4, (h + 3) // 4
+    return np.rint(px + 128).clip(0, 255).astype(np.uint8).reshape(hb, wb, 4, 4).transpose(0, 2, 1, 3).reshape(hb * 4, wb * 4)[:h, :w]
+
+
+def pages(d: bytes, name: str):
+    """Every page of an array texture (the ground's 105 edge shapes): a list of PIL images."""
+    out = []
+    for k in range(4096):
+        got = [im for n, im, _ in textures(d, name, k)]
+        if not got:
+            return out
+        out.append(got[0])
+    return out
+
+
+def textures(d: bytes, only: str | None = None, page: int = 0):
+    """Yield (name, PIL image) for every texture in the first BNTX inside d (only: that one; page: of an array texture)."""
     b = d.find(b"BNTX")
     if b < 0:
         return
@@ -63,7 +92,12 @@ def textures(d: bytes):
         ptrs = b + struct.unpack_from("<q", d, ti + 0x70)[0]
         n = struct.unpack_from("<H", d, name_at)[0]
         name = d[name_at + 2:name_at + 2 + n].decode()
-        mip0 = b + struct.unpack_from("<q", d, ptrs)[0]
+        if only is not None and name != only:
+            continue
+        n_pages, size = struct.unpack_from("<I", d, ti + 0x30)[0], struct.unpack_from("<I", d, ti + 0x50)[0]
+        if page >= max(n_pages, 1):
+            return
+        mip0 = b + struct.unpack_from("<q", d, ptrs)[0] + page * (size // max(n_pages, 1))
         bh = 1 << (layout & 7)
         kind = fmt >> 8
         try:
@@ -76,6 +110,13 @@ def textures(d: bytes):
                 bpp, fn = BC[kind]
                 wb, hb = (w + 3) // 4, (h + 3) // 4
                 lin = deswizzle(d[mip0:mip0 + wb * hb * bpp * 4 + 0x20000], wb, hb, bpp, bh)
+                if kind in (0x1d, 0x1e) and (fmt & 0xFF) == 2:      # BC4 / BC5 SNORM (normal maps)
+                    blk = np.frombuffer(lin, np.uint8)[:wb * hb * bpp].reshape(-1, bpp)
+                    a = np.full((h, w, 4), 255, np.uint8)
+                    a[..., 0] = _bc4_snorm(blk[:, :8], w, h)
+                    a[..., 1] = _bc4_snorm(blk[:, 8:], w, h) if kind == 0x1e else a[..., 0]
+                    yield name, Image.fromarray(a, "RGBA"), fmt
+                    continue
                 rgba = fn(lin, w, h)
             elif kind in (0x0b, 0x0c):
                 lin = deswizzle(d[mip0:mip0 + w * h * 4 * 2 + 0x20000], w, h, 4, bh)
@@ -97,12 +138,6 @@ def textures(d: bytes):
             continue
         # texture2ddecoder returns BGRA
         img = Image.frombytes("RGBA", (w, h), rgba, "raw", "BGRA")
-        if kind in (0x1d, 0x1e) and (fmt & 0xFF) == 2:      # BC4 / BC5 SNORM (normal maps): re-centre the signed bytes
-            a = np.asarray(img).copy()
-            a[..., :2] = ((a[..., :2].astype(np.int16) + 128) % 256).astype(np.uint8)
-            if kind == 0x1e:
-                a[..., 2] = 255
-            img = Image.fromarray(a, "RGBA")
         yield name, img, fmt
 
 
