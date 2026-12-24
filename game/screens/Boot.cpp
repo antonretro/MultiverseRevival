@@ -393,6 +393,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         if (std::getenv("MVR_SHOT_PERGAME_HUD")) viewer.setPerGameHud(true);
         viewer.startPlaytest();
         if (std::getenv("MVR_SHOT_BIG")) viewer.setPowerState(true, 0);  // again: starting the playtest made him small (proof shots of big Mario)
+        if (const char* f = std::getenv("MVR_SHOT_FORM")) viewer.setPowerState(true, std::atoi(f));  // 1 = Fire (powerup::Form), as with --play
         if (const char* co = std::getenv("MVR_SHOT_COSTUME")) viewer.wearCostume(std::atoi(co));  // costume proof shots (e.g. 1002 Yumetaro)
         if (std::getenv("MVR_SHOT_STAR")) viewer.addPreviewItem(Item::Kind::Star, 5, 11, 0, 2005);
         if (std::getenv("MVR_SHOT_CLOCK")) viewer.addPreviewItem(Item::Kind::Clock, 4, 12, 0, 2028);  // dev: a Clock (0x7ec) to walk into

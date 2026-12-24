@@ -10,7 +10,7 @@ Wonder dump's 3D models and skeletal animations (actors.py). Written into the Wo
 Cells and timing follow the SM64 style's Mario (tools/sm64/make_sm64_style.py): 48 x 48 cells, feet at (24, 46),
 the HD partner at 4x. Wonder clip -> game animation (clip lengths from the curves, 60 fps): Wait -> Idle, Run -> Walk,
 Dash -> Run, Jump / Fall -> Jump / JumpDown, Turn -> Skid, Crouch, HipDrop -> GroundPound, JumpSpin -> SpinJump,
-*Carry clips -> Carry*, Down -> Die (small). Missing Wonder clips borrow the nearest one (listed in CLIPS).
+*Carry clips -> Carry*, Swim* -> the swim set, DeathSt -> Die (small). CLIPS lists them all.
 """
 from __future__ import annotations
 
@@ -40,19 +40,29 @@ MARIO_YAW, GOOMBA_YAW, PITCH = -5, -20, 1   # pitch 8 -> 1 (Anthony: "Mario tilt
 # Goomba: Anthony preferred the first sample's front-ish view (2026-12-01: "the Goombas need to be the old version"):
 # yaw -20, no pitch.
 
-# game animation -> (Wonder clip, frames, delay) ; frames = how many pictures across the clip (None = one at `at`)
+# game animation -> (Wonder clip, frames, delay); frames = how many pictures across the clip, or the clip's own frame numbers.
+# Read off the clips themselves, drawn side by side (2026-12-24): before, Swim was the "walked off a ledge" fall, climbing was
+# running up a wall, the wall slide was the skid and Crouch the badge's crouch (Squat is the plain one: only it has a jump set).
 CLIPS = {
-    "Idle": ("Wait", 8, 6), "Walk": ("Run", 8, 3), "Run": ("Dash", 8, 2), "RunMax": ("Dash", 8, 2),
-    "Jump": ("Jump", [0, 5, 10, 15], 3), "JumpDown": ("Fall", [0, 7, 14], 4), "Skid": ("Turn", [8], 0),
-    "WallSlide": ("Turn", [8], 0), "Crouch": ("Crouch", [0], 0), "LookUp": ("Wait", [0], 0), "Kick": ("Throw", [6], 0),
-    "Climb": ("WallClimb", [0], 0), "ClimbIdle": ("WallClimb", [0], 0), "ClimbBack": ("WallClimb", 4, 4),
-    "ClimbBackIdle": ("WallClimb", [0], 0), "Swim": ("Fall", 4, 4), "SwimIdle": ("Fall", 2, 8),
+    "Idle": ("Wait", 8, 6), "Walk": ("Run", 8, 3), "Run": ("Dash", 8, 2), "RunMax": ("PDash", 8, 2),
+    "Jump": ("Jump", [0, 5, 10, 15], 3), "JumpDown": ("JumpDown", [0, 3, 6, 9, 14], 3), "Skid": ("Turn", [8], 0),
+    "WallSlide": ("WallSlide", 4, 3), "Crouch": ("Squat", [0], 0), "LookUp": ("WaitLookUp", 8, 6), "Kick": ("Throw", [2, 4, 6], 2),
+    "Slide": ("SlopeSlide", 8, 3),
+    # Climb / ClimbIdle: the goal pole (side view); ClimbBack*: vines and fences (ThemeSettings UseClimbBackForVine)
+    "Climb": ("GoalPole", [14], 0), "ClimbIdle": ("GoalPole", [14], 0),
+    "ClimbBack": (("PlantVerticalL", 5), ("PlantVerticalR", 5), 2), "ClimbBackIdle": ("PlantWaitL", [0], 0),
+    # Water: a press plays SwimStroke once, then Swim (rising) or SwimIdle (sinking); SwimWalk / SwimStand on the sea floor
+    "SwimStroke": ("SwimPaddle", 10, 2), "Swim": ("Swim", 8, 2), "SwimIdle": ("SwimWait", 8, 4),
+    "SwimWalk": ("SwimGroundWalk", 12, 5), "SwimStand": ("SwimGroundWait", 8, 10), "CarrySwim": ("SwimCarry", 8, 2),
     "CarryIdle": ("WaitCarry", 6, 6), "CarryRun": ("RunCarry", 8, 3), "CarryJump": ("JumpCarry", [10], 0),
-    "CarryCrouch": ("CrouchCarry", [0], 0), "CarryLookUp": ("WaitCarry", [0], 0), "CarrySwim": ("FallCarry", 4, 4),
-    "SpinJump": ("JumpSpin", 4, 2), "AirSpin": ("AirSpin", 4, 2), "GroundPound": ("HipDrop", 4, 2),
-    "Head": ("Wait", [0], 0), "Ride": ("Crouch", [0], 0), "RideCommand": ("Wait", [0], 0), "ToGiant": ("Wait", [0], 0),
+    "CarryCrouch": ("SquatCarry", [0], 0), "CarryLookUp": ("WaitCarry", [0], 0),
+    "SpinJump": ("JumpSpin", 4, 2), "AirSpin": ("AirSpin", 10, 2), "GroundPound": ("HipDropSt", [1, 3, 5, 7, 9, 14], 2),
+    "Head": ("Wait", [0], 0), "Ride": ("RideWait", [0], 0), "RideCommand": ("RideEatTongue", [2, 6], 0), "ToGiant": ("Wait", [0], 0),
 }
-SMALL_ONLY = {"Die": ("Down", 6, 3), "DieFreeze": ("Down", [0], 0)}
+SMALL_ONLY = {"Die": ("DeathSt", 6, 3), "DieFreeze": ("DeathSt", [0], 0)}
+FIRE_ONLY = {"ThrowFire": ("FireBall", [2, 5, 9, 14], 2), "ThrowFireJump": ("FireBallJump", [2, 6, 10, 15], 2),
+             "ThrowFireSwim": ("FireBallSwim", [2, 5, 9, 14], 2)}
+SEATED = ("Ride", "RideCommand")   # these clips sit at saddle height: drawn with the lowest point on the feet line
 
 
 def cellbox(ppu, fw=FW, fh=FH, feet=FEET):
@@ -111,6 +121,20 @@ def clip_frames(actor, clip, spec):
     return clip, [i * n / spec for i in range(spec)]
 
 
+def lowest(actor, clip, f) -> float:
+    return min(float(q[0][:, 1].min()) for q in actor.parts(actor.pose(clip, f))[0])
+
+
+def gripped(pic, sheet: Sheet, reach=9):
+    """On the goal pole: moved forward so his hands end `reach` px ahead of the feet point, round the pole. The game stops
+    him where his box touches it, about 8 px away (SMB's own sheet holds its hands 7 px ahead)."""
+    hd = pic[1]
+    right = hd.getchannel("A").point(lambda v: 255 * (v > 127)).getbbox()[2]
+    out = Image.new("RGBA", hd.size, (0, 0, 0, 0))
+    out.paste(hd, ((sheet.feet[0] + reach) * HDK - right, 0))
+    return out.resize((sheet.fw, sheet.fh), Image.BOX), out
+
+
 def mario(model: str, stem: str, px: int, variant=0, small=False, ppu=None):
     """A player sheet. ppu None: the model's idle height becomes px; else a fixed scale (Luigi / Toad / Peach use
     Mario's, so they keep their own heights next to him)."""
@@ -119,11 +143,22 @@ def mario(model: str, stem: str, px: int, variant=0, small=False, ppu=None):
         h, _ = a.height()
         ppu = px / h
     s = Sheet()
-    table = dict(CLIPS, **(SMALL_ONLY if small else {}))
-    for name, (clip, spec, delay) in table.items():
-        c, fs = clip_frames(a, clip, spec)
-        yaw = -30 if name.startswith("Die") else None
-        s.add(name, [shot(a, c, f, ppu, s, yaw=yaw) for f in fs], delay)
+    table = dict(CLIPS, **(SMALL_ONLY if small else {}), **(FIRE_ONLY if stem.endswith("Fire") else {}))
+    for name, row in table.items():
+        parts, delay = (row[:-1], row[-1]) if isinstance(row[0], tuple) else ((row[:2],), row[2])
+        pics = []
+        for clip, spec in parts:
+            if clip not in a.anim.by_name:
+                raise SystemExit(f"{model}: no clip {clip}")          # never a silent stand-in again
+            c, fs = clip_frames(a, clip, spec)
+            a.lift = -a.height(c)[1] if name in SEATED else 0.0
+            if name == "GroundPound":                       # the flip dips below his feet: keep the cap inside the cell
+                a.lift = max(0.0, -min(lowest(a, c, f) for f in fs) - 1 / ppu)
+            pics += [shot(a, c, f, ppu, s) for f in fs]
+        if name in ("Climb", "ClimbIdle"):
+            pics = [gripped(p, s) for p in pics]
+        a.lift = 0.0
+        s.add(name, pics, delay)
     s.save(stem)
     print(f"  {stem}: {len(s.frames)} frames")
 

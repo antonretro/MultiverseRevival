@@ -576,7 +576,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                     v.setTestInput(in);
                     v.tick();
                     const std::string a = v.marioPose().anim;
-                    swimFrame |= a == "Swim" || a == "SwimIdle";
+                    swimFrame |= a == "Swim" || a == "SwimIdle" || a == "SwimStroke";
                     if (i == 20 && c.kind == "water tiles" && (c.style == "SMB" || c.style == "SMW" || c.style == "NSMBU"))
                         shot(r, target, v, shots, "water_" + c.style);
                 }

@@ -6095,7 +6095,11 @@ void LevelViewer::tick() {
                                 !hasAbility(ability::NoJump) && !propellerEquipped();
         if (player_.swimming() || player_.inWater()) {
             player_.setSpinJump(false);
-            if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
+            if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) {
+                playSE("SwimJump");
+                // A sheet with a stroke of its own (ours, "SwimStroke": Wonder's paddle) plays it from its first frame on every press.
+                if (mario_.animation("SwimStroke")) { animGroup_ = "SwimStroke"; animAge_ = -1; }
+            }
         } else if (wasOnGround && !player_.onGround() && player_.vy() < 0 && upSpinJump && input_.jump && !prevJumpHeld_) {
             // (only a jump the player just pressed: a spring / launcher take-off with Up held stays that launch, review)
             player_.setSpinJump(true);  // state 0x1b: vy -4.0 and "JumpSpin", as the Spin button's spin jump below
@@ -6285,7 +6289,10 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
         if (look.animation(own)) return own;
         return pipeEnterTicks_ > 0 && pipeWarp_.dir == Warp::Down ? "Crouch" : "Idle";
     }
-    if (throwTicks_ > 0 && form_ == powerup::Form::Fire) return "ThrowFire";
+    if (throwTicks_ > 0 && form_ == powerup::Form::Fire) {  // a sheet may have its own throw in the air / while swimming (ours, Wonder)
+        const char* own = player_.onGround() ? "ThrowFire" : player_.swimming() ? "ThrowFireSwim" : "ThrowFireJump";
+        return look.animation(own) ? own : "ThrowFire";
+    }
     if (throwTicks_ > 0 && form_ == powerup::Form::Bubble && look.animation("ThrowFire")) return "ThrowFire";  // MarioBubble's only throw pose
     if (throwTicks_ > 0 && form_ == powerup::Form::Boomerang) return "ThrowBoomerang";
     if (throwTicks_ > 0 && form_ == powerup::Form::Ice) return "ThrowIce";
@@ -6334,11 +6341,20 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if ((pounding_ || poundLandAge_ >= 0) && look.animation("GroundPound")) return "GroundPound";  // states 0xe / 0xf / 0x10 [C name]
     // Swimming (Demo Mario frame function, states 0x15 / 0x16): sinking (vy > 0) "SwimIdle", rising / stroking "Swim" [C]. Before,
     // Mario showed his jump / fall frames under water.
-    if (player_.swimming() && !player_.onGround() && look.animation("Swim"))
+    if (player_.swimming() && !player_.onGround() && look.animation("Swim")) {
+        // The stroke in progress plays to its end, whichever way he drifts (a sheet with "SwimStroke", ours; see the "SwimJump" sound).
+        if (const SpriteAnimation* st = look.animation("SwimStroke");
+            st && animGroup_ == "SwimStroke" && animAge_ < static_cast<int>(st->frames.size()) * std::max(1, st->delay))
+            return "SwimStroke";
         return player_.vy() > 0.0f && look.animation("SwimIdle") ? "SwimIdle" : "Swim";
+    }
     if (!player_.onGround()) return player_.vy() < 0 ? "Jump" : player_.wallSliding() && look.animation("WallSlide") ? "WallSlide" : "JumpDown";
     if (player_.slopeSliding()) return look.animation("Slide") ? "Slide" : "Crouch";
     if (player_.crouching()) return "Crouch";
+    if (player_.inWater() && !input_.up) {  // on the floor under water: a sheet's own slow steps / floating arms (ours, Wonder)
+        const char* own = std::fabs(player_.vx()) > 0.05f ? "SwimWalk" : "SwimStand";
+        if (look.animation(own)) return own;
+    }
     if (player_.skidding()) return "Skid";
     if (std::fabs(player_.vx()) > 0.05f) return playeranim::groundAnim(player_.vx(), input_.run || alwaysRunActive(), marioMinRun_);
     // GH-54: use the active sheet, including user costumes. A partial animation
@@ -6377,7 +6393,7 @@ LevelViewer::MarioPose LevelViewer::poseFor(const SpriteSheet& look, const std::
     if (!anim || anim->frames.empty()) return pose;
     const playeranim::Timing t = playeranim::timing(marioAnim, anim->delay, marioSameSpeedAnim_);
     int counter = t.stepCounter ? walkStep_ : animAge_;
-    if (marioAnim == "ThrowFire" || marioAnim == "ThrowBoomerang") counter = std::max(0, 8 - throwTicks_);  // elapsed since the throw (ours)
+    if (marioAnim.rfind("ThrowFire", 0) == 0 || marioAnim == "ThrowBoomerang") counter = std::max(0, 8 - throwTicks_);  // elapsed since the throw (ours)
     if (marioAnim == "RideCommand" && yoshiMounted())  // 0x16 - Yoshi's pose timer (Demo 2.1 [C]): a spit (12) starts on the last frame
         counter = std::max(0, YoshiVehicle::kTonguePose - b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)].attackPoseTicks());
     // Landing stall 0xf / press 0x10: the picker passes "GroundPound" through FUN_005a5f70, the animation's last frame (traced: sprite

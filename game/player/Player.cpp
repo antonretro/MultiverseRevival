@@ -36,7 +36,7 @@ void Player::freshStart() {
     inWater_ = false;  // slippery_ belongs to the stage, not to him
     extraJumped_ = false;
     extraJumps_ = 0;
-    wallJump_ = wallSliding_ = wallKicked_ = false;
+    wallSliding_ = wallKicked_ = false;  // wallJump_ belongs to the stage (applyAbilities, once per load), not to him
     wallLock_ = wallLockDir_ = 0;
 }
 

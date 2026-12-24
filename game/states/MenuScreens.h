@@ -479,7 +479,7 @@ public:
     GameConfig config;
     // kWonder3D picks the renderer before the window opens (app/main.cpp): the value the game started with. A different
     // value shows "Restart to apply" (a renderer cannot change mid-run).
-    int backdrop3dAtLaunch = 1;  // GameConfig::backdrop3dMode; the default (Stickman only)
+    int backdrop3dAtLaunch = 2;  // GameConfig::backdrop3dMode; the default (all styles)
     // 3D backgrounds differs from the launch value: the caller offers "Restart now" (game/screens/Options.cpp).
     bool restartNeeded() const { return config.backdrop3dMode() != backdrop3dAtLaunch; }
     // Its question. From the pause menu it also says the stage's progress is lost (the new copy starts at the title).

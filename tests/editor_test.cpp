@@ -2151,6 +2151,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const
         ed.tick();
         int bx = 0, by = 0;
         {  // Small sizes draw their text larger (editorTextScale): a click measures the tabs the same way (it opened the next tab)
+            screenLayout().update(1280, 720);  // 1080p never needs the larger text (2 px per unit already)
+            ed.tick();
             const ScreenLayout& sl = screenLayout();
             int dx = 0, dy = 0;
             kit::beginScaled(r, static_cast<float>(sl.uiScale));
@@ -2162,6 +2164,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const
             kit::end(r);
             CHECK(sl.editorTextScale > sl.uiScale && drawn && ed.findButton("rtab:7", bx, by) && bx == dx && by == dy,
                   "Small editor size: a click finds a tab where it was drawn");
+            screenLayout().update(1920, 1080);
+            ed.tick();
         }
         // Editor UX piece 1 (Anthony, Dec 16: "home and general seem like the exact same thing ... shouldn't theme stuff
         // be in general?"): each tab has one job and no button is in two tabs. Home = file / undo / play test; General =
