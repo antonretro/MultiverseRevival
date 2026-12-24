@@ -2,6 +2,25 @@
 	"Comment": "The game's own changelog. Newest first, one sentence per change (the game and the README wrap them). The game shows it in Options > What's new and once after an update; tools/make_readme.py (called by tools/make_release.ps1) writes the release README's What's new and Changelog from it.",
 	"Versions": [
 		{
+			"Version": "1.0",
+			"Date": "2026-12-25",
+			"Title": "The Wonder Update",
+			"Changes": [
+				"Super Mario Bros. Wonder is a full style now: its own worlds, blocks, enemies, items, sounds and on-screen display.",
+				"Wonder's 19 backgrounds are real 3D worlds that move with the camera.",
+				"3DS, Wii, Wii U and older devices show the same Wonder worlds in layers, with real depth on the 3DS.",
+				"Three new Wonder stages: Blossom Hill Hop, Puffshroom Canopy and Bowser's Ember Keep.",
+				"Stickman has its own 3D world, Sketchbook Valley.",
+				"An object a style has no version of now disappears in that style, and comes back when you switch back.",
+				"Wall slides and wall jumps work again in every style.",
+				"Magikoopa casts his real spell, not a small copy of himself.",
+				"Items in low ceilings walk out instead of jumping sideways.",
+				"Replays always start with a fresh Mario and a fresh timer.",
+				"The Wii U version now also starts in the Cemu emulator, and menu text on Wii and Wii U has no yellow boxes.",
+				"At small sizes, clicking an editor tab opens that tab and not the next one."
+			]
+		},
+		{
 			"Version": "1.0 Beta 9.3",
 			"Date": "2026-12-23",
 			"Title": "The Import Update",
