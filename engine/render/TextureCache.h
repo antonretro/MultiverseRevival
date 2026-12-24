@@ -41,6 +41,8 @@ public:
     // Frees every picture it made (SDL_RENDER_DEVICE_RESET: they are dead). The cache object and its search folders
     // stay, so pointers to it stay valid; get() loads the pictures again.
     void forgetTextures();
+    // Frees the pictures whose name starts with `prefix`, but not those that start with `keep` ("" = none kept).
+    void forgetTextures(const std::string& prefix, const std::string& keep);
 
     void setSearchPaths(std::vector<std::string> dirs) { dirs_ = std::move(dirs); tiers_ = {dirs_}; themed_.clear(); }
     // Folder groups in the original's order (style, BaseTheme, shared; FUN_00613950 slots 1, 5, 9). get() still

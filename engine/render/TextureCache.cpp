@@ -614,19 +614,27 @@ void releaseShadowLayer() {
 TextureCache::~TextureCache() { forgetTextures(); }
 
 void TextureCache::forgetTextures() {
-    for (auto& [name, tex] : cache_) {
+    forgetTextures("", "");
+    cache_.clear();
+    hdCount_ = 0;  // (counts the @2x partners loaded; they went with their pictures)
+}
+
+void TextureCache::forgetTextures(const std::string& prefix, const std::string& keep) {
+    for (auto it = cache_.begin(); it != cache_.end();) {
+        const std::string& name = it->first;
+        SDL_Texture* tex = it->second;
+        if (name.rfind(prefix, 0) != 0 || (!keep.empty() && name.rfind(keep, 0) == 0)) { ++it; continue; }
+        it = cache_.erase(it);
         if (!tex) continue;
-        if (auto it = hdPartners().find(tex); it != hdPartners().end()) {
-            if (it->second) SDL_DestroyTexture(it->second);
-            hdPartners().erase(it);
+        if (auto hd = hdPartners().find(tex); hd != hdPartners().end()) {
+            if (hd->second) { SDL_DestroyTexture(hd->second); --hdCount_; }
+            hdPartners().erase(hd);
         }
         coverage().erase(tex);
         sources().erase(tex);
         logicalSizes().erase(tex);
         SDL_DestroyTexture(tex);
     }
-    cache_.clear();
-    hdCount_ = 0;  // (counts the @2x partners loaded; they went with their pictures)
 }
 
 void TextureCache::setSearchTiers(std::vector<std::vector<std::string>> tiers) {

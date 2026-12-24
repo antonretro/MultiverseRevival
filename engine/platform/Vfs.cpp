@@ -687,6 +687,7 @@ SDL_Texture* loadTexture(SDL_Renderer* r, const fs::path& p) {
     SDL_Surface* raw = IMG_Load_RW(SDL_RWFromConstMem(b.data(), static_cast<int>(b.size())), 1);
     if (!raw) return nullptr;
     if (raw->w == 256 && raw->h == 512 && landtiles::candidate(p.filename().generic_string())) landtiles::repair(raw);
+    if (raw->w >= 512 && p.filename().generic_string().rfind("Layer3D_", 0) == 0) SDL_N3DS_SetNextTextureCompact();  // a world's strips (Backdrop::useFlat)
     SDL_Texture* tex = nullptr;
     if (!shrunk || raw->w <= 0) {
         tex = SDL_CreateTextureFromSurface(r, raw);

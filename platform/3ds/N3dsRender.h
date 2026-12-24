@@ -13,6 +13,8 @@ int SDL_N3DS_SetRenderScreen(SDL_Renderer* renderer, int screen);
 int SDL_N3DS_GetRenderScreen(void);
 // The next SDL_CreateTexture stores 1/scale of its pixels; SDL_UpdateTexture then takes the small picture.
 void SDL_N3DS_SetNextTextureScale(int scale);
+// The next SDL_CreateTexture is kept at 16 bits (soft alpha as RGBA4, dithered): half the memory, for big soft pictures.
+void SDL_N3DS_SetNextTextureCompact(void);
 // Texture memory now / at most, and the last frame's quads and draw calls.
 // Milliseconds spent waiting in the GPU frame sync since the last call.
 double SDL_N3DS_TakeWaitMs(void);

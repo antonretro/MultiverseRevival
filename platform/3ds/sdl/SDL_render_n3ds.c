@@ -75,6 +75,7 @@ typedef struct N3DS_TextureData
     N3DS_Tile *tiles;
     GPU_TEXCOLOR fmt;
     SDL_bool allocated;
+    SDL_bool compact;   /* always 16 bits (SDL_N3DS_SetNextTextureCompact) */
     SDL_bool vram;
     C3D_RenderTarget *target;
     C3D_Tex rightTex;              /* stereo targets: the right eye's copy */
@@ -145,7 +146,14 @@ static int s_stereoPauseSecs = 10; /* doubles each time 3D has to drop again; ba
 static float s_forceSlider = -1.0f; /* benchmark: a slider position instead of the real one */
 static SDL_bool s_showRightEye = SDL_FALSE; /* test: the right eye's picture goes to the normal (left) top screen */
 
+static SDL_bool s_nextTextureCompact = SDL_FALSE;
+
 /* ---- public extras (platform/3ds/N3dsRender.h) ---- */
+
+void SDL_N3DS_SetNextTextureCompact(void)
+{
+    s_nextTextureCompact = SDL_TRUE;
+}
 
 void SDL_N3DS_SetNextTextureScale(int scale)
 {
@@ -370,6 +378,8 @@ static int N3DS_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     td->scale = texture->access == SDL_TEXTUREACCESS_TARGET ? 1 : s_nextTextureScale;
     td->srcScale = td->scale;
     s_nextTextureScale = 1;
+    td->compact = s_nextTextureCompact;
+    s_nextTextureCompact = SDL_FALSE;
     td->storeW = (texture->w + td->scale - 1) / td->scale;
     td->storeH = (texture->h + td->scale - 1) / td->scale;
     texture->driverdata = td;
@@ -418,6 +428,13 @@ static SDL_INLINE Uint32 ReadRGBA(const Uint8 *p, Uint32 format)
     return ((Uint32)p[0] << 24) | ((Uint32)p[1] << 16) | ((Uint32)p[2] << 8) | p[3];
 }
 
+/* One channel at 4 bits, ordered dither (`d` 8..248): smooth skies and mist stay smooth; 0 and 255 stay exact. */
+static SDL_INLINE Uint16 Dither4(Uint32 v, Uint32 d)
+{
+    return (Uint16)(((v & 0xff) * 15 + d) / 255);
+}
+static const Uint8 s_bayer[4][4] = { { 8, 136, 40, 168 }, { 200, 72, 232, 104 }, { 56, 184, 24, 152 }, { 248, 120, 216, 88 } };
+
 /* Writes rect `r` of the caller's picture (its own pixels: rows of `pitch` bytes from r's corner) into the stored
    picture, which keeps every `f`-th pixel each way (f = 1 normally; 2, 4, 8 when memory ran out). */
 static void UploadRect(N3DS_TextureData *td, Uint32 format, const SDL_Rect *r, const void *pixels, int pitch, int f)
@@ -446,8 +463,9 @@ static void UploadRect(N3DS_TextureData *td, Uint32 format, const SDL_Rect *r, c
                 Uint16 *dst = (Uint16 *)t->tex.data;
                 for (x = x0; x < x1; ++x) {
                     const Uint32 c = ReadRGBA(row + (size_t)(x * f - r->x) * 4, format);
+                    const Uint32 d = s_bayer[y & 3][x & 3];
                     const Uint16 v = td->fmt == GPU_RGBA4
-                                         ? (Uint16)(((c >> 28) & 0xf) << 12 | ((c >> 20) & 0xf) << 8 | ((c >> 12) & 0xf) << 4 | ((c >> 4) & 0xf))
+                                         ? (Uint16)(Dither4(c >> 24, d) << 12 | Dither4(c >> 16, d) << 8 | Dither4(c >> 8, d) << 4 | Dither4(c, d))
                                          : (Uint16)(((c >> 27) & 0x1f) << 11 | ((c >> 19) & 0x1f) << 6 | ((c >> 11) & 0x1f) << 1 |
                                                     ((c & 0xff) >= 128 ? 1 : 0));
                     dst[TexelIndex(x - t->x, memRow, texW)] = v;
@@ -503,7 +521,7 @@ static int N3DS_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture, cons
             const u32 freeNow = linearSpaceFree();
             u32 need = (u32)NextPow2(SDL_min(td->storeW, N3DS_TILE_MAX)) * (u32)NextPow2(SDL_min(td->storeH, N3DS_TILE_MAX)) *
                        (u32)(((td->storeW + N3DS_TILE_MAX - 1) / N3DS_TILE_MAX) * ((td->storeH + N3DS_TILE_MAX - 1) / N3DS_TILE_MAX));
-            if (fmt == GPU_RGBA8 && freeNow < reserve + need * 4) {
+            if (fmt == GPU_RGBA8 && (td->compact || freeNow < reserve + need * 4)) {
                 fmt = GPU_RGBA4;
             }
             while (f < 8 && freeNow < reserve + (need / (u32)(f * f)) * 2) {

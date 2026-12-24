@@ -793,6 +793,7 @@ void LevelViewer::setupLevel() {
                        }
                        return false;
                    });
+    if (textures_) textures_->forgetTextures("Layer3D_", "Layer3D_" + theme_.name + "_");  // the last world's strips: megabytes the 3DS needs back
     // Where the live 3D world below does not draw (3DS, Wii, Wii U, switched off, a busy graphics card): the same world as flat
     // pictures, when the style has them.
     for (const auto& root : roots) {
