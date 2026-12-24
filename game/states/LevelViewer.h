@@ -1459,6 +1459,7 @@ private:
     bool perGameHud_ = true;  // GameConfig "HudStyle": Per game (default) or Multiverse (ours)
     int score_ = 0, timeLeft_ = 300, timeTicks_ = 0;
     void loadBlockContents();
+    bool itemHiddenByStyle(int type) const;  // an item the open style has no version of is not shown (the file keeps it)
     // Beta 5 numbers of our costumes (164-167) in the open level -> Revival numbers (1000+): CostumePool entries, and set-costume
     // items (2801 + 164..167, unless a data folder now ships that original) become a Random shroom with "MVRCostume". The level
     // is saved with the new numbers next time. Returns how many entries changed.

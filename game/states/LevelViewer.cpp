@@ -989,6 +989,14 @@ int LevelViewer::migrateOurCostumes() {
     return changed;
 }
 
+// The hide rule of spawnEnemies() for items, placed or inside a block. Two kinds stay: a power-up the style lacks already becomes the
+// Fire Flower (itemKindFor), and a door key, without which the level cannot be finished.
+bool LevelViewer::itemHiddenByStyle(int type) const {
+    if (!styleRules_.unsupportedTypes.count(type) || type == 2025 || type == 2042) return false;
+    if (powerup::isProgressive(type) || powerup::formForItem(type) != powerup::Form::None) return false;
+    return themeSettings_.rawValue("MvrSkipHidden", true);
+}
+
 void LevelViewer::loadBlockContents() {
     blockContents_.clear();
     blockShoeExtra_.clear();
@@ -1015,6 +1023,7 @@ void LevelViewer::loadBlockContents() {
             const int ours = costume::itemCostumeOf(o);
             const int type = ours >= 0 ? costume::kOursRuntimeType + ours : o.value("Type", 0);
             if (index < 0) continue;
+            if (ours < 0 && itemHiddenByStyle(type)) continue;
             // In a block: its contents (comes out when hit). In an empty cell: a free item standing there (Anthony: "Why
             // can't power-ups just be placed?"; loose coins were not drawn either).
             const auto wk = o.find("Winged");  // ours on items (LevelViewer.h wingedBlockItems_); a bool or a number

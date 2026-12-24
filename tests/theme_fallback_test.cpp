@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
     fs::remove_all(solo);
     fs::create_directories(solo / "Resources" / "GameThemes" / "SoloTest" / "Sprite");
     std::ofstream(solo / "Resources" / "GameThemes" / "SoloTest" / "ThemeSettings.json")
-        << R"({"ThemeVersion": 2, "BaseTheme": "SMB", "GameThemeDefinitions": {"ThemeDefinition": [{"Name": "Castle"}]}})";
+        << R"({"ThemeVersion": 2, "BaseTheme": "SMB", "UnsupportedTypes": "2025,2040,2047", "GameThemeDefinitions": {"ThemeDefinition": [{"Name": "Castle"}]}})";
     dirs.push_back(solo.string());
 
     SDL_Init(SDL_INIT_VIDEO);
@@ -115,6 +115,24 @@ int main(int argc, char** argv) {
             }
         }
         CHECK(opened > 0 && errors == 0, "every level (" + std::to_string(opened) + ") opens in the one-theme style");
+
+        // 2b. Placed items follow the style's UnsupportedTypes too (Anthony 2026-12-24): the heart and the poison mushroom are gone in
+        // SoloTest, the mushroom and the door key (needed to finish) stay, and SMB shows all four again. The file keeps every one.
+        v.newLevel("items");
+        v.levelData()["GameTheme"] = "SMB";
+        v.applySettings();
+        const int none = v.freeItemsInPlay();
+        nlohmann::json placed = nlohmann::json::array();
+        for (int t : {2040, 2047, 2002, 2025}) placed.push_back({{"Index", 40 + static_cast<int>(placed.size()) * 3}, {"Type", t}});
+        for (const auto& [style, shown] : std::vector<std::pair<std::string, int>>{{"SMB", 4}, {"SoloTest", 2}, {"SMB", 4}}) {
+            v.levelData()["Item"] = v.levelData().value("Item", nlohmann::json::array()).size() == 4 ? v.levelData()["Item"] : placed;
+            v.levelData()["GameTheme"] = style;
+            v.applySettings();
+            v.startPlaytest();
+            CHECK(v.freeItemsInPlay() - none == shown, style + " shows " + std::to_string(shown) + " of the 4 placed items (" + std::to_string(v.freeItemsInPlay() - none) + ")");
+            v.stopPlaytest();
+            CHECK(v.levelData()["Item"].size() == 4, "...and the level still holds all four");
+        }
 
         // 3. Hidden objects are kept: an object a style has no art for (if any) placed, hidden, saved back.
         if (const auto table = StyleRules::noArtPictures(); !table.empty()) {
