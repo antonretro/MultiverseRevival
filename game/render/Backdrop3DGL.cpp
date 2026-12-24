@@ -190,7 +190,20 @@ layout(std140) uniform Frame {            // once per frame: camera + the course
     vec4 uGD;                             // post: x bloom intensity, y bloom threshold, z DOF blur starts at this distance, w DOF ramp length
     vec4 uGE;                             // post: x DOF max blur, y near plane, z far plane, w 1: flat layers (no perspective)
     vec4 uCloud[4];                       // the palette's CloudLight: sky fill, ground fill, lamp direction, lamp colour; w: haze colour r, g, b, exposure (0: none)
+    vec4 uSkyGrid[288];                   // the course's own sky, 24 x 12 colours as seen on screen, top row first (used when uHemiGnd.w is 1)
 };
+vec3 skyColour(vec2 uv) {                 // the sky at a place on the screen (uv: 0, 0 = bottom left)
+    if (uHemiGnd.w > 0.5) {
+        vec2 g = clamp(vec2(uv.x, 1.0 - uv.y), 0.0, 1.0) * vec2(23.0, 11.0);
+        ivec2 i = min(ivec2(g), ivec2(22, 10));
+        vec2 f = g - vec2(i);
+        int k = i.y * 24 + i.x;
+        return mix(mix(uSkyGrid[k].rgb, uSkyGrid[k + 1].rgb, f.x), mix(uSkyGrid[k + 24].rgb, uSkyGrid[k + 25].rgb, f.x), f.y);
+    }
+    float y = clamp(uv.x * uSkyTop.w + (1.0 - uv.y) * uSkyMid.w, 0.0, 1.0);
+    vec3 c = y < 0.5 ? mix(uSkyTop.rgb, uSkyMid.rgb, y * 2.0) : mix(uSkyMid.rgb, uSkyLow.rgb, (y - 0.5) * 2.0);
+    return mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGA.w) * uGB.w * uGB.rgb;
+}
 layout(std140) uniform Draw {             // per mesh instance
     mat4 uM;                              // rotation * scale (3x3 in the corner)
     mat4 uNM;                             // normal matrix
@@ -237,10 +250,7 @@ uniform sampler2D uAlb; uniform sampler2D uNrm; uniform sampler2D uEmi; uniform 
 layout(location=0) out vec4 oCol;
 vec3 skyBehind() {                                  // the sky pass's colour at this place (same as kSkyFrag)
     vec4 p = uVP * vec4(vW, 1.0);
-    vec2 uv = clamp(p.xy / p.w * 0.5 + 0.5, 0.0, 1.0);
-    float y = clamp(uv.x * uSkyTop.w + (1.0 - uv.y) * uSkyMid.w, 0.0, 1.0);
-    vec3 c = y < 0.5 ? mix(uSkyTop.rgb, uSkyMid.rgb, y * 2.0) : mix(uSkyMid.rgb, uSkyLow.rgb, (y - 0.5) * 2.0);
-    return mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGA.w) * uGB.w * uGB.rgb;
+    return skyColour(clamp(p.xy / p.w * 0.5 + 0.5, 0.0, 1.0));
 }
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main() {
@@ -358,10 +368,7 @@ const char* kSkyFrag = R"(
 B3_LOC(0) in vec2 vP;
 layout(location=0) out vec4 oCol;
 void main() {
-    float y = clamp(vP.x * uSkyTop.w + (1.0 - vP.y) * uSkyMid.w, 0.0, 1.0);   // 0 top .. 1 horizon (a world with the sun at the side: across too)
-    vec3 c = y < 0.5 ? mix(uSkyTop.rgb, uSkyMid.rgb, y * 2.0) : mix(uSkyMid.rgb, uSkyLow.rgb, (y - 0.5) * 2.0);
-    c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGA.w) * uGB.w * uGB.rgb;
-    oCol = vec4(c, 1.0);
+    oCol = vec4(skyColour(vP), 1.0);
 }
 )";
 
@@ -392,9 +399,7 @@ const float kGap = 0.25, kEdge = 0.025, kBand = 0.04;  // in screen heights: sea
 const float kFlat = 0.03;                              // strip test: the edge heights across the screen differ by less than this
 const float kBandTop = 0.10;                           // the top fill's mirrored band (kQFrag row 1, kCompFrag)
 vec3 skyAt(vec2 uv) {                                 // the sky pass's colour at uv (same formula as kSkyFrag)
-    float y = clamp(uv.x * uSkyTop.w + (1.0 - uv.y) * uSkyMid.w, 0.0, 1.0);
-    vec3 c = y < 0.5 ? mix(uSkyTop.rgb, uSkyMid.rgb, y * 2.0) : mix(uSkyMid.rgb, uSkyLow.rgb, (y - 0.5) * 2.0);
-    return clamp(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGA.w) * uGB.w * uGB.rgb, 0.0, 1.0);
+    return clamp(skyColour(uv), 0.0, 1.0);
 }
 bool covered(vec2 uv) {                               // a piece is drawn here (opaque: depth; clouds: the colour is not the sky's)
     if (texture(uDepth, uv).r < 0.99999) return true;
@@ -754,6 +759,7 @@ struct B3Gl {
     GLuint uboFrame = 0, uboDraw = 0;
     GLint uAlb = -1, uNrm = -1, uEmi = -1, uMix = -1;
     Grade grade;
+    std::vector<float> sky;                                             // the course's own sky (24 x 12 rgb; empty: a file without one)
 };
 
 double b3glGpuMs(const B3Gl* g) { return g ? g->gpuMs : 0.0; }
@@ -838,6 +844,10 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
     g1.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
     const bool aniso = scene.params[40] < 0.5f && SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic");  // ground seen at a flat angle stays sharp
     for (const B3RawTex& t : scene.raw) {
+        if (t.kind == 9) {                                              // not a picture for a piece: the course's own sky
+            if (t.rgba.size() == 24 * 12 * 4) for (size_t i = 0; i < t.rgba.size(); ++i) if (i % 4 != 3) g->sky.push_back(static_cast<float>(t.rgba[i]) / 255.f);
+            continue;
+        }
         GLuint id = 0;
         if (t.w > 0 && t.h > 0) {
             g1.GenTextures(1, &id);
@@ -1072,9 +1082,14 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         vp.m[12] = static_cast<float>(-cam.x * sx); vp.m[13] = static_cast<float>(-cam.y * sy);
     }
     struct FrameUbo {
-        float vp[16], cam[4], hemiSky[4], hemiGnd[4], ldir[4][4], lcol[4][4], rim[4], misc[4], ao[4], fogCol[4], fog[4], skyTop[4], skyMid[4], skyLow[4], gA[4], gB[4], gC[4], gD[4], gE[4], cloud[4][4];
+        float vp[16], cam[4], hemiSky[4], hemiGnd[4], ldir[4][4], lcol[4][4], rim[4], misc[4], ao[4], fogCol[4], fog[4], skyTop[4], skyMid[4], skyLow[4], gA[4], gB[4], gC[4], gD[4], gE[4], cloud[4][4], skyGrid[288][4];
     } fu{};
-    const Grade& G = g->grade;
+    Grade G = g->grade;
+    if (!g->sky.empty() && G.sky[8] <= 0.f) {  // the course's own sky, where none was measured on a real picture; the haze is that sky when
+        fu.hemiGnd[3] = 1.f;                                   // the palette says so (E[51]: SkyColorRatio 1). It replaces the haze matched by eye
+        for (size_t i = 0; i < 288; ++i) for (size_t c = 0; c < 3; ++c) fu.skyGrid[i][c] = g->sky[i * 3 + c];
+        if (E[51] > 0.f) { G.hazeSky = true; G.fogMix = 0.f; }
+    }
     fu.gA[0] = G.sat; fu.gA[1] = G.contrast; fu.gA[2] = G.lift; fu.gA[3] = G.skySat;
     for (int c = 0; c < 3; ++c) { fu.gB[c] = G.tint[c]; fu.gC[c] = G.fogTint[c]; }
     fu.gB[3] = G.skyGain; fu.gC[3] = G.fogMix;

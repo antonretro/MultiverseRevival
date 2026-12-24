@@ -435,6 +435,8 @@ def export(theme: str, out_dir: Path) -> Path:
         for model, _, Rr, S, T in insts:
             r = rate_of(model, T)
             w(struct.pack("<2f", r["X"], r["Y"]))
+        import sky_lut
+        w(b"SKYG" + struct.pack("<I", 1) + sky_lut.grid(pal["Sky"]).tobytes())      # the course's own sky
     out_dir = out_dir / "Backdrop3D"
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / (f"{theme}.3ds.mvb3" if LOWPOLY else f"{theme}.mvb3")

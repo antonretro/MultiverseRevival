@@ -261,6 +261,13 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
             scene_.params[31] = ax; scene_.params[32] = ay;
             scene_.params[2] = vh; scene_.params[3] = dist;
         }
+        // optional: "SKYG", version, the course's own sky as 24 x 12 colours (tools/wonder/sky_lut.py)
+        if (const uint8_t* t2 = in.ok ? in.bytes(4) : nullptr; t2 && std::memcmp(t2, "SKYG", 4) == 0 && in.get<uint32_t>() == 1) {
+            B3RawTex sky;                                        // the last picture, kind 9: the GL path reads its colours, no piece uses it
+            sky.w = 24; sky.h = 12; sky.kind = 9;
+            for (int i = 0; i < 24 * 12 * 4; ++i) sky.rgba.push_back(i % 4 == 3 ? 255 : static_cast<uint8_t>(std::clamp(in.get<float>(), 0.f, 1.f) * 255.f + 0.5f));
+            if (in.ok) scene_.raw.push_back(std::move(sky));
+        }
     }
     in.ok = true;
     if (scene_.layered()) loadFront(r, path.substr(0, path.size() - std::filesystem::path(path).extension().string().size()));
