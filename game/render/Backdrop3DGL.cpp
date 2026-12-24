@@ -189,6 +189,7 @@ layout(std140) uniform Frame {            // once per frame: camera + the course
     vec4 uGC;                             // rgb fog tint target, w fog tint mix
     vec4 uGD;                             // post: x bloom intensity, y bloom threshold, z DOF blur starts at this distance, w DOF ramp length
     vec4 uGE;                             // post: x DOF max blur, y near plane, z far plane, w 1: flat layers (no perspective)
+    vec4 uCloud[4];                       // the palette's CloudLight: sky fill, ground fill, lamp direction, lamp colour; w: haze colour r, g, b, exposure (0: none)
 };
 layout(std140) uniform Draw {             // per mesh instance
     mat4 uM;                              // rotation * scale (3x3 in the corner)
@@ -196,6 +197,7 @@ layout(std140) uniform Draw {             // per mesh instance
     vec4 uT;                              // translation xyz
     vec4 uScroll;                         // uv scroll xy, emission intensity z, alpha-test level w
     ivec4 uFlags;                         // x has normal map, y has emission map, z 1 cloud / 2 - 4 light (lightKind + 1), w cut-out
+    vec4 uMat;                            // x self-lit picture's gain (0: lit), y wind strength, z has a roughness / metal / shade map, w seconds
 };
 )";
 
@@ -212,6 +214,10 @@ B3_LOC(3) out vec2 vUv;
 B3_LOC(4) out vec4 vCol;
 void main() {
     vec3 w = mat3(uM) * aPos + uT.xyz;
+    if (uMat.y != 0.0) {                  // wind: leaves and flowers sway by their material's own strength, a wave running through the field
+        float ph = uMat.w * 1.7 + w.x * 0.45 + w.y * 0.6;
+        w.xy += vec2(sin(ph) + 0.35 * sin(ph * 2.7 + w.x), 0.3 * cos(ph * 1.3)) * 0.05 * uMat.y;
+    }
     vW = w;
     vN = normalize(mat3(uNM) * aNrm);
     vT = vec4(normalize(mat3(uM) * aTan.xyz), aTan.w);
@@ -227,7 +233,7 @@ B3_LOC(1) in vec3 vN;
 B3_LOC(2) in vec4 vT;
 B3_LOC(3) in vec2 vUv;
 B3_LOC(4) in vec4 vCol;
-uniform sampler2D uAlb; uniform sampler2D uNrm; uniform sampler2D uEmi;
+uniform sampler2D uAlb; uniform sampler2D uNrm; uniform sampler2D uEmi; uniform sampler2D uMix;
 layout(location=0) out vec4 oCol;
 vec3 skyBehind() {                                  // the sky pass's colour at this place (same as kSkyFrag)
     vec4 p = uVP * vec4(vW, 1.0);
@@ -275,7 +281,17 @@ void main() {
     if (uFlags.z == 1) a *= vCol.a;
     if (uFlags.z == 1 && uMisc.w > 0.5) {               // cloud in a sky-coloured haze: white where lit, the sky's blue in its folds, whiter with distance
         float t = uFlags.x == 1 ? clamp(0.8 + 0.75 * dot(N - N0, uLDir[0].xyz), 0.0, 1.0) : 1.0;
-        oCol = vec4(mix(mix(skyBehind() * 1.08, vec3(0.96, 0.98, 1.0), t), vec3(1.0), 0.3 * f), a);
+        vec3 cl = mix(skyBehind() * 1.08, vec3(0.96, 0.98, 1.0), t);
+        if (uCloud[3].w > 0.0 && uFlags.x == 1) {       // the course's own cloud light: a blue fill, a lamp, a thin bright edge
+            // every cloud here has the same material and samples the sky behind it: clear sky-cyan where the lamp does not reach, white where it
+            // does (its direction from the palette, turned a little to the right; fitted on a real shot of 1-1: GUESS)
+            float lamp = max(dot(N, normalize(uCloud[2].xyz + vec3(0.45, 0.0, -0.2))), 0.0);
+            vec3 fill = normalize(mix(uCloud[1].rgb, uCloud[0].rgb, 0.5 + 0.5 * N.y));
+            vec3 glass = mix(skyBehind(), pow(fill, vec3(0.25)) * vec3(1.05, 1.08, 0.98), 0.45);
+            cl = mix(glass, vec3(1.0, 1.0, 0.98), clamp(lamp * lamp * lamp * uCloud[3].w * 5.0, 0.0, 1.0));
+            cl = mix(cl, vec3(1.0), 0.45 * smoothstep(0.35, 0.75, 1.0 - dot(N, N0)));
+        }
+        oCol = vec4(mix(cl, vec3(1.0), 0.3 * f), a);
         return;
     }
     if (uFlags.z == 1) {
@@ -286,12 +302,26 @@ void main() {
         }
         col = lit * tex.rgb;
         col = pow(col, vec3(1.0 / 2.2));
+    } else if (uMat.x > 0.0) {                         // a self-lit picture (far castle, mountains): no light, edge light or shade of ours on it;
+        col = pow(aces(tex.rgb * uMat.x * 3.14 * uMisc.y * uGB.rgb), vec3(1.0 / 2.2));   // 3.14: against lights whose diffuse part is divided by pi
     } else {
         float h = 0.5 + 0.5 * N.y;
         vec3 irr = mix(uHemiGnd.rgb, uHemiSky.rgb, h) * uHemiSky.w;
         for (int i = 0; i < 4; ++i) irr += uLCol[i].rgb * uLCol[i].w * max(dot(N, uLDir[i].xyz), 0.0);
         float ex = uMisc.y;
-        vec3 c = tex.rgb * irr * ex * uGB.rgb;
+        vec3 mx = uMat.z > 0.5 ? texture(uMix, vUv).rgb : vec3(1.0, 0.0, 1.0);   // roughness, metal, shade in the folds
+        mx.z = mix(1.0, mx.z, 0.6);                            // the shade map darkens the fill light, less the sun
+        vec3 c = tex.rgb * irr * ex * uGB.rgb * mx.z * (1.0 - mx.y);
+        if (uMat.z > 0.5) {                                    // shine (standard GGX): the sun's highlight + the sky mirrored at grazing angles
+            float r = clamp(mx.x, 0.08, 1.0), nv = clamp(dot(N, V), 0.02, 1.0);
+            vec3 f0 = mix(vec3(0.04), tex.rgb, mx.y), L = uLDir[0].xyz, H = normalize(L + V);
+            float nl = max(dot(N, L), 0.0), nh = max(dot(N, H), 0.0), lh = max(dot(L, H), 0.05), a2 = r * r * r * r;
+            float d = nh * nh * (a2 - 1.0) + 1.0;
+            vec3 fr = f0 + (1.0 - f0) * pow(1.0 - lh, 5.0);
+            c += fr * (a2 / (d * d) * 0.25 / (lh * lh * (r + 0.5)) * nl) * uLCol[0].rgb * uLCol[0].w * ex * mx.z;
+            vec3 fe = f0 + (max(vec3(1.0 - r), f0) - f0) * pow(1.0 - nv, 5.0);
+            c += fe * pow(skyBehind(), vec3(2.2)) * mx.z * 0.5;
+        }
         float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), uMisc.x) * uRim.w;
         c += uRim.rgb * rim * ex;                              // edge light lies on top of the surface, in its own colour
         if (uFlags.y == 1) c += tex.rgb * texture(uEmi, vUv).rgb * uScroll.z * 3.0;   // the emission map brightens its own albedo, in the map's own colours
@@ -302,7 +332,15 @@ void main() {
     col = mix(vec3(luma), col, uGA.x);                     // saturation
     col = (col - 0.5) * uGA.y + 0.5 + uGA.z;               // contrast around mid grey, black lift
     vec3 haze = mix(uFogCol.rgb, uGC.rgb, uGC.w);
-    if (uMisc.w > 0.5) haze = skyBehind();                 // the palette's SkyColorRatio 1: the sky's own colour at this place
+    if (uMisc.w > 0.5) {                                   // the palette's SkyColorRatio 1: the sky's own colour at this place, times the haze colour;
+        // (w of the first three: haze r, g, b as seen on screen; uAO.w, the palette's LightenRatio, of it never darkens)
+        haze = min(skyBehind() * vec3(uCloud[0].w, uCloud[1].w, uCloud[2].w), vec3(1.0));
+        if (uGC.w > 0.0) {                                 // the haze measured at two heights: the horizon's colour low, the sky's higher up
+            vec4 p = uVP * vec4(vW, 1.0);
+            haze = mix(haze, mix(uFogCol.rgb, uGC.rgb, smoothstep(0.30, 0.72, p.y / p.w * 0.5 + 0.5)), uGC.w);
+        }
+        haze = mix(haze, max(haze, col), uAO.w);
+    }
     col = mix(col, haze, f);
     oCol = vec4(col, a);
 }
@@ -571,6 +609,8 @@ struct Grade {
     float exposure = 0.2f, sat = 1.f, contrast = 1.f, lift = 0.f, fogScale = 1.f, skySat = 1.f, skyGain = 1.f, fogMix = 0.f;
     float tint[3] = {1, 1, 1}, fogTint[3] = {1, 1, 1};
     float light = 1.f;                                                  // strength of the light pieces (sun streaks)
+    float hazeLow[3] = {0.f, 0.f, 0.f};                                 // hazeSky with fogMix: the haze at the horizon (fogTint: higher up)
+    float cloud = 0.27f;                                                // exposure of the course's own cloud light (0.85 albedo / pi)
     bool hazeSky = false;                                               // the haze takes the sky's colour behind each piece
     float fogPow = 0.f;                                                 // haze curve (0: the file's Damp)
     float sky[9] = {}, skyAcross = 0.f, skyDown = 1.f;                  // measured sky stops, top / mid / low rgb (all 0: the file's), gradient direction
@@ -592,8 +632,10 @@ Grade gradeFor(const std::string& theme) {
         std::copy(std::begin(k), std::end(k), std::begin(g.sky));
     } else if (theme == "Overworld") {
         // measured on a real screenshot of 1-1's start against ours at the same place: sky to 6 / 255, then light (the flower statue) and haze
-        g.exposure = 0.24f; g.tint[0] = 1.172f; g.tint[1] = 1.106f; g.tint[2] = 1.177f; g.sat = 1.26f; g.contrast = 0.653f; g.lift = 0.103f;
-        g.skyAcross = 1.f; g.skyDown = 0.f; g.hazeSky = true; g.fogPow = 1.6f; g.light = 1.6f;
+        g.exposure = 0.21f; g.tint[0] = 1.11f; g.tint[1] = 1.087f; g.tint[2] = 1.19f; g.sat = 1.12f; g.contrast = 0.745f; g.lift = 0.12f;
+        g.skyAcross = 1.f; g.skyDown = 0.f; g.hazeSky = true; g.fogPow = 1.84f; g.fogScale = 1.02f; g.light = 1.68f;
+        // haze solved per area from that shot: cyan at the horizon (the palette's own Horizon colour is 0.41, 0.84, 1), lavender higher up
+        g.fogMix = 1.f; g.hazeLow[0] = 0.3f; g.hazeLow[1] = 0.83f; g.hazeLow[2] = 0.95f; g.fogTint[0] = 0.88f; g.fogTint[1] = 0.86f; g.fogTint[2] = 1.f;
         const float k[9] = {0.326f, 0.582f, 0.959f, 0.454f, 0.717f, 0.951f, 0.945f, 0.94f, 0.975f};
         std::copy(std::begin(k), std::end(k), std::begin(g.sky));
     }
@@ -610,7 +652,9 @@ Grade gradeFor(const std::string& theme) {
                 const std::string k = kv.substr(0, q);
                 const float v = static_cast<float>(std::atof(kv.c_str() + q + 1));
                 if (k == "exp") g.exposure = v; else if (k == "sat") g.sat = v; else if (k == "con") g.contrast = v; else if (k == "lift") g.lift = v;
-                else if (k == "fogs") g.fogScale = v; else if (k == "ssat") g.skySat = v; else if (k == "sgain") g.skyGain = v; else if (k == "fm") g.fogMix = v; else if (k == "fp") g.fogPow = v; else if (k == "li") g.light = v; else if (k == "hs") g.hazeSky = v > 0;
+                else if (k == "fogs") g.fogScale = v; else if (k == "ssat") g.skySat = v; else if (k == "sgain") g.skyGain = v; else if (k == "fm") g.fogMix = v; else if (k == "fp") g.fogPow = v; else if (k == "li") g.light = v; else if (k == "cl") g.cloud = v;
+                else if (k == "lr") g.hazeLow[0] = v; else if (k == "lg") g.hazeLow[1] = v; else if (k == "lb") g.hazeLow[2] = v;
+                else if (k == "hs") g.hazeSky = v > 0;
                 else if (k == "tr") g.tint[0] = v; else if (k == "tg") g.tint[1] = v; else if (k == "tb") g.tint[2] = v;
                 else if (k == "bloom") g.bloom = v; else if (k == "dof") g.dofMax = v; else if (k == "dofs") g.dofStart = v; else if (k == "dofr") g.dofRange = v;
                 else if (k == "fr") g.fogTint[0] = v; else if (k == "fg") g.fogTint[1] = v; else if (k == "fb") g.fogTint[2] = v;
@@ -708,7 +752,7 @@ struct B3Gl {
     SDL_Texture* target = nullptr;
     GLuint targetId = 0;
     GLuint uboFrame = 0, uboDraw = 0;
-    GLint uAlb = -1, uNrm = -1, uEmi = -1;
+    GLint uAlb = -1, uNrm = -1, uEmi = -1, uMix = -1;
     Grade grade;
 };
 
@@ -779,6 +823,7 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
     g->uAlb = gl.glGetUniformLocation(g->prog, "uAlb");
     g->uNrm = gl.glGetUniformLocation(g->prog, "uNrm");
     g->uEmi = gl.glGetUniformLocation(g->prog, "uEmi");
+    g->uMix = gl.glGetUniformLocation(g->prog, "uMix");
     gl.glGenBuffers(1, &g->uboFrame);
     gl.glGenBuffers(1, &g->uboDraw);
     g->grade = gradeFor(scene.theme);
@@ -950,7 +995,7 @@ static void drawBlocks(B3Gl* g, const B3Blocks& b, const Bind& bindTex) {
     gl.glEnableVertexAttribArray(2); gl.glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, S, reinterpret_cast<void*>(24));
     gl.glEnableVertexAttribArray(3); gl.glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, S, reinterpret_cast<void*>(40));
     gl.glEnableVertexAttribArray(4); gl.glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, S, reinterpret_cast<void*>(48));
-    struct DrawUbo { float m[16], nm[16], t[4], scroll[4]; int flags[4]; } du{};
+    struct DrawUbo { float m[16], nm[16], t[4], scroll[4]; int flags[4]; float mat[4]; } du{};
     for (int c = 0; c < 4; ++c) du.m[c * 5] = du.nm[c * 5] = 1.f;
     du.flags[3] = 1;  // cut-out: a tile's see-through pixels stay open
     gl.glBindBuffer(GL_UNIFORM_BUFFER, g->uboDraw);
@@ -1027,7 +1072,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         vp.m[12] = static_cast<float>(-cam.x * sx); vp.m[13] = static_cast<float>(-cam.y * sy);
     }
     struct FrameUbo {
-        float vp[16], cam[4], hemiSky[4], hemiGnd[4], ldir[4][4], lcol[4][4], rim[4], misc[4], ao[4], fogCol[4], fog[4], skyTop[4], skyMid[4], skyLow[4], gA[4], gB[4], gC[4], gD[4], gE[4];
+        float vp[16], cam[4], hemiSky[4], hemiGnd[4], ldir[4][4], lcol[4][4], rim[4], misc[4], ao[4], fogCol[4], fog[4], skyTop[4], skyMid[4], skyLow[4], gA[4], gB[4], gC[4], gD[4], gE[4], cloud[4][4];
     } fu{};
     const Grade& G = g->grade;
     fu.gA[0] = G.sat; fu.gA[1] = G.contrast; fu.gA[2] = G.lift; fu.gA[3] = G.skySat;
@@ -1056,6 +1101,15 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         fu.lcol[k][3] = E[14 + 8 * k];
     }
     fu.rim[3] = E[43];
+    // the course's cloud light and haze colour (files made before they were exported hold zeros: the old look)
+    const bool cloudLit = E[63] != 0.f || P[46] != 0.f;
+    for (int c = 0; c < 3; ++c) {
+        fu.cloud[0][c] = E[55 + c]; fu.cloud[1][c] = E[58 + c]; fu.cloud[2][c] = E[61 + c]; fu.cloud[3][c] = P[44 + c];
+        fu.cloud[c][3] = E[51] > 0.f ? std::pow(E[51 + c], 1.f / 2.2f) : 1.f;
+    }
+    fu.cloud[3][3] = cloudLit && !n64 ? G.cloud : 0.f;
+    fu.ao[3] = E[54];
+    if (G.hazeSky) for (int c = 0; c < 3; ++c) fu.fogCol[c] = G.hazeLow[c];
     fu.misc[0] = E[44]; fu.misc[1] = G.exposure; fu.misc[2] = n64 ? 1.f : 0.f; fu.misc[3] = G.hazeSky ? 1.f : 0.f;
     static const float fogEnv = std::getenv("MVR_B3_FOG_SCALE") ? static_cast<float>(std::atof(std::getenv("MVR_B3_FOG_SCALE"))) : -1.f;  // dev tuning (MVR_B3_FOG_SCALE)
     const float fogScale = fogEnv > 0 ? fogEnv : G.fogScale;
@@ -1072,6 +1126,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     gl.glUniform1i(g->uAlb, 0);
     gl.glUniform1i(g->uNrm, 1);
     gl.glUniform1i(g->uEmi, 2);
+    gl.glUniform1i(g->uMix, 3);
     gl.glBindBuffer(GL_UNIFORM_BUFFER, g->uboDraw);
     gl.glBindBufferBase(GL_UNIFORM_BUFFER, 1, g->uboDraw);
     g1.Enable(GL_DEPTH_TEST);
@@ -1096,7 +1151,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
                           a[1] * a[5] - a[2] * a[4], a[2] * a[3] - a[0] * a[5], a[0] * a[4] - a[1] * a[3]};
             const float det = a[0] * C[0] + a[1] * C[1] + a[2] * C[2];
             if (det < 0) for (float& c : C) c = -c;
-            struct DrawUbo { float m[16], nm[16], t[4], scroll[4]; int flags[4]; } du{};
+            struct DrawUbo { float m[16], nm[16], t[4], scroll[4]; int flags[4]; float mat[4]; } du{};
             for (int c = 0; c < 3; ++c)
                 for (int rr = 0; rr < 3; ++rr) { du.m[c * 4 + rr] = M[rr * 3 + c]; du.nm[c * 4 + rr] = C[rr * 3 + c]; }
             du.m[15] = du.nm[15] = 1.f;
@@ -1130,6 +1185,10 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
                 bindTex(0, m.tex);
                 bindTex(1, m.texN);
                 bindTex(2, m.texE);
+                const int mixTex = n64 ? 0 : static_cast<int>(m.mp[7]);  // 1 + picture (0 in older files: none)
+                bindTex(3, mixTex - 1);
+                du.mat[0] = n64 ? 0.f : m.mp[5]; du.mat[1] = n64 ? 0.f : m.mp[6]; du.mat[2] = mixTex > 0 ? 1.f : 0.f;
+                du.mat[3] = static_cast<float>(std::fmod(seconds, 3600.0));
                 du.flags[0] = m.texN >= 0;
                 du.flags[1] = m.texE >= 0;
                 du.flags[2] = light ? light + 1 : cloud;
@@ -1155,6 +1214,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     }
     gl.glActiveTexture(GL_TEXTURE1); g1.BindTexture(GL_TEXTURE_2D, 0);
     gl.glActiveTexture(GL_TEXTURE2); g1.BindTexture(GL_TEXTURE_2D, 0);
+    gl.glActiveTexture(GL_TEXTURE3); g1.BindTexture(GL_TEXTURE_2D, 0);
     gl.glActiveTexture(GL_TEXTURE0);
     g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 

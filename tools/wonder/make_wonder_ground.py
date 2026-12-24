@@ -82,6 +82,7 @@ def course_light(world):
 # Measured on two real shots of 1-1 (wall and grass, sampled against the file's own colours): how much of the sun reaches the ground's
 # front, the exposure, the sheen on what faces up, the faint haze on the wall; shade goes to the palette's AO colour, not to black.
 SUN, EXPOSURE, SHEEN, WALL_HAZE = 0.17, 2.6, np.array([0.21, 0.27, 0.12], np.float32), 0.012
+WALL_TINT = np.array([1.2, 0.82, 0.93], np.float32)      # what is left between our wall and the one on those shots
 AO_COLOUR = np.array([0.0, 0.048, 0.133], np.float32)
 
 
@@ -113,7 +114,7 @@ class Ground:
         ao = occlusion(tex.get(g + "KabeMat__mix0"), tex[k + "KabeMat_Alb"].size)
         rgb = alb * np.array(pk["const_color1"][:3]) * lit(n) * ao
         if COURSE is not None:
-            rgb = rgb + WALL_HAZE
+            rgb = rgb * WALL_TINT + WALL_HAZE
         if k + "KabeMat_Emi" in tex:
             rgb = rgb + lin(np.asarray(tex[k + "KabeMat_Emi"].convert("RGB")) / 255.0)
         self.wall = Image.fromarray((srgb(rgb) * 255).round().astype(np.uint8)).resize((8 * CELL, 8 * CELL), Image.LANCZOS)

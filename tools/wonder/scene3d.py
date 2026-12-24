@@ -60,10 +60,10 @@ def _file_actor(fname: str):
 
 
 def _rest(a, model, sk):
-    """How a model stands when nothing happens: the first frame of its own "Wait" clip where it has one that moves its parts into place
+    """How a model stands when nothing happens: the first frame of its own "Down" clip where it has one that moves its parts into place
     (the nine background pipes of 1-1 are all built on one spot), else as built."""
-    if "WonderDokan" in model and a.anim is not None and "Wait" in a.anim.by_name:
-        return sk.world(a.anim.pose("Wait", 0, sk))
+    if "WonderDokan" in model and a.anim is not None and "Down" in a.anim.by_name:
+        return sk.world(a.anim.pose("Down", 0, sk))
     return sk.world({})
 
 
@@ -81,7 +81,7 @@ def piece(model: str):
         if m["model"] != model:
             continue
         sk = a.skel_of(m)
-        p, n = sk.skin(m["attrs"], _rest(a, model, sk), m["palette"], m["skin"])
+        p, n = sk.skin(m["attrs"], _rest(a, model, sk), m["palette"] or [m["bone"]], m["skin"])
         mat = m["material"]
         if _dropped(mat):
             continue
@@ -151,7 +151,7 @@ def piece_gpu(model: str):
         if "_t0" in at:
             at2 = dict(at)
             at2["_n0"] = at["_t0"][:, :3]
-            _, t = sk.skin(at2, _rest(a, model, sk), m["palette"], m["skin"])
+            _, t = sk.skin(at2, _rest(a, model, sk), m["palette"] or [m["bone"]], m["skin"])
             w = at["_t0"][:, 3] if at["_t0"].shape[1] > 3 else np.ones(n)
             w = np.where(w < 0, -1.0, 1.0)
         else:
@@ -159,13 +159,36 @@ def piece_gpu(model: str):
         refs = _own(a.refs, model, mat, []) or [nm for nm in sorted(a.tex) if nm.startswith(mat)]
         nmap = next((a.tex[x][..., :3] for x in refs if "_Nrm" in x and "02" not in x), None)
         emi = next((a.tex[x][..., :3] for x in refs if "_Emi" in x), None)
+        if FULL and "WonderDokan" in model:               # the pipes' eyes only light up in a Wonder effect (none in real shots of 1-1)
+            emi = None
         pr = _own(a.params, model, mat, {})
-        out.append(dict(tan=np.c_[t, w], nmap=nmap, emi=emi, cc0=list(pr.get("const_color0", (1, 1, 1, 1)))[:3],
+        # what the material switches on (CONFIRMED switches; 11 / 12 / 14 = red / green / alpha of its combined map, 500 = off, 600+ = its colour)
+        op = _options(_index()[model]).get(mat, {})
+        cf = lambda k, d: float(pr.get(k, (d,))[0])
+        mix = next((a.tex[x] for x in refs if "__mix0" in x), None) if op.get("enable_specular") else None
+        if mix is not None:
+            one = np.ones(mix.shape[:2])
+            shade = str(op.get("material_select_occlusion")) != "502" and mix.shape[-1] > 3      # 502: no shade map (its channel is empty: black)
+            mix = np.dstack([mix[..., 0], mix[..., 1], mix[..., 3] if shade else one])
+        self_lit = cf("const_float0", 1.0) if FULL and str(op.get("material_diffuse_color")) == "500" and str(op.get("material_emission_color")) == "600" \
+            and cf("const_float0", 0.0) > 0 else 0.0
+        if FULL and model.startswith("Cloud"):            # how glassy: how far the material bends what is behind it (0.24 the glass cloud, 0.02 the white ones)
+            self_lit = float(np.clip(np.hypot(*pr.get("indirect_scale", (0.0, 0.0))[:2]) / 0.24, 0, 1)) if op.get("is_use_dst_tex") else 0.0
+        out.append(dict(mix=mix, self_lit=self_lit, wind=cf("vtx_anm_wind_intensity", 0.0) if op.get("is_vtx_anm_wind") else 0.0,
+                        cloud_a=cf("const_float1", 1.0) if model.startswith("Cloud") else 1.0, tan=np.c_[t, w], nmap=nmap, emi=emi, cc0=list(pr.get("const_color0", (1, 1, 1, 1)))[:3],
                         emi_k=float(pr.get("material_emission_intensity", (1.0,))[0]),
                         alpha_ref=float(pr.get("gsys_alpha_test_ref_value", (0.5,))[0]),
                         material=mat,   # for the bring-your-own shader export: the raw extra vertex streams (None when absent)
                         u1=at.get("_u1"), u2=at.get("_u2"), c0=at.get("_c0")))
     return out
+
+
+@lru_cache(maxsize=None)
+def _options(f: str) -> dict:
+    """{material: its switches} of one model file."""
+    import bntx
+    import material_params
+    return {m: v["options"] for m, v in material_params.shader_options(bntx.load(HERE / "cache" / "raw" / "Model" / f)).items()}
 
 
 def _ramp(alb, params):

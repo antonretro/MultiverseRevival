@@ -26,6 +26,7 @@ import scene3d  # noqa: E402
 PPU = 48           # picture pixels per unit at scale 1
 BLUR = 0.09        # units on screen (measured by eye on a real shot of 1-1: GUESS)
 NEAR = 40.0
+GAIN = np.array([1.2, 1.2, 2.0], np.float32)
 
 
 def soft(a, sigma):
@@ -45,18 +46,23 @@ def main() -> int:
     roots = byml.load(course)["Actors"]
     loc = [a for a in roots if a["Gyaml"] == "DVBasePosLocator"]
     rate_of = X.layer_rates(theme, roots, loc)
-    rise = X.START[theme][0] - float(loc[0]["Translate"][1]) if theme in X.START else 0.0
+    rise = X.START[theme][0] - float(loc[0]["Translate"][1]) - X.HIDDEN if theme in X.START else 0.0
     insts = sorted((i for i in scene3d.instances(course, zmax=1e9, zmin=NEAR) if i[0].startswith("DV")), key=lambda i: i[1][2])
     pics, atlas_h = {}, 0
     for model in sorted({i[0] for i in insts}):
         a = scene3d._file_actor(scene3d._index()[model])
         pl = P.plant(a, model)
+        for mid, m in enumerate(x for x in a.shapes if x["model"] == model and "hadow" not in x["material"]):   # this model's own colours
+            alb = scene3d._ramp(a._albedo(m["material"]), scene3d._own(a.params, model, m["material"], {}))
+            if alb is not None:
+                pl[1][mid]["alb"] = alb
         x0, y0, x1, y1 = P.box(pl[0])
         s = float(np.median([i[3][0] for i in insts if i[0] == model]))
         m = 3 * BLUR / s
         b = (x0 - m, y0 - m, x1 + m, y1 + m)
         im = P.draw(pl, b, PPU, 2)
         pre = np.asarray(im).astype(np.float32) / 255
+        pre[..., :3] = 1 - (1 - pre[..., :3].clip(0, 1)) ** GAIN              # the sun shines through the petals (fitted on a real shot of 1-1)
         pre[..., :3] *= pre[..., 3:]                                         # blur without a dark rim
         ch = [soft(pre[..., c], BLUR / s * PPU) for c in range(4)]
         al = np.maximum(ch[3], 1e-4)

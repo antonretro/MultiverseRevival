@@ -14,7 +14,7 @@ File layout (little endian), version 2:
   f32 env[64]      (the palette as is, for the GPU shader: ENV below)
   u32 ntex ; per texture: u32 w, u32 h, u32 kind (0 albedo, 1 normal map, 2 emission), u32 pngBytes, png bytes
   u32 nmesh ; per mesh (one material of one model): i32 texAlbedo, i32 texNormal, i32 texEmission, u32 flags (1 blend, 2 additive, 4 cloud/soft, 8 double sided, 256 light: vertex colour = its fade),
-        f32 uvScrollX, f32 uvScrollY (per second), f32 mp[8] (const_color0 rgb, emissionK, alphaRef, 3 spare), u32 nverts, u32 ntris,
+        f32 uvScrollX, f32 uvScrollY (per second), f32 mp[8] (const_color0 rgb, emissionK, alphaRef, self-lit gain, wind, 1 + texture of roughness / metal / shade), u32 nverts, u32 ntris,
         verts[n] (52 B): f32 x y z, f32 nx ny nz, f32 tx ty tz tw, f32 u v, u8 r g b a (baked light, CPU path),
         tris[ntris]: u32 a b c
   u32 nmodel ; per model: u32 npieces, u32 mesh index each
@@ -123,7 +123,7 @@ def env_from_palette(p):
 def env_block(pal):
     """The palette's DvLight set as raw numbers for the shader (f32[64]): 0-2 hemi sky, 3-5 hemi ground, 6 hemi intensity; lights k = 0..3
     (Main, SubDiff0-2) at 8 + 8k: dir xyz (lat/lon, scene3d's fitted convention), colour rgb, intensity, 0; 40-42 rim colour, 43 rim DV
-    intensity, 44 rim power, 45-47 shadow AO colour, 48 bloom threshold, 49 bloom intensity, 50 GI intensity. CONFIRMED values; the shader's
+    intensity, 44 rim power, 45-47 shadow AO colour, 48 bloom threshold, 49 bloom intensity, 50 GI intensity, 51-54 haze. CONFIRMED values; the shader's
     use of them is ours."""
     e = [0.0] * 64
     dv = pal["DvLight"]
@@ -137,6 +137,13 @@ def env_block(pal):
     e[40:43], e[43], e[44] = pal_color(r["Color"]), r["IntensityDV"], r["Power"]
     e[45:48] = pal_color(pal["Shadow"]["AOColor"])
     e[48], e[49], e[50] = pal["Bloom"]["Threshold"], pal["Bloom"]["Intensity"], pal["GI"]["Intensity"]
+    f = pal["Fog"]
+    if f["Option"]["SkyColorRatio"] >= 0.5:               # 51-53: the haze is the sky times this (1-1: 1.3, 1, 1 = pinker), 54 how much of it only lightens
+        e[51:54], e[54] = pal_color(f["Main"]["Color"]), f["Option"]["LightenRatio"]
+    c = pal["CloudLight"]                                 # 55-57 sky fill, 58-60 ground fill, 61-63 lamp direction (its colour: params 44-46)
+    e[55:58] = [v * c["Hemi"]["Intensity"] for v in pal_color(c["Hemi"]["Sky"])]
+    e[58:61] = [v * c["Hemi"]["Intensity"] for v in pal_color(c["Hemi"]["Ground"])]
+    e[61:64] = dir_of(c["Main"]["Latitude"], c["Main"]["Longitude"])
     return e
 
 
@@ -191,8 +198,9 @@ HAZE_DIST = 43.0              # distance of the play plane for the haze (GUESS, 
 # A course whose camera starts at another height than its layers' base point: (camera bottom at the start, ground height there), both read
 # from the course (CameraArea / PlayerLocator). 1-1: the base is at -1.5, the camera at 0.5, the ground at 3.
 START = {"Overworld": (0.5, 3.0)}
-MEASURED = {"DVHajimariSougenMiddleKarikomiA": (-0.66, 1.22)}   # where a real shot of 1-1 shows it, against its stored place (GUESS why)
-OUR_GROUND = 2 * 15.5 / 15.0  # our levels' two rows of ground, in the course's units
+MEASURED = {"DVHajimariSougenMiddleKarikomiA": (-0.66, 0.19)}   # where a real shot of 1-1 shows it, against its stored place (GUESS why)
+HIDDEN = 1.0                  # a level is 16 rows, the screen 15: at a level's start one row of ground lies below the screen
+OUR_GROUND = (2 + HIDDEN) * 15.5 / 15.0   # our levels' ground (two rows seen, one below the screen), in the course's units
 FULL = False                  # --full: textures up to 1024 px, no thinned shapes, the light pieces with their own fade
 
 
@@ -350,6 +358,8 @@ def export(theme: str, out_dir: Path) -> Path:
             col = np.concatenate([np.clip(lit, 0, 1), np.ones((len(lit), 1))], 1)
             if FULL and mat.get("cloud") and ex.get("c0") is not None:   # streaks fade out at their ends (their own vertex alpha)
                 col[:, 3] = np.clip(np.asarray(ex["c0"], float)[:, 3], 0, 1)
+            if FULL and mat.get("cloud"):                 # how solid the material says this cloud is (the front one 0.3: the sky shows through)
+                col[:, 3] *= ex["cloud_a"]
             if light:   # light: its own vertex colour is the fade (CONFIRMED: 0 at the ends)
                 flags = 256
                 col[:] = 1.0
@@ -358,7 +368,8 @@ def export(theme: str, out_dir: Path) -> Path:
                     col = np.c_[c0v[:, :3] * c0v[:, 3:4], np.ones(len(c0v))]
             tn = -1 if LOWPOLY else tex_extra((model, si, "n"), ex["nmap"], 1)     # 3DS: albedo + baked vertex light only
             te = -1 if LOWPOLY else tex_extra((model, si, "e"), ex["emi"], 2)
-            mp = [*ex["cc0"], ex["emi_k"], ex["alpha_ref"], 0.0, 0.0, 0.0]
+            tm = -1 if LOWPOLY or light else tex_extra((model, si, "m"), ex["mix"], 3)
+            mp = [*ex["cc0"], ex["emi_k"], ex["alpha_ref"], 0.0 if light else ex["self_lit"], ex["wind"], tm + 1.0]
             meshes.append((t, tn, te, flags, mp, p.astype(np.float32), nn.astype(np.float32), tan.astype(np.float32), uv.astype(np.float32),
                            (col * 255).astype(np.uint8), np.asarray(tris, np.uint32)))
             pieces.append(len(meshes) - 1)
@@ -386,6 +397,7 @@ def export(theme: str, out_dir: Path) -> Path:
     prm = [1, n, view_h, dist, fov, y_base, *sky_top, *sky_low, *fog_col, fog["Start"], fog["End"], fog["Color"]["A"],
            0.0, x_base, min(xs), max(xs), min(ys), max(ys), *sky_mid, fog.get("Damp", 1.0)]
     prm += [0.0] * (48 - len(prm))
+    prm[44:47] = [v * pal["CloudLight"]["Main"]["Intensity"] for v in pal_color(pal["CloudLight"]["Main"]["Color"])]
 
     blob = io.BytesIO()
     w = blob.write
@@ -406,7 +418,7 @@ def export(theme: str, out_dir: Path) -> Path:
         w(struct.pack(f"<I{len(pcs)}I", len(pcs), *pcs))
     rate_of = layer_rates(theme, roots, loc) if FULL else None
     if FULL and theme in START:
-        rise = START[theme][0] - float(loc[0]["Translate"][1])
+        rise = START[theme][0] - float(loc[0]["Translate"][1]) - HIDDEN
         insts = [(m, np.array([T[0], T[1] + (1.0 - rate_of(m, T)["Y"]) * rise, T[2]]) + np.array([*MEASURED.get(m, (0, 0)), 0]), Rr, S, T) for m, T, Rr, S in insts]
     else:
         insts = [(m, T, Rr, S, T) for m, T, Rr, S in insts]
