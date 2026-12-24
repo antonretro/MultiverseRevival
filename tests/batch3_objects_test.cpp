@@ -2599,6 +2599,54 @@ static void customEnemy() {
         grav0.tick(floorOnly, 400.0f);
     }
     CHECK(grav.y() > grav0.y() + 5.0f, "Custom Enemy: ours: MVR_Gravity changes how fast it falls");
+
+    // Ours: MVR_RunAway heads away from Mario, but what it throws (MVR_Shot: another template) still goes his way.
+    const json coward = {{"Type", 3068}, {"Behavior", 2}, {"WalkStyle", 2}, {"WalkSpeed", 1.0}, {"AIUpdateFrequency", 1}, {"MVR_RunAway", true}, {"MVR_Shot", "Seed"}, {"WeaponInterval", 1}, {"WeaponChance", 100}};
+    CustomEnemy run = mk(coward);
+    int thrown = 0;
+    for (int i = 0; i < 100; ++i) {
+        run.tick(floorOnly, 208.0f, 60.0f, 208.0f);
+        for (const FireRequest& f : run.takeEvents().fires) {
+            ++thrown;
+            CHECK(f.templateId == "Seed" && f.dir == -1, "Custom Enemy: ours: MVR_Shot asks for its template, toward Mario");
+        }
+    }
+    CHECK(run.x() > 120.0f, "Custom Enemy: ours: MVR_RunAway runs from Mario");
+    CHECK(thrown >= 1, "Custom Enemy: ours: MVR_Shot fires without a Weapon");
+    json chaser = coward;
+    chaser["MVR_RunAway"] = false;
+    CustomEnemy hunter = mk(chaser);
+    for (int i = 0; i < 30; ++i) hunter.tick(floorOnly, 208.0f, 40.0f, 208.0f);
+    CHECK(hunter.x() < 100.0f, "Custom Enemy: without MVR_RunAway the same one chases Mario");
+
+    // A thrown one that flies straight sticks to a wall when Mario can stand on it, harmless, then goes; else it breaks there.
+    auto wallAt5 = [](int tx, int ty) { return tx <= 4 || ty >= 13; };
+    json beak = {{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 1}, {"FlyAngle", 180}, {"FlySpeed", 2.0}, {"CanPlayerStandOn", true}};
+    CustomEnemy stuck(120.0f, 160.0f, resolveCustomEnemy(beak, nullptr));
+    stuck.setShot();
+    stuck.setFaceLeft(true);
+    for (int i = 0; i < 60; ++i) stuck.tick(wallAt5, 400.0f);
+    const float at = stuck.x();
+    for (int i = 0; i < 60; ++i) stuck.tick(wallAt5, 400.0f);
+    CHECK(!stuck.gone() && nearf(stuck.x(), at) && at > 80.0f, "Custom Enemy: ours: a thrown beak stays in the wall");
+    CHECK(!stuck.checkMario(stuck.x() + 4.0f, stuck.y(), 12.0f, 16.0f, 0.0f, stuck.y()).hurt, "Custom Enemy: ours: a stuck one does not hurt");
+    for (int i = 0; i < CustomEnemy::kStuckTicks; ++i) stuck.tick(wallAt5, 400.0f);
+    CHECK(stuck.gone(), "Custom Enemy: ours: and it goes after a while");
+    beak["CanPlayerStandOn"] = false;
+    CustomEnemy breaks(120.0f, 160.0f, resolveCustomEnemy(beak, nullptr));
+    breaks.setShot();
+    breaks.setFaceLeft(true);
+    for (int i = 0; i < 60; ++i) breaks.tick(wallAt5, 400.0f);
+    CHECK(breaks.gone(), "Custom Enemy: ours: a thrown one Mario cannot stand on breaks at the wall");
+
+    // MVR_HD: a plain picture name and a rectangle; anything else is ignored (it comes from a level file).
+    auto hd = [](const char* v) {
+        const json art = json::array({{{"ID", "A"}, {"Width", 1}, {"Height", 1}, {"DataType", "ZippedBase64"}, {"Data", "eJz7////fwAJ+gP9"}, {"MVR_HD", v}}});
+        const auto im = loadPixelArtImages(art);
+        return im.empty() ? PixelArtImage{} : im[0];
+    };
+    CHECK(hd("W_Spike 2 3 40 50").hdSheet == "W_Spike" && hd("W_Spike 2 3 40 50").hdH == 50, "Custom Enemy: ours: MVR_HD names the sharp picture and its place");
+    CHECK(hd("../secret 0 0 4 4").hdSheet.empty() && hd("W_Spike -1 0 4 4").hdSheet.empty() && hd("W_Spike 0 0").hdSheet.empty(), "Custom Enemy: ours: a bad MVR_HD is ignored");
 }
 
 // --- B9 chuck group: 3031 Chargin' Chuck, 3076 Rugby Ball, 3075 Boulder, 3080 Pokey (rules: docs/object_index.md, B9) ---
