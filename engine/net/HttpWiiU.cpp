@@ -72,17 +72,29 @@ public:
 
     bool connect(const std::string& host, int port, bool tls, int timeoutMs, std::string& error) override {
         if (!initNetwork(error)) return false;
-        hostent* he = gethostbyname(host.c_str());
-        if (!he || he->h_addrtype != AF_INET || !he->h_addr_list[0]) { error = "cannot find the server"; return false; }
+        // getaddrinfo, not gethostbyname: wut's gethostbyname reads h_errno through a pointer that is null in Cemu (a crash
+        // at every start with the update check on), and its answer is one shared buffer for all threads.
+        sockaddr_in addr{};
+        {
+            addrinfo hints{};
+            hints.ai_family = AF_INET;
+            hints.ai_socktype = SOCK_STREAM;
+            addrinfo* found = nullptr;
+            if (getaddrinfo(host.c_str(), nullptr, &hints, &found) != 0 || !found || !found->ai_addr) {
+                if (found) freeaddrinfo(found);
+                error = "cannot find the server";
+                return false;
+            }
+            std::memcpy(&addr, found->ai_addr, sizeof addr);
+            freeaddrinfo(found);
+        }
         sock_ = socket(AF_INET, SOCK_STREAM, 0);
         if (sock_ < 0) { error = "no socket"; return false; }
         nsysnet_timeval tv{timeoutMs / 1000, (timeoutMs % 1000) * 1000};
         setsockopt(sock_, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
         setsockopt(sock_, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-        sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_port = htons(static_cast<uint16_t>(port));
-        std::memcpy(&addr.sin_addr, he->h_addr_list[0], sizeof addr.sin_addr);
         if (::connect(sock_, reinterpret_cast<sockaddr*>(&addr), sizeof addr) != 0) { error = "cannot connect"; return false; }
         if (tls) {
             conn_ = NSSLCreateConnection(gCtx, host.c_str(), static_cast<int32_t>(host.size()), 0, sock_, 1);

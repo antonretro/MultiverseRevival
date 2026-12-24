@@ -7,6 +7,7 @@ import concurrent.futures
 import glob
 import os
 import re
+import struct
 import subprocess
 import sys
 
@@ -20,6 +21,27 @@ WUT = os.path.join(DKP, "wut")
 PORTLIBS = os.path.join(DKP, "portlibs", "wiiu")
 TOOLS = os.path.join(DKP, "tools", "bin")
 OUT = os.path.join(ROOT, "build", "wiiu")
+
+def drop_conditional_traps(elf):
+    """GCC 15's shared_ptr stops the program with one conditional trap (tweq) should a count ever reach 2^31. Cemu does not know
+    that instruction and freezes on it at start-up, so each one becomes a nop."""
+    with open(elf, "rb") as fh:
+        d = bytearray(fh.read())
+    shoff, = struct.unpack_from(">I", d, 32)
+    size, count = struct.unpack_from(">HH", d, 46)
+    n = 0
+    for i in range(count):
+        _, kind, flags, _, off, length = struct.unpack_from(">6I", d, shoff + i * size)
+        if kind != 1 or not flags & 4:  # program code only
+            continue
+        for p in range(off, off + length - 3, 4):
+            if struct.unpack_from(">I", d, p)[0] & 0xFFE007FF == 0x7C800008:  # tweq rA,rB
+                d[p:p + 4] = b"\x60\x00\x00\x00"
+                n += 1
+    with open(elf, "wb") as fh:
+        fh.write(d)
+    return n
+
 
 # Library sources: the checkout's own build/_deps (FetchContent), else the shared offline copies in C:\mvr\deps (or
 # MVR_DEPS) that tools/new_worktree.ps1 points worktrees at.
@@ -151,6 +173,7 @@ def main():
         "-o", elf
     ]
     subprocess.run(link_cmd, check=True)
+    print("Overflow traps taken out:", drop_conditional_traps(elf))
     print("Converting to RPX...")
     subprocess.run([os.path.join(TOOLS, "elf2rpl.exe"), elf, rpx], check=True)
 
