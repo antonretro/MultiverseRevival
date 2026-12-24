@@ -188,6 +188,11 @@ def low_budget(insts, counts):
 
 
 HAZE_DIST = 43.0              # distance of the play plane for the haze (GUESS, from the rock world's capture)
+# A course whose camera starts at another height than its layers' base point: (camera bottom at the start, ground height there), both read
+# from the course (CameraArea / PlayerLocator). 1-1: the base is at -1.5, the camera at 0.5, the ground at 3.
+START = {"Overworld": (0.5, 3.0)}
+MEASURED = {"DVHajimariSougenMiddleKarikomiA": (-0.66, 1.22)}   # where a real shot of 1-1 shows it, against its stored place (GUESS why)
+OUR_GROUND = 2 * 15.5 / 15.0  # our levels' two rows of ground, in the course's units
 FULL = False                  # --full: textures up to 1024 px, no thinned shapes, the light pieces with their own fade
 
 
@@ -202,6 +207,18 @@ def png_bytes(arr: np.ndarray) -> tuple[bytes, int, int]:
     b = io.BytesIO()
     im.save(b, "PNG", **(dict(compress_level=6) if FULL else dict(optimize=True)))
     return b.getvalue(), im.width, im.height
+
+
+def layer_rates(theme, roots, loc):
+    """(model, position) -> its layer's scroll speed (CONFIRMED: every actor's Layer x the course's DVLayerParamTable)."""
+    table = Path(str((loc[0].get("Dynamic") or {}).get("DVLayerParamName", ""))).name.replace(".gyml", ".bgyml") if loc else ""
+    path_t = RAW / "Layer" / "DVLayerParamTable" / table
+    if not table or not path_t.exists():              # none named: the default one (which of the two defaults: GUESS)
+        path_t = RAW / "Layer" / "DVLayerParamTable" / f"{'DefaultScrollV0' if theme in START else 'DefaultScrollBig'}.game__actor__DVLayerParamTable.bgyml"
+    rates = byml.load(path_t)["LayerParams"]
+    lay = {(a["Gyaml"][4:] if a["Gyaml"].startswith("Rich") else a["Gyaml"], tuple(round(float(v), 4) for v in a["Translate"])): a.get("Layer", "")
+           for a in roots}
+    return lambda model, T: rates.get(lay.get((model, tuple(round(float(v), 4) for v in T)), ""), {"X": 1.0, "Y": 1.0})
 
 
 def export(theme: str, out_dir: Path) -> Path:
@@ -298,7 +315,7 @@ def export(theme: str, out_dir: Path) -> Path:
                 nn4 = np.concatenate([nn, tan, extra], 1)                # thin() carries normals; tangents + extra streams ride along
                 p, nn4, uv, tris = thin(p, nn4, uv, tris, 2 ** low_level if LOWPOLY else LOD_K[lod])
                 nn, tan, extra = nn4[:, :3], nn4[:, 3:7], nn4[:, 7:]
-            sea = theme == "Overworld" and ("Umi" in model or model.endswith(("FarGroundA", "FarGroundB")))   # all Ground* use the blue wave-sheet texture
+            sea = not FULL and theme == "Overworld" and ("Umi" in model or model.endswith(("FarGroundA", "FarGroundB")))   # all Ground* use the blue wave-sheet texture
             if SHADERS is not None:
                 sea = False   # exact mode: the real program draws the real sea material; no stand-in texture
                 wmeshes.append(dict(model=model, material=ex.get("material"), extra=extra.astype(np.float32)))
@@ -331,6 +348,8 @@ def export(theme: str, out_dir: Path) -> Path:
                     mat["alb"] = act.tex[albs[0]][..., :3] * second[:, np.arange(second.shape[1]) * 4 % second.shape[1]]
             t = tex_for((model, si), mat.get("alb"), alpha, mat.get("tint", (1, 1, 1)))
             col = np.concatenate([np.clip(lit, 0, 1), np.ones((len(lit), 1))], 1)
+            if FULL and mat.get("cloud") and ex.get("c0") is not None:   # streaks fade out at their ends (their own vertex alpha)
+                col[:, 3] = np.clip(np.asarray(ex["c0"], float)[:, 3], 0, 1)
             if light:   # light: its own vertex colour is the fade (CONFIRMED: 0 at the ends)
                 flags = 256
                 col[:] = 1.0
@@ -385,23 +404,24 @@ def export(theme: str, out_dir: Path) -> Path:
     w(struct.pack("<I", len(model_pieces)))
     for pcs in model_pieces:
         w(struct.pack(f"<I{len(pcs)}I", len(pcs), *pcs))
+    rate_of = layer_rates(theme, roots, loc) if FULL else None
+    if FULL and theme in START:
+        rise = START[theme][0] - float(loc[0]["Translate"][1])
+        insts = [(m, np.array([T[0], T[1] + (1.0 - rate_of(m, T)["Y"]) * rise, T[2]]) + np.array([*MEASURED.get(m, (0, 0)), 0]), Rr, S, T) for m, T, Rr, S in insts]
+    else:
+        insts = [(m, T, Rr, S, T) for m, T, Rr, S in insts]
     w(struct.pack("<I", len(insts)))
-    for model, T, Rr, S in insts:
+    for model, T, Rr, S, _ in insts:
         drift = DRIFT_UNITS_PER_S if model.startswith("Cloud") else 0.0   # DVBasePosLocator TimeScrollRateX, clouds only (guess)
         M = skeletal.euler(*Rr) @ np.diag(S)
         w(struct.pack("<I", model_ids[(model, lod_of(model, T))]) + struct.pack("<9f", *M.flatten()) + struct.pack("<3f", *T) + struct.pack("<f", drift))
     if FULL:   # LAYR block (CONFIRMED: every actor's Layer x the course's DVLayerParamTable; the rates match a real capture: 5 % and 17 %)
-        table = Path(str((loc[0].get("Dynamic") or {}).get("DVLayerParamName", ""))).name.replace(".gyml", ".bgyml") if loc else ""
-        path_t = RAW / "Layer" / "DVLayerParamTable" / table
-        if not table or not path_t.exists():              # none named: the default one (which of the two defaults: GUESS)
-            path_t = RAW / "Layer" / "DVLayerParamTable" / "DefaultScrollBig.game__actor__DVLayerParamTable.bgyml"
-        rates = byml.load(path_t)["LayerParams"]
-        lay = {(a["Gyaml"][4:] if a["Gyaml"].startswith("Rich") else a["Gyaml"], tuple(round(float(v), 4) for v in a["Translate"])): a.get("Layer", "")
-               for a in roots}
-        w(b"LAYR" + struct.pack("<I", 1) + struct.pack("<4f", float(loc[0]["Translate"][0]) if loc else 14.0,
-                                                      float(loc[0]["Translate"][1]) if loc else 0.5, view_h, HAZE_DIST))
-        for model, T, Rr, S in insts:
-            r = rates.get(lay.get((model, tuple(round(float(v), 4) for v in T)), ""), {"X": 1.0, "Y": 1.0})
+        base_y = float(loc[0]["Translate"][1]) if loc else 0.5
+        if theme in START:                                 # the slide up to the camera's start is already in the pieces (rise, below)
+            base_y = START[theme][1] - OUR_GROUND
+        w(b"LAYR" + struct.pack("<I", 1) + struct.pack("<4f", float(loc[0]["Translate"][0]) if loc else 14.0, base_y, view_h, HAZE_DIST))
+        for model, _, Rr, S, T in insts:
+            r = rate_of(model, T)
             w(struct.pack("<2f", r["X"], r["Y"]))
     out_dir = out_dir / "Backdrop3D"
     out_dir.mkdir(parents=True, exist_ok=True)

@@ -55,7 +55,39 @@ def normal(im, k=1.0):
     return np.dstack([a, np.sqrt(np.clip(1 - (a ** 2).sum(-1), 0.04, 1))])
 
 
+COURSE = None                            # the world's own FieldLight (palette of its course), or None: the rock world's fitted light
+
+
+def course_light(world):
+    """The course palette's FieldLight as a function of the normal (CONFIRMED values: hemisphere + Main + the SubDiffs; how they add up and
+    the exposure are ours). 1-1: a high warm sun over a blue fill from below."""
+    import export_bg_mesh as X
+    import make_wonder_backgrounds as MB
+    f = X.read_palette(MB.THEMES[world][0])[1]["FieldLight"]
+    rgb = lambda c: np.array([c["R"], c["G"], c["B"]], np.float32)
+    ls = [(np.array(X.dir_of(v["Latitude"], v["Longitude"]), np.float32), rgb(v["Color"]) * v["Intensity"] * (SUN if k == "Main" else 1))
+          for k, v in f.items() if k == "Main" or "SubDiff" in k]
+    sky, gnd = rgb(f["Hemi"]["Sky"]) * f["Hemi"]["Intensity"], rgb(f["Hemi"]["Ground"]) * f["Hemi"]["Intensity"]
+
+    def at(n):
+        t = 0.5 + 0.5 * n[..., 1:2]
+        out = gnd * (1 - t) + sky * t
+        for d, c in ls:
+            out = out + np.clip(n @ d, 0, 1)[..., None] * c
+        return out
+    soft = lambda x: np.where(x < 1.2, x, 1.2 + (1 - np.exp(-(x - 1.2) / 0.9)) * 0.9)    # the sunny tops do not burn out
+    return lambda n: soft(at(n) * EXPOSURE)
+
+
+# Measured on two real shots of 1-1 (wall and grass, sampled against the file's own colours): how much of the sun reaches the ground's
+# front, the exposure, the sheen on what faces up, the faint haze on the wall; shade goes to the palette's AO colour, not to black.
+SUN, EXPOSURE, SHEEN, WALL_HAZE = 0.17, 2.6, np.array([0.21, 0.27, 0.12], np.float32), 0.012
+AO_COLOUR = np.array([0.0, 0.048, 0.133], np.float32)
+
+
 def lit(n):
+    if COURSE is not None:
+        return COURSE(n)
     return (AMBIENT + (1 - AMBIENT) * np.clip(n @ LIGHT, 0, 1) / LIGHT[2])[..., None] * GAIN
 
 
@@ -80,6 +112,8 @@ class Ground:
         g = f"_g3d_{k}_{k}"
         ao = occlusion(tex.get(g + "KabeMat__mix0"), tex[k + "KabeMat_Alb"].size)
         rgb = alb * np.array(pk["const_color1"][:3]) * lit(n) * ao
+        if COURSE is not None:
+            rgb = rgb + WALL_HAZE
         if k + "KabeMat_Emi" in tex:
             rgb = rgb + lin(np.asarray(tex[k + "KabeMat_Emi"].convert("RGB")) / 255.0)
         self.wall = Image.fromarray((srgb(rgb) * 255).round().astype(np.uint8)).resize((8 * CELL, 8 * CELL), Image.LANCZOS)
@@ -92,7 +126,10 @@ class Ground:
         for i in range(len(obi[0]) if kind == "AZen" else 3):
             m = np.asarray(obi[0][i].convert("RGB")).astype(np.float32)[..., :1] / 255
             c = np.where(m > 0.87, cols[0], np.where(m > 0.37, cols[1], cols[2]))        # hard picks, smoothed by the 2:1 shrink
-            c = c * lit(normal(obi[1][i])) * occlusion(mix[i] if i < len(mix) else None, obi[0][i].size)
+            nb, sh = normal(obi[1][i]), occlusion(mix[i] if i < len(mix) else None, obi[0][i].size)
+            c = c * lit(nb) * sh
+            if COURSE is not None:
+                c = c + (SHEEN * np.clip(nb[..., 1:2] * 1.5 + 0.12, 0, 1) ** 1.3 + AO_COLOUR * 0.5 * (1 - sh)) * np.clip(sh, 0.15, 1)
             a = np.asarray(obi[2][i].getchannel(0)).astype(np.float32) / 255
             o = 0 * a if kind != "AZen" else 1 - np.asarray(ocl[i].resize(obi[2][i].size).getchannel(0)).astype(np.float32) / 255
             out_a = a + o * (1 - a)                                                       # the border's shade under the band
@@ -132,6 +169,7 @@ if __name__ == "__main__":
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     for name in sys.argv[2:] or UNITS:
+        COURSE = course_light(name) if name in ("Overworld",) else None      # checked against a real shot so far
         g = Ground(UNITS[name])
         g.sheet(half(UNITS[name])).save(out / f"Ground{name}.png")
         print(name, len(g.pages), "pages")

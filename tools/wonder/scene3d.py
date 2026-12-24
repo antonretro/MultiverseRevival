@@ -59,6 +59,19 @@ def _file_actor(fname: str):
     return actors.Actor(fname.replace(".bfres.zs", ""), yaw=0)
 
 
+def _rest(a, model, sk):
+    """How a model stands when nothing happens: the first frame of its own "Wait" clip where it has one that moves its parts into place
+    (the nine background pipes of 1-1 are all built on one spot), else as built."""
+    if "WonderDokan" in model and a.anim is not None and "Wait" in a.anim.by_name:
+        return sk.world(a.anim.pose("Wait", 0, sk))
+    return sk.world({})
+
+
+def _own(table, model, mat, none):
+    """A model's own copy of a material (several models in one file can use the same material name with other colours)."""
+    return table.get(f"{model}/{mat}") or table.get(mat, none)
+
+
 @lru_cache(maxsize=None)
 def piece(model: str):
     """Bind-pose geometry of one FMDL: list of (pos, nrm, uv, tris, material dict, alpha map)."""
@@ -68,13 +81,13 @@ def piece(model: str):
         if m["model"] != model:
             continue
         sk = a.skel_of(m)
-        p, n = sk.skin(m["attrs"], sk.world({}), m["palette"], m["skin"])
+        p, n = sk.skin(m["attrs"], _rest(a, model, sk), m["palette"], m["skin"])
         mat = m["material"]
         if _dropped(mat):
             continue
         alb = a._albedo(mat)
         alpha = None
-        refs = a.refs.get(mat, []) or [nm for nm in sorted(a.tex) if nm.startswith(mat)]
+        refs = _own(a.refs, model, mat, []) or [nm for nm in sorted(a.tex) if nm.startswith(mat)]
         for nm in refs:
             if "_Alb" in nm and a.tex[nm].shape[-1] == 4 and a.tex[nm][..., 3].min() < 0.5:
                 alpha = a.tex[nm][..., 3]
@@ -84,14 +97,17 @@ def piece(model: str):
             if op:
                 alpha = a.tex[op[0]][..., 0]
         tint = (1, 1, 1)
-        alb = _ramp(alb, a.params.get(mat, {}))
+        prm = _own(a.params, model, mat, {})
+        if FULL and "Ground" in mat and "const_color5" in prm:   # its two lit colours; 1 - 4 are the darker sides, which our light makes
+            prm = {"const_color0": prm["const_color0"], "const_color1": prm["const_color5"]}   # (GUESS; fits a real shot of 1-1: soft stripes, pale green)
+        alb = _ramp(alb, prm)
         if alb is not None and "Ground" in mat and not FULL:          # the strata texture is fine noise: smooth it like the game's
             from PIL import ImageFilter                  # mip-mapped far view
             im = Image.fromarray((alb * 255).clip(0, 255).astype(np.uint8))
             im = im.resize((48, 48), Image.BOX).resize(im.size, Image.BICUBIC).filter(ImageFilter.GaussianBlur(4))
             alb = np.asarray(im).astype(float) / 255.0
         if alb is None:
-            c0 = a.params.get(mat, {}).get("const_color0")
+            c0 = _own(a.params, model, mat, {}).get("const_color0")
             from material_params import srgb
             tint = tuple(srgb(c0)) if c0 is not None and max(c0[:3]) > 0.02 else (1, 1, 1)
         warm = any(k in mat for k in ("Ground", "Yama", "Iwa", "Ki"))   # the warm DV light: land, not flowers / clouds
@@ -101,7 +117,7 @@ def piece(model: str):
             # The real cloud material: self-lit sprite. The _Nrm map is the puff's relief, lit from the upper left and mapped through
             # the const_color ramp (pale lit side -> mid blue -> deep blue shadow side); the _OP red channel is the soft alpha.
             from material_params import srgb
-            pr = a.params.get(mat, {})
+            pr = _own(a.params, model, mat, {})
             cols = [srgb(pr[k]) for k in ("const_color0", "const_color1", "const_color2") if k in pr and len(pr[k]) >= 3]
             if len(cols) == 3:
                 tn = nmap[..., :3] * 2.0 - 1.0
@@ -135,15 +151,15 @@ def piece_gpu(model: str):
         if "_t0" in at:
             at2 = dict(at)
             at2["_n0"] = at["_t0"][:, :3]
-            _, t = sk.skin(at2, sk.world({}), m["palette"], m["skin"])
+            _, t = sk.skin(at2, _rest(a, model, sk), m["palette"], m["skin"])
             w = at["_t0"][:, 3] if at["_t0"].shape[1] > 3 else np.ones(n)
             w = np.where(w < 0, -1.0, 1.0)
         else:
             t, w = np.tile([1.0, 0.0, 0.0], (n, 1)), np.ones(n)
-        refs = a.refs.get(mat, []) or [nm for nm in sorted(a.tex) if nm.startswith(mat)]
+        refs = _own(a.refs, model, mat, []) or [nm for nm in sorted(a.tex) if nm.startswith(mat)]
         nmap = next((a.tex[x][..., :3] for x in refs if "_Nrm" in x and "02" not in x), None)
         emi = next((a.tex[x][..., :3] for x in refs if "_Emi" in x), None)
-        pr = a.params.get(mat, {})
+        pr = _own(a.params, model, mat, {})
         out.append(dict(tan=np.c_[t, w], nmap=nmap, emi=emi, cc0=list(pr.get("const_color0", (1, 1, 1, 1)))[:3],
                         emi_k=float(pr.get("material_emission_intensity", (1.0,))[0]),
                         alpha_ref=float(pr.get("gsys_alpha_test_ref_value", (0.5,))[0]),
@@ -201,7 +217,7 @@ def instances(course_main: Path, zmax=-20.0, zmin=-1e9):
         g = a.get("Gyaml", "")
         g = g[4:] if g.startswith("Rich") else g
         t = a.get("Translate", [0, 0, 0])
-        if t[2] > zmax or t[2] <= zmin or g not in idx or any(s in g for s in (("EDV",) if FULL else SKIP)):
+        if t[2] > zmax or t[2] <= zmin or g not in idx or any(s in g for s in (("EDV", "FarYamaMe") if FULL else SKIP)):
             continue
         sc = np.array(a.get("Scale", [1, 1, 1]), float)
         if g.startswith("DVCommonEnkei") and not FULL:                  # the far kingdom / mountains: x2 so they read at our camera

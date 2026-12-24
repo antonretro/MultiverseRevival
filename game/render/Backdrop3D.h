@@ -124,6 +124,10 @@ public:
     // Draws the sky gradient and every visible piece. screenW / screenH in world-target pixels.
     void draw(SDL_Renderer* r, double camX, double camY, int screenW, int screenH, int levelHeightPx, double seconds);
 
+    // The course's nearest layers (flowers in front of the ground; <theme>.front.png / .json, tools/wonder/make_wonder_front.py), over the
+    // level: flat pictures, each sliding at its layer's own speed. Same camera as draw(). Nothing when the world has none.
+    void drawFront(SDL_Renderer* r, double camX, double camY, int screenW, int screenH, int levelHeightPx) const;
+
     // A busy graphics card (B3Budget.h; budget 7 ms a frame, MVR_B3_BUDGET_MS): the 3D world is drawn at half size first, and
     // only then active() turns false and the 2D FarBackground layers take over, until it comes back. While they do, call rest()
     // once a frame.
@@ -135,6 +139,10 @@ public:
     const Scene3D& scene() const { return scene_; }
 
 private:
+    struct FrontPiece { int src[4] = {}; float box[4] = {}, scale = 1, rot = 0, x = 0, y = 0, rate[2] = {1, 1}; };  // course units, y up
+    std::vector<FrontPiece> front_;  // back to front
+    SDL_Texture* frontTex_ = nullptr;
+    void loadFront(SDL_Renderer* r, const std::string& stem);
     B3Blocks blocks_;
     SDL_Texture* ground_[4] = {};
     Scene3D scene_;

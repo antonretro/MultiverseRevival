@@ -6893,6 +6893,7 @@ void LevelViewer::render(double alpha) {
         tintOn();  // GoalPoint's front castle piece: the same event
         drawCastleFront(cx, cy);
         tintOff();
+        if (playing_ && backdrop3d_.active()) backdrop3d_.drawFront(renderer_, cx, cy, screenLayout().worldW, screenLayout().worldH, level_.heightTiles * 16);
         drawFireworks(cx, cy);
         drawSnow(cx, cy);
     }

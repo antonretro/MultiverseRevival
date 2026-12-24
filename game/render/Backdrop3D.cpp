@@ -12,6 +12,7 @@
 #include <filesystem>
 
 #include "engine/platform/Vfs.h"
+#include "nlohmann/json.hpp"
 
 namespace mvr {
 
@@ -75,6 +76,9 @@ void Backdrop3D::clear() {
     for (SDL_Texture* t : scene_.tex) if (t) SDL_DestroyTexture(t);
     for (SDL_Texture* t : scene_.fogTex) if (t) SDL_DestroyTexture(t);
     for (SDL_Texture*& t : ground_) { if (t) SDL_DestroyTexture(t); t = nullptr; }
+    if (frontTex_) SDL_DestroyTexture(frontTex_);
+    frontTex_ = nullptr;
+    front_.clear();
     blocks_ = {};
     scene_ = Scene3D{};
     loaded_ = false;
@@ -259,6 +263,8 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
         }
     }
     in.ok = true;
+    if (scene_.layered()) loadFront(r, path.substr(0, path.size() - std::filesystem::path(path).extension().string().size()));
+    if (frontTex_) std::erase_if(scene_.instances, [](const B3Instance& i) { return i.t[2] >= 40.f; });  // drawFront() has them
     std::stable_sort(scene_.instances.begin(), scene_.instances.end(), [](const B3Instance& a, const B3Instance& b) { return a.t[2] < b.t[2]; });
     if (b3glSupported(r)) gl_ = b3glCreate(r, scene_);  // GPU path when the renderer is OpenGL; else the CPU path below
     if (gl_) SDL_Log("Backdrop3D: GPU path (OpenGL, own shaders, depth buffer, MSAA)");
@@ -305,6 +311,52 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
     for (B3RawTex& t : scene_.raw) { t.rgba.clear(); t.rgba.shrink_to_fit(); }
     loaded_ = true;
     return true;
+}
+
+void Backdrop3D::loadFront(SDL_Renderer* r, const std::string& stem) {
+    std::vector<uint8_t> txt, png;
+    if (!vfs::isFile(stem + ".front.json") || !vfs::read(stem + ".front.json", txt) || !vfs::read(stem + ".front.png", png) || png.empty()) return;
+    const nlohmann::json j = nlohmann::json::parse(txt.begin(), txt.end(), nullptr, false);
+    if (!j.is_object() || !j.contains("pieces") || !j["pieces"].is_array()) return;
+    try {
+        for (const nlohmann::json& d : j["pieces"]) {
+            FrontPiece p;
+            const auto src = d.at("src").get<std::vector<int>>();
+            const auto box = d.at("box").get<std::vector<float>>(), rate = d.at("rate").get<std::vector<float>>();
+            if (src.size() != 4 || box.size() != 4 || rate.size() != 2 || src[2] <= 0 || src[3] <= 0) continue;
+            std::copy(src.begin(), src.end(), p.src);
+            std::copy(box.begin(), box.end(), p.box);
+            std::copy(rate.begin(), rate.end(), p.rate);
+            p.scale = d.at("scale").get<float>(); p.rot = d.at("rot").get<float>();
+            p.x = d.at("x").get<float>(); p.y = d.at("y").get<float>();
+            front_.push_back(p);
+        }
+    } catch (const nlohmann::json::exception&) {
+        front_.clear();
+    }
+    if (front_.empty()) return;
+    frontTex_ = IMG_LoadTexture_RW(r, SDL_RWFromConstMem(png.data(), static_cast<int>(png.size())), 1);
+    if (!frontTex_) { front_.clear(); return; }
+    SDL_SetTextureScaleMode(frontTex_, SDL_ScaleModeLinear);
+    SDL_SetTextureBlendMode(frontTex_, SDL_BLENDMODE_BLEND);
+}
+
+void Backdrop3D::drawFront(SDL_Renderer* r, double camX, double camY, int screenW, int screenH, int levelHeightPx) const {
+    if (!loaded_ || !frontTex_) return;
+    const float* P = scene_.params;                                    // the layered camera of draw()
+    const double k = 240.0 / P[2];                                     // screen pixels per course unit
+    const double left = (camX + screenW / 2.0) / 16.0 + P[19] - screenW / 2.0 / k, midX = left + screenW / 2.0 / k;
+    const double bottom = (levelHeightPx - (camY + screenH)) / 16.0 + P[32];
+    for (const FrontPiece& p : front_) {
+        const double x = p.x + (1.0 - p.rate[0]) * (midX - P[31]), y = p.y + (1.0 - p.rate[1]) * (bottom - P[32]);
+        const SDL_FRect dst{static_cast<float>((x + p.box[0] * p.scale - left) * k), static_cast<float>(screenH - (y + p.box[3] * p.scale - bottom) * k),
+                            static_cast<float>((p.box[2] - p.box[0]) * p.scale * k), static_cast<float>((p.box[3] - p.box[1]) * p.scale * k)};
+        const float reach = dst.w + dst.h;
+        if (dst.x > screenW + reach || dst.x + reach < -reach || dst.y > screenH + reach || dst.y + reach < -reach) continue;
+        const SDL_FPoint root{static_cast<float>(-p.box[0] * p.scale * k), static_cast<float>(p.box[3] * p.scale * k)};
+        const SDL_Rect src{p.src[0], p.src[1], p.src[2], p.src[3]};
+        SDL_RenderCopyExF(r, frontTex_, &src, &dst, -p.rot * 57.29578, &root, SDL_FLIP_NONE);
+    }
 }
 
 void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, int screenH, int levelHeightPx, double seconds) {
