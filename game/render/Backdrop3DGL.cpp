@@ -173,7 +173,7 @@ const char* kHeader = "#version 330 core\n#define B3_VERTEX_ID gl_VertexID\n#def
 const char* kCommon = R"(
 layout(std140) uniform Frame {            // once per frame: camera + the course palette
     mat4 uVP;
-    vec4 uCam;                            // xyz
+    vec4 uCam;                            // xyz, w strength of the shine
     vec4 uHemiSky;                        // rgb, intensity in w
     vec4 uHemiGnd;
     vec4 uLDir[4];                        // direction towards the light
@@ -264,7 +264,7 @@ void main() {
     }
     float dist = uGE.w > 0.5 ? uCam.z - vW.z : length(vW - uCam.xyz);
     float f = clamp((dist - uFog.x) / max(uFog.y - uFog.x, 1.0), 0.0, 1.0);
-    f = (uGE.w > 0.5 ? 1.0 - pow(1.0 - f, uFog.z) : pow(f, uFog.z)) * uFog.w;   // a high Damp = thick early (GUESS; fits the rock world's capture)
+    f = (uGE.w > 0.5 && uFog.z > 0.0 ? 1.0 - pow(1.0 - f, uFog.z) : pow(f, abs(uFog.z))) * uFog.w;   // a high Damp = thick early (GUESS; fits the rock world's capture)
     if (uFlags.z >= 2) {                            // light (lightKind): black adds nothing; the haze thins it out instead of tinting it
         vec3 s = uFlags.z == 2 ? tex.rgb : uFlags.z == 4 ? tex.rgb * vCol.rgb : tex.rgb * texture(uEmi, vUv).rgb;
         s *= uSkyLow.w;
@@ -328,9 +328,9 @@ void main() {
             float nl = max(dot(N, L), 0.0), nh = max(dot(N, H), 0.0), lh = max(dot(L, H), 0.05), a2 = r * r * r * r;
             float d = nh * nh * (a2 - 1.0) + 1.0;
             vec3 fr = f0 + (1.0 - f0) * pow(1.0 - lh, 5.0);
-            c += fr * (a2 / (d * d) * 0.25 / (lh * lh * (r + 0.5)) * nl) * uLCol[0].rgb * uLCol[0].w * ex * mx.z;
+            c += fr * (a2 / (d * d) * 0.25 / (lh * lh * (r + 0.5)) * nl) * uLCol[0].rgb * uLCol[0].w * ex * mx.z * uCam.w;
             vec3 fe = f0 + (max(vec3(1.0 - r), f0) - f0) * pow(1.0 - nv, 5.0);
-            c += fe * pow(skyBehind(), vec3(2.2)) * mx.z * 0.5;
+            c += fe * pow(skyBehind(), vec3(2.2)) * mx.z * 0.5 * uCam.w;
         }
         float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), uMisc.x) * uRim.w;
         c += uRim.rgb * rim * ex;                              // edge light lies on top of the surface, in its own colour
@@ -617,7 +617,9 @@ struct Grade {
     float hazeLow[3] = {0.f, 0.f, 0.f};                                 // hazeSky with fogMix: the haze at the horizon (fogTint: higher up)
     float cloud = 0.27f;                                                // exposure of the course's own cloud light (0.85 albedo / pi)
     bool hazeSky = false;                                               // the haze takes the sky's colour behind each piece
-    float fogPow = 0.f;                                                 // haze curve (0: the file's Damp)
+    float fogPow = 0.f;                                                 // haze curve (0: the file's Damp; below 0: thin early, the game's own way)
+    float fogCam = 0.f;                                                 // the haze is measured from a camera this far in front of the level (0: the file's)
+    float shine = 1.f;                                                  // strength of the highlights and the sky mirror
     float sky[9] = {}, skyAcross = 0.f, skyDown = 1.f;                  // measured sky stops, top / mid / low rgb (all 0: the file's), gradient direction
 };
 
@@ -644,6 +646,7 @@ Grade gradeFor(const std::string& theme) {
         const float k[9] = {0.326f, 0.582f, 0.959f, 0.454f, 0.717f, 0.951f, 0.945f, 0.94f, 0.975f};
         std::copy(std::begin(k), std::end(k), std::begin(g.sky));
     }
+    else if (theme == "Snow" || theme == "IceCave" || theme == "Desert") g.fogCam = 80.f;  // by eye against these courses' own pictures (GUESS)
     // dev tuning: MVR_B3_GRADE="exp=0.2,sat=1,con=1,lift=0,fogs=0.65,ssat=1,sgain=1,fm=0,tr=1,tg=1,tb=1,fr=1,fg=1,fb=1"
     if (const char* e = std::getenv("MVR_B3_GRADE")) {
         std::string s = e;
@@ -659,7 +662,7 @@ Grade gradeFor(const std::string& theme) {
                 if (k == "exp") g.exposure = v; else if (k == "sat") g.sat = v; else if (k == "con") g.contrast = v; else if (k == "lift") g.lift = v;
                 else if (k == "fogs") g.fogScale = v; else if (k == "ssat") g.skySat = v; else if (k == "sgain") g.skyGain = v; else if (k == "fm") g.fogMix = v; else if (k == "fp") g.fogPow = v; else if (k == "li") g.light = v; else if (k == "cl") g.cloud = v;
                 else if (k == "lr") g.hazeLow[0] = v; else if (k == "lg") g.hazeLow[1] = v; else if (k == "lb") g.hazeLow[2] = v;
-                else if (k == "hs") g.hazeSky = v > 0;
+                else if (k == "hs") g.hazeSky = v > 0; else if (k == "fd") g.fogCam = v; else if (k == "sh") g.shine = v;
                 else if (k == "tr") g.tint[0] = v; else if (k == "tg") g.tint[1] = v; else if (k == "tb") g.tint[2] = v;
                 else if (k == "bloom") g.bloom = v; else if (k == "dof") g.dofMax = v; else if (k == "dofs") g.dofStart = v; else if (k == "dofr") g.dofRange = v;
                 else if (k == "fr") g.fogTint[0] = v; else if (k == "fg") g.fogTint[1] = v; else if (k == "fb") g.fogTint[2] = v;
@@ -1089,6 +1092,10 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         fu.hemiGnd[3] = 1.f;                                   // the palette says so (E[51]: SkyColorRatio 1). It replaces the haze matched by eye
         for (size_t i = 0; i < 288; ++i) for (size_t c = 0; c < 3; ++c) fu.skyGrid[i][c] = g->sky[i * 3 + c];
         if (E[51] > 0.f) { G.hazeSky = true; G.fogMix = 0.f; }
+        // 200 in front with the file's Damp as a plain power: gives the haze seen on the rock world (0.33 against 0.35 - 0.4 measured) and on
+        // both rows of Castle's towers in the course's own picture (0.4 and 0.84); one value for all worlds (GUESS)
+        if (G.fogCam <= 0.f) G.fogCam = 200.f;
+        if (G.fogPow == 0.f) G.fogPow = -std::max(P[27], 1.f);  // a Damp below 1 counts as 1: less hid the whole scenery (GUESS)
     }
     fu.gA[0] = G.sat; fu.gA[1] = G.contrast; fu.gA[2] = G.lift; fu.gA[3] = G.skySat;
     for (int c = 0; c < 3; ++c) { fu.gB[c] = G.tint[c]; fu.gC[c] = G.fogTint[c]; }
@@ -1128,7 +1135,9 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     fu.misc[0] = E[44]; fu.misc[1] = G.exposure; fu.misc[2] = n64 ? 1.f : 0.f; fu.misc[3] = G.hazeSky ? 1.f : 0.f;
     static const float fogEnv = std::getenv("MVR_B3_FOG_SCALE") ? static_cast<float>(std::atof(std::getenv("MVR_B3_FOG_SCALE"))) : -1.f;  // dev tuning (MVR_B3_FOG_SCALE)
     const float fogScale = fogEnv > 0 ? fogEnv : G.fogScale;
-    fu.fog[0] = P[15] * fogScale; fu.fog[1] = P[16] * fogScale; fu.fog[2] = G.fogPow > 0.f ? G.fogPow : P[27] > 0.01f ? P[27] : 1.f; fu.fog[3] = P[17];
+    fu.fog[0] = P[15] * fogScale; fu.fog[1] = P[16] * fogScale; fu.fog[2] = G.fogPow != 0.f ? G.fogPow : P[27] > 0.01f ? P[27] : 1.f; fu.fog[3] = P[17];
+    if (scene.layered() && G.fogCam > 0.f) for (int c = 0; c < 2; ++c) fu.fog[c] -= G.fogCam - static_cast<float>(D);
+    fu.cam[3] = G.shine;
     gl.glBindBuffer(GL_UNIFORM_BUFFER, g->uboFrame);
     gl.glBufferData(GL_UNIFORM_BUFFER, sizeof fu, &fu, GL_DYNAMIC_DRAW);
     gl.glBindBufferBase(GL_UNIFORM_BUFFER, 0, g->uboFrame);
