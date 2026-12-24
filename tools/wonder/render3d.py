@@ -20,9 +20,10 @@ def _sample(tex: np.ndarray, uv: np.ndarray) -> np.ndarray:
     return tex[y, x]
 
 
-def rasterize(parts, box, px_per_unit: float, ss: int = 4):
+def rasterize(parts, box, px_per_unit: float, ss: int = 4, alphas=None):
     """parts: list of (positions Nx3, normals Nx3, uv Nx2, colour Nx4, tris Mx3, material id).
-    box = (x0, y0, x1, y1) world units. Returns G-buffer dict at supersampled size."""
+    box = (x0, y0, x1, y1) world units. Returns G-buffer dict at supersampled size.
+    alphas: material id -> see-through map (HxW) of a leaf card: only its covered part is drawn."""
     x0, y0, x1, y1 = box
     s = px_per_unit * ss
     W, H = int(round((x1 - x0) * s)), int(round((y1 - y0) * s))
@@ -56,9 +57,13 @@ def rasterize(parts, box, px_per_unit: float, ss: int = 4):
             win = inside & (zz > sub)
             if not win.any():
                 continue
-            sub[win] = zz[win]
             W3 = np.stack([w0[win], w1[win], w2[win]], 1)
             ys_, xs_ = np.nonzero(win)
+            al = alphas.get(mid) if alphas else None
+            if al is not None:
+                keep = _sample(al, W3 @ t[[a, b, cc]]) > 0.5
+                W3, ys_, xs_ = W3[keep], ys_[keep], xs_[keep]
+            sub[ys_, xs_] = zz[ys_, xs_]
             ys_ += by0
             xs_ += bx0
             nrm[ys_, xs_] = W3 @ n[[a, b, cc]]

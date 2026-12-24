@@ -6613,6 +6613,14 @@ void LevelViewer::render(double alpha) {
             backdrop3d_.setBlocks(hideTiles_ ? B3Blocks{} : blocks3d(cx, cy, sl.worldW, sl.worldH));
         }
         backdrop3d_.draw(renderer_, freeCam ? camFX : cx, freeCam ? camFY : cy, sl.worldW, sl.worldH, level_.heightTiles * 16, static_cast<double>(tick_) / 60.0);
+        // The editor can look below the level, where a course has nothing but the roots of its nearest flowers, floating in the sky's
+        // colour (Anthony: "why does it look really weird"): plain dark there. Play never sees it.
+        if (const int below = level_.heightTiles * 16 - cy; !playing_ && !backdrop3d_.n64() && below < sl.worldH) {
+            const SDL_Rect rc{0, std::max(below, 0), sl.worldW, sl.worldH - std::max(below, 0)};
+            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
+            SDL_SetRenderDrawColor(renderer_, 22, 24, 30, 255);
+            SDL_RenderFillRect(renderer_, &rc);
+        }
     } else
     // A GameTheme whose pack is not installed gets no fallback backdrop, only the stage's background colour, like 2.1 [I: draw check, 47 stages].
     if (missingPack_.empty() && showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_, envLook.layers); }
