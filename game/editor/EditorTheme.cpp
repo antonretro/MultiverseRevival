@@ -185,9 +185,9 @@ size_t wrapAt(const std::string& s, Fits fits) {
     }
     return best;
 }
-// A style marked experimental (ThemeSettings "MvrExperimental": true, ours; Anthony 2026-12-01: Wonder and SM64 are
-// experimental, worked on after 1.0): the picker lists it in its own Experimental tab, never the main list. SM64 counts
-// even where its data has no key yet (older play copies). Read once per style.
+// A style marked experimental (ThemeSettings "MvrExperimental": true, ours): the picker lists it in its own Experimental tab,
+// never the main list. SM64 counts even where its data has no key yet (older play copies). Wonder no longer does (Anthony
+// 2026-12-23: "wonder is now no longer experimental"), also where an installed pack still has the key. Read once per style.
 // b6-pickerperf: the first picker open parsed every style's ThemeSettings in every data folder here (25-50 ms a file, the
 // 0.8-2 s "open call" of the installed Beta 6). The file's bytes are searched for the key first (the same first file
 // ThemeSettings::load reads; bJson keeps key names as plain bytes, the encrypted kind is a cheap XOR); only a file that
@@ -210,6 +210,7 @@ int settingsMention(const fs::path& dir, const char* name) {  // -1 no ThemeSett
 bool styleExperimental(const StyleCatalog& catalog, const std::string& style) {
     static std::map<std::string, bool> cache;
     if (auto it = cache.find(style); it != cache.end()) return it->second;
+    if (style == "Wonder") return cache[style] = false;
     bool on = style == "SM64";
     for (const std::filesystem::path& dir : StyleCatalog::styleFolders(catalog.dataDirs(), style)) {
         if (settingsMention(dir, "MvrExperimental") != 1) continue;  // no file, or no such key: nothing to parse

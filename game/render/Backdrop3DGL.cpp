@@ -677,6 +677,7 @@ struct B3Gl {
     bool queryBusy[2] = {false, false};
     int queryIdx = 0;
     double gpuMs = 0;              // smoothed
+    bool half = false;             // b3glSetHalf
     float bloomThr = 0.6f, bloomI = 0.f;
     std::vector<B3GlMesh> meshes;
     std::vector<GLuint> tex;
@@ -691,6 +692,11 @@ struct B3Gl {
 };
 
 double b3glGpuMs(const B3Gl* g) { return g ? g->gpuMs : 0.0; }
+void b3glSetHalf(B3Gl* g, bool on) {
+    if (!g) return;
+    g->half = on;
+    g->gpuMs = 0;
+}
 
 bool b3glSupported(SDL_Renderer* r) {
     SDL_RendererInfo ri;
@@ -945,6 +951,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     const bool n64 = scene.params[40] > 0.5f;
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r, &sx, &sy);
+    if (g->half) { sx *= 0.5f; sy *= 0.5f; }
     const int w = std::clamp(static_cast<int>(std::lround(cam.screenW * sx)), 64, 4096);
     const int h = std::clamp(static_cast<int>(std::lround(cam.screenH * sy)), 64, 4096);
     SDL_RenderFlush(r);
@@ -1188,6 +1195,7 @@ bool b3glSupported(SDL_Renderer*) { return false; }
 B3Gl* b3glCreate(SDL_Renderer*, const Scene3D&) { return nullptr; }
 void b3glDestroy(B3Gl*) {}
 double b3glGpuMs(const B3Gl*) { return 0.0; }
+void b3glSetHalf(B3Gl*, bool) {}
 SDL_Texture* b3glDraw(B3Gl*, SDL_Renderer*, const Scene3D&, const B3Camera&, double, const B3Blocks*) { return nullptr; }
 }  // namespace mvr
 

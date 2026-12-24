@@ -97,8 +97,8 @@ int main(int argc, char** argv) {
     }
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     // The live 3D backgrounds draw with their own OpenGL shaders. Options > 3D backgrounds, read here because the renderer is picked
-    // before the window opens: Stickman's own world is on by default (config.json "Stickman3D"), the other styles' packs are opt-in
-    // ("Wonder3DGL"). Only when an allowed style has a world (an Overworld or Mushroom .mvb3 in a data folder) does the desktop use
+    // before the window opens: Stickman's own world (config.json "Stickman3D") and the other styles' packs ("Backdrop3DAll") are both on
+    // by default. Only when an allowed style has a world (an Overworld or Mushroom .mvb3 in a data folder) does the desktop use
     // the OpenGL renderer; everyone else keeps SDL's default (Direct3D 11). If OpenGL does not come up (or is GL 1.1 / software), Window::open()
     // falls back to SDL's pick and the 2D layers draw.
     {

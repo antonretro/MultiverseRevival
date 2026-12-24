@@ -6604,6 +6604,7 @@ void LevelViewer::render(double alpha) {
         ~SubpixelReset() { setWorldSubpixel(0, 0); setWorldRough(false); }
     } subpixelReset;
 
+    if (backdrop3d_.fellBack()) backdrop3d_.rest();  // a busy graphics card: the flat layers for a while, then 3D again
     if (showSceneLayer(SceneLayer::Background) && backdrop3d_.active()) {
         MVR_PROF(0, "layers3d");
         const ScreenLayout& sl = screenLayout();

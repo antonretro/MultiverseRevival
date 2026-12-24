@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include "game/render/B3Budget.h"
+
 struct SDL_Renderer;
 struct SDL_Texture;
 
@@ -122,9 +124,11 @@ public:
     // Draws the sky gradient and every visible piece. screenW / screenH in world-target pixels.
     void draw(SDL_Renderer* r, double camX, double camY, int screenW, int screenH, int levelHeightPx, double seconds);
 
-    // Frame-time auto-fallback: if the 3D pass (CPU submit + GPU time) averages over the budget (default 7 ms, MVR_B3_BUDGET_MS) for 2 s
-    // after a 1 s warm-up, active() turns false and the 2D FarBackground layers take over for this level.
+    // A busy graphics card (B3Budget.h; budget 7 ms a frame, MVR_B3_BUDGET_MS): the 3D world is drawn at half size first, and
+    // only then active() turns false and the 2D FarBackground layers take over, until it comes back. While they do, call rest()
+    // once a frame.
     bool fellBack() const { return fellBack_; }
+    void rest();
     bool usesGpu() const { return gl_ != nullptr; }
     double lastDrawMs() const { return lastMs_; }  // CPU time of the last draw()
     int lastTriangles() const { return lastTris_; }
@@ -137,8 +141,7 @@ private:
     B3Gl* gl_ = nullptr;  // the GL path (OpenGL backend only); null = the CPU path draws
     bool loaded_ = false;
     bool fellBack_ = false;
-    int frames_ = 0, slow_ = 0;
-    double ema_ = 0;
+    B3Budget budget_;
     void budgetCheck(double ms);
     double lastMs_ = 0;
     int lastTris_ = 0;

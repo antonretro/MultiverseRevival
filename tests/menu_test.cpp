@@ -8,6 +8,7 @@
 #include <set>
 #include <cstdio>
 #include "engine/audio/PauseMusic.h"
+#include "game/render/B3Budget.h"
 #include "game/states/GameConfig.h"
 #include "game/ui/ButtonHints.h"
 #include "game/states/MenuScreens.h"
@@ -1002,25 +1003,46 @@ int main(int, char**) {
                   o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.showFps,
               "FPS overlay is off by default and Confirm turns it on");
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
-        o.update(press(&UiInput::down));  // 3D backgrounds: Stickman's own world by default, the packs (Wonder) off until they are good
+        o.update(press(&UiInput::down));  // 3D backgrounds: every style by default
         o.backdrop3dAtLaunch = o.config.backdrop3dMode();  // as AppContext sets it
         {
             GameConfig fresh;
-            CHECK(!fresh.wonder3d && !OptionsScreen().config.wonder3d, "Wonder 3D backgrounds is off by default");
-            CHECK(fresh.stickman3d && fresh.backdrop3dMode() == 1 && !OptionsScreen().restartNeeded(), "Stickman's 3D world is on by default");
-            GameConfig v93;  // a config written before Stickman's world: it gets the default, and a player's Wonder choice stays
-            v93.fromJson("{\"Wonder3DGL\": false}");
-            CHECK(v93.backdrop3dMode() == 1, "An older config with Wonder 3D off: Stickman only");
-            v93.fromJson("{\"Wonder3DGL\": true}");
-            CHECK(v93.backdrop3dMode() == 2, "An older config with Wonder 3D on: all styles");
-            GameConfig old;
-            old.fromJson("{\"PerformanceMode\": false, \"Wonder3D\": true}");
-            CHECK(!old.wonder3d, "The old opt-in Wonder3D key is ignored (Wonder3DGL is the setting)");
-            GameConfig batch10;  // batch 10 wrote "Wonder3DOn": true into every config (it shipped On by default)
-            batch10.fromJson("{\"PerformanceMode\": false, \"Wonder3D\": true, \"Wonder3DOn\": true}");
-            CHECK(!batch10.wonder3d && batch10.toJson().find("\"Wonder3DGL\": false") != std::string::npos,
-                  "Batch 10's Wonder3DOn is ignored too: those configs get the new default (Off), saved as Wonder3DGL");
+            CHECK(fresh.wonder3d && fresh.stickman3d && fresh.backdrop3dMode() == 2 && OptionsScreen().config.wonder3d &&
+                      !OptionsScreen().restartNeeded(),
+                  "3D backgrounds: all styles by default");
+            for (const char* key : {"Wonder3D", "Wonder3DOn", "Wonder3DGL"})  // each wrote its day's default into every config
+                for (const char* value : {"true", "false"}) {
+                    GameConfig old;
+                    old.fromJson(std::string("{\"PerformanceMode\": false, \"") + key + "\": " + value + "}");
+                    CHECK(old.backdrop3dMode() == 2 && old.toJson().find("\"Backdrop3DAll\": true") != std::string::npos &&
+                              old.toJson().find(key) == std::string::npos,
+                          (std::string("An older config with ") + key + " " + value + " gets the new default").c_str());
+                }
+            GameConfig off93;  // Off for everything, chosen before "Backdrop3DAll" existed
+            off93.fromJson("{\"Stickman3D\": false, \"Wonder3DGL\": false}");
+            CHECK(off93.backdrop3dMode() == 0, "An older config with 3D backgrounds Off stays Off");
         }
+        {   // B3Budget: a busy graphics card draws the 3D world at half size, then flat for a while, and it comes back
+            auto run = [](B3Budget& b, double ms, int frames) { for (int i = 0; i < frames; ++i) b.drawn(ms, 7.0); return b.level(); };
+            B3Budget b;
+            CHECK(run(b, 0.3, 5000) == B3Budget::Full && run(b, 6.9, 5000) == B3Budget::Full, "3D budget: a free card keeps full size");
+            CHECK(run(b, 40.0, 30) == B3Budget::Full, "3D budget: a short hitch changes nothing");
+            run(b, 0.3, 200);
+            B3Budget busy;
+            CHECK(run(busy, 10.0, 200) == B3Budget::Half && run(busy, 10.0, 5000) == B3Budget::Half, "3D budget: a busy card gets half size, never the flat layers");
+            CHECK(run(busy, 1.0, 400) == B3Budget::Full, "3D budget: full size comes back when the card is free");
+            B3Budget slow;
+            CHECK(run(slow, 50.0, 180) == B3Budget::Flat, "3D budget: far too slow even at half size: the flat layers");
+            int rest = 0;
+            while (!slow.rested() && rest < 100000) ++rest;
+            CHECK(rest == B3Budget::kFirstRest - 1 && slow.level() == B3Budget::Half, "3D budget: the 3D world is tried again by itself");
+            CHECK(run(slow, 1.0, 400) == B3Budget::Full, "3D budget: and stays, once the card is free");
+            B3Budget off;
+            for (int i = 0; i < 5000; ++i) off.drawn(500.0, 0);
+            CHECK(off.level() == B3Budget::Full, "3D budget: MVR_B3_BUDGET_MS=0 never changes anything");
+        }
+        o.config.setBackdrop3dMode(1);  // the steps below start from Stickman only
+        o.backdrop3dAtLaunch = 1;
         CHECK(o.focusItem() == OptionsScreen::kWonder3D && !o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Stickman only" &&
                   o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.wonder3d && o.config.stickman3d,
               "3D backgrounds: Confirm steps from Stickman only to All styles");
@@ -1032,13 +1054,13 @@ int main(int, char**) {
         {
             GameConfig on;
             on.fromJson(o.config.toJson());
-            CHECK(on.wonder3d && o.config.toJson().find("\"Wonder3DGL\": true") != std::string::npos &&
+            CHECK(on.wonder3d && o.config.toJson().find("\"Backdrop3DAll\": true") != std::string::npos &&
                       o.config.toJson().find("\"Wonder3DOn\"") == std::string::npos,
-                  "A player's On is saved (as Wonder3DGL) and loaded");
+                  "A player's On is saved (as Backdrop3DAll) and loaded");
             on.wonder3d = false;
             GameConfig off;
             off.fromJson(on.toJson());
-            CHECK(!off.wonder3d, "Wonder3DGL off is saved and loaded");
+            CHECK(!off.wonder3d, "Stickman only is saved and loaded");
         }
         CHECK(o.restartNeeded(), "A changed 3D backgrounds asks for a restart (the caller offers Restart now)");
         CHECK(OptionsScreen::restartQuestion(2, false) == "Restart now to turn on 3D backgrounds for all styles?" &&

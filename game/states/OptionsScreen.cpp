@@ -613,7 +613,7 @@ std::string OptionsScreen::description(int item) const {
     case kShowFps: return "Shows the frames a second and the time one frame takes, top-left, in every screen.";
     case kWonder3D:
         return std::string(restartNeeded() ? "Restart the game to apply. " : "") +
-               "Stickman only: Stickman levels are drawn in 3D. All styles: also styles with a 3D pack, like Wonder (unfinished). Off: flat backgrounds. Performance mode always uses flat backgrounds.";
+               "All styles: every style that has a 3D background uses it, like Wonder. Stickman only: just Stickman levels. Off: flat backgrounds. Performance mode always uses flat backgrounds.";
     case kVSync: return config.vsync ? "On: no tearing; frames wait for the screen." : "Off: Frame rate is the limit; the picture may tear.";
     case kHudStyle: return config.perGameHud ? "Per game: each style's HUD is laid out like its real game, in its own art." : "Multiverse: the original Multiverse layout, in the style's own art.";
     case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";

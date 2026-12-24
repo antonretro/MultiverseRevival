@@ -118,7 +118,7 @@ std::string GameConfig::toJson() const {
     j["PanAfterWarps"] = panAfterWarps;
     j["PerformanceMode"] = performanceMode;
     j["Stickman3D"] = stickman3d;
-    j["Wonder3DGL"] = wonder3d;
+    j["Backdrop3DAll"] = wonder3d;
     j["ShowFps"] = showFps;
     j["ShowRealtimeTimer"] = showRealtimeTimer;
     j["ScreenShakeStrength"] = screenShakeStrength;
@@ -248,7 +248,8 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("PanAfterWarps", panAfterWarps);
     flag("PerformanceMode", performanceMode);
     flag("Stickman3D", stickman3d);
-    flag("Wonder3DGL", wonder3d);  // "Wonder3D" (written false for everyone) and "Wonder3DOn" (batch 10 wrote true for everyone) are ignored
+    if (!stickman3d) wonder3d = false;  // Off was chosen for everything ("Stickman3D" false) before "Backdrop3DAll" existed
+    flag("Backdrop3DAll", wonder3d);  // "Wonder3D", "Wonder3DOn" and "Wonder3DGL" are ignored: each wrote its day's default for everyone
     flag("ShowFps", showFps);
     flag("ShowRealtimeTimer", showRealtimeTimer);
     num("ScreenShakeStrength", screenShakeStrength, 0, 100);

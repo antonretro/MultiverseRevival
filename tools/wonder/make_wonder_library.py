@@ -58,7 +58,7 @@ def jelly(im, face):
     a = np.asarray(im).astype(np.float32)
     whole = lambda m, f: np.asarray(Image.fromarray(m.astype(np.uint8) * 255).filter(f)) > 0
     eyes = whole(np.asarray(face)[..., 3] > 0, ImageFilter.MaxFilter(5))
-    inner = ~whole(a[..., 3] < 200, ImageFilter.MaxFilter(5))
+    inner = a[..., 3] > 8
     skin = inner & ~eyes
     def blur(v):
         for axis in (0, 1):

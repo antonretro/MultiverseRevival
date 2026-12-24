@@ -104,17 +104,16 @@ struct GameConfig {
     bool performanceMode = false;
 #endif
     // "Stickman3D" (ours; Options > 3D backgrounds, PC only): Stickman's own built-in 3D world, Sketchbook Valley. On by default
-    // (Anthony 2026-12-23). The other styles' packs stay opt-in below; the option steps Stickman only > All styles > Off.
+    // (Anthony 2026-12-23), like the other styles' packs below; the option steps Stickman only > All styles > Off.
     bool stickman3d = true;
     int backdrop3dMode() const { return wonder3d ? 2 : stickman3d ? 1 : 0; }  // 0 off, 1 Stickman only, 2 all styles
     void setBackdrop3dMode(int m) { stickman3d = m > 0; wonder3d = m == 2; }
-    // "Wonder3DGL" (ours, Beta 6; Options > 3D backgrounds > All styles, PC only): draw Wonder's live 3D backgrounds with the OpenGL renderer
-    // when a Backdrop3D pack is installed. Off by default until the 3D view matches the real game by the numbers (Anthony
-    // 2026-12-08: it looked "really messed up", "I wanted exactly the same"); then it goes on by default. Saved as "Wonder3DGL";
-    // the older keys are ignored: "Wonder3D" (opt-in, written false for everyone) and "Wonder3DOn" (batch 10 shipped it On by
-    // default and wrote true into every config, so Off would never reach those players). Without a pack, or when OpenGL does
-    // not come up, Direct3D 11 and the 2D layers stay. Read before the window opens (restart to apply).
-    bool wonder3d = false;
+    // "Backdrop3DAll" (ours; Options > 3D backgrounds > All styles, PC only): draw the packs' live 3D backgrounds (Wonder, Mario 64)
+    // with the OpenGL renderer when a Backdrop3D pack is installed. On by default (Anthony 2026-12-23: "make the 3d backgrounds
+    // the like default"). The older keys "Wonder3D", "Wonder3DOn" and "Wonder3DGL" are ignored: they wrote the default of their
+    // day into every config, so the new one would never reach those players. Without a pack, or when OpenGL does not come up,
+    // Direct3D 11 and the 2D layers stay. Read before the window opens (restart to apply).
+    bool wonder3d = true;
     bool showFps = false;       // "ShowFps" (ours, Beta 5.5; Options > FPS overlay): frames a second and frame time, top-left
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep
     bool helperTips = false;  // "HelperTips" (ours, design pass): Bloq, the ?-block helper, tips in Options; off by default

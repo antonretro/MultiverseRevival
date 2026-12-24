@@ -79,8 +79,7 @@ void Backdrop3D::clear() {
     scene_ = Scene3D{};
     loaded_ = false;
     fellBack_ = false;
-    frames_ = slow_ = 0;
-    ema_ = 0;
+    budget_ = {};
     shiftH_ = -1;
     shiftD_ = -1;
     shift_ = 0;
@@ -121,15 +120,23 @@ double Backdrop3D::groundShift(int screenH, double dist) {
 
 void Backdrop3D::budgetCheck(double ms) {
     static const double budget = std::getenv("MVR_B3_BUDGET_MS") ? std::atof(std::getenv("MVR_B3_BUDGET_MS")) : 7.0;
-    if (budget <= 0) return;
-    ema_ = ema_ == 0 ? ms : ema_ * 0.9 + ms * 0.1;
-    if (++frames_ < 60) return;  // warm-up: first uploads / shader warm-up are not representative
-    slow_ = ema_ > budget ? slow_ + 1 : 0;
-    if (slow_ >= 120) {
-        SDL_Log("Backdrop3D: %.1f ms/frame over the %.1f ms budget for 2 s: falling back to the 2D background layers", ema_, budget);
+    const double before = budget_.average() * 0.9 + ms * 0.1;  // (a change starts a new average)
+    if (!budget_.drawn(ms, budget)) return;
+    const B3Budget::Level now = budget_.level();
+    SDL_Log("Backdrop3D: %.1f ms/frame (budget %.1f ms): %s", before, budget,
+            now == B3Budget::Full ? "back to full size" : now == B3Budget::Half ? "drawing at half size" : "the 2D background layers for a while");
+    if (gl_) b3glSetHalf(gl_, now != B3Budget::Full);
+    if (now == B3Budget::Flat) {
         loaded_ = false;
         fellBack_ = true;
     }
+}
+
+void Backdrop3D::rest() {
+    if (!fellBack_ || !budget_.rested()) return;
+    SDL_Log("Backdrop3D: trying the 3D world again");
+    loaded_ = true;
+    fellBack_ = false;
 }
 
 bool Backdrop3D::load(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style, const std::string& theme) {
@@ -337,7 +344,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
         SDL_Log("Backdrop3D: GL path failed, using the CPU path for this level");
         b3glDestroy(gl_);
         gl_ = nullptr;
-        if (!cpuPathAllowed()) { loaded_ = false; fellBack_ = true; return; }  // the 2D layers draw instead
+        if (!cpuPathAllowed()) { loaded_ = false; return; }  // the 2D layers draw instead
     }
 
     // Sky: the palette's gradient, top to horizon, in three stops (colours from the dump; the mix is a guess).

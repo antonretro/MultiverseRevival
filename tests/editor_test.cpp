@@ -3955,12 +3955,12 @@ int main(int argc, char** argv) {
         // fixtures last because the catalog registers pack directories globally.
         const auto packs = saveDir / "PickerPacks";
         const char* landData = std::getenv("MVR_LAND_DATA");
-        for (const std::string id : {"GardenTest", "CloudTest", "SMWVanilla", "SML2DX", "Gameboy sml"}) {
+        for (const std::string id : {"GardenTest", "CloudTest", "SMWVanilla", "SML2DX", "Gameboy sml", "Wonder"}) {
             if (landData && (id == "SML2DX" || id == "Gameboy sml")) continue;
             fs::create_directories(packs / id);
             std::ofstream(packs / id / "pack.json") << nlohmann::json{{"style", id}, {"name", id}, {"author", "Test"}};
             std::ofstream(packs / id / "ThemeSettings.json") << nlohmann::json{
-                {"DefaultTheme", "Overworld"}, {"MvrExperimental", id == "CloudTest"}};
+                {"DefaultTheme", "Overworld"}, {"MvrExperimental", id == "CloudTest" || id == "Wonder"}};  // (Wonder: a pack from before it left the tab)
         }
         const auto legacy = packs / "Resources" / "GameThemes" / "SML2Color";
         if (!landData) {
@@ -4013,6 +4013,7 @@ int main(int argc, char** argv) {
         ed.handleEvent(keyDown(SDLK_e));
         CHECK(ed.themeGroupForTests() == 2 && containsStyle("CloudTest") && !containsStyle("GardenTest"),
               "Style tabs: experimental takes precedence over fan-made");
+        CHECK(!containsStyle("Wonder"), "Style tabs: Wonder is no longer experimental, even with an older pack");
         ed.handleEvent(keyDown(SDLK_PAGEDOWN));
         CHECK(ed.themeGroupForTests() == 0, "Style tabs: forward wraps to built-in");
         ed.handleEvent(keyDown(SDLK_PAGEUP));
