@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/render/RenderTarget.h"
 #include "game/screens/AppContext.h"
 #include "game/net/LocalCoop.h"
 #include "game/net/Rematch.h"
@@ -656,4 +657,3 @@ public:
     }
 };
 } // namespace mvr::screens
-#include "engine/render/RenderTarget.h"
