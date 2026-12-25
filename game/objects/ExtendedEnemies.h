@@ -1424,7 +1424,7 @@ struct VariantEnemy {
             plant_.tick(false, inPipe, std::fabs(x - marioX) > kPiranhaRange, kPiranhaRise * scale(), pipeHeight());
             rise_ = pipeHeight() - plant_.down;
         } else if (type == 3084) {
-            jumpingTick(inPipe, marioX, gravity);
+            jumpingTick(solid, inPipe, marioX, gravity);
         }
         if (isPiranha() && !inPipe && !leaping_) stand(solid, floorY, gravity);
     }
@@ -1439,13 +1439,20 @@ struct VariantEnemy {
     // stage gravity x 0.5 above 3.5 px a tick, then x (1 - (vy + 4) / 2.5), at least 0.125 (FUN_004ad490), and comes down at the full
     // gravity, at most 4.0, straight into the pipe (FUN_0046b850). Off a pipe it hops on the floor: two small ones, then the
     // big leap (FUN_004ad320 [C] count; the small hop's speed is a [guess]).
-    void jumpingTick(bool pipe, float marioX, float g) {
+    template <typename SolidFn>
+    void jumpingTick(const SolidFn& solid, bool pipe, float marioX, float g) {
         const float full = pipeHeight();
         if (leaping_) {
             float f = 1.0f;
             if (upSpeed_ > 0) f = upSpeed_ >= 3.5f ? 0.5f : std::max(0.125f, 1.0f - (4.0f - upSpeed_) / 2.5f);
             if (rise_ >= full || upSpeed_ <= 0) upSpeed_ = std::max(upSpeed_ - g * f, -4.0f);  // in the pipe it goes up unslowed
             rise_ += upSpeed_;
+            // Head against a ceiling: stops there and falls (FUN_004ad490 [C]).
+            if (const float head = y - rise_; upSpeed_ > 0 && rise_ > full &&
+                                              solid(static_cast<int>(std::floor(x / 16.0f)), static_cast<int>(std::floor(head / 16.0f)))) {
+                rise_ = y - (std::floor(head / 16.0f) + 1.0f) * 16.0f;
+                upSpeed_ = 0;
+            }
             if (upSpeed_ < 0 && rise_ <= full) {
                 rise_ = full;
                 upSpeed_ = 0;

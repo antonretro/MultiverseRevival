@@ -2287,9 +2287,16 @@ static void variants() {
         if (i == 20) CHECK(jp.checkMario(300.0f, jp.drawY() - 2.0f, 12, 16, true, s, h) && h && !s, "Jumping Piranha: a falling stomp hurts instead, never stomped");
     }
     std::printf("Jumping Piranha: %.0f px over the mouth, back after %d ticks\n", peak, back);
-    CHECK(peak > 100.0f && peak < 180.0f && back > 0, "Jumping Piranha: leaps high over its pipe and falls back (FUN_004ad490 [C])");
+    CHECK(peak > 170.0f && peak < 195.0f && back > 0, "Jumping Piranha: leaps high over its pipe and falls back (FUN_004ad490 [C])");
     runV(jp, 49, 1000.0f);
     CHECK(nearf(jp.rise(), 0.0f), "Jumping Piranha: goes back into the pipe");
+    {
+        const auto roof = [](int, int ty) { return ty <= 6; };  // underside at y 112, 96 px over the mouth
+        VariantEnemy low(3084, 300, 208);
+        float top = 208.0f;
+        for (int i = 0; i < 260; ++i) { low.tick(roof, 400.0f, 1000.0f); top = std::min(top, low.drawY() - 24.0f); }
+        CHECK(nearf(top, 112.0f), "Jumping Piranha: a ceiling stops the leap");
+    }
     {
         const auto floor13 = [](int, int ty) { return ty >= 13; };
         for (const int type : {3051, 3084}) {  // off a pipe: falls to the floor; the plain one stays out, the jumping one hops
