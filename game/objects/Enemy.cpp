@@ -13,14 +13,12 @@ static constexpr float kMaxFall = 4.0f;         // same cap as the player (infer
 static constexpr int kSquashTicks = 30;         // inferred: how long the flat Goomba stays
 static constexpr int kKickGraceTicks = 10;      // inferred: a freshly kicked shell can't hurt the kicker
 static constexpr float kPiranhaHeight = 24.0f;  // inferred from the 16x24 frames
-static constexpr int kPiranhaCycle = 180;       // confirmed (0xb4)
-static constexpr int kPiranhaTurn = 91;         // confirmed (0x5b)
 static constexpr int kBoxedTurnTicks = 12;      // ours [I]: a 2nd wall hit this soon after a turn = boxed in (<= 6 px of room at 0.5 px/tick)
 static constexpr int kBoxedRetryTicks = 120;    // ours [I]: a boxed-in walker tries again after this long
 
 Enemy::Enemy(Kind kind, float feetX, float feetY) : kind_(kind), x_(feetX), y_(feetY) {
     crawler_.x=feetX; crawler_.y=feetY;
-    if (kind_ == Kind::Piranha) { vx_ = 0; sink_ = kPiranhaHeight + 2; }
+    if (kind_ == Kind::Piranha) vx_ = 0;  // starts out, on its spot (state 2 [C])
     if (kind_ == Kind::BulletBill) vx_ = -kBulletSpeed;
 }
 
@@ -29,6 +27,32 @@ void Enemy::activate(float marioX) {
     active_ = true;
     if (kind_ == Kind::BulletBill && marioX > -1e8f) vx_ = (marioX > x_) ? kBulletSpeed : -kBulletSpeed;
     if (vx_ != 0) faceLeft_ = vx_ < 0;
+}
+
+// Fire Piranha: which way it looks (FUN_0046be70 [C]): faceLeft_ = the art's side, lookDown_ = +0x15d.
+void Enemy::aimAt(float mx, float my) {
+    const float mMid = my - 8.0f, pMid = piranhaDir_ == 2 ? y_ - 12.0f : y_;
+    switch (piranhaDir_) {
+        case 1: lookDown_ = mx < x_; faceLeft_ = mMid < pMid; break;
+        case 2: lookDown_ = mMid < pMid; faceLeft_ = mx < x_; break;
+        case 3: lookDown_ = mx > x_; faceLeft_ = mMid < pMid; break;
+        default: lookDown_ = y_ - 16.0f < my; faceLeft_ = mx < x_; break;
+    }
+}
+
+// Its fireball (FUN_0046c060 [C]): 1 px a tick both ways when Mario is within 48 px, else 1.25 along and 0.75 across.
+// Start: 12 px over the feet; hanging 4; sideways 4 px out. The PowerUp plant's double-size ball is not done.
+void Enemy::spit(float mx, float my) {
+    const bool side = piranhaDir_ == 1 || piranhaDir_ == 3;
+    const bool farOff = side ? std::fabs(my - 8.0f - y_) > 48.0f : std::fabs(mx - x_) > 48.0f;
+    const float vx = !farOff ? 1.0f : side ? 0.75f : 1.25f, vy = !farOff ? 1.0f : side ? 1.25f : 0.75f;
+    switch (piranhaDir_) {
+        case 1: shot_ = {x_ + 4.0f, y_, lookDown_ ? -vx : vx, faceLeft_ ? -vy : vy}; break;
+        case 2: shot_ = {x_, y_ - 4.0f, faceLeft_ ? -vx : vx, lookDown_ ? -vy : vy}; break;
+        case 3: shot_ = {x_ - 4.0f, y_, lookDown_ ? vx : -vx, faceLeft_ ? -vy : vy}; break;
+        default: shot_ = {x_, y_ - 12.0f, faceLeft_ ? -vx : vx, lookDown_ ? vy : -vy}; break;
+    }
+    shotDue_ = true;
 }
 
 void Enemy::floatFrozen(bool inWater, float gravity, const CollisionFn& c, uint32_t rnd) {
@@ -81,10 +105,10 @@ bool Enemy::harmful() const {
 // (GameObjectBase +0xc0, 1 = left, the enemies' start value; 0 moves right with +speed) straight to the renderer as
 // "flip horizontally", for every class and every style (EnemyObjectBase draw @005d8960 -> FUN_00473a20; Turtle, Spiny,
 // Buzzy, Bullet Bill set their speed from the same flag; confirmed, 2019 build). The Enemy.sprite and the NSMB E_ sheets
-// all have their art facing right. The flag keeps its last value while standing still. The Piranha Plant is not traced:
-// never mirrored (inferred).
+// all have their art facing right. The flag keeps its last value while standing still. The Fire Piranha turns to
+// Mario (FUN_0046be70 [C]); the other plants are never mirrored (inferred).
 bool Enemy::flipX() const {
-    return kind_ != Kind::Piranha && faceLeft_;
+    return (kind_ != Kind::Piranha || (type_ == 3026 && piranhaDir_ == 0)) && faceLeft_;
 }
 
 // Original frame functions (Demo 2.1 / v5.22, confirmed): Goomba FUN_00464e90 / Goomba::vfunction223 @0055db10,
@@ -115,7 +139,11 @@ int Enemy::frame(uint64_t tick) const {
             return 21 + step8;                                             // 21,22
         case Kind::Piranha:
             if (type_ == 3020) return 51 + step8;                          // Muncher 51,52
-            if (type_ == 3026) return 47 + step8;                          // Fire Piranha (looking down) 47,48
+            if (type_ == 3026) {                                           // Fire Piranha: 47,48 looking down, 49,50 up [C]
+                const int base = lookDown_ ? 47 : 49;
+                if (plant_.phase == PlantCycle::Phase::Stand && plant_.t >= 60 && plant_.t < 120) return base + (plant_.t < 90 ? 1 : 0);
+                return base + step8;
+            }
             return 45 + step8;                                             // 45,46
         case Kind::BulletBill:
             return 85;
@@ -134,7 +162,10 @@ const char* Enemy::animation(bool& animated) const {
             animated = state_ == State::ShellSliding;  // resting shell: the animation's first frame only
             return "ShellSpin";
         case Kind::Spiny: return "Walk";
-        case Kind::Piranha: return type_ == 3026 ? "LookDown" : "Idle";
+        case Kind::Piranha:
+            if (type_ != 3026) return "Idle";
+            animated = !(plant_.phase == PlantCycle::Phase::Stand && plant_.t >= 60 && plant_.t < 120);  // holds still to spit [C ticks]
+            return lookDown_ ? "LookDown" : "LookUp";
         case Kind::BulletBill: return "Idle";
     }
     return "Walk";
@@ -379,19 +410,17 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
         crawler_.tick(c); x_=crawler_.centerX(); y_=crawler_.feetY(); return;
     }
     if (kind_ == Kind::Piranha) {
-        // Up for the first half of the cycle, down for the second, 0.5 px/tick. Stays hidden while Mario is beside
-        // the pipe (classic rule; inferred).
-        const int t = cycle_++ % kPiranhaCycle;
-        // Beside the pipe = across the plant's axis: x for Direction 0 / 2, y for a sideways plant (his middle, feet - 8,
-        // against its row Y; ours [I], the same 24 px), and only while he is near the wall it comes out of (48 px along it),
-        // else a floor-level side plant would never come out while Mario walks anywhere on that floor (review).
-        const bool marioNear = sidePiranha()
-                                   ? std::fabs(marioY - 8.0f - y_) < 24.0f && std::fabs(marioX - x_) < 48.0f
-                                   : std::fabs(marioX - x_) < 24.0f;
-        if (t < kPiranhaTurn) {
-            if (!(marioNear && sink_ >= kPiranhaHeight)) sink_ = std::max(0.0f, sink_ - 0.5f);
-        } else {
-            sink_ = std::min(kPiranhaHeight + 2, sink_ + 0.5f);
+        // GroundBody.h PlantCycle [C]. Mario's side gap counts for an upright plant only (FUN_0046c950).
+        if (type_ == 3026) aimAt(marioX, marioY);
+        const bool clear = piranhaDir_ != 0 || std::fabs(marioX - x_) > 25.0f;
+        if (plant_.tick(type_ == 3026, inPipe_, clear)) spit(marioX, marioY);
+        sink_ = plant_.down;
+        if (!inPipe_ && piranhaDir_ == 0) {  // on the floor, or falling to it (state 9). One set into solid ground stays put.
+            const auto k = c(static_cast<int>(std::floor(x_ / T)), static_cast<int>(std::floor((y_ - 1.0f) / T)));
+            if (k != TileCollision::Solid) {
+                feet_.move(c, boxes, x_, y_, x_, 7.0f, 16.0f, stageGravity, levelBottom_);
+                if (feet_.gone) state_ = State::Gone;
+            }
         }
         return;
     }

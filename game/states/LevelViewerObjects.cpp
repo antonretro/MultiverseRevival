@@ -795,7 +795,10 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
         SDL_Texture* tex = sheetTexture("MapObject", mo);
         for (const Bumper& b : bumpers_) { const auto lerpHere = lerpScope(bumpers_, b);
             const float s = b.scale() * b.size() / 48.0f;  // V1 is drawn smaller (40 px box; scale inferred)
-            drawFrame(mo, tex, b.frame(), b.x(), b.y(), cx, cy, false, 0, s);
+            // A style whose MapObject sheet ends before the Bumper (SMB3, SMW, SMAS) drew nothing: take a sheet that has it.
+            const SpriteSheet* bs = mo;
+            SDL_Texture* bt = tex;
+            if (sheetWithFrame("MapObject", b.frame(), bs, bt)) drawFrame(bs, bt, b.frame(), b.x(), b.y(), cx, cy, false, 0, s);
         }
     }
     for (const PoisonSkull& s : band(skulls_, ObjBand::Low)) { const auto lerpHere = lerpScope(skulls_, s);

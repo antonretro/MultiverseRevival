@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "game/objects/Enemy.h"
+#include "game/objects/Fireball.h"
 #include "game/objects/ExtendedEnemies.h"
 
 using namespace mvr;
@@ -121,16 +122,54 @@ int main() {
     {
         Enemy piranha(Enemy::Kind::Piranha, 100, 160);
         piranha.activate();
-        CHECK(!piranha.harmful(), "Piranha starts hidden inside the pipe");
-        float minY = 1e9f;
-        for (int i = 0; i < 90; ++i) { piranha.tick(room, g, 1000); minY = std::fmin(minY, piranha.y()); }
-        CHECK(std::fabs(minY - 160) < 0.01f && piranha.harmful(), "Piranha rises fully out (0.5 px/tick) in the first half of its cycle");
-        for (int i = 0; i < 90; ++i) piranha.tick(room, g, 1000);
-        CHECK(!piranha.harmful(), "Piranha is back inside after the 180-tick cycle (original)");
+        // Demo 2.1's cycle (GroundBody.h PlantCycle [C]): out for 60 ticks, in for 120, out for 120, in for 120, ...
+        const auto run = [&](Enemy& p, int n, float marioX = 1000.0f) { for (int i = 0; i < n; ++i) p.tick(room, g, marioX); };
+        CHECK(piranha.harmful() && piranha.y() == 160.0f, "Piranha starts out, standing on its pipe");
+        run(piranha, 60);
+        CHECK(piranha.piranhaSink() == 0.0f, "Piranha stands out for 60 ticks");
+        run(piranha, 60);
+        CHECK(!piranha.harmful() && piranha.piranhaSink() == 30.0f, "Piranha goes 30 px down at 0.5 px a tick");
+        run(piranha, 60);
+        CHECK(!piranha.harmful(), "Piranha waits until tick 120 of going in");
+        run(piranha, 60);
+        CHECK(piranha.harmful() && piranha.piranhaSink() == 0.0f, "Piranha is out again 60 ticks later");
+        run(piranha, 120);
+        CHECK(!piranha.harmful(), "Piranha goes back in after its 120 ticks out");
         Enemy shy(Enemy::Kind::Piranha, 100, 160);
         shy.activate();
-        for (int i = 0; i < 90; ++i) shy.tick(room, g, 105);  // Mario right next to the pipe
-        CHECK(!shy.harmful(), "Piranha stays hidden while Mario stands beside the pipe");
+        run(shy, 600, 124.0f);  // Mario right next to the pipe
+        CHECK(!shy.harmful(), "Piranha stays in while Mario is within 25 px of the pipe");
+        run(shy, 61, 126.0f);
+        CHECK(shy.harmful(), "Piranha comes out again once he is further away");
+
+        // Off a pipe (FUN_0046ba60 [C]): out for good; without a floor it falls. Placed on the ground it used to sink into it.
+        Enemy ground(Enemy::Kind::Piranha, 100, 100);
+        ground.setType(3020);
+        ground.activate();
+        ground.setInPipe(false);
+        bool everIn = false;
+        for (int i = 0; i < 500; ++i) { run(ground, 1); everIn = everIn || ground.piranhaSink() > 0.0f; }
+        CHECK(!everIn && ground.harmful() && ground.y() == 160.0f, "Muncher off a pipe: falls to the floor and never goes in");
+
+        // The Fire Piranha spits at tick 91 of every 180 it stands (FUN_0046c060 [C]).
+        Enemy fire(Enemy::Kind::Piranha, 100, 160);
+        fire.setType(3026);
+        fire.activate();
+        fire.setInPipe(false);
+        int shots = 0, first = 0;
+        Enemy::Shot sh, nearShot;
+        for (int i = 1; i <= 540; ++i) {
+            fire.tick(room, g, i <= 180 ? 130.0f : 300.0f, i <= 180 ? 160.0f : 60.0f);
+            if (Enemy::Shot now; fire.takeShot(now)) { if (++shots == 1) { first = i; nearShot = now; } sh = now; }
+        }
+        CHECK(shots == 3 && first == 91, "Fire Piranha: one fireball every 180 ticks, the first at 91");
+        CHECK(nearShot.vx == 1.0f && nearShot.vy == 1.0f && nearShot.y == 148.0f, "Fire Piranha: Mario near and below: 1 px a tick right and down");
+        CHECK(sh.vx == 1.25f && sh.vy == -0.75f, "Fire Piranha: Mario far and above: 1.25 right, 0.75 up");
+        Fireball ball = Fireball::straight(100, 100, 1.0f, 1.0f);
+        for (int i = 0; i < 20; ++i) ball.tick(room, g);
+        CHECK(ball.x() == 120.0f && ball.y() == 120.0f, "Its fireball flies straight, no gravity");
+        for (int i = 0; i < 60; ++i) ball.tick(room, g);
+        CHECK(!ball.alive(), "and is gone when it hits the floor");
     }
     {
         // Frame numbers from the original frame functions (same for EnemySpriteVersion 1 and 2).
@@ -285,7 +324,8 @@ int main() {
         for (Enemy* p : {&right, &left, &up}) { p->setType(3003); p->activate(); }
         CHECK(right.sidePiranha() && left.sidePiranha() && !up.sidePiranha(), "Direction 1 / 3 are sideways plants, 0 is upright");
         CHECK(right.sideAngle() == 90.0 && left.sideAngle() == -90.0, "Turned 90 (head right) / -90 (head left) as FUN_0046da80");
-        // Starts hidden (sink 26): the plant's right edge (middle + 12) is behind the wall face at 96.
+        for (Enemy* p : {&right, &left}) for (int i = 0; i < 125; ++i) p->tick(room, g, 1000.0f);  // out 60 ticks, then in
+        // Hidden: the plant's right edge (middle + 12) is behind the wall face at 96.
         CHECK(right.x() + 12.0f <= 96.0f + 0.01f && left.x() - 12.0f >= 112.0f - 0.01f, "Hidden sideways plants are inside their wall");
         CHECK(right.y() == 128.0f && right.height() == 16.0f, "A sideways plant is one row tall, centred on Y");
         float maxRight = -1e9f;
@@ -313,6 +353,7 @@ int main() {
             p.setPiranhaDirection(dir);
             p.setType(3003);
             p.activate();
+            for (int i = 0; i < 125; ++i) p.tick(room, g, 1000.0f);  // out 60 ticks, then in
             const auto solid = solidFor(dir);
             auto inside = [&](const Enemy::Box& b) { return solid(b.l, b.t) && solid(b.r, b.t) && solid(b.l, b.b) && solid(b.r, b.b); };
             char what[96];
@@ -331,7 +372,7 @@ int main() {
         ceil.setPiranhaDirection(2);
         ceil.setType(3003);
         ceil.activate();
-        for (int i = 0; i < 80; ++i) ceil.tick(room, g, 1000.0f);
+        for (int i = 0; i < 255; ++i) ceil.tick(room, g, 1000.0f);  // in at 60, out again from 180
         const Enemy::Box b = ceil.box();
         CHECK(ceil.piranhaSink() == 0.0f && b.t == 72.0f && b.b == 96.0f, "Direction 2 fully out: the upright box Y-24..Y (FUN_0046da80 turns the picture inside it)");
         CHECK(ceil.piranhaAngle() == 180.0, "Direction 2 is a real 180 turn, not a mirror");
@@ -352,39 +393,22 @@ int main() {
         right.setPiranhaDirection(1);
         left.setPiranhaDirection(3);
         for (Enemy* p : {&right, &left}) { p->setType(3003); p->activate(); }
-        for (int i = 0; i < 80; ++i) { right.tick(room, g, 1000.0f); left.tick(room, g, 1000.0f); }
+        for (int i = 0; i < 255; ++i) { right.tick(room, g, 1000.0f); left.tick(room, g, 1000.0f); }  // in at 60, out from 180
         const Enemy::Box rb = right.box(), lb = left.box();
         CHECK(rb.r - rb.l == 24.0f && rb.b - rb.t == 16.0f && lb.r - lb.l == 24.0f, "Sideways plant box is 24 wide, 16 tall (as drawn)");
         const Enemy::Box ro = right.piranhaOutBox(), lo = left.piranhaOutBox();
         CHECK(ro.l == 96.0f && ro.r == 120.0f && lo.l == 88.0f && lo.r == 112.0f, "Fully out: the whole 24 px out of the wall face");
-        for (int i = 0; i < 110; ++i) right.tick(room, g, 1000.0f);  // going back in
+        for (int i = 0; i < 65; ++i) right.tick(room, g, 1000.0f);  // going back in (from 300 on)
         const Enemy::Box half = right.piranhaOutBox();
         CHECK(half.empty() || (half.l == 96.0f && half.r - half.l < 24.0f), "Going in: only the part right of the wall face is out");
 
-        // Mario beside the "pipe" keeps a hidden plant in: across its axis (y for a sideways plant, x for upright).
-        Enemy side(Enemy::Kind::Piranha, 104, 120), sideFar(Enemy::Kind::Piranha, 104, 120);
+        // Mario's place never keeps a sideways plant in (FUN_0046c950 returns 26 > 25 for Direction 1..3 [C]).
+        Enemy side(Enemy::Kind::Piranha, 104, 120);
         side.setPiranhaDirection(1);
-        sideFar.setPiranhaDirection(1);
-        for (Enemy* p : {&side, &sideFar}) { p->setType(3003); p->activate(); }
-        float sideMin = 1e9f, farMin = 1e9f;
-        for (int i = 0; i < 180; ++i) {
-            side.tick(room, g, 104.0f, 128.0f);        // level with its row, some way out from the wall
-            sideFar.tick(room, g, 104.0f, 40.0f);      // same x, far above: not beside it
-            sideMin = std::min(sideMin, side.piranhaSink());
-            farMin = std::min(farMin, sideFar.piranhaSink());
-        }
-        CHECK(sideMin >= 24.0f && farMin == 0.0f, "Sideways plant stays in while Mario is level with its row, not when he is just above in x");
-        // Level with its row but far along the floor (review): not beside the wall, so it still comes out.
-        Enemy sideAway(Enemy::Kind::Piranha, 104, 120);
-        sideAway.setPiranhaDirection(1);
-        sideAway.setType(3003);
-        sideAway.activate();
-        float awayMin = 1e9f;
-        for (int i = 0; i < 180; ++i) {
-            sideAway.tick(room, g, 400.0f, 128.0f);
-            awayMin = std::min(awayMin, sideAway.piranhaSink());
-        }
-        CHECK(awayMin == 0.0f, "Sideways plant still comes out while Mario walks the same floor far from its wall");
+        side.setType(3003);
+        side.activate();
+        for (int i = 0; i < 245; ++i) side.tick(room, g, 104.0f, 128.0f);
+        CHECK(side.piranhaSink() == 0.0f, "Sideways plant comes out also while Mario is level with it");
 
         // Knocked away, a sideways plant starts falling from where it was drawn.
         Enemy pop(Enemy::Kind::Piranha, 104, 120);

@@ -2248,49 +2248,58 @@ static void variants() {
     for (int i = VariantEnemy::kStompedTicks; i < VariantEnemy::kGoombudStunTicks; ++i) gd.tick(noFloor, 208.0f);
     CHECK(!gd.stomped() && !gd.gone() && gd.walking(), "Goombud: gets up and walks on after its stun");
 
-    // Aggressive Piranha (3051, E3): in the pipe while its timer is 120 or less; it comes out only when Mario is more than
-    // 16 px away [C, demo 0xbeb]; it rises 1.0 a tick [C, DAT_00c32638]; out 120 ticks incl. the rise [C].
+    // Aggressive Piranha (3051): the plain plant's cycle at 1.0 a tick, out when Mario is more than 16 px away [C].
     VariantEnemy ap(3051, 300, 208);
-    CHECK(!ap.checkMario(300.0f, 198.0f, 12, 16, false, s, h) && !h, "Aggressive Piranha: hidden in the pipe at the start, no contact");
-    CHECK(nearf(ap.drawY(), 232.0f) && nearf(ap.bodyTop(), 208.0f), "Aggressive Piranha: hidden = the whole 24 px body below the pipe mouth");
-    for (int i = 0; i < 120; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // Mario 40 px away
-    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: still in the pipe after 120 ticks");
-    for (int i = 0; i < 25; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // tick 121 comes out; 24 ticks at 1.0 a tick
-    CHECK(nearf(ap.rise(), 24.0f) && nearf(ap.drawY(), 208.0f) && nearf(ap.bodyTop(), 184.0f),
-          "Aggressive Piranha: fully out at 1.0 a tick, feet on the pipe mouth (not floating 24 px over it)");
+    const auto runV = [&](VariantEnemy& v, int n, float marioX) { for (int i = 0; i < n; ++i) v.tick(noFloor, 400.0f, marioX); };
+    CHECK(nearf(ap.drawY(), 208.0f) && nearf(ap.bodyTop(), 184.0f), "Aggressive Piranha: starts out, feet on the pipe mouth");
+    CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, false, s, h) && h && !s, "Aggressive Piranha: touch while out hurts");
+    CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, true, s, h) && h && !s && !ap.gone(), "Aggressive Piranha: a falling stomp hurts instead, never stomped");
     {
         VariantEnemy held = ap;
         held.setFeet(190.0f);
         CHECK(nearf(held.drawY(), 190.0f), "Aggressive Piranha: setFeet puts the drawn feet there (a catch on Yoshi's tongue)");
     }
-    CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, false, s, h) && h && !s, "Aggressive Piranha: touch while out hurts");
-    CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, true, s, h) && h && !s && !ap.gone(), "Aggressive Piranha: a falling stomp hurts instead, never stomped");
-    for (int i = 0; i < 95; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // out phase = 120 ticks, the rise inside it
-    CHECK(nearf(ap.rise(), 24.0f), "Aggressive Piranha: still out at tick 120 of its out phase (FUN_0046b5f0, 0x78 [C])");
-    for (int i = 0; i < 24; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // then sinks 24 px at 1.0
-    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: back in the pipe 24 ticks later");
-    for (int i = 0; i < 96; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // the in-pipe wait counts from the start of the sink
+    runV(ap, 60 + 24, 260.0f);
+    CHECK(nearf(ap.rise(), 0.0f) && nearf(ap.drawY(), 232.0f) && nearf(ap.bodyTop(), 208.0f), "Aggressive Piranha: in from tick 60 at 1.0 a tick, the whole body below the mouth");
+    CHECK(!ap.checkMario(300.0f, 198.0f, 12, 16, false, s, h) && !h, "Aggressive Piranha: hidden, no contact");
+    runV(ap, 96, 260.0f);
     CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: waits 120 ticks from the start of its sink (FUN_0046b6d0 [C])");
-    ap.tick(noFloor, 400.0f, 260.0f);
-    CHECK(ap.rise() > 0.0f, "Aggressive Piranha: then rises again at once");
+    runV(ap, 24, 260.0f);
+    CHECK(nearf(ap.rise(), 24.0f), "Aggressive Piranha: then fully out in 24 ticks");
+    runV(ap, 96, 260.0f);
+    CHECK(nearf(ap.rise(), 24.0f), "Aggressive Piranha: still out at tick 120 of its out phase (FUN_0046b5f0, 0x78 [C])");
+    runV(ap, 24, 260.0f);
+    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: back in the pipe 24 ticks later");
     VariantEnemy close(3051, 300, 208);
-    for (int i = 0; i < 200; ++i) close.tick(noFloor, 400.0f, 290.0f);  // Mario 10 px away: never comes out [C, 16 px rule]
+    runV(close, 400, 290.0f);  // Mario 10 px away
     CHECK(nearf(close.rise(), 0.0f), "Aggressive Piranha: Mario within 16 px keeps it in the pipe");
 
-    // Jumping Piranha: waits 120 ticks in the pipe [guess], then leaps with gravity and returns to the pipe.
+    // Jumping Piranha: goes in like the plain plant, then shoots out at 7 px a tick, slows down over the mouth and falls back in.
     VariantEnemy jp(3084, 300, 208);
-    for (int i = 0; i < 120; ++i) jp.tick(noFloor, 400.0f);
-    CHECK(nearf(jp.rise(), 0.0f), "Jumping Piranha: waits in the pipe for 120 ticks");
+    runV(jp, 180, 1000.0f);
+    CHECK(nearf(jp.rise(), 0.0f), "Jumping Piranha: in the pipe after 60 ticks out and 120 in");
     float peak = 0.0f;
-    for (int i = 0; i < 80; ++i) {
-        jp.tick(noFloor, 400.0f);
-        peak = std::max(peak, jp.rise());
+    int back = 0;
+    for (int i = 1; i <= 200 && back == 0; ++i) {
+        runV(jp, 1, 1000.0f);
+        peak = std::max(peak, jp.rise() - 24.0f);
+        if (i > 10 && jp.rise() <= 24.0f) back = i;
+        if (i == 20) CHECK(jp.checkMario(300.0f, jp.drawY() - 2.0f, 12, 16, true, s, h) && h && !s, "Jumping Piranha: a falling stomp hurts instead, never stomped");
     }
-    CHECK(peak > 20.0f && peak < 26.0f, "Jumping Piranha: leaps to about the pipe height (peak 20-26 px) [guess]");
-    CHECK(nearf(jp.rise(), 0.0f), "Jumping Piranha: gravity brings it back into the pipe");
-    for (int i = 0; i < 200 && jp.rise() <= 4.0f; ++i) jp.tick(noFloor, 400.0f);  // next leap, until it is clearly out
-    CHECK(jp.rise() > 4.0f && jp.checkMario(300.0f, 208.0f - 2.0f, 12, 16, true, s, h) && h && !s,
-          "Jumping Piranha: a falling stomp hurts instead, never stomped");
+    std::printf("Jumping Piranha: %.0f px over the mouth, back after %d ticks\n", peak, back);
+    CHECK(peak > 100.0f && peak < 180.0f && back > 0, "Jumping Piranha: leaps high over its pipe and falls back (FUN_004ad490 [C])");
+    runV(jp, 49, 1000.0f);
+    CHECK(nearf(jp.rise(), 0.0f), "Jumping Piranha: goes back into the pipe");
+    {
+        const auto floor13 = [](int, int ty) { return ty >= 13; };
+        for (const int type : {3051, 3084}) {  // off a pipe: falls to the floor; the plain one stays out, the jumping one hops
+            VariantEnemy v(type, 300, 120);
+            v.inPipe = false;
+            bool in = false, hop = false;
+            for (int i = 0; i < 400; ++i) { v.tick(floor13, 400.0f, 260.0f); in = in || v.rise() < 24.0f; hop = hop || v.rise() > 60.0f; }
+            CHECK(nearf(v.y, 208.0f) && !in && hop == (type == 3084), "Aggressive / Jumping Piranha off a pipe: on the floor, never in it");
+        }
+    }
 
     // E5 (demo 2.1 FUN_004acd20): the launch speed is DAT_00c32b38 = -7.0, written as the int literal 0xC0E00000 [C].
     // Decoding the literal must give the same value the constant holds.

@@ -13,6 +13,15 @@ public:
     using CollisionFn = std::function<TileCollision(int tx, int ty)>;
     Fireball(float x, float y, int dir) : x_(x), y_(y), vx_(4.0f * dir), vy_(4.0f) {}
 
+    // A Fire Piranha's: straight on at its own speed, gone when it runs into something (state 0x58, FUN_0044e960 [C]).
+    static Fireball straight(float x, float y, float vx, float vy) {
+        Fireball f(x, y, 1);
+        f.vx_ = vx;
+        f.vy_ = vy;
+        f.straight_ = true;
+        return f;
+    }
+
     void tick(const CollisionFn& c, float stageGravity);
     void pop() { alive_ = false; }
 
@@ -25,6 +34,7 @@ public:
 private:
     float x_, y_, vx_, vy_;
     bool alive_ = true;
+    bool straight_ = false;
 };
 
 }  // namespace mvr

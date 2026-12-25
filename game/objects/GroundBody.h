@@ -115,4 +115,43 @@ struct FallingFeet {
     float landSpeed = 0;                         // how fast it came down, on the tick it lands (else 0)
 };
 
+// How a Piranha Plant (3003, Muncher 3020, Fire 3026, Aggressive 3051) moves in its pipe. Demo 2.1 PiranhaPlant [C], read 2026-12-25:
+//   Stand (state 2, FUN_0046b070)  out, on its spot. In a pipe the plain one goes in at tick 60; the Fire one spits at tick 91
+//                                  and goes in at 180. NOT in a pipe (FUN_0046ba60: both tiles under its feet must be the
+//                                  mouth) it stays out for good, and the Fire one spits every 180 ticks.
+//   In    (0x57, FUN_0046b6d0)     0.5 px a tick (Aggressive 1.0) until 30 px down; from tick 120 on it comes out again once Mario
+//                                  is more than 25 px to the side (Aggressive 16; a sideways / hanging one always).
+//   Out   (0x56, FUN_0046b5f0)     back up to the spot; at tick 120 the plain one goes in, the Fire one stands (and spits).
+// Before, every plant ran one 180-tick up and down cycle wherever it stood, so one on the ground sank into the floor.
+struct PlantCycle {
+    enum class Phase { Stand, In, Out };
+    static constexpr float kDepth = 30.0f, kSpeed = 0.5f;
+    static constexpr int kStandTicks = 60, kSpitTick = 91, kFireStandTicks = 180, kPhaseTicks = 120;
+    Phase phase = Phase::Stand;
+    int t = 0;
+    float down = 0;  // px inside the pipe (0 = out)
+
+    // Returns true on the tick a Fire plant spits.
+    bool tick(bool fire, bool inPipe, bool marioClear, float speed = kSpeed, float depth = kDepth) {
+        ++t;
+        if (!inPipe && phase != Phase::Stand) enter(Phase::Stand);
+        switch (phase) {
+            case Phase::Stand:
+                down = 0;
+                if (t >= (fire ? kFireStandTicks : kStandTicks)) enter(inPipe ? Phase::In : Phase::Stand);
+                return fire && t == kSpitTick;
+            case Phase::In:
+                down = std::min(depth, down + speed);
+                if (t >= kPhaseTicks && marioClear) enter(Phase::Out);
+                break;
+            case Phase::Out:
+                down = std::max(0.0f, down - speed);
+                if (t >= kPhaseTicks) enter(fire ? Phase::Stand : Phase::In);
+                break;
+        }
+        return false;
+    }
+    void enter(Phase p) { phase = p; t = 0; }
+};
+
 }  // namespace mvr

@@ -4924,6 +4924,35 @@ static int propellerBlade(uint64_t tick, bool fast) {
     return blades[(tick / (fast ? 2 : 6)) % 4];
 }
 
+// Is a plant whose spot is (x, y) on a pipe's mouth? Demo 2.1 FUN_0046ba60 [C]: the tiles 4 px left and right of its middle, just
+// under its feet, are the two halves of a mouth (0xe / 0xf, or the coloured 0x203.. / 0x208.. / 0x20d..); a hanging or sideways plant
+// tests the ceiling / wall it comes out of. Our pipes are objects, so the mouth is looked up in pipeExits_ or in painted tiles.
+// Sideways [I]: either half of the mouth will do, our spot is a tile's middle.
+bool LevelViewer::plantInPipe(float x, float y, int plantDir) const {
+    const auto cell = [](float v) { return static_cast<int>(std::floor(v / T)); };
+    const auto mouth = [&](int tx, int ty, int dirA, int dirB) {
+        const auto it = pipeExits_.find(pipeAtKey(tx, ty));
+        return it != pipeExits_.end() && (it->second.dir == dirA || it->second.dir == dirB);
+    };
+    const auto tile = [&](int tx, int ty, int plain, int coloured) {
+        if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return false;
+        const int id = level_.tileAt(tx, ty);
+        return id == plain || id == coloured || id == coloured + 5 || id == coloured + 10;
+    };
+    if (plantDir == 1 || plantDir == 3) {
+        const int tx = cell(plantDir == 1 ? x - 12.0f : x + 12.0f);
+        for (const int ty : {cell(y - 8.0f), cell(y), cell(y + 8.0f)})
+            if (plantDir == 1 ? mouth(tx, ty, 5, 3) || mouth(tx, ty - 1, 5, 3) || tile(tx, ty, 13, 0x202) || tile(tx, ty, 29, 0x212)
+                              : mouth(tx, ty, 2, 2) || mouth(tx, ty - 1, 2, 2) || tile(tx, ty, 11, 0x200) || tile(tx, ty, 27, 0x210))
+                return true;
+        return false;
+    }
+    const int left = cell(x - 4.0f), right = cell(x + 4.0f), ty = plantDir == 2 ? cell(y - 28.0f) : cell(y + 1.0f);
+    if (right != left + 1) return false;
+    return plantDir == 2 ? mouth(left, ty, 4, 4) || (tile(left, ty, 46, 0x223) && tile(right, ty, 47, 0x224))
+                         : mouth(left, ty, 1, 1) || (tile(left, ty, 14, 0x203) && tile(right, ty, 15, 0x204));
+}
+
 void LevelViewer::updateEnemies() {
     auto collide = [this](int tx, int ty) {
         for (const auto& es : b3_.enemyStops)
@@ -4946,7 +4975,12 @@ void LevelViewer::updateEnemies() {
     for (Enemy& e : enemies_) {
         e.showOut(false);  // in motion (play, the title scenery): never the editor's standing-out plant
         if (wokeThisTick.count(&e)) continue;
+        if (e.kind() == Enemy::Kind::Piranha) e.setInPipe(plantInPipe(e.plantSpotX(), e.plantSpotY(), e.piranhaDirection()));
         e.tick(collide, stageGravity_, player_.x(), player_.y(), crates);
+        if (Enemy::Shot sh; e.takeShot(sh)) {  // a Fire Piranha spits (moved, drawn and hurting Mario in LevelViewerBatch1.cpp)
+            b1_.fireBalls.push_back(Fireball::straight(sh.x, sh.y, sh.vx, sh.vy));
+            playSE("ThrowFireball");  // "ThrowFireballByPiranhaPlant" when a style has it [C]; none ships one
+        }
         if (e.standing())  // a conveyor belt carries what stands on it (#99)
             for (const ConveyorBelt& cb : b3_.conveyors)
                 if (e.x() > cb.left() && e.x() < cb.right() && std::fabs(e.y() - cb.top()) <= 1.0f) { e.shiftBy(cb.velocityX(), 0.0f); break; }

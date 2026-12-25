@@ -1340,29 +1340,19 @@ private:
 // [confirmed]: while grounded and the virtual call at vtable offset 0x4b0 (arg 1) returns >= 2.0 (DAT_00c326e0, [confirmed])
 // it turns and sets state 0x4a. The probe's meaning and the walk speed (set in the state 0x4a code, not read) are [guess].
 // Aggressive Piranha (3051, demo 2.1 PiranhaPlant with id 0xbeb, ctor FUN_0046a580, event/state code FUN_0046aac0):
-//   [C] waits in the pipe until its timer passes 0x77 (120 ticks), then comes out only when Mario is more than 16 px away
-//       (the plain Piranha Plant needs 25 px, the 0x19 branch), so it pops out closer to Mario than the plain plant does.
-//   [C] rises at 1.0 px a tick (DAT_00c32638); the plain plant rises at 0.5 (DAT_00c325e4).
-//   [guess] the time out before it sinks back (91 ticks, the Enemy.cpp plain-plant figure) and the sink speed (1.0).
-//   [I] the distance is the horizontal gap to Mario (FUN_0046c950 / FUN_0046c800 are not read in full).
-// Jumping Piranha (3084) waits in the pipe, then leaps with gravity [guess]. Both piranhas are never stomped, and any touch
-// while they are out (rise > 4) hurts [I].
+//   the plain plant's cycle (GroundBody.h PlantCycle) at 1.0 px a tick (DAT_00c32638), coming out when Mario is more than 16 px
+//   away (the plain one needs 25 px, the 0x19 branch) [C].
+// Jumping Piranha (3084): jumpingTick below. Both piranhas are never stomped, and any touch while they are out (rise > 4) hurts [I].
 struct VariantEnemy {
     static constexpr float kWalkSpeed = 0.5f;     // [C] state-4 enter FUN_005aad60: vx +-0.5 (DAT_00c325e4 / DAT_00c329bc), both walkers
     // [C] DAT_00c326e0: FUN_00564cb0 is a HIT handler, not a ledge probe: a hit of strength >= 2.0 (vtable 0x4b0) knocks the
     // Goombrat away (state 0x4a = FUN_005abfc0, the tumble: ApplyGravity(0.75, 4.25), removed off screen). Kept for the test.
     static constexpr float kTurnProbe = 2.0f;
     static constexpr float kPipeHeight = 24.0f;   // [I] 16 x 24 piranha frames
-    static constexpr int kPiranhaWait = 120;      // [C] Aggressive Piranha: in the pipe while its timer is 0..0x77 (demo 0046aac0)
     static constexpr float kPiranhaRange = 16.0f; // [C] Aggressive Piranha comes out when Mario is more than 16 px away (plain: 25)
     static constexpr float kPiranhaRise = 1.0f;   // [C] DAT_00c32638 rise per tick (plain piranha 0.5, DAT_00c325e4)
-    static constexpr int kPiranhaOut = 120;       // [C] out phase incl. the rise: rise state hands over at timer 0x78 (FUN_0046b5f0)
-    static constexpr int kLeapWait = 120;         // [guess] ticks in the pipe before a leap
-    static constexpr float kLeapSpeed = 2.7f;     // [guess] up speed; peak ~24 px, the pipe height
-    static constexpr float kLeapGravity = 0.15f;  // [guess] same gravity as the walkers [C, walkerFall]
     // [C] E5: demo 2.1 JumpingPiranhaPlant event handler FUN_004acd20 (Ghidra slot 61), states 0x56 / 0x57 with mode 0 set the
-    // vertical speed to DAT_00c32b38 = -7.0 (int literal 0xC0E00000). Gravity and the time to the peak are not recovered, so
-    // kLeapSpeed above stays [guess] until they are read.
+    // vertical speed to DAT_00c32b38 = -7.0 (int literal 0xC0E00000).
     static constexpr float kLeapLaunchDecomp = -7.0f;
 
     int type = 3060;
@@ -1370,7 +1360,7 @@ struct VariantEnemy {
     bool turnAtLedge = true;
 
     VariantEnemy(int t, float px, float py)
-        : type(t), x(px), y(py), turnAtLedge(t == 3060 || t == 3074) {}
+        : type(t), x(px), y(py), turnAtLedge(t == 3060 || t == 3074), rise_(t == 3051 || t == 3084 ? kPipeHeight : 0.0f) {}
 
     bool walks() const { return type == 3060 || type == 3074; }
     float walkSpeed() const { return kWalkSpeed; }
@@ -1430,42 +1420,63 @@ struct VariantEnemy {
             }
             x += (faceLeft_ ? -1.0f : 1.0f) * walkSpeed();
             grounded_ = walkerFall(x, y, vy_, solid, floorY);
-        } else if (type == 3051) {
-            // Demo 2.1 [C]: rise state 0x56 (FUN_0046b5f0) moves up until the mouth and hands over to sink 0x57 when its
-            // timer reaches 0x78, so the whole out phase is 120 ticks with the rise inside it. Sink 0x57 (FUN_0046b6d0) moves
-            // down and may rise again once its timer is past 0x77, counted from the start of the sink (the sink is inside it).
-            ++phaseTimer_;
-            if (!out_) {
-                rise_ = std::max(rise_ - kPiranhaRise * scale(), 0.0f);  // a 2x piranha sinks as fast as it rose
-                // 0x77 < timer, and 2.1's first frame in a state has timer 1 (FUN_004805e0), so tick 120 of the phase
-                if (phaseTimer_ >= kPiranhaWait && std::fabs(x - marioX) > kPiranhaRange) {
-                    out_ = true;
-                    phaseTimer_ = 0;
-                }
-            } else if (phaseTimer_ <= kPiranhaOut) {
-                rise_ = std::min(rise_ + kPiranhaRise * scale(), pipeHeight());
-            } else {
-                out_ = false;
-                phaseTimer_ = 1;  // this tick is the first of the sink phase
-                rise_ = std::max(rise_ - kPiranhaRise * scale(), 0.0f);
-            }
+        } else if (type == 3051) {  // the plain plant's cycle at twice the speed, 16 px range (GroundBody.h PlantCycle [C])
+            plant_.tick(false, inPipe, std::fabs(x - marioX) > kPiranhaRange, kPiranhaRise * scale(), pipeHeight());
+            rise_ = pipeHeight() - plant_.down;
         } else if (type == 3084) {
-            if (!leaping_) {
-                if (++leapWait_ >= kLeapWait) {
-                    leaping_ = true;
-                    leapWait_ = 0;
-                    upSpeed_ = kLeapSpeed;
-                }
-                return;
-            }
-            rise_ += upSpeed_;
-            upSpeed_ -= kLeapGravity;
-            if (rise_ <= 0.0f) {  // back in the pipe
-                rise_ = 0.0f;
-                upSpeed_ = 0.0f;
-                leaping_ = false;
-            }
+            jumpingTick(inPipe, marioX, gravity);
         }
+        if (isPiranha() && !inPipe && !leaping_) stand(solid, floorY, gravity);
+    }
+    // In play (LevelViewer, each tick): on a pipe's mouth? Off one a plant stays out and falls without a floor [C].
+    bool inPipe = true;
+    float gravity = 0.33f;  // the stage's
+
+    // Jumping Piranha (3084), Demo 2.1 [C]: goes in like the plain plant (0.5 px a tick, FUN_004ad7d0), and from tick 120 on, with
+    // Mario more than 25 px to the side, shoots up at 7 px a tick (FUN_004ad710). Over the mouth it slows down by
+    // stage gravity x 0.5 above 3.5 px a tick, then x (1 - (vy + 4) / 2.5), at least 0.125 (FUN_004ad490), and comes down at the full
+    // gravity, at most 4.0, straight into the pipe (FUN_0046b850). Off a pipe it hops on the floor: two small ones, then the
+    // big leap (FUN_004ad320 [C] count; the small hop's speed is a [guess]).
+    void jumpingTick(bool pipe, float marioX, float g) {
+        const float full = pipeHeight();
+        if (leaping_) {
+            float f = 1.0f;
+            if (upSpeed_ > 0) f = upSpeed_ >= 3.5f ? 0.5f : std::max(0.125f, 1.0f - (4.0f - upSpeed_) / 2.5f);
+            if (rise_ >= full || upSpeed_ <= 0) upSpeed_ = std::max(upSpeed_ - g * f, -4.0f);  // in the pipe it goes up unslowed
+            rise_ += upSpeed_;
+            if (upSpeed_ < 0 && rise_ <= full) {
+                rise_ = full;
+                upSpeed_ = 0;
+                leaping_ = false;
+                plant_.enter(pipe ? PlantCycle::Phase::In : PlantCycle::Phase::Stand);
+            }
+            return;
+        }
+        if (!pipe) {
+            rise_ = full;
+            ++plant_.t;
+            if (plant_.t >= (hops_ < 2 ? 16 : 24)) {
+                leaping_ = true;
+                upSpeed_ = hops_ < 2 ? kSmallHop : -kLeapLaunchDecomp;
+                hops_ = (hops_ + 1) % 3;
+            }
+            return;
+        }
+        const bool wasIn = plant_.phase == PlantCycle::Phase::In;
+        plant_.tick(false, true, std::fabs(x - marioX) > 25.0f, PlantCycle::kSpeed * scale(), full);
+        rise_ = full - plant_.down;
+        if (wasIn && plant_.phase == PlantCycle::Phase::Out) {
+            leaping_ = true;
+            upSpeed_ = -kLeapLaunchDecomp;
+        }
+    }
+    static constexpr float kSmallHop = 2.0f;  // [guess]
+    template <typename SolidFn>
+    void stand(const SolidFn& solid, float floorY, float g) {
+        const auto at = [&](int tx, int ty) { return solid(tx, ty) ? TileCollision::Solid : TileCollision::None; };
+        if (at(static_cast<int>(std::floor(x / 16.0f)), static_cast<int>(std::floor((y - 1.0f) / 16.0f))) == TileCollision::Solid) return;
+        feet_.move(at, nullptr, x, y, x, 7.0f, 16.0f, g, floorY);
+        if (feet_.gone) gone_ = true;
     }
 
     // Walkers: a stomp kills them, a side touch hurts. Piranhas: never stomped, any touch while out hurts. Other types: no contact.
@@ -1494,10 +1505,10 @@ private:
     bool gone_ = false;
     int stomped_ = 0;       // walkers: ticks left in the stomped pose
     float rise_ = 0;        // piranhas: how far out of the pipe
-    bool out_ = false;      // Aggressive Piranha: out of the pipe (or on its way)
-    int phaseTimer_ = 0;    // Aggressive Piranha: ticks in the current phase (in pipe / out)
     bool leaping_ = false;  // Jumping Piranha
-    int leapWait_ = 0;
+    PlantCycle plant_;
+    FallingFeet feet_;
+    int hops_ = 0;
     float upSpeed_ = 0;
 };
 

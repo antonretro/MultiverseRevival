@@ -2368,6 +2368,8 @@ void LevelViewer::updateBatch3() {
     // Aggressive (3051) and Jumping (3084) Piranha Plants are never stomped and hurt while out of the pipe. Custom Enemy
     // (3068 is CustomEnemy now, updateCustomEnemies below.)
     for (VariantEnemy& v : b3_.variants) {
+        v.gravity = stageGravity_;
+        if (v.isPiranha()) v.inPipe = plantInPipe(v.x, v.y, 0);
         v.tick(solidCheck, stageH, px);
         // Fireballs (row 78): the Goombud is built on the Galoomba base (ctor FUN_00491d70), so fire knocks it away like a Galoomba
         // (200 points, "Kicked", FireBoom at the fireball); the Goombrat takes it the same way [guess, verify vs 2.1].

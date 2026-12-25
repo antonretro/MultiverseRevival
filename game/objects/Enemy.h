@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <functional>
 #include <vector>
+#include "game/objects/GroundBody.h"
 #include "game/physics/TileCollision.h"
 #include "game/objects/SpikeTop.h"
 
@@ -273,6 +274,13 @@ public:
     // Y-24..Y fully out, and it goes in upwards (state 0x57 moves 2 on -y [C]): hidden it is Y-50..Y-26, wholly inside the
     // ceiling above (Beta 6 #45: it was 24 px too low and hung into the open air while "hidden").
     float y() const { return sidePiranha() ? y_ + 8.0f : ceilingPiranha() ? y_ - shownSink() : y_ + shownSink(); }
+    // In play: is this plant on a pipe's mouth (LevelViewer::plantInPipe, each tick)? Off a pipe it stays out (PlantCycle [C]).
+    void setInPipe(bool on) { inPipe_ = on; }
+    float plantSpotX() const { return x_; }
+    float plantSpotY() const { return y_; }
+    // A Fire Piranha's fireball (FUN_0046c060 [C]): where it starts and its speed; it flies straight.
+    struct Shot { float x = 0, y = 0, vx = 0, vy = 0; };
+    bool takeShot(Shot& s) { const bool had = shotDue_; s = shot_; shotDue_ = false; return had; }
     // The editor view: a plant is drawn standing out of its pipe. It starts hidden inside, so the editor showed nothing there.
     void showOut(bool on) { shownOut_ = on; }
     float shownSink() const { return shownOut_ && kind_ == Kind::Piranha ? 0.0f : sink_; }
@@ -319,10 +327,10 @@ public:
     // Can stand on a lift and be carried (Lift.h claimRiders): walking or a shell, not a plant / flying Bill / falling.
     bool carriable() const {
         return active_ && !held_ && (state_ == State::Walk || state_ == State::Shell || state_ == State::ShellSliding) &&
-               kind_ != Kind::Piranha && kind_ != Kind::BulletBill;
+               (kind_ != Kind::Piranha || (!inPipe_ && piranhaDir_ == 0)) && kind_ != Kind::BulletBill;
     }
     // Lift carry: moved by the deck's dx, feet put on the deck's top (Lift.h carryRiders).
-    void carry(float dx, float feetY) { x_ += dx; y_ = feetY - sink_; }
+    void carry(float dx, float feetY) { x_ += dx; y_ = feetY - sink_; feet_.carried(); }
     // Moved as a whole, so x() / y() keep their offsets to this point (a crate's contents ride with it at the placed y).
     void shiftBy(float dx, float dy) { x_ += dx; y_ += dy; }
     // Walking height from the drawn sprite (ours, inferred): never below the default, so a taller enemy sheet (NSMB
@@ -424,7 +432,15 @@ private:
     float levelBottom_ = 4096;
     int layer_ = 0;
     bool onGround_ = false, active_ = false;
-    int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
+    int timer_ = 0, kickGrace_ = 0;
+    PlantCycle plant_;       // Piranha: in and out of its pipe
+    FallingFeet feet_;       // Piranha off a pipe: stands on the floor, falls without one
+    bool inPipe_ = true;
+    bool lookDown_ = true;   // Fire Piranha: +0x15d
+    bool shotDue_ = false;
+    Shot shot_;
+    void aimAt(float marioX, float marioY);
+    void spit(float marioX, float marioY);
     bool thrown_ = false;  // a stunned Galoomba in flight (galoombaKick)
     int frozenTicks_ = 0;
     float thawVx_ = 0;  // the speed it had when it froze: back on thaw (a carried / thrown block moved it)

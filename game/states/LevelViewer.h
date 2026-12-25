@@ -1068,6 +1068,7 @@ private:
     static bool isReturnPipe(const Warp& w) { return w.stage.empty() && (w.pipeType == 1 || w.pipeType == 4 || w.arrival); }
     // Synthetic exit index of "the pipe at (x, y)": the way back from a sub-stage spawns at the pipe that was entered.
     static int pipeAtKey(int x, int y) { return (1 << 20) + y * 8192 + x; }
+    bool plantInPipe(float x, float y, int plantDir) const;   // a Piranha Plant's spot is a pipe's mouth
     std::vector<std::pair<std::string, int>> returnStack_;    // deeper stages to go back through (Main -> Sub2 -> Sub3: Sub3 returns to Sub2, then Main)
     std::vector<Warp> warps_;
     struct PipeExit { int x = 0, y = 0, dir = 1; };

@@ -479,18 +479,6 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 30; ++i) { v.tick(); if (i % 3 == 0) shot(v, "b6_yoshi_piranha/" + std::to_string(type), "f" + std::to_string(f++)); }
         CHECK(!there(), (std::to_string(type) + " Piranha: Yoshi's tongue eats it").c_str());
     }
-    {
-        // An Aggressive Piranha still down in its pipe (its first 120 ticks) is under the tongue: not caught.
-        v.newLevel("yoshi piranha hidden", false);
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
-        put(v, "Enemy", {{"Type", 3051}, {"X", 158.0}, {"Y", 208.0}});
-        v.startPlaytest(120, 150);
-        mount(v);
-        CHECK(!v.batch3().variants.empty() && v.batch3().variants[0].rise() <= 0.0f, "3051 hidden: still in its pipe");
-        press(run);
-        for (int i = 0; i < 25; ++i) v.tick();
-        CHECK(!v.batch3().variants.empty() && !v.batch3().variants[0].gone(), "3051 hidden: the tongue passes over it");
-    }
     // A real 2-tile pipe (columns 9-10, head on row 11, body on row 12: mouth at y 176, x 144-176) with the plant in it.
     // Yoshi on the ground beside it: his tongue (y 198) is at the height of the pipe body, so a plant hidden in the pipe is
     // not eaten through the pipe wall. Yoshi on a 2-tile ledge level with the mouth: a plant that is out is eaten.
@@ -520,9 +508,11 @@ static void inGame(const std::vector<std::string>& dirs) {
         // Ground, Yoshi's 12 px ride box against the pipe's left side (x 144) and Mario 23 px from the plant: the plain plant
         // stays down (Mario beside the pipe, < 24 px), 3051 waits 120 ticks.
         pipeLevel("yoshi pipe hidden", type, 138.0f, false);
-        const bool hidden = type == 3051 ? (!v.batch3().variants.empty() && v.batch3().variants[0].rise() <= 0.0f)
-                                         : plainSink(type) >= 24.0f;
-        CHECK(hidden, (std::to_string(type) + " in a pipe: still hidden when the tongue comes out").c_str());
+        const auto hidden = [&] {
+            return type == 3051 ? (!v.batch3().variants.empty() && v.batch3().variants[0].rise() <= 0.0f) : plainSink(type) >= 24.0f;
+        };
+        for (int i = 0; i < 200 && !hidden(); ++i) v.tick();  // it stands out for its first 60 ticks (PlantCycle)
+        CHECK(hidden(), (std::to_string(type) + " in a pipe: still hidden when the tongue comes out").c_str());
         press(run);
         for (int i = 0; i < 25; ++i) v.tick();
         CHECK(plantThere(type), (std::to_string(type) + " in a pipe: Yoshi on the ground cannot eat it through the pipe").c_str());
