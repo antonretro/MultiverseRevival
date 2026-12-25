@@ -40,6 +40,8 @@ statically on 2026-10-20 (commit `1a5bd32a`, `docs/patcher.md` and `recovery/too
 - The edits look like skipped login or permission checks, and the patcher's own log says the game is "now able to be used
   offline". [I] Whether it really plays offline is untested.
 - It adds no levels or themes and does not bring the servers back. [C]
+- **Update 2026-12-25: levels run offline.** `Mario.exe -test "<level>.map"` played four levels (Classic, SMB4 and NSMBWii worlds) with
+  no network or login. A normal start still stops at the Discord login, before the title screen. [C]
 - It does not work on 5.22 (R4422): it refuses that `Mario.exe` [C], and its editor edits land in the middle of instructions there,
   so they probably break those code paths [I].
 
