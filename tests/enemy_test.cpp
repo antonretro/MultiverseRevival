@@ -170,6 +170,13 @@ int main() {
         CHECK(ball.x() == 120.0f && ball.y() == 120.0f, "Its fireball flies straight, no gravity");
         for (int i = 0; i < 60; ++i) ball.tick(room, g);
         CHECK(!ball.alive(), "and is gone when it hits the floor");
+        // From a pipe (columns 22-23, mouth at y 144) at Mario far off and below: it clears the rim of its own pipe.
+        const auto onPipe = [](int tx, int ty) { return (tx == 22 || tx == 23) && ty >= 9 ? TileCollision::Solid : TileCollision::None; };
+        for (const float side : {-1.0f, 1.0f}) {
+            Fireball out = Fireball::straight(368, 132, 1.25f * side, 0.75f);
+            for (int i = 0; i < 60; ++i) out.tick(onPipe, g);
+            CHECK(out.alive(), "Fire Piranha: the far shot clears its own pipe");
+        }
     }
     {
         // Frame numbers from the original frame functions (same for EnemySpriteVersion 1 and 2).

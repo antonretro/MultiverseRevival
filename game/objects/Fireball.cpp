@@ -11,13 +11,15 @@ void Fireball::tick(const CollisionFn& c, float stageGravity) {
     if (!alive_) return;
     if (straight_) {
         const auto at = [&](float x, float y) { return c(static_cast<int>(std::floor(x / T)), static_cast<int>(std::floor(y / T))); };
+        // y_ is the ball's bottom edge here, as in the original (FireBall state 0x53 puts it on the floor's height [C]): shot 12 px over
+        // the mouth, the far shot (1.25 along, 0.75 down) just clears the rim of its own pipe.
         const float prevY = y_;
         x_ += vx_;
         y_ += vy_;
-        const float edge = y_ + (vy_ > 0 ? kRadius : -kRadius);
+        const float edge = vy_ > 0 ? y_ : y_ - 2 * kRadius;
         const TileCollision v = at(x_, edge);
-        const bool onto = v == TileCollision::SemiSolid && vy_ > 0 && prevY + kRadius <= std::floor(edge / T) * T + 0.01f;
-        if (at(x_ + (vx_ > 0 ? kRadius : -kRadius), y_) == TileCollision::Solid || v == TileCollision::Solid || onto) alive_ = false;
+        const bool onto = v == TileCollision::SemiSolid && vy_ > 0 && prevY <= std::floor(edge / T) * T + 0.01f;
+        if (at(x_ + (vx_ > 0 ? kRadius : -kRadius), y_ - kRadius) == TileCollision::Solid || v == TileCollision::Solid || onto) alive_ = false;
         return;
     }
     // horizontal: hitting a wall makes it pop
