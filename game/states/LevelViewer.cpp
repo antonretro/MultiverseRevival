@@ -516,6 +516,11 @@ void LevelViewer::setupLevel() {
     marioSameSpeedAnim_ = tsValue(tj, "MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
     marioMinRun_ = tsValue(tj, "MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
     styleRules_ = StyleRules::from(tj);
+    // NSMBR lists the Frog and Penguin Suits, but its sheets for them were never finished: the plain Mario / Luigi sheet with one
+    // test pose and a frame list that does not fit it. Not offered there (Anthony's rule: no real art, not in the style).
+    if (style == "NSMBR")
+        for (const char* suit : {"Frog", "Penguin"})
+            for (const char* who : {"", "Luigi:", "Toad:"}) styleRules_.powerUps.erase(std::string(who) + suit);
     // Roster rule (Anthony): Mario, Luigi, Blue Toad and Yellow Toad play in every style whose own folders (the style or its
     // BaseTheme, not the shared SMB sheets) carry their REAL art. The style's SupportedCharacters (the original's, e.g. NSMBU
     // "Mario,Costume", NSMBWii "Mario,Luigi,Costume") no longer turns them away (#10 "picking Toad plays as Mario": 12 styles
@@ -6970,8 +6975,8 @@ void LevelViewer::render(double alpha) {
         tintOn();  // GoalPoint's front castle piece: the same event
         drawCastleFront(cx, cy);
         tintOff();
-        if (playing_ && !backdrop3d_.active()) backdrop_.drawLayers(renderer_, *textures_, cx, cy, tick_, 0xFFFFFF, true);
-        if (playing_ && backdrop3d_.active()) backdrop3d_.drawFront(renderer_, cx, cy, screenLayout().worldW, screenLayout().worldH, level_.heightTiles * 16);
+        if (playing_ && !noBackdropForTests && !backdrop3d_.active()) backdrop_.drawLayers(renderer_, *textures_, cx, cy, tick_, 0xFFFFFF, true);
+        if (playing_ && !noBackdropForTests && backdrop3d_.active()) backdrop3d_.drawFront(renderer_, cx, cy, screenLayout().worldW, screenLayout().worldH, level_.heightTiles * 16);
         drawFireworks(cx, cy);
         drawSnow(cx, cy);
     }

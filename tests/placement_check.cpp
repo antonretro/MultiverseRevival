@@ -80,6 +80,7 @@ int main(int argc, char** argv) {
     int bad = 0, done = 0;
     {
         LevelViewer v(r, dirs);
+        v.noBackdropForTests = true;
         const std::string spriteDir = (std::filesystem::path(dirs.front()) / "Resources" / "Sprite").string();
         TextureCache tex(r);
         tex.setSearchPaths({spriteDir});

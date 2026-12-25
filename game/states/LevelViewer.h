@@ -104,7 +104,11 @@ public:
     static constexpr std::array<const char*, 9> sceneLayerNames = {"Background", "Scenery", "Platforms", "Liquids", "Terrain", "Objects / pipes", "Items", "Characters", "Foreground"};
     bool sceneLayerVisible(SceneLayer layer) const { return sceneLayers_[static_cast<size_t>(layer)]; }
     void setSceneLayerVisible(SceneLayer layer, bool on) { sceneLayers_[static_cast<size_t>(layer)] = on; }
-    bool showSceneLayer(SceneLayer layer) const { return playing_ || sceneLayerVisible(layer); }
+    bool showSceneLayer(SceneLayer layer) const {
+        if (noBackdropForTests && layer <= SceneLayer::Decorations) return false;
+        return playing_ || sceneLayerVisible(layer);
+    }
+    bool noBackdropForTests = false;  // tests/placement_check.cpp: moving backdrops hide what an object does
 
     std::string status() const;
 
