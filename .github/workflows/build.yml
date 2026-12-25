@@ -101,6 +101,37 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: MultiverseRevival-linux-x86_64.tar.gz, retention-days: 7 }
 
+  # The play-in-browser player (docs/web_player.md): engine.js + engine.wasm, no game data. Branches named *web-player* and
+  # everything that builds all platforms.
+  web:
+    if: contains(github.ref, 'web-player') || startsWith(github.ref, 'refs/heads/release/') || github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/int51' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    env: { EMSDK_VERSION: '7.0.5' }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: Emscripten
+        run: |
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build python3-numpy python3-pil
+      - name: Build
+        run: |
+          . "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DMVR_NO_CCACHE=ON
+          cmake --build build-web -j 4 --target MultiverseRevivalWeb -- -k 0
+          ls -l build-web/engine.*
+      - name: No-Nintendo audit
+        run: sh tools/ci/audit.sh build-web/engine.js build-web/engine.wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: |
+            build-web/engine.js
+            build-web/engine.wasm
+          retention-days: 7
+
   # ---- main / claude/int51 / pull requests / manual / tags only below ----
 
   macos:

@@ -256,14 +256,14 @@ Pool& pool() {
 }  // namespace
 
 void request(const std::vector<std::filesystem::path>& files) {
-#ifndef __3DS__
+#if !defined(__3DS__) && !defined(__EMSCRIPTEN__)
     pool().request(files);
 #else
     (void)files;
 #endif
 }
 SDL_Surface* take(const std::filesystem::path& file) {
-#ifndef __3DS__
+#if !defined(__3DS__) && !defined(__EMSCRIPTEN__)
     // Nothing was ever requested: nothing to take. Do not create the pool (two worker threads) just to answer "no": every
     // TextureCache::get() asks first, so programs that never preview a style (tests, a plain level) used to start the workers
     // and leave them running into exit, where they were joined during static destruction after SDL_Quit. That is the
@@ -278,7 +278,7 @@ SDL_Surface* take(const std::filesystem::path& file) {
 ShareScope::ShareScope() { ++gShareDepth; }
 ShareScope::~ShareScope() { --gShareDepth; }
 void add(const std::vector<std::filesystem::path>& files) {
-#ifndef __3DS__
+#if !defined(__3DS__) && !defined(__EMSCRIPTEN__)
     if (!files.empty()) pool().add(files);
 #else
     (void)files;

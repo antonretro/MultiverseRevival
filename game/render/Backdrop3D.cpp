@@ -53,8 +53,8 @@ static bool cpuPathAllowed() {
 
 void Backdrop3D::setEnabled(bool on) { gEnabled = on; }
 bool Backdrop3D::enabled() {
-#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__)
-    return false;  // the 2D layers stay on the handhelds / Wii / Wii U
+#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__) || defined(__EMSCRIPTEN__)
+    return false;  // the 2D layers stay on the handhelds / Wii / Wii U / in a browser
 #else
     return gEnabled && !envOff();
 #endif

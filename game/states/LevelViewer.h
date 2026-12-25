@@ -537,6 +537,8 @@ public:
         dlgPageFlags_ = l.pageFlags;
     }
     void advanceDialogue() { dlgClick_ = true; }
+    // The browser player shows the whole message in the page at once, so one press closes it (app/web_main.cpp).
+    void dismissBrowserDialogue() { if (dialogueBlocking()) closeDialogue(); }
     bool dialogueBlocking() const;  // play waits for a press (a Message Block's or an NPC's text)
     // Screenshots (--dialogue-shot): play from beside the first NPC / sign / Message Block that has text, and open it.
     bool showFirstDialogueForShots();

@@ -17,6 +17,10 @@ if(MVR_CCACHE AND NOT CMAKE_CROSSCOMPILING AND NOT MVR_NO_CCACHE)
   set(SDL_CCACHE OFF CACHE BOOL "SDL would put its own plain ccache launcher over ours" FORCE)  # ours covers SDL too
 endif()
 
+if(EMSCRIPTEN)
+    add_compile_options(-fwasm-exceptions)  # the json loaders use try / catch; wasm's own exceptions (smallest, fastest)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -312,6 +316,21 @@ add_library(mvr_game STATIC
 target_link_libraries(mvr_game PUBLIC mvr_engine)
 if(NOT MVR_NO_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT ANDROID)
     target_precompile_headers(mvr_game REUSE_FROM mvr_engine)
+endif()
+
+# --- Web player (Emscripten): one online stage in a browser tab, play only (docs/web_player.md) ---
+# emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=MinSizeRel   (the "web" job of .github/workflows/build.yml does this)
+# Only the level player is linked (app/web_main.cpp: LevelViewer + Window + Audio); the app, its screens and the tests are
+# not configured. Output: engine.js / engine.wasm, no game data; tools/web/make_data.py adds the free base data.
+if(EMSCRIPTEN)
+    add_executable(MultiverseRevivalWeb app/web_main.cpp)
+    set_target_properties(MultiverseRevivalWeb PROPERTIES OUTPUT_NAME engine SUFFIX ".js")
+    target_link_libraries(MultiverseRevivalWeb PRIVATE mvr_game)
+    target_link_options(MultiverseRevivalWeb PRIVATE
+        -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=4194304
+        -sINVOKE_RUN=0 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=callMain,FS,addRunDependency,removeRunDependency
+        -sEXPORTED_FUNCTIONS=_main,_mvr_web_fps)
+    return()  # nothing else is built for the browser
 endif()
 
 # --- App: the single executable (Play / Editor / Settings modes) ---
