@@ -1,0 +1,50 @@
+*{box-sizing:border-box}body{background:#0e1020;color:#fff;font:600 16px/1.5 system-ui;margin:0;display:grid;place-items:center;height:100dvh;overflow:hidden;touch-action:none}canvas{width:min(100vw,173.33dvh);height:min(57.6923vw,100dvh);image-rendering:pixelated;outline:none}#panel{position:absolute;inset:0;background:#101426ee;text-align:center;padding:12px}#panel:not([hidden]){display:grid;place-items:center}#panel>div{max-width:32em}progress{accent-color:#92a5ff}button{color:white;font:inherit;border:1px solid #ffffff50;border-radius:24px;background:#495dcb;padding:8px 16px;touch-action:none;user-select:none}button:active{background:#167368}
+#message{position:absolute;top:12%;width:min(90vw,620px);padding:10px 14px;border:2px solid #ffffff80;border-radius:14px;background:#101426f7;box-shadow:0 4px 0 #0005;overflow-wrap:anywhere;font-size:clamp(13px,2.2vw,18px)}
+#message strong{color:#ffd76e}#words{white-space:pre-wrap;max-height:30dvh;overflow:auto;touch-action:pan-y;user-select:text;line-height:1.35}
+#dismiss{float:right;font-size:14px;padding:6px 16px;margin-top:6px}
+#message:not([hidden]){display:flow-root}#message[hidden]{display:none}
+@media(max-height:360px){#message{top:5%;padding:5px 9px}#words{max-height:22dvh}}
+
+#intro:not([hidden]){display:flex;align-items:center;gap:clamp(10px,3vw,28px);text-align:left;max-width:88vw;margin:0 auto min(5dvh,25px);overflow-wrap:anywhere}
+#shot{width:min(42vw,40dvh,255px);border-radius:10px;image-rendering:pixelated}
+#intro h1{font-size:clamp(18px,3.4vw,32px);line-height:1.14;margin:5px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#style{color:#9af2bc;font-size:clamp(11px,2vw,14px);font-weight:700}
+#by,#status{color:#ccd3ed;font-size:clamp(12px,2.4vw,16px)}
+#status{margin:4px auto;max-width:88vw}#wait{width:min(68vw,370px);height:12px;accent-color:#6fe490}
+#panel{overflow:auto;touch-action:pan-y}#panel>div{min-width:0}
+#message{box-sizing:border-box}
+@media(max-height:260px){#shot{width:29vw}#intro:not([hidden]){margin-bottom:3px}#panel{padding:4px}#status{margin:0}}
+
+#pad{display:none}
+@media(pointer:coarse){
+ body{padding-bottom:156px}
+ canvas{width:min(100vw,calc((100dvh - 156px)*1.73333));height:min(57.6923vw,calc(100dvh - 156px))}
+ #pad:not([hidden]){position:absolute;inset:auto 0 0;display:flex;height:156px;align-items:center;justify-content:space-between;padding:0 clamp(6px,3vw,26px);background:#171923;border-top:1px solid #ffffff1c}
+ #pad.mirror{flex-direction:row-reverse}
+ #pad button{font-size:14px;font-weight:800;touch-action:none;box-shadow:inset 0 -4px #0003,0 2px 2px #0004;padding:0;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+ #pad .direction{display:grid;grid-template-columns:repeat(3,clamp(37px,11.4vw,46px));grid-template-rows:repeat(3,clamp(37px,11.4vw,46px));background:#31374d;border-radius:50%}
+ .direction button{border-radius:13px;background:#505974;font-size:18px!important}
+ [data-key="1"]{grid-area:2/1}[data-key="2"]{grid-area:2/3}[data-key="4"]{grid-area:1/2}[data-key="8"]{grid-area:3/2}
+ #pad .actions{display:grid;grid-template-columns:repeat(2,clamp(56px,16vw,72px));grid-template-rows:44px clamp(55px,15vw,66px);gap:7px}
+ .actions button{background:#363d56}
+ #pad [data-key="32"]{border-radius:50%;background:#2ea553;font-size:16px}
+ #pad [data-key="16"]{border-radius:50%;background:#5265db;font-size:16px}
+ #pad.swap [data-key="32"]{grid-area:2/1}
+ #pad.swap [data-key="16"]{grid-area:2/2}
+ #pause-touch{background:#30354b;width:40px;height:42px;align-self:flex-start;margin-top:18px}
+ #pad button:active{filter:brightness(1.34);transform:translateY(2px)}
+ #message{top:4%;max-height:calc(100dvh - 174px);overflow:auto}
+ #words{max-height:24dvh}
+ #panel{z-index:2}
+}
+@media(pointer:coarse) and (min-aspect-ratio:13/8){
+ body{padding:0}
+ canvas{width:min(calc(100vw - 306px),173.333dvh);height:min(calc((100vw - 306px)*.576923),100dvh)}
+ #pad:not([hidden]){inset:0;height:100%;background:none;border:0;padding:0 5px;pointer-events:none}
+ #pad button{pointer-events:auto}
+ #pad .actions{grid-template-columns:repeat(2,64px)}
+ #pause-touch{position:absolute;top:1px;left:8px;margin:0;height:34px;width:40px}
+ #message{max-height:80dvh;z-index:1}
+}
+@media(pointer:coarse) and (max-height:236px){#pause-touch{width:32px;height:29px}}
+
