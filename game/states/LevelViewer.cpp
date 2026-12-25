@@ -1160,6 +1160,9 @@ int LevelViewer::freeItemsInPlay() const {
                                           [](const Item& i) { return i.isPlaced() && i.state() == Item::State::Active; }));
 }
 
+// How far below a start point a plant's pipe still counts as the one Mario drops onto (ours).
+static constexpr float kStartDrop = 96.0f;
+
 void LevelViewer::respawn() {
     dropCarry();
     kickPoseTicks_ = carryCooldown_ = 0;
@@ -1262,6 +1265,7 @@ void LevelViewer::respawn() {
         if (spawnFeetY != spawnY_) SDL_Log("spawn: the start point is inside solid tiles, moved up %d px", static_cast<int>(spawnY_ - spawnFeetY));
     }
     player_.spawn(spawnX_, spawnFeetY);
+    if (playing_ && !scenery_) hidePlantsAt(spawnX_, spawnFeetY, kStartDrop);
     prevPX_ = player_.x();
     prevPY_ = player_.y();
     followCamera(true);
@@ -4962,8 +4966,10 @@ bool LevelViewer::plantInPipe(float x, float y, int plantDir) const {
 // GameStateExitPipe looks for a plant in the pipe Mario comes out of, sends it in (state 0x56 -> 0x57) and ticks it while he waits
 // inside (Demo 2.1 FUN_00634d20 / FUN_00635140 [C]). Our exit is shorter (kPipeAnimTicks), so it is in at once, behind the fade [I];
 // it comes up again by its own rule, once he is more than 25 px away. Without this he climbed out into a standing plant.
-void LevelViewer::hidePlantsAt(float x, float y) {
-    const auto here = [&](float px, float py) { return std::fabs(px - x) <= 12.0f && std::fabs(py - y) <= 20.0f; };
+// The same for a start point over a pipe (`below` = how far he may drop onto it): the pipe he came by is also where a lost life starts
+// again, with the plants back out, so he lost every life there (CommonExit; ours [I]).
+void LevelViewer::hidePlantsAt(float x, float y, float below) {
+    const auto here = [&](float px, float py) { return std::fabs(px - x) <= 16.0f && py - y >= -20.0f && py - y <= below; };
     for (Enemy& e : enemies_)
         if (e.kind() == Enemy::Kind::Piranha && here(e.plantSpotX(), e.plantSpotY()) && plantInPipe(e.plantSpotX(), e.plantSpotY(), e.piranhaDirection()))
             e.hideInPipe();
@@ -5944,7 +5950,11 @@ void LevelViewer::tick() {
         stepPlayerAnim();
         if (!demo_) updateMusic();  // the title's demo play leaves the music to the menu
         if (deathReported_) return;  // frozen until continueAfterDeath()
-        if (entrancePending_) { entrancePending_ = false; startEntrance(); }
+        if (entrancePending_) {
+            entrancePending_ = false;
+            hidePlantsAt(player_.x(), player_.y(), kStartDrop);  // the stage was opened before play began
+            startEntrance();
+        }
         if (entranceFrom_ >= 0 && tickEntranceStage()) return;
         if (swallowJump_ && !input_.jump) swallowJump_ = false;  // the closing press was let go
         if (dyingTicks_ > 0 && dialogueBlocking()) closeDialogue();  // death goes on (a box opened in the same tick closes)

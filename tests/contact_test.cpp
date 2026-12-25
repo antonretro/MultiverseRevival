@@ -2154,6 +2154,25 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                     for (const Enemy& e : v.enemies()) out |= e.kind() == Enemy::Kind::Piranha && e.harmful();
                 }
                 CHECK(out, "entrance: it comes up again once he has walked away");
+                // A lost life starts over that pipe with the plants back out: he must not land on the plant, wherever he starts from.
+                const auto survives = [&] {
+                    v.takeEvent();
+                    const int lives = v.lives();
+                    for (int i = 0; i < 300; ++i) v.tick();
+                    return v.lives() == lives && std::fabs(v.playerY() - 11 * 16) < 1.0f;
+                };
+                const auto loseOne = [&] {
+                    v.killForTests();
+                    for (int i = 0; i < 600 && v.takeEvent() != LevelViewer::Event::Died; ++i) v.tick();
+                    v.continueAfterDeath();
+                };
+                loseOne();
+                CHECK(survives(), "entrance: a lost life starts at the start point over the pipe, not in its plant");
+                v.testExitPipe(0, false);
+                loseOne();
+                CHECK(survives(), "entrance: ... and so does one lost after coming in through that pipe");
+                v.startPlaytest();
+                CHECK(survives(), "entrance: ... and the editor's test of that stage");
             }
         }
 
