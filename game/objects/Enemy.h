@@ -276,6 +276,7 @@ public:
     float y() const { return sidePiranha() ? y_ + 8.0f : ceilingPiranha() ? y_ - shownSink() : y_ + shownSink(); }
     // In play: is this plant on a pipe's mouth (LevelViewer::plantInPipe, each tick)? Off a pipe it stays out (PlantCycle [C]).
     void setInPipe(bool on) { inPipe_ = on; }
+    void hideInPipe() { plant_.hide(); sink_ = plant_.down; }  // Mario comes out of its pipe
     float plantSpotX() const { return x_; }
     float plantSpotY() const { return y_; }
     // A Fire Piranha's fireball (FUN_0046c060 [C]): where it starts and its speed; it flies straight.

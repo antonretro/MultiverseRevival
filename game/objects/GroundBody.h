@@ -152,6 +152,8 @@ struct PlantCycle {
         return false;
     }
     void enter(Phase p) { phase = p; t = 0; }
+    // Mario is coming out of its pipe (LevelViewer::spawnAtPipeExit): all the way in, and it stays there while he is near.
+    void hide(float depth = kDepth) { enter(Phase::In); down = depth; }
 };
 
 }  // namespace mvr

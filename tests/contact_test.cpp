@@ -2134,6 +2134,26 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 CHECK(v.playerY() > 11 * 16 + 4, "entrance: EntranceType 2 starts inside the pipe of exit 0 (GameStateExitPipe [C])");
                 for (int i = 0; i < 60; ++i) v.tick();
                 CHECK(std::fabs(v.playerY() - 11 * 16) < 1.0f, "entrance: ... and climbs out onto its head");
+                // CommonExit has a Piranha Plant in that very pipe: it stays in while he stands there, and comes up once he has left.
+                int plants = 0;
+                bool out = false;
+                for (int i = 0; i < 300; ++i) {
+                    v.tick();
+                    for (const Enemy& e : v.enemies())
+                        if (e.kind() == Enemy::Kind::Piranha) { plants += i == 0; out |= e.harmful(); }
+                }
+                CHECK(plants == 1 && !out && std::fabs(v.playerY() - 11 * 16) < 1.0f,
+                      "entrance: the plant in the exit pipe stays in while Mario stands on it");
+                PlayerInput right;
+                right.right = true;
+                v.setTestInput(right);
+                for (int i = 0; i < 40; ++i) v.tick();
+                v.setTestInput({});
+                for (int i = 0; i < 90; ++i) {
+                    v.tick();
+                    for (const Enemy& e : v.enemies()) out |= e.kind() == Enemy::Kind::Piranha && e.harmful();
+                }
+                CHECK(out, "entrance: it comes up again once he has walked away");
             }
         }
 

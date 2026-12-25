@@ -249,7 +249,7 @@ Img shot(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string
             if (k->type == 1021) o["SubType"] = v.semiSolidIconSubType();  // as the editor places it (Editor.cpp)
         } else {
             o["X"] = kLiftX;
-            o["Y"] = (ground - 3) * 16.0;
+            o["Y"] = (k->type == 9500 ? ground : ground - 3) * 16.0;  // a helmet falls when nothing is under it: on the floor
         }
         v.levelData()[k->group].push_back(o);
         v.objectsChanged();

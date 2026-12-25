@@ -3649,6 +3649,7 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form, b
     player_.setBig(big);
     setForm(form);
     if (hasExit && playing_) {
+        hidePlantsAt(endX, endY);
         pipeExitTicks_ = kPipeAnimTicks;
         pipeAnimHorz_ = (dir == 2 || dir == 5 || dir == 3);
         pipeStartX_ = startX;
@@ -4956,6 +4957,18 @@ bool LevelViewer::plantInPipe(float x, float y, int plantDir) const {
     if (right != left + 1) return false;
     return plantDir == 2 ? mouth(left, ty, 4, 4) || (tile(left, ty, 46, 0x223) && tile(right, ty, 47, 0x224))
                          : mouth(left, ty, 1, 1) || (tile(left, ty, 14, 0x203) && tile(right, ty, 15, 0x204));
+}
+
+// GameStateExitPipe looks for a plant in the pipe Mario comes out of, sends it in (state 0x56 -> 0x57) and ticks it while he waits
+// inside (Demo 2.1 FUN_00634d20 / FUN_00635140 [C]). Our exit is shorter (kPipeAnimTicks), so it is in at once, behind the fade [I];
+// it comes up again by its own rule, once he is more than 25 px away. Without this he climbed out into a standing plant.
+void LevelViewer::hidePlantsAt(float x, float y) {
+    const auto here = [&](float px, float py) { return std::fabs(px - x) <= 12.0f && std::fabs(py - y) <= 20.0f; };
+    for (Enemy& e : enemies_)
+        if (e.kind() == Enemy::Kind::Piranha && here(e.plantSpotX(), e.plantSpotY()) && plantInPipe(e.plantSpotX(), e.plantSpotY(), e.piranhaDirection()))
+            e.hideInPipe();
+    for (VariantEnemy& v : b3_.variants)
+        if (v.isPiranha() && here(v.x, v.y) && plantInPipe(v.x, v.y, 0)) v.hideInPipe();
 }
 
 void LevelViewer::updateEnemies() {

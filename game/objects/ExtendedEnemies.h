@@ -1430,6 +1430,12 @@ struct VariantEnemy {
     }
     // In play (LevelViewer, each tick): on a pipe's mouth? Off one a plant stays out and falls without a floor [C].
     bool inPipe = true;
+    void hideInPipe() {  // Mario comes out of its pipe
+        plant_.hide(pipeHeight());
+        rise_ = 0;
+        leaping_ = false;
+        upSpeed_ = 0;
+    }
     // Down in its pipe and free to come up within n ticks (if Mario is not next to it).
     bool risesWithin(int n) const { return plant_.phase == PlantCycle::Phase::In && plant_.t > PlantCycle::kPhaseTicks - n; }
     float gravity = 0.33f;  // the stage's
