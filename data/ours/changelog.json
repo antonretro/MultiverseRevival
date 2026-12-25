@@ -2,6 +2,23 @@
 	"Comment": "The game's own changelog. Newest first, one sentence per change (the game and the README wrap them). The game shows it in Options > What's new and once after an update; tools/make_readme.py (called by tools/make_release.ps1) writes the release README's What's new and Changelog from it.",
 	"Versions": [
 		{
+			"Version": "1.0.1",
+			"Date": "2026-12-25",
+			"Title": "The Piranha Plant Fix",
+			"Changes": [
+				"Piranha Plants stand on the middle of their pipe, and hide and come out with the original timing.",
+				"Fire Piranha Plants turn to Mario and spit fireballs. In 1.0 they never did.",
+				"Jumping Piranha Plants leap out of their pipe, and a ceiling stops them.",
+				"A plant placed off a pipe stays out instead of sinking into the ground.",
+				"Plants show properly in the editor.",
+				"Goomba's Shoe, helmets and springs with nothing under them fall to the floor.",
+				"Boulders, Rugby Balls and Pokeys move along the floor like in the original.",
+				"Boom Boom falls, lands and stops at walls.",
+				"Sledge Bros only shake the screen when they land.",
+				"The New Super Mario Bros. R style no longer offers the Frog and Penguin suits, because their art was never finished."
+			]
+		},
+		{
 			"Version": "1.0",
 			"Date": "2026-12-25",
 			"Title": "The Wonder Update",
