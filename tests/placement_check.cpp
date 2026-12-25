@@ -25,7 +25,7 @@
 using namespace mvr;
 
 static constexpr int W = 416, H = 240, T = 16, kCol = 13;
-static const int kTicks[] = {1, 5, 15, 30, 60, 90, 120, 180, 240};
+static const int kTicks[] = {1, 5, 15, 30, 60, 90, 120, 140, 160, 180, 240};
 using Frame = std::vector<uint32_t>;
 struct Box { int l = 0, t = 0, r = 0, b = 0; bool empty() const { return r <= l; } };
 
@@ -108,7 +108,7 @@ int main(int argc, char** argv) {
                 v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", kCol}, {"Y", v.level().heightTiles - 6}, {"Length", 3}, {"Direction", 1}});
                 v.objectsChanged();
             }
-            v.setCamera(0, (v.level().heightTiles * T) - H, false);
+            v.setCamera(0, (v.level().heightTiles * T) - H - T, false);  // the play camera's height
         };
         const auto playFrames = [&](std::map<int, Frame>& f) {
             v.startPlaytest(40.0f, static_cast<float>((v.level().heightTiles - 3) * T));
