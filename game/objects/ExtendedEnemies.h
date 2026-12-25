@@ -1430,6 +1430,8 @@ struct VariantEnemy {
     }
     // In play (LevelViewer, each tick): on a pipe's mouth? Off one a plant stays out and falls without a floor [C].
     bool inPipe = true;
+    // Down in its pipe and free to come up within n ticks (if Mario is not next to it).
+    bool risesWithin(int n) const { return plant_.phase == PlantCycle::Phase::In && plant_.t > PlantCycle::kPhaseTicks - n; }
     float gravity = 0.33f;  // the stage's
 
     // Jumping Piranha (3084), Demo 2.1 [C]: goes in like the plain plant (0.5 px a tick, FUN_004ad7d0), and from tick 120 on, with

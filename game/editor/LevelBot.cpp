@@ -966,15 +966,11 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
                          form == static_cast<int>(powerup::Form::Penguin);
     const bool tail = form == static_cast<int>(powerup::Form::Raccoon) || form == static_cast<int>(powerup::Form::Tanooki);
     std::vector<Threat> th = threats(v);
-    // a piranha down in its pipe comes up again after a while (Aggressive: 120 ticks [C]): from a little before that, its
-    // whole height counts, so the bot does not jump over the pipe just as it rises
+    // a piranha down in its pipe comes up again after a while: from a little before that, its whole height counts, so the bot
+    // does not jump over the pipe just as it rises
     for (const VariantEnemy& e : v.batch3().variants) {
         if (!e.isPiranha() || e.gone()) continue;
-        const int key = static_cast<int>(e.x) * 4096 + static_cast<int>(e.y);
-        auto it = std::find_if(piranhaDown_.begin(), piranhaDown_.end(), [&](const std::pair<int, int>& p) { return p.first == key; });
-        if (it == piranhaDown_.end()) { piranhaDown_.push_back({key, 0}); it = piranhaDown_.end() - 1; }
-        it->second = e.rise() <= 0.5f ? it->second + 1 : 0;
-        if (e.rise() <= 0.5f && it->second > VariantEnemy::kPiranhaWait - 50) {
+        if (e.rise() <= 0.5f && e.risesWithin(50)) {
             Threat t;
             t.name = "Piranha Plant";
             t.x = e.x; t.y = e.y; t.hw = 9.0f; t.h = VariantEnemy::kPipeHeight + 2.0f; t.stompable = false;

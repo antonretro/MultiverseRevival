@@ -139,7 +139,6 @@ private:
     int noBetter_ = 0;
     int prevRun_ = 0, prevJump_ = 0, shotCool_ = 0;
     int coinsSeen_ = 0;
-    std::vector<std::pair<int, int>> piranhaDown_;  // piranha (x, y key) -> ticks it has been down in its pipe
     // the old reactive runner (when the map has no way: no goal reachable it knows of)
     int jumpLeft_ = 0, stuckTicks_ = 0;
     bool spinJump_ = false;
