@@ -639,6 +639,8 @@ def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
             if ext not in KEEP_EXT or base in ('thumbs.db', 'desktop.ini'):
                 dropped.append(rel)
                 continue
+            if console and base.lower().endswith('.mvb3') and not base.lower().endswith('.3ds.mvb3'):
+                continue  # live 3D worlds: PC / Android only (Backdrop3D.cpp: the 3DS reads .3ds.mvb3, the Wii none)
             if console and '@2x' in base:
                 continue
             if rel.lower() in seen:
