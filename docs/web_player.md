@@ -33,3 +33,6 @@ files of its style out of the theme packs. Live since Beta 9.1 (Dec 19); this is
   `.mvb3` files (Wonder 1.1 has 190 MB of them, over the 160 MB limit).
 - Message boxes are drawn by the page (`Module.dialogue`); one press closes them (`dismissBrowserDialogue`).
 - Styles the page cannot find say so and offer the download. A stage may use up to 160 MB of style files.
+- Touch pad: the direction pad is one surface (finger angle picks the direction, corners are diagonals). Keep both
+  `-webkit-user-select` and the cancelled `touchstart`: iPhone Safari ignores plain `user-select`, and Chrome's phone mode
+  does not show that. To see it in Chrome, take the unprefixed `user-select:none` out and Select All.

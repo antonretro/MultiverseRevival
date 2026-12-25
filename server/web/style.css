@@ -274,6 +274,7 @@ body.playing{overflow:hidden}
 .play-heading small,.play-foot{font-size:13px}
 .play-heading button{background:#10152a85}
 .play-foot span{color:var(--dim)}
+.play-heading,.play-foot{-webkit-user-select:none;user-select:none}
 .screen{background:#0e1020}
 .screen iframe{display:block;border:0;width:100%;height:min(55.38vw,594px,calc(96dvh - 132px))}
 .screen iframe:fullscreen{height:100%;width:100%}
