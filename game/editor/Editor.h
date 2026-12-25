@@ -181,6 +181,7 @@ public:
     BotSettings& botSettings() { return botSet_; }
     int botTicksRun() const { return botRun_.tick; }   // the running try's tick count (tests: watch speed)
     int botTriesRun() const { return botRun_.attempt; }
+    std::vector<PaletteEntry> shownVariantsForTests(int tab, int panel, int button) const { return shownVariants(tab, panel, button); }
     std::string uiPrefsPathForTests() const { return (std::filesystem::path(saveDir_) / "editor_ui.json").string(); }
     const BotResult& botResult() const { return botRes_; }
     bool popoverOpen() const { return pop_.open; }

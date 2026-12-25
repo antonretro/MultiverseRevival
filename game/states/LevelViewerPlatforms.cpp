@@ -309,6 +309,12 @@ void LevelViewer::updatePlatforms() {
         claimRiders(v, b2_.blasters, plat_.blasterOwner);
         claimRiders(v, b3_.bowserJrs, plat_.bossOwner);  // Bowser Jr. rides lifts like the other enemies (b6-smb1fix review)
         claimRiders(v, b3_.boomBooms, plat_.boomOwner);
+        claimRiders(v, b3_.shoes, plat_.shoesOwner);
+        claimRiders(v, b3_.helmets, plat_.helmetsOwner);
+        claimRiders(v, b3_.rugbyBalls, plat_.rugbyBallsOwner);
+        claimRiders(v, b3_.boulders, plat_.bouldersOwner);
+        claimRiders(v, b3_.pokeys, plat_.pokeysOwner);
+        claimRiders(v, b2_.springs, plat_.springsOwner);
         for (Lift& l : v) l.step(v);
         const float camL = static_cast<float>(camX_), camR = camL + screenLayout().worldW;
         for (Lift& l : v) l.tryRespawn(camL, camR);
@@ -339,6 +345,12 @@ void LevelViewer::updatePlatforms() {
         carryRiders(v, b2_.blasters, plat_.blasterOwner);
         carryRiders(v, b3_.bowserJrs, plat_.bossOwner);
         carryRiders(v, b3_.boomBooms, plat_.boomOwner);
+        carryRiders(v, b3_.shoes, plat_.shoesOwner);
+        carryRiders(v, b3_.helmets, plat_.helmetsOwner);
+        carryRiders(v, b3_.rugbyBalls, plat_.rugbyBallsOwner);
+        carryRiders(v, b3_.boulders, plat_.bouldersOwner);
+        carryRiders(v, b3_.pokeys, plat_.pokeysOwner);
+        carryRiders(v, b2_.springs, plat_.springsOwner);
         plat_.prevFeet = player_.y();
     }
 

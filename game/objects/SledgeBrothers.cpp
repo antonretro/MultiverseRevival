@@ -67,9 +67,10 @@ SledgeBrothers::Output SledgeBrothers::tick(const CollisionFn& c, float stageGra
     vy_ = std::min(vy_ + 0.5f * stageGravity, 4.0f);
     bool landed = false;
     moveY(c, landed);
-    if (landed) {
-        out.quake = true;
-    }
+    // The quake is the landing of a hop or fall. moveY lands him on every tick he stands, so he shook the screen and stunned Mario
+    // the whole time (2026-12-25).
+    if (landed && airborne_) out.quake = true;
+    airborne_ = !onGround_;
 
     // Throw cycle: 1..15 hold, 16 release, 48 idle again
     if (throwCounter_ == 0) {

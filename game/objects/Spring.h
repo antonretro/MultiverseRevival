@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include "game/objects/GroundBody.h"
 
 namespace mvr {
 
@@ -29,6 +30,15 @@ public:
     float x() const { return x_; }
     float y() const { return y_; }
     void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
+    // Falls to the floor when nothing is under it: the Spring (6017, FUN_004db950) [C]. The Trampoline (6008) stays where it is
+    // put (FUN_004dc2d0 has no floor check) [C]; so does a sideways one, held by its wall [I].
+    template <typename CollisionFn>
+    void fall(const CollisionFn& at, const std::vector<SolidBox>* boxes, float gravity, float levelBottom) {
+        if (carriable()) feet_.move(at, boxes, x_, y_, x_, 7.0f, 15.0f, gravity, levelBottom);
+    }
+    float halfWidth() const { return 7.0f; }
+    bool carriable() const { return kind_ == Kind::Spring && !horizontal_ && !feet_.gone; }
+    void carry(float dx, float feetY) { x_ += dx; y_ = feetY; feet_.carried(); }
     Kind kind() const { return kind_; }
     bool horizontal() const { return horizontal_; }
     bool squashing() const { return state_ == 1; }
@@ -49,6 +59,7 @@ private:
     int state_ = 0;  // 0 rest, 1 squash (0x38), 2 recover (0x3e)
     int age_ = 0;
     int pushDir_ = 0;
+    FallingFeet feet_;
 };
 
 }  // namespace mvr

@@ -251,6 +251,7 @@ static void sledgeBro() {
     }
     CHECK(releases > 5, "Sledge Bro throws hammers");
     CHECK(quakes > 5, "Sledge Bro landing triggers quake");
+    CHECK(quakes < 300, "Sledge Bro: only a landing shakes the screen, not every tick he stands");
 }
 
 static void heavyBro() {

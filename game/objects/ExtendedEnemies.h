@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "game/objects/GroundBody.h"
 
 namespace mvr {
 
@@ -1144,16 +1145,40 @@ private:
     int thrown_ = 0;
 };
 
-// 3076 Rugby Ball: a placed ball or one Chargin' Chuck throws. It rolls on its own and hurts on any touch; never stomped [guess].
-// Original: RugbyBall (Enemy case 3076 / 0xc04, size 0x15c). Its motion code is not decompiled yet, so speed and lifetime are [guess].
+// 3076 Rugby Ball: a placed ball or one Chargin' Chuck throws. It hurts on any touch; never stomped [guess].
+// Original: RugbyBall (Enemy case 3076 / 0xc04, size 0x15c), Demo 2.1 [C] (read 2026-12-25; it used to fly straight at 2 px):
+//   a placed ball drifts at 0.25 px a tick (event 4, FUN_004a3cc0; DAT_00c325b8) and hops: standing (FUN_004a40b0) or landing
+//   (FUN_004a4300) it leaps at -4.0 + rand(150) / 100. Every other landing (a coin flip) gives it a new speed the same way,
+//   0.125 + rand(62) / 100. In the air: 0.5 x stage gravity, at most 4.0 (FUN_004a4150). A wall turns it (slot 0x11c).
+//   A placed ball never times out (+0x14c = -1); a thrown one's lifetime is [guess].
 class RugbyBallEnemy {
 public:
-    static constexpr int kLifetime = 240;  // [guess] ticks before it rolls away
-    RugbyBallEnemy(float x, float y, float vx = -2.0f) : x_(x), y_(y), vx_(vx) {}
+    static constexpr int kLifetime = 240;  // [guess] ticks before a thrown one rolls away
+    static constexpr float kDrift = 0.25f, kGravity = 0.5f;
+    RugbyBallEnemy(float x, float y) : x_(x), y_(y), vx_(-kDrift), placed_(true) { seed(); }
+    RugbyBallEnemy(float x, float y, float vx) : x_(x), y_(y), vx_(vx) { seed(); }
     float x() const { return x_; }
     float y() const { return y_; }
-    bool gone() const { return age_ >= kLifetime; }
-    void tick() { x_ += vx_; ++age_; }
+    float vx() const { return vx_; }
+    bool gone() const { return feet_.gone || (!placed_ && age_ >= kLifetime); }
+    bool awake() const { return awake_ || !placed_; }
+    void wake(float marioX) { if (!awake()) vx_ = marioX < x_ ? -kDrift : kDrift; awake_ = true; }
+    template <typename CollisionFn>
+    void tick(const CollisionFn& at, const std::vector<SolidBox>* boxes, float stageGravity, float levelBottom) {
+        ++age_;
+        const bool stood = feet_.onGround;
+        if (stood) hop();
+        const float prevX = x_;
+        x_ += vx_;
+        if (feet_.move(at, boxes, x_, y_, prevX, 6.0f, 12.0f, stageGravity * kGravity, levelBottom)) vx_ = -vx_;
+        if (feet_.onGround && !stood && (roll() & 1) == 0) {
+            const float v = 0.125f + static_cast<float>(roll() % 62) / 100.0f;
+            vx_ = vx_ < 0 ? -v : v;
+        }
+    }
+    float halfWidth() const { return 6.0f; }
+    bool carriable() const { return !gone() && feet_.vy >= 0; }
+    void carry(float dx, float feetY) { x_ += dx; y_ = feetY; feet_.carried(); }
 
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         stompBounce = hurtMario = false;
@@ -1164,21 +1189,56 @@ public:
         return true;
     }
 private:
-    float x_ = 0, y_ = 0, vx_ = -2.0f;
+    void seed() { rng_ = static_cast<uint32_t>(static_cast<int>(x_) * 73856093 ^ static_cast<int>(y_) * 19349663) | 1u; }
+    uint32_t roll() { rng_ = rng_ * 1664525u + 1013904223u; return rng_ >> 16; }
+    void hop() { feet_.vy = -4.0f + static_cast<float>(roll() % 150) / 100.0f; feet_.onGround = false; }
+    float x_ = 0, y_ = 0, vx_ = 0;
+    FallingFeet feet_;
+    uint32_t rng_ = 1;
     int age_ = 0;
+    bool placed_ = false, awake_ = false;
 };
 
-// 3075 Boulder: rolling stone sphere hazard.
-// Original: Boulder (v7.8 class name; Enemy case 3075 / 0xc03, size 0x160; factory field [0x56] = 1 [I]).
-// It rolls left and hurts on any touch. A stomp does nothing [guess]. Lifetime is [guess].
+// 3075 Boulder: rolling stone sphere hazard. It hurts on any touch. A stomp does nothing [guess].
+// Original: Boulder (Enemy case 3075 / 0xc03, size 0x160), Demo 2.1 [C] (read 2026-12-25; it used to fly straight at 1.5 px):
+//   key "InitialDirection": 0 rolls at 0.25 px a tick the way it faces (event 4, FUN_004a26f0; DAT_00c325b8), 1 left and 2 right
+//   at 0.5 (FUN_004a2690). It follows the floor (FUN_004a2b30) and falls by 0.75 x stage gravity, at most 5.0 (FUN_004a2c00);
+//   it bounces up as fast as it came down when that was over 0.2 (FUN_004a2e60, DAT_00c325b0). A wall turns it (slot 0x11c).
+//   A placed one never times out (+0x14c = -1); a thrown one's lifetime is [guess].
+//   Not done: PowerUp (moves at twice its speed through blocks, FUN_004a2fa0), being kicked (event 0x47, FUN_004a28c0).
 class BoulderEnemy {
 public:
-    static constexpr int kLifetime = 480;  // [guess] ticks before it rolls away
-    BoulderEnemy(float x, float y, float vx = -1.5f) : x_(x), y_(y), vx_(vx) {}
+    static constexpr int kLifetime = 480;  // [guess] ticks before a thrown one rolls away
+    static constexpr float kRoll = 0.25f, kRollDirected = 0.5f, kGravity = 0.75f, kFallMax = 5.0f, kBounceFrom = 0.2f;
+    BoulderEnemy(float x, float y, int initialDirection = 0) : x_(x), y_(y), placed_(true), directed_(initialDirection == 1 || initialDirection == 2) {
+        vx_ = initialDirection == 1 ? -kRollDirected : initialDirection == 2 ? kRollDirected : -kRoll;
+    }
+    static BoulderEnemy thrown(float x, float y, float vx) {
+        BoulderEnemy b(x, y);
+        b.placed_ = false;
+        b.vx_ = vx;
+        return b;
+    }
     float x() const { return x_; }
     float y() const { return y_; }
-    bool gone() const { return age_ >= kLifetime; }
-    void tick() { x_ += vx_; ++age_; }
+    float vx() const { return vx_; }
+    bool gone() const { return feet_.gone || (!placed_ && age_ >= kLifetime); }
+    bool awake() const { return awake_ || !placed_; }
+    void wake(float marioX) { if (!awake() && !directed_) vx_ = marioX < x_ ? -kRoll : kRoll; awake_ = true; }
+    template <typename CollisionFn>
+    void tick(const CollisionFn& at, const std::vector<SolidBox>* boxes, float stageGravity, float levelBottom) {
+        ++age_;
+        const float prevX = x_;
+        x_ += vx_;
+        if (feet_.move(at, boxes, x_, y_, prevX, 8.0f, 16.0f, stageGravity * kGravity, levelBottom, kFallMax)) vx_ = -vx_;
+        if (feet_.landSpeed > kBounceFrom) { feet_.vy = -feet_.landSpeed; feet_.onGround = false; }
+        spin_ += (x_ - prevX) * kSpinPerPx;
+    }
+    double spin() const { return spin_; }  // degrees: vx x 10 x 1.0 a tick, the way it rolls (FUN_004a2b30, DAT_00c32808) [C]
+    static constexpr double kSpinPerPx = 10.0;
+    float halfWidth() const { return 8.0f; }
+    bool carriable() const { return !gone() && feet_.vy >= 0; }
+    void carry(float dx, float feetY) { x_ += dx; y_ = feetY; feet_.carried(); }
 
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         stompBounce = hurtMario = false;
@@ -1189,8 +1249,11 @@ public:
         return true;
     }
 private:
-    float x_ = 0, y_ = 0, vx_ = -1.5f;
+    float x_ = 0, y_ = 0, vx_ = 0;
+    FallingFeet feet_;
+    double spin_ = 0;
     int age_ = 0;
+    bool placed_ = false, directed_ = false, awake_ = false;
 };
 
 // 3080 Pokey: multi-segment desert cactus enemy.
@@ -1223,7 +1286,26 @@ public:
 
     void hitSegment() { if (segments_ > 0) --segments_; }
     void bumpDefeat() { segments_ = 0; }  // [I]
-    void tick() { x_ += std::sin(++tick_ * 0.05f) * 0.3f; }
+    // Demo 2.1 walk state 4 (FUN_004a6d20) [C]: 0.5 px a tick (the shared enter state FUN_005aad60), turns at walls and at ledges
+    // (+0x138 = 1, FUN_005ad500), falls when the floor is gone (FUN_004a6f50 / slot 0x80), at most 4.0. It only swayed on the
+    // spot, also in mid-air, before (2026-12-25). It starts toward Mario [I], as the other walkers. The sway of its body is not done.
+    static constexpr float kWalk = 0.5f;
+    bool awake() const { return awake_; }
+    void wake(float marioX) { if (!awake_) vx_ = marioX < x_ ? -kWalk : kWalk; awake_ = true; }
+    bool gone() const { return feet_.gone; }
+    template <typename CollisionFn>
+    void tick(const CollisionFn& at, const std::vector<SolidBox>* boxes, float stageGravity, float levelBottom) {
+        if (defeated()) return;
+        const float prevX = x_, prevY = y_;
+        const FallingFeet before = feet_;
+        x_ += vx_;
+        if (feet_.move(at, boxes, x_, y_, prevX, 7.0f, 15.0f, stageGravity, levelBottom)) vx_ = -vx_;
+        else if (before.onGround && !feet_.onGround) { x_ = prevX; y_ = prevY; feet_ = before; vx_ = -vx_; }  // a ledge: back
+        if (feet_.gone) segments_ = 0;
+    }
+    float halfWidth() const { return 7.0f; }
+    bool carriable() const { return !defeated() && feet_.vy >= 0; }
+    void carry(float dx, float feetY) { x_ += dx; y_ = feetY; feet_.carried(); }
 
     // The column is 16 px a segment, its feet at (x, y). A side touch hurts. A falling stomp on the top segment bounces Mario
     // and removes that segment [guess]; the last one gone ends Pokey.
@@ -1239,7 +1321,9 @@ public:
 private:
     float x_ = 0, y_ = 0;
     int segments_ = kDefaultSegments;
-    uint64_t tick_ = 0;
+    float vx_ = -kWalk;
+    FallingFeet feet_;
+    bool awake_ = false;
 };
 
 // 3060 Goombrat, 3074 Goombud, 3051 Aggressive Piranha, 3084 Jumping Piranha.

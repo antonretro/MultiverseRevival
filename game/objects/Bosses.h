@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include "game/objects/GroundBody.h"
 #include "game/physics/TileCollision.h"
 
 namespace mvr {
@@ -24,79 +25,6 @@ inline bool bossFall(float& y, float& vy, float stageGravity, float levelBottom)
     y += vy;
     return y > levelBottom + 64.0f;
 }
-
-// One tick of a boss's body against the stage: side walls, one-tile steps, falling and landing (Bowser Jr., Boom Boom). The
-// rules are written up at BowserJr::collide. x is already moved by the walk; prevX is where he was before it.
-struct BossBody {
-    float x = 0, y = 0, vy = 0;
-    bool onGround = false;
-    bool wall = false;  // a wall stopped him this tick
-
-    template <typename CollisionFn>
-    void move(const CollisionFn& at, float gravity, float fallMax, float prevX, float halfW, float height) {
-        constexpr int T = 16;
-        const auto tileOf = [](float v) { return static_cast<int>(std::floor(v / 16.0f)); };
-        const auto solid = [&](int tx, int ty) { return at(tx, ty) == TileCollision::Solid; };
-        if (x != prevX) {
-            const bool right = x > prevX;
-            const int tx = tileOf(right ? x + halfW - 0.01f : x - halfW);
-            const int top = tileOf(y - height + 1.0f), foot = tileOf(y - 1.0f);
-            bool blocked = false, footOnly = true;
-            for (int ty = top; ty <= foot; ++ty)
-                if (solid(tx, ty)) { blocked = true; footOnly = footOnly && ty == foot; }
-            if (blocked) {
-                bool room = onGround && footOnly;  // step up: nothing solid where his body would be one tile higher
-                for (int ty = tileOf(y - T - height + 1.0f); room && ty < foot; ++ty)
-                    for (int cx = tileOf(x - halfW); room && cx <= tileOf(x + halfW - 0.01f); ++cx) room = !solid(cx, ty);
-                if (room) {  // standing on the step now: no fall this tick
-                    y = static_cast<float>(foot * T);
-                    vy = 0;
-                    onGround = true;
-                    return;
-                } else {
-                    x = right ? tx * T - halfW : (tx + 1) * T + halfW;
-                    wall = true;
-                }
-            }
-        }
-        vy = std::min(vy + gravity, fallMax);
-        // Down to here this tick; a walker already on the ground also follows a slope or a step down of up to 8 px.
-        const float ny = y + vy + (onGround ? 8.0f : 0.0f);
-        float land = 1e9f;
-        if (vy >= 0) {
-            const int cx = tileOf(x);
-            for (int row = tileOf(y - T); row <= tileOf(ny); ++row) {  // slopes: the surface under his centre
-                const TileCollision c = at(cx, row);
-                if (!isSlope(c)) continue;
-                const float s = slopeSurfaceY(c, cx, row, x);
-                if (s >= y - T && s <= ny + 0.001f) land = std::min(land, s);
-            }
-            const int l = tileOf(x - halfW + 1.0f), r = tileOf(x + halfW - 1.0f);
-            for (int row = tileOf(y - 0.001f) + 1; row * T <= ny + 0.001f && row * T < land; ++row)
-                for (int tx = l; tx <= r; ++tx) {
-                    const TileCollision c = at(tx, row);
-                    if (c == TileCollision::Solid || c == TileCollision::SemiSolid) land = std::min(land, static_cast<float>(row * T));
-                }
-        }
-        if (land < 1e8f) {
-            y = land;
-            vy = 0;
-            onGround = true;
-            return;
-        }
-        onGround = false;
-        if (vy < 0) {  // rising: his head stops under a full Solid tile
-            const int row = tileOf(y + vy - height);
-            for (int tx = tileOf(x - halfW + 1.0f); tx <= tileOf(x + halfW - 1.0f); ++tx)
-                if (solid(tx, row) && (row + 1) * T <= y - height + 0.001f) {
-                    y = (row + 1) * T + height;
-                    vy = 0;
-                    return;
-                }
-        }
-        y += vy;
-    }
-};
 
 // 3032 Bowser Jr.: walks his fortress, charges in a spinning shell now and then; a stomp knocks him into the shell.
 // Original: BowserJunior (2019 class; EnemyFactory case 0xbd8, ctor @ 0x0057bd50). Properties PowerUp, Winged, CanFire,
@@ -213,7 +141,7 @@ public:
     static constexpr float kFallGravity = 1.0f, kFallMax = 4.0f;
     void collide(const CollisionFn& at, float stageGravity, float prevX) {
         if (defeated() || gone_ || !at) return;
-        BossBody b{x_, y_, vy_, onGround_};
+        GroundBody b{x_, y_, vy_, onGround_};
         b.move(at, stageGravity * kFallGravity, kFallMax, prevX, kHalfWidth, kHeight);
         x_ = b.x; y_ = b.y; vy_ = b.vy; onGround_ = b.onGround;
         if (b.wall) walkVx_ = 0;
@@ -383,7 +311,7 @@ public:
     using CollisionFn = std::function<TileCollision(int tx, int ty)>;
     void collide(const CollisionFn& at, float stageGravity, float prevX, float levelBottom) {
         if (defeated() || gone_ || !at) return;
-        BossBody b{x_, y_, vy_, onGround_};
+        GroundBody b{x_, y_, vy_, onGround_};
         b.move(at, leaping_ ? kGravity : stageGravity, 4.0f, prevX, kHalfWidth, kHeight);
         x_ = b.x; y_ = b.y; vy_ = b.vy; onGround_ = b.onGround;
         if (b.wall) vx_ = 0;

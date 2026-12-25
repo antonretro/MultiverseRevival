@@ -464,7 +464,7 @@ void LevelViewer::spawnBatch3() {
                                             num(o, "BallMaxCount", 3), num(o, "BallFrequency", 2));
                     break;
                 case 3076: b3_.rugbyBalls.emplace_back(x, y); break;
-                case 3075: b3_.boulders.emplace_back(x, y); break;
+                case 3075: b3_.boulders.emplace_back(x, y, static_cast<int>(num(o, "InitialDirection", 0))); break;
                 case 3080: b3_.pokeys.emplace_back(x, y, num(o, "Length", PokeyEnemy::kDefaultSegments)); break;
                 case 3069: b3_.banzaiBills.emplace_back(x, y); break;
                 case 3060:
@@ -1399,6 +1399,14 @@ void LevelViewer::updateVehicles() {
     for (ClownCar& cc : cars) cc.tick();
     if (b3_.shoeRider >= static_cast<int>(shoes.size())) b3_.shoeRider = -1;
     if (b3_.clownRider >= static_cast<int>(cars.size())) b3_.clownRider = -1;
+    {   // shoes, helmets and springs with nothing under them fall
+        const std::vector<SolidBox>* boxes = crateBoxes();
+        const auto at = [this](int tx, int ty) { return collisionAt(tx, ty); };
+        const float bottom = static_cast<float>(level_.heightTiles * T);
+        for (GoombaShoe& gs : shoes) gs.fall(at, boxes, stageGravity_, bottom);
+        for (ShellHelmet& hm : b3_.helmets) hm.fall(at, boxes, stageGravity_, bottom);
+        for (Spring& sp : b2_.springs) sp.fall(at, boxes, stageGravity_, bottom);
+    }
     if (dyingTicks_ > 0) return;
     const float px = player_.x(), py = player_.y();
     const bool dismountInput = (input_.down && runEdge) || (input_.run && downEdge);
@@ -2039,9 +2047,25 @@ void LevelViewer::updateBatch3() {
     for (EerieEnemy& ee : b3_.eeries) ee.tick();
     for (FishBone& fb : b3_.fishBones) fb.tick(px, py);
     // Chargin' Chuck: ticked with the walkers below (it needs solidCheck: gravity and walls).
-    for (RugbyBallEnemy& rb : b3_.rugbyBalls) rb.tick();
-    for (BoulderEnemy& bl : b3_.boulders) bl.tick();
-    for (PokeyEnemy& pk : b3_.pokeys) pk.tick();
+    {   // Rolling and walking on the floor, awake from the object window on (updateEnemies, FUN_00588d40 [C])
+        const auto ground = [this](int tx, int ty) {
+            for (const auto& es : b3_.enemyStops)
+                if (es.contains(tx, ty)) return TileCollision::Solid;
+            return collisionAt(tx, ty);
+        };
+        const auto roll = [&](auto& list) {
+            for (auto& o : list) {
+                if (!o.awake()) {
+                    if (o.x() <= camL - 128.0f || o.x() >= camR + 32.0f || o.y() <= camT - 256.0f || o.y() >= camB + 128.0f) continue;
+                    o.wake(px);
+                }
+                o.tick(ground, crateBoxes(), stageGravity_, stageH);
+            }
+        };
+        roll(b3_.rugbyBalls);
+        roll(b3_.boulders);
+        roll(b3_.pokeys);
+    }
     b3_.rugbyBalls.erase(std::remove_if(b3_.rugbyBalls.begin(), b3_.rugbyBalls.end(),
                                         [](const RugbyBallEnemy& rb) { return rb.gone(); }), b3_.rugbyBalls.end());
     b3_.boulders.erase(std::remove_if(b3_.boulders.begin(), b3_.boulders.end(),
@@ -2323,7 +2347,7 @@ void LevelViewer::updateBatch3() {
             cc.tick(solidCheck, stageH, px, py, static_cast<int>(b3_.rugbyBalls.size()), static_cast<int>(b3_.boulders.size()));
         const float dir = cc.faceLeft() ? -1.0f : 1.0f;
         if (th == ChargingChuck::Throw::Football) b3_.rugbyBalls.emplace_back(cc.x() + dir * 14.0f, cc.y() - 12.0f, dir * 2.5f);
-        else if (th == ChargingChuck::Throw::Rock) b3_.boulders.emplace_back(cc.x() + dir * 14.0f, cc.y() - 2.0f, dir * 1.5f);
+        else if (th == ChargingChuck::Throw::Rock) b3_.boulders.push_back(BoulderEnemy::thrown(cc.x() + dir * 14.0f, cc.y() - 2.0f, dir * 1.5f));
         if (cc.takeRunSound()) playSE("ChargingChuckRun");
         if (cc.takeClapSound()) playSE("ChargingChuckClap");
     }
@@ -3026,7 +3050,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         else if (playing_) noteFallback("MISSING_ART", "Enemy 3076 Rugby Ball: no E_CharginChuck 'PassinBall' animation in the style or the data");
     }
     for (const BoulderEnemy& bl : band(b3_.boulders, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.boulders, bl);
-        enemyFrame(3075, "Idle", 0xb5, bl.x(), bl.y(), false, std::fmod(tick_ * 6.0, 360.0));
+        enemyFrame(3075, "Idle", 0xb5, bl.x(), bl.y(), false, std::fmod(bl.spin(), 360.0));
     }
     for (const PokeyEnemy& pk : band(b3_.pokeys, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.pokeys, pk);
         if (pk.defeated()) continue;

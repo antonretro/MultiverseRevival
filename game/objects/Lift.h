@@ -284,8 +284,8 @@ struct PlatformState {
     std::vector<OneWayWall> oneWayWalls;
     int standing = -1;
     float prevFeet = 0;
-    std::vector<int> enemyOwner, itemOwner, blasterOwner, bossOwner, boomOwner;  // per frame: the lift each enemy / item / blaster / Bowser Jr. rides (-1 none)
-    void reset() { lifts.clear(); oneWayWalls.clear(); standing = -1; prevFeet = 0; enemyOwner.clear(); itemOwner.clear(); blasterOwner.clear(); bossOwner.clear(); }
+    std::vector<int> enemyOwner, itemOwner, blasterOwner, bossOwner, boomOwner, shoesOwner, helmetsOwner, rugbyBallsOwner, bouldersOwner, pokeysOwner, springsOwner;  // per frame: the lift each enemy / item / blaster / Bowser Jr. rides (-1 none)
+    void reset() { lifts.clear(); oneWayWalls.clear(); standing = -1; prevFeet = 0; enemyOwner.clear(); itemOwner.clear(); blasterOwner.clear(); bossOwner.clear(); }  // the rest are assigned every frame
 };
 
 }  // namespace mvr

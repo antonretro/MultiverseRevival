@@ -2775,21 +2775,41 @@ static void chuckGroup() {
     CHECK(firstThrow == 61 + 20 && passThrows == 3, "Chuck SubType 2: first football 20 ticks into the pass, capped at BallMaxCount 3 [C]");
 
     // Rugby Ball: rolls on its own, hurts on any touch, never stomped; gone after its lifetime.
+    const auto floor13 = [](int tx, int ty) { return ty >= 13 || tx >= 20 ? TileCollision::Solid : TileCollision::None; };
+    const auto run = [&](auto& o, int n) { for (int i = 0; i < n; ++i) o.tick(floor13, nullptr, 0.4f, 256.0f); };
     RugbyBallEnemy rb(100, 208, -2.0f);
-    rb.tick();
+    run(rb, 1);
     CHECK(nearf(rb.x(), 98.0f), "Rugby Ball: rolls at its speed");
     CHECK(rb.checkMario(98.0f, 204.0f, 12, 16, true, s, h) && h && !s, "Rugby Ball: a falling stomp still hurts");
     CHECK(rb.checkMario(98.0f, 208.0f, 12, 16, false, s, h) && h, "Rugby Ball: side touch hurts");
-    for (int i = 0; i < RugbyBallEnemy::kLifetime; ++i) rb.tick();
+    {
+        RugbyBallEnemy pl(100, 80);
+        pl.wake(400.0f);
+        float top = 208, low = 0;
+        for (int i = 0; i < 400; ++i) { run(pl, 1); low = std::max(low, pl.y()); if (i > 100) top = std::min(top, pl.y()); }
+        CHECK(nearf(low, 208.0f) && top < 204.0f && pl.x() > 120.0f && !pl.gone(), "Rugby Ball: a placed one falls, hops along the floor toward Mario and stays");
+    }
+    run(rb, RugbyBallEnemy::kLifetime);
     CHECK(rb.gone() && !rb.checkMario(98.0f, 208.0f, 12, 16, false, s, h), "Rugby Ball: gone after its lifetime, no contact");
 
     // Boulder: rolls left, hurts on any touch, a stomp does nothing [guess].
-    BoulderEnemy bl(100, 208);
-    bl.tick();
-    CHECK(nearf(bl.x(), 98.5f), "Boulder: rolls left at 1.5 px a tick");
+    {
+        BoulderEnemy pl(300, 208, 2), lazy(100, 208), drop(100, 100);
+        run(pl, 40);
+        CHECK(pl.x() < 312.0f && pl.vx() < 0, "Boulder: InitialDirection 2 rolls right at 0.5; a wall turns it");
+        lazy.wake(400.0f);
+        run(lazy, 40);
+        CHECK(nearf(lazy.x(), 110.0f) && nearf(lazy.y(), 208.0f), "Boulder: rolls along the floor at 0.25 px a tick toward Mario (FUN_004a26f0 [C])");
+        float low = 0;
+        for (int i = 0; i < 60; ++i) { run(drop, 1); low = std::max(low, drop.y()); }
+        CHECK(nearf(low, 208.0f), "Boulder: placed in the air it falls to the floor");
+    }
+    BoulderEnemy bl = BoulderEnemy::thrown(100, 208, -1.5f);
+    run(bl, 1);
+    CHECK(nearf(bl.x(), 98.5f), "Boulder: a thrown one keeps its speed");
     CHECK(bl.checkMario(98.5f, 196.0f, 12, 16, true, s, h) && h && !s, "Boulder: a falling stomp hurts, never stomped");
     CHECK(bl.checkMario(98.5f, 208.0f, 12, 16, false, s, h) && h, "Boulder: side touch hurts");
-    for (int i = 0; i < BoulderEnemy::kLifetime; ++i) bl.tick();
+    run(bl, BoulderEnemy::kLifetime);
     CHECK(bl.gone() && !bl.checkMario(98.5f, 208.0f, 12, 16, false, s, h), "Boulder: gone after its lifetime, no contact");
 
     // Pokey: 4 segments (16 px each, feet at the ground); a side touch hurts; a falling stomp on the top removes one segment.
@@ -2803,6 +2823,23 @@ static void chuckGroup() {
     CHECK(pk.checkMario(100.0f, 196.0f, 12, 16, true, s, h) && s && pk.defeated(), "Pokey: last stomp defeats it");
     CHECK(!pk.checkMario(100.0f, 208.0f, 12, 16, false, s, h) && !h, "Pokey: no contact once defeated");
 
+    {
+        const auto ledge = [](int tx, int ty) { return ty >= 13 && tx < 10 ? TileCollision::Solid : TileCollision::None; };
+        PokeyEnemy w(120, 100);
+        w.wake(400.0f);
+        float right = 0;
+        for (int i = 0; i < 300; ++i) { w.tick(ledge, nullptr, 0.4f, 256.0f); right = std::max(right, w.x()); }
+        CHECK(nearf(w.y(), 208.0f) && right > 150.0f && right < 170.0f && w.x() < right && !w.defeated(), "Pokey: falls, walks at 0.5 and turns at a ledge (FUN_004a6d20 [C])");
+        GoombaShoe shoe(100, 100);
+        ShellHelmet helm(100, 100);
+        Spring spr(Spring::Kind::Spring, 100, 100), tram(Spring::Kind::Trampoline, 100, 100);
+        for (int i = 0; i < 80; ++i) {
+            shoe.fall(ledge, nullptr, 0.4f, 256.0f); helm.fall(ledge, nullptr, 0.4f, 256.0f);
+            spr.fall(ledge, nullptr, 0.4f, 256.0f); tram.fall(ledge, nullptr, 0.4f, 256.0f);
+        }
+        CHECK(nearf(shoe.y(), 208.0f) && nearf(helm.y(), 208.0f) && nearf(spr.y(), 208.0f), "Shoe, helmet and spring placed in the air fall to the floor (FUN_005636e0 [C])");
+        CHECK(nearf(tram.y(), 100.0f), "Trampoline: stays where it is put [C]");
+    }
     // E6 (demo 2.1): the ctor writes Length 5 (+0x1a4) and the cap 25 (+0x6a); segment step 16 [confirmed].
     CHECK(PokeyEnemy::kDefaultSegments == 5 && PokeyEnemy(0, 0).segments() == 5, "Pokey E6: default Length 5 [confirmed] (ctor FUN_004a5300)");
     CHECK(PokeyEnemy::kMaxSegments == 25 && PokeyEnemy(0, 0, 40).segments() == 25, "Pokey E6: Length capped at 25 [confirmed] (+0x6a)");

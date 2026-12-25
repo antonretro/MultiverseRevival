@@ -67,6 +67,7 @@ private:
     int timer_ = 0;
     int throwCounter_ = 0;
     bool onGround_ = false;
+    bool airborne_ = false;  // off the ground at the end of a tick: only then is touching down a landing
     bool dropping_ = false;
     bool knocked_ = false;
     int knockAge_ = 0;

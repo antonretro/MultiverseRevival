@@ -90,11 +90,6 @@ int main(int argc, char** argv) {
         struct Thing { int type; std::string name; };
         std::vector<Thing> things;
         std::set<int> seen;
-        for (const auto& tab : paletteTabs())
-            for (const auto& panel : tab.panels)
-                for (const auto& b : panel.buttons)
-                    for (const auto& e : b.variants)
-                        if (seen.insert(e.type).second && !*e.tpl) things.push_back({e.type, e.name});
 
         // The stage: flat ground, Mario behind a wall on the left; scene 1 has a pipe under the object when --pipe is given.
         const auto stage = [&] {
@@ -120,6 +115,12 @@ int main(int argc, char** argv) {
             v.stopPlaytest();
         };
         stage();
+        // What this style's palette offers (the hide rule: an object the style does not have is not offered).
+        for (size_t t = 0; t < paletteTabs().size(); ++t)
+            for (size_t p = 0; p < paletteTabs()[t].panels.size(); ++p)
+                for (size_t b = 0; b < paletteTabs()[t].panels[p].buttons.size(); ++b)
+                    for (const auto& e : ed.shownVariantsForTests(static_cast<int>(t) + 3, static_cast<int>(p), static_cast<int>(b)))
+                        if (e.type < 60000 && !*e.tpl && seen.insert(e.type).second) things.push_back({e.type, e.name});
         const int floorPx = (v.level().heightTiles - 3) * T, groundRow = v.level().heightTiles - 4;
         const Frame emptyEd = grab(r, world, v);
         std::map<int, Frame> emptyPlay, again;

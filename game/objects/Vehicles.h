@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <vector>
+#include "game/objects/GroundBody.h"
 
 namespace mvr {
 
@@ -355,6 +357,14 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    // Falls to the floor when nothing is under it (GroundBody.h FallingFeet) [C].
+    template <typename CollisionFn>
+    void fall(const CollisionFn& at, const std::vector<SolidBox>* boxes, float gravity, float levelBottom) {
+        if (carriable()) feet_.move(at, boxes, x_, y_, x_, 7.0f, 15.0f, gravity, levelBottom);
+    }
+    float halfWidth() const { return 7.0f; }
+    bool carriable() const { return !mounted_ && !broken_ && !feet_.gone; }
+    void carry(float dx, float feetY) { x_ += dx; y_ = feetY; feet_.carried(); }
     void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     Type type() const { return type_; }
     bool winged() const { return winged_; }
@@ -401,6 +411,7 @@ private:
     bool broken_ = false;
     int cooldown_ = 0;
     int hopTicks_ = 0;
+    FallingFeet feet_;
 };
 
 // 8003 Clown Car (Junior Clown Car): aerial propeller vehicle.
@@ -482,6 +493,14 @@ public:
 
     bool broken() const { return broken_; }
 
+    // Falls to the floor when nothing is under it (GroundBody.h FallingFeet) [C].
+    template <typename CollisionFn>
+    void fall(const CollisionFn& at, const std::vector<SolidBox>* boxes, float gravity, float levelBottom) {
+        if (carriable()) feet_.move(at, boxes, x_, y_, x_, 7.0f, 15.0f, gravity, levelBottom);
+    }
+    float halfWidth() const { return 7.0f; }
+    bool carriable() const { return !worn_ && !broken_ && !feet_.gone; }
+    void carry(float dx, float feetY) { x_ += dx; y_ = feetY; feet_.carried(); }
     void equip() { worn_ = true; }
     // One hit absorbed: the helmet is used up [guess].
     void breakOff() { worn_ = false; broken_ = true; }
@@ -496,6 +515,7 @@ private:
     Kind kind_ = Kind::Buzzy;
     bool worn_ = false;
     bool broken_ = false;
+    FallingFeet feet_;
 };
 
 }  // namespace mvr
