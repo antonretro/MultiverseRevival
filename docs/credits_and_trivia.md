@@ -4,8 +4,8 @@
 
 | Build | FileVersion | Product | Notes |
 |---|---|---|---|
-| 2019 exe (in every "0.1.x / 5.22 / 7.8" package) | **5.22.0.4422** | SFMB / SFMB MapEditor | Unpatched exe *is* v5.22. The packages' patcher is meant to turn it into 7.8. |
-| v7.8 ("Mario Multiverse 7.8 And Patcher" archive, found 2026-10-20) | **7.8.0.6818** | SFMB / SFMB MapEditor | A real separate build, linked 2021-08-21 (VS2019 14.29, PDB age 103). See `docs/v78_findings.md` |
+| 2019 exe (in every "0.1.x / 5.22 / 7.8" package) | **5.22.0.4422** | SFMB / SFMB MapEditor | Unpatched exe *is* v5.22. The packages' patcher does not upgrade it: it targets 7.8 (R6818) and refuses this `Mario.exe`. |
+| v7.8 ("Mario Multiverse 7.8 And Patcher" archive, found 2026-10-20) | **7.8.0.6818** | SFMB / SFMB MapEditor | A real separate build, linked 2021-08-21 (VS2019 14.29, PDB age 103). Both exes in the archive are already patched. See `docs/v78_findings.md` |
 | Demo 2.1 | **8.3.2.101** ("SFMB v8.3 (r101) by neoarc") | SFMB | Newest engine we have |
 
 Version-resource language is **0x0412, Korean**. The updater host `rhasya.iptime.org` uses ipTIME, a Korean router brand's dynamic DNS.

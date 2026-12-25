@@ -9,8 +9,9 @@ Inputs (original zips in Downloads are untouched; working copies live in `recove
 | MarioMapEditor.exe (9,732,608 B) | `2D77796D…` | `270C57BA…`, differs by 38 bytes in 9 spots |
 | Patch/MarioMultiversePatcher.exe | — | .NET (NAudio, DarkUI), from a third party ("Impatient") |
 
-Both packages ship the **same 2019-11-17 build** of the game. The "5.22" version only appears after the
-third-party patcher runs. Its README says to patch both Mario.exe and MarioMapEditor.exe.
+Both packages ship the **same 2019-11-17 build** of the game. It is v5.22 as shipped. The README says to
+run the third-party patcher on both Mario.exe and MarioMapEditor.exe, but the patcher targets 7.8 (R6818) and refuses this Mario.exe.
+The 38 differing editor bytes are the patcher's own editor edits, already applied. See "The patcher" in `v78_findings.md`.
 
 ## PE headers (all three game exes)
 
@@ -43,8 +44,8 @@ third-party patcher runs. Its README says to patch both Mario.exe and MarioMapEd
 - **The game code is all one developer's or one team's own codebase, shared by all three exes.** The PDB root and build times match, and the game classes also appear in the editor's RTTI.
 - **Renderers can be swapped at runtime (D3D9 / D3D9-HD / OpenGL).** That would explain why both APIs are imported. MarioConfig probably picks one. `glut.dll`/`glut32.dll` are shipped but **not imported** and may be leftovers.
 - **"MarioV3" is the engine/project generation.** The itch.io archive lists a "V3" release.
-- **The 9 MapEditor byte edits look like branch-flips/NOPs (`74`/`75`/`E9` = jz/jnz/jmp).** They probably bypass checks, perhaps `NaProgramProtector` or server/version gates. Not verified yet.
-- **The patched 5.22 build is substantially different from the 2019 exe.** The 5.22 package ships `SDL2.dll`, `libpng16.dll`, `zlib1.dll` and `discord_game_sdk.dll`, but **none of the shipped exes import them**. So the patcher probably writes a newer exe (or large patches) that uses them.
+- **The 9 MapEditor byte edits look like branch-flips/NOPs (`74`/`75`/`E9` = jz/jnz/jmp).** **Resolved:** they are the patcher's table for the 7.8 (R6818) editor. In this 5.22 editor they land mid-instruction.
+- **Unused DLLs.** The 5.22 package ships `SDL2.dll`, `libpng16.dll`, `zlib1.dll` and `discord_game_sdk.dll`, but **none of the shipped exes import them**. The patcher does not explain them: it only writes its byte edits. They probably came from a newer build's folder.
 
 ## What this means for source recovery
 
@@ -53,6 +54,6 @@ third-party patcher runs. Its README says to patch both Mario.exe and MarioMapEd
 - Large chunks are known third-party code: CRT, STL, MFC, curl, OpenSSL, zlib and libpng. They should be identified (FID/signatures)
   and **excluded** from the rebuild. They can then be linked as real libraries, which shrinks the game-specific code a lot.
 - Next steps:
-  1. Inspect the .NET patcher **statically** without running it. Find out what the real 5.22 binaries are.
+  1. ~~Inspect the .NET patcher statically.~~ Done, see `v78_findings.md`.
   2. Run Ghidra headless (JDK 21 from Android Studio) on Mario.exe, with RTTI class recovery.
   3. Export functions by class or subsystem, keeping the original addresses.

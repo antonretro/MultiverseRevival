@@ -20,12 +20,28 @@ Labels: **[C]** read from code, data or headers. **[I]** inferred.
 - PDB age 103 against 6: the MarioV3 project was rebuilt about 100 times between the two releases. [I]
 - MarioMapEditor.exe 7.8 was linked 21 s after Mario.exe (age 107). MarioConfig.exe is "MarioConfig2" 1.0.0.1. [C]
 - The archive's `BEFORE YOU RUN ANYTHING READ ME.txt` (by "Impatient") says to run the bundled patcher on both exes first. The
-  patcher is a .NET app (`MarioMultiversePatcher.exe`, DarkUI, NAudio). We did not run it. What it changes is still unknown.
+  patcher is a .NET app (`MarioMultiversePatcher.exe`, DarkUI, NAudio). We did not run it.
+  What it changes: see "The patcher" below.
 - The official wiki says "7.8 more display options". This build confirms it: `AspectRatio`, `BorderlessWindow`, `WindowPlacement`,
   `SpriteLoadMode` and `SkipStageIntro` are new config keys that 2019 lacks and the demo keeps. [C]
 
 Decompile: `recovery/export/Mario78/` (git-ignored). RTTI recovery took 4.5 min, so it ran in full this time.
 Data: `recovery/data/v7.8/` (git-ignored). Reports: `recovery/reports/v78/` (not committed).
+
+### The patcher
+
+It is an in-place byte patcher: 5 spots in `Mario.exe`, 9 in `MarioMapEditor.exe`, no data files. Its tables were recovered
+statically on 2026-10-20 (commit `1a5bd32a`, `docs/patcher.md` and `recovery/tools/patcher_tables.py`, not on main). They target
+"7.8 (R6818)", which is this build. Neither the patcher nor the game was run.
+
+- **Both exes in this archive are already patched.** Every table entry matches the file: 5/5 in the game, 9/9 in the editor. [C]
+- `Mario.exe` addresses: 004ed636, 004ed841, 005d6de3, 005d6dea, 005fa272. [C] **`recovery/export/Mario78` is therefore a decompile
+  of the patched game:** the code at these five spots is not neoarc's original. We have no unpatched copy to compare with.
+- The edits look like skipped login or permission checks, and the patcher's own log says the game is "now able to be used
+  offline". [I] Whether it really plays offline is untested.
+- It adds no levels or themes and does not bring the servers back. [C]
+- It does not work on 5.22 (R4422): it refuses that `Mario.exe` [C], and its editor edits land in the middle of instructions there,
+  so they probably break those code paths [I].
 
 ## Code: what changed from 2019
 
