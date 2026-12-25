@@ -1038,6 +1038,12 @@ target_link_libraries(mvr_batch3_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_batch3_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Placement check: every palette object placed through the editor, editor picture against play: build/mvr_placement_check <data folder ...> --out dir
+add_executable(mvr_placement_check tests/placement_check.cpp)
+target_link_libraries(mvr_placement_check PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_placement_check PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Interaction matrix (docs/interaction_matrix.md): build/mvr_interaction_tests [game data folder ...] [--shots dir]
 add_executable(mvr_interaction_tests tests/interaction_matrix_test.cpp)
 target_link_libraries(mvr_interaction_tests PRIVATE mvr_game SDL2::SDL2main)

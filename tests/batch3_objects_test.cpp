@@ -15,6 +15,7 @@
 #include "game/objects/Bobomb.h"
 #include "game/objects/CustomEnemy.h"
 #include "game/objects/Bosses.h"
+#include "game/objects/PipePlant.h"
 #include "game/objects/AngrySun.h"
 #include "game/objects/Bowser.h"
 #include "game/objects/Cannon.h"
@@ -948,7 +949,13 @@ static void expandedBatch3() {
         {
             BoomBoom jumper = bm;  // phase 2 jumps after 60+ ticks on the ground (vy -6.0)
             float top = jumper.y();
-            for (int i = 0; i < 80; ++i) { jumper.tick(100.0f, 0.4f, 240.0f); top = std::min(top, jumper.y()); }
+            const auto flat = [](int, int ty) { return ty * 16 >= 208 ? TileCollision::Solid : TileCollision::None; };
+            for (int i = 0; i < 90; ++i) {
+                const float px0 = jumper.x();
+                jumper.tick(100.0f, 0.4f, 400.0f);
+                jumper.collide(flat, 0.4f, px0, 400.0f);
+                top = std::min(top, jumper.y());
+            }
             CHECK(top < 200 - 40, "BoomBoom: in phase 2 he jumps (vy -6.0 after 60 ticks on the ground, vf115 [C])");
         }
         bm.stomp();
@@ -962,6 +969,30 @@ static void expandedBatch3() {
         CHECK(!big.defeated() && big.hp() == 3, "BoomBoom: PowerUp takes 12 a stomp; six leave 3");
         big.stomp();
         CHECK(big.defeated(), "BoomBoom: the seventh stomp defeats the PowerUp one");
+        {  // 2026-12-25: a Piranha Plant stands on its pipe's middle (PipePlant.h; "my first level" had one on the left half)
+            nlohmann::json st = {{"MapObject", {{{"Type", 1001}, {"X", 22}, {"Y", 11}, {"Length", 2}, {"Direction", 1}}}},
+                                 {"Enemy", {{{"Type", 3003}, {"X", 360.0}, {"Y", 176.0}}}}};
+            double px = 0, py = 0;
+            CHECK(pipeplant::spotFor(st, 22, 10, px, py) && px == 368 && py == 176 && pipeplant::spotFor(st, 23, 12, px, py) && px == 368,
+                  "Plant: put on either half of a pipe, or on its body, it goes to the mouth's middle");
+            CHECK(!pipeplant::spotFor(st, 24, 10, px, py) && !pipeplant::spotFor(st, 22, 9, px, py), "Plant: beside or well above the pipe it stays where it was put");
+            CHECK(pipeplant::centredX(st, st["Enemy"][0]) == 368, "Plant: a saved one on half the mouth is shown and played centred");
+            st["Enemy"].push_back({{"Type", 3003}, {"X", 376.0}, {"Y", 176.0}});
+            CHECK(pipeplant::centredX(st, st["Enemy"][0]) == 360, "Plant: two side by side on one pipe stay as designed");
+            st["Enemy"] = {{{"Type", 3001}, {"X", 360.0}, {"Y", 176.0}}};
+            CHECK(pipeplant::centredX(st, st["Enemy"][0]) == 360, "Plant: a Goomba on a pipe is not moved");
+        }
+        {  // 2026-12-25: placed in the air he falls and lands, a wall stops him, a pit takes him (FUN_00490890 / FUN_004907c0 [C])
+            const auto room = [](int tx, int ty) { return ty >= 13 || tx >= 20 ? TileCollision::Solid : TileCollision::None; };
+            BoomBoom air(200, 80);
+            for (int i = 0; i < 300; ++i) { const float px0 = air.x(); air.tick(900.0f, 0.4f, 400.0f); air.collide(room, 0.4f, px0, 400.0f); }
+            CHECK(nearf(air.y(), 208.0f) && air.onGround(), "BoomBoom: placed in the air he falls and stands on the floor");
+            CHECK(nearf(air.x(), 320.0f - BoomBoom::kHalfWidth), "BoomBoom: a wall stops his walk");
+            const auto none = [](int, int) { return TileCollision::None; };
+            BoomBoom pit(200, 80);
+            for (int i = 0; i < 300 && !pit.gone(); ++i) { const float px0 = pit.x(); pit.tick(100.0f, 0.4f, 256.0f); pit.collide(none, 0.4f, px0, 256.0f); }
+            CHECK(pit.gone(), "BoomBoom: falls into a pit and is gone");
+        }
         BoomBoom hit(200, 200);
         int bbFires = 0;
         while (!hit.hurt(8)) { ++bbFires; wait(hit, 16); }

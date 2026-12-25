@@ -13,6 +13,7 @@
 #include "game/editor/Palette.h"
 #include "game/states/LevelViewer.h"
 #include "game/objects/HitRules.h"
+#include "game/objects/PipePlant.h"
 #include "game/ui/LevelText.h"
 #include "game/ui/MessageBox.h"
 #include <SDL.h>
@@ -430,7 +431,7 @@ void LevelViewer::spawnBatch3() {
         for (const auto& o : *it) {
             if (!o.is_object()) continue;
             const int type = o.value("Type", 0);
-            const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
+            const float x = static_cast<float>(pipeplant::centredX(level_.raw, o)), y = static_cast<float>(o.value("Y", 0.0));
             if (isHiddenInContainerBlock(x, y, type)) continue;  // #53: inside ?/brick block
             switch (type) {
                 case 3037: b3_.cannons.push_back(Cannon::placedBall(x, y, num(o, "Direction", 0))); break;
@@ -1959,8 +1960,14 @@ void LevelViewer::updateBatch3() {
             }
         }
         for (BoomBoom& bm : b3_.boomBooms) {
+            if (!bm.awake()) {  // the object window every enemy wakes in (updateEnemies, FUN_00588d40 [C]): he used to cross the level
+                if (bm.x() <= camL - 128.0f || bm.x() >= camR + 32.0f || bm.y() <= camT - 256.0f || bm.y() >= camB + 128.0f) continue;
+                bm.wake();
+            }
+            const float prevX = bm.x();
             bm.tick(px, stageGravity_, stageH);
-            if (bm.defeated()) continue;
+            bm.collide(bossGround, stageGravity_, prevX, stageH);  // he floated at his placed height before
+            if (bm.defeated() || bm.gone()) continue;
             // A fireball: his damage call takes 8 of 75 (FUN_00491550 / FUN_005acda0) [C]; "HitBlock" while he lives.
             if (fireballHit(bm.x(), bm.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight)) {
                 if (bm.hurt(hit::bossDamage(hit::Fireball, false))) { score_ += BoomBoom::kKillPoints; playSE("Kicked"); }

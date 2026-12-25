@@ -33,6 +33,7 @@
 #include "game/objects/HitRules.h"
 #include "game/objects/NonPlayerCharacter.h"
 #include "game/objects/ObjectSprites.h"
+#include "game/objects/PipePlant.h"
 #include "game/objects/Platforms.h"
 #include "game/player/Character.h"
 #include "game/player/Costume.h"
@@ -912,6 +913,7 @@ void LevelViewer::spawnEnemies() {
 
 void LevelViewer::setPlaying(bool on) {
     playing_ = on;
+    for (Enemy& e : enemies_) e.showOut(!on);
     scenery_ = false;
     // The level list, packs and adventures open the level (lists filled, not playing: no capture) and then play it. The coins
     // inside Mario's New Adventure! 2-3's crate stayed loose and drew over it (items 47 over the crate's 46; Anthony).
@@ -939,6 +941,7 @@ void LevelViewer::spawnAllObjects() {
                     if (!raw.is_object() || raw.value("Type", 0) != o.type || raw.value("X", 0.0) != o.x || raw.value("Y", 0.0) != o.y) continue;
                     if (raw.value("MVRFrozen", false)) enemies_.back().freeze(raw.value("MVRFreezeTicks", 600));
                     enemies_.back().setPiranhaDirection(raw.value("Direction", 0));
+                    enemies_.back().shiftBy(static_cast<float>(pipeplant::centredX(level_.raw, raw) - o.x), 0.0f);  // on its pipe (PipePlant.h)
                     enemies_.back().setArtFlip(raw.value("FlipH", false), raw.value("FlipV", false));
                     // Winged (Paragoomba, Parakoopa, flying Red Koopa ...; Enemy.h setWinged) [C keys]. Stored as a bool or a
                     // number by the different editors.
@@ -956,6 +959,7 @@ void LevelViewer::spawnAllObjects() {
                     break;
                 }
             enemies_.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
+            enemies_.back().showOut(!playing_);  // the editor view: a plant stands out of its pipe, where it can be seen
         }
     }
     spawnV78Objects();

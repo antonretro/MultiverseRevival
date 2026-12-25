@@ -255,7 +255,7 @@ public:
     bool isShell() const { return state_ == State::Shell || state_ == State::ShellSliding; }
     // Piranha Plants (FUN_0046d530 [C]): 32, behind the tiles and pipes, while moving in or out (or hidden); 46, in front of the
     // tiles, once fully out (sink 0). Every direction.
-    bool behindScenery() const { return kind_ == Kind::Piranha && !(state_ == State::Walk && sink_ <= 0.0f); }
+    bool behindScenery() const { return kind_ == Kind::Piranha && !(state_ == State::Walk && shownSink() <= 0.0f); }
 
     // Piranha "Direction" (Demo 2.1 PiranhaPlant +0x160, editor cycle FUN_0046db30 0..3) [C]: 0 up, 1 right, 2 down (from a
     // ceiling), 3 left. Out / in speed per direction (event FUN_0046aac0 states 0x56 / 0x57): 0 / 2 move on y, 1 / 3 on x,
@@ -266,13 +266,16 @@ public:
     // X -+ 8 and the plant's middle row is Y; fully out it reaches 24 px (its upright height) from the wall.
     float x() const {
         if (!sidePiranha()) return x_;
-        const float out = kSidePiranhaReach * 0.5f - sink_;  // middle of the plant, from the wall face
+        const float out = kSidePiranhaReach * 0.5f - shownSink();  // middle of the plant, from the wall face
         return piranhaDir_ == 1 ? x_ - 8.0f + out : x_ + 8.0f - out;
     }
     // Direction 2 (ceiling): FUN_0046da80 turns the picture -180 inside the plant's own box, so the box is the upright one,
     // Y-24..Y fully out, and it goes in upwards (state 0x57 moves 2 on -y [C]): hidden it is Y-50..Y-26, wholly inside the
     // ceiling above (Beta 6 #45: it was 24 px too low and hung into the open air while "hidden").
-    float y() const { return sidePiranha() ? y_ + 8.0f : ceilingPiranha() ? y_ - sink_ : y_ + sink_; }
+    float y() const { return sidePiranha() ? y_ + 8.0f : ceilingPiranha() ? y_ - shownSink() : y_ + shownSink(); }
+    // The editor view: a plant is drawn standing out of its pipe. It starts hidden inside, so the editor showed nothing there.
+    void showOut(bool on) { shownOut_ = on; }
+    float shownSink() const { return shownOut_ && kind_ == Kind::Piranha ? 0.0f : sink_; }
     // The plant's box as drawn (sideways: 24 wide, one row tall).
     struct Box { float l, t, r, b; bool empty() const { return r <= l || b <= t; } };
     Box box() const { return {x() - halfWidth(), y() - height(), x() + halfWidth(), y()}; }
@@ -415,6 +418,7 @@ private:
     Kind kind_;
     State state_ = State::Walk;
     float x_, y_, vx_ = -0.5f, vy_ = 0;
+    bool shownOut_ = false;
     float sink_ = 0;  // Piranha: how far below its out position (0 = fully out)
     bool liquidSink_ = false;  // in lava / poison (sinkInLiquid)
     float levelBottom_ = 4096;

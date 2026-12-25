@@ -308,6 +308,7 @@ void LevelViewer::updatePlatforms() {
         claimRiders(v, items_, plat_.itemOwner);
         claimRiders(v, b2_.blasters, plat_.blasterOwner);
         claimRiders(v, b3_.bowserJrs, plat_.bossOwner);  // Bowser Jr. rides lifts like the other enemies (b6-smb1fix review)
+        claimRiders(v, b3_.boomBooms, plat_.boomOwner);
         for (Lift& l : v) l.step(v);
         const float camL = static_cast<float>(camX_), camR = camL + screenLayout().worldW;
         for (Lift& l : v) l.tryRespawn(camL, camR);
@@ -337,6 +338,7 @@ void LevelViewer::updatePlatforms() {
         carryRiders(v, items_, plat_.itemOwner);
         carryRiders(v, b2_.blasters, plat_.blasterOwner);
         carryRiders(v, b3_.bowserJrs, plat_.bossOwner);
+        carryRiders(v, b3_.boomBooms, plat_.boomOwner);
         plat_.prevFeet = player_.y();
     }
 

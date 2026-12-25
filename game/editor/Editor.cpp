@@ -10,6 +10,7 @@
 #include "game/profile/Profile.h"
 #include "game/editor/EditorLook.h"
 #include "game/render/PipeArt.h"
+#include "game/objects/PipePlant.h"
 #include "game/physics/TileCollision.h"
 #include <SDL.h>
 #include <SDL_image.h>
@@ -1176,7 +1177,8 @@ Editor::Extent Editor::extentOf(const ObjRef& ref) {
             e.resizable = true;
         }
     } else {
-        const int x = static_cast<int>(o->value("X", 0.0)), y = static_cast<int>(o->value("Y", 0.0));
+        const int x = static_cast<int>(ref.group == "Enemy" ? pipeplant::centredX(viewer_.levelData(), *o) : o->value("X", 0.0)),
+                  y = static_cast<int>(o->value("Y", 0.0));
         e.box = {x - T / 2, y - T, T, T};
         if (type == 6003 || type == 6010) {
             // The lift's own rect, as the game draws and collides it (Lift.h): centred on X, Length pieces of 16 px (8 when
@@ -1466,6 +1468,10 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     }
     viewer_.addObject(group, placeType, wx, placeY);
     json& list = viewer_.levelData()[group];
+    if (double px, py; isPipePlant(placeType) && pipeplant::spotFor(viewer_.levelData(), tx, ty, px, py)) {  // on the pipe's middle
+        list.back()["X"] = px;
+        list.back()["Y"] = py;
+    }
     defaultsFor(placeType, list.back());
     if (!tpl.empty()) list.back()["TemplateID"] = tpl;
     if (current_.type == kFallingLiftType) list.back()["BridgeType"] = 10;  // ...whose BridgeType is Fall (after once: the blue deck)
@@ -1622,6 +1628,11 @@ void Editor::moveSelectedTo(int wx, int wy) {
     else {  // the dragged object snaps to the tile centre, feet on its bottom
         (*o)["X"] = static_cast<double>(wx / T * T + T / 2);
         (*o)["Y"] = static_cast<double>((wy / T + 1) * T);
+        if (double px, py; isPipePlant(o->value("Type", 0)) && o->value("Direction", 0) == 0 &&
+                           pipeplant::spotFor(viewer_.levelData(), wx / T, wy / T, px, py)) {
+            (*o)["X"] = px;
+            (*o)["Y"] = py;
+        }
     }
     for (const ObjRef& r : extraSel_) shift(r);
     viewer_.objectsChanged();

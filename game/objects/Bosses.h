@@ -25,6 +25,79 @@ inline bool bossFall(float& y, float& vy, float stageGravity, float levelBottom)
     return y > levelBottom + 64.0f;
 }
 
+// One tick of a boss's body against the stage: side walls, one-tile steps, falling and landing (Bowser Jr., Boom Boom). The
+// rules are written up at BowserJr::collide. x is already moved by the walk; prevX is where he was before it.
+struct BossBody {
+    float x = 0, y = 0, vy = 0;
+    bool onGround = false;
+    bool wall = false;  // a wall stopped him this tick
+
+    template <typename CollisionFn>
+    void move(const CollisionFn& at, float gravity, float fallMax, float prevX, float halfW, float height) {
+        constexpr int T = 16;
+        const auto tileOf = [](float v) { return static_cast<int>(std::floor(v / 16.0f)); };
+        const auto solid = [&](int tx, int ty) { return at(tx, ty) == TileCollision::Solid; };
+        if (x != prevX) {
+            const bool right = x > prevX;
+            const int tx = tileOf(right ? x + halfW - 0.01f : x - halfW);
+            const int top = tileOf(y - height + 1.0f), foot = tileOf(y - 1.0f);
+            bool blocked = false, footOnly = true;
+            for (int ty = top; ty <= foot; ++ty)
+                if (solid(tx, ty)) { blocked = true; footOnly = footOnly && ty == foot; }
+            if (blocked) {
+                bool room = onGround && footOnly;  // step up: nothing solid where his body would be one tile higher
+                for (int ty = tileOf(y - T - height + 1.0f); room && ty < foot; ++ty)
+                    for (int cx = tileOf(x - halfW); room && cx <= tileOf(x + halfW - 0.01f); ++cx) room = !solid(cx, ty);
+                if (room) {  // standing on the step now: no fall this tick
+                    y = static_cast<float>(foot * T);
+                    vy = 0;
+                    onGround = true;
+                    return;
+                } else {
+                    x = right ? tx * T - halfW : (tx + 1) * T + halfW;
+                    wall = true;
+                }
+            }
+        }
+        vy = std::min(vy + gravity, fallMax);
+        // Down to here this tick; a walker already on the ground also follows a slope or a step down of up to 8 px.
+        const float ny = y + vy + (onGround ? 8.0f : 0.0f);
+        float land = 1e9f;
+        if (vy >= 0) {
+            const int cx = tileOf(x);
+            for (int row = tileOf(y - T); row <= tileOf(ny); ++row) {  // slopes: the surface under his centre
+                const TileCollision c = at(cx, row);
+                if (!isSlope(c)) continue;
+                const float s = slopeSurfaceY(c, cx, row, x);
+                if (s >= y - T && s <= ny + 0.001f) land = std::min(land, s);
+            }
+            const int l = tileOf(x - halfW + 1.0f), r = tileOf(x + halfW - 1.0f);
+            for (int row = tileOf(y - 0.001f) + 1; row * T <= ny + 0.001f && row * T < land; ++row)
+                for (int tx = l; tx <= r; ++tx) {
+                    const TileCollision c = at(tx, row);
+                    if (c == TileCollision::Solid || c == TileCollision::SemiSolid) land = std::min(land, static_cast<float>(row * T));
+                }
+        }
+        if (land < 1e8f) {
+            y = land;
+            vy = 0;
+            onGround = true;
+            return;
+        }
+        onGround = false;
+        if (vy < 0) {  // rising: his head stops under a full Solid tile
+            const int row = tileOf(y + vy - height);
+            for (int tx = tileOf(x - halfW + 1.0f); tx <= tileOf(x + halfW - 1.0f); ++tx)
+                if (solid(tx, row) && (row + 1) * T <= y - height + 0.001f) {
+                    y = (row + 1) * T + height;
+                    vy = 0;
+                    return;
+                }
+        }
+        y += vy;
+    }
+};
+
 // 3032 Bowser Jr.: walks his fortress, charges in a spinning shell now and then; a stomp knocks him into the shell.
 // Original: BowserJunior (2019 class; EnemyFactory case 0xbd8, ctor @ 0x0057bd50). Properties PowerUp, Winged, CanFire,
 // CanThrowHammer (vf2 @ 0x0057be60). Hit / death vf161 @ 0x0057cba0: flash 16 ticks (+0x8 = 0x10); "HitBlock" while alive,
@@ -140,59 +213,11 @@ public:
     static constexpr float kFallGravity = 1.0f, kFallMax = 4.0f;
     void collide(const CollisionFn& at, float stageGravity, float prevX) {
         if (defeated() || gone_ || !at) return;
-        constexpr int T = 16;
-        const auto tileOf = [](float v) { return static_cast<int>(std::floor(v / 16.0f)); };
-        const auto wall = [&](int tx, int ty) { return at(tx, ty) == TileCollision::Solid; };
-        if (x_ != prevX) {
-            const bool right = x_ > prevX;
-            const int tx = tileOf(right ? x_ + kHalfWidth - 0.01f : x_ - kHalfWidth);
-            const int top = tileOf(y_ - kHeight + 1.0f), foot = tileOf(y_ - 1.0f);
-            bool blocked = false, footOnly = true;
-            for (int ty = top; ty <= foot; ++ty)
-                if (wall(tx, ty)) { blocked = true; footOnly = footOnly && ty == foot; }
-            if (blocked) {
-                bool room = onGround_ && footOnly;  // step up: nothing solid where his body would be one tile higher
-                for (int ty = tileOf(y_ - T - kHeight + 1.0f); room && ty < foot; ++ty)
-                    for (int cx = tileOf(x_ - kHalfWidth); room && cx <= tileOf(x_ + kHalfWidth - 0.01f); ++cx) room = !wall(cx, ty);
-                if (room) {  // standing on the step now: no fall this tick
-                    y_ = static_cast<float>(foot * T);
-                    vy_ = 0;
-                    onGround_ = true;
-                    return;
-                } else {
-                    x_ = right ? tx * T - kHalfWidth : (tx + 1) * T + kHalfWidth;
-                    walkVx_ = 0;
-                }
-            }
-        }
-        vy_ = std::min(vy_ + stageGravity * kFallGravity, kFallMax);
-        // Down to here this tick; a walker already on the ground also follows a slope or a step down of up to 8 px.
-        const float ny = y_ + vy_ + (onGround_ ? 8.0f : 0.0f);
-        float land = 1e9f;
-        if (vy_ >= 0) {
-            const int cx = tileOf(x_);
-            for (int row = tileOf(y_ - T); row <= tileOf(ny); ++row) {  // slopes: the surface under his centre
-                const TileCollision c = at(cx, row);
-                if (!isSlope(c)) continue;
-                const float s = slopeSurfaceY(c, cx, row, x_);
-                if (s >= y_ - T && s <= ny + 0.001f) land = std::min(land, s);
-            }
-            const int l = tileOf(x_ - kHalfWidth + 1.0f), r = tileOf(x_ + kHalfWidth - 1.0f);
-            for (int row = tileOf(y_ - 0.001f) + 1; row * T <= ny + 0.001f && row * T < land; ++row)
-                for (int tx = l; tx <= r; ++tx) {
-                    const TileCollision c = at(tx, row);
-                    if (c == TileCollision::Solid || c == TileCollision::SemiSolid) land = std::min(land, static_cast<float>(row * T));
-                }
-        }
-        if (land < 1e8f) {
-            y_ = land;
-            vy_ = 0;
-            onGround_ = true;
-            return;
-        }
-        onGround_ = false;
-        y_ += vy_;
-        if (y_ > levelBottom_ + 64.0f) gone_ = true;  // fell into a pit: gone, as bossFall does for a defeated boss
+        BossBody b{x_, y_, vy_, onGround_};
+        b.move(at, stageGravity * kFallGravity, kFallMax, prevX, kHalfWidth, kHeight);
+        x_ = b.x; y_ = b.y; vy_ = b.vy; onGround_ = b.onGround;
+        if (b.wall) walkVx_ = 0;
+        if (!onGround_ && y_ > levelBottom_ + 64.0f) gone_ = true;  // fell into a pit: gone, as bossFall does for a defeated boss
     }
     bool onGround() const { return onGround_; }
     // Lift riding (Lift.h claimRiders / carryRiders).
@@ -262,11 +287,11 @@ public:
     static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f;
     static constexpr float kChargeSpeed = 3.0f, kChargeVy = -6.0f, kGravity = 0.15f, kDeathVy = -3.0f;  // [confirmed]
 
-    BoomBoom(float x, float y, bool winged = false, bool powerUp = false) : x_(x), y_(y), baseY_(y), winged_(winged), powerUp_(powerUp) {}
+    BoomBoom(float x, float y, bool winged = false, bool powerUp = false) : x_(x), y_(y), winged_(winged), powerUp_(powerUp) {}
 
     float x() const { return x_; }
     float y() const { return y_; }
-    void setPosition(float x, float y) { baseY_ += y - y_; x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     int hp() const { return hp_; }
     bool powerUp() const { return powerUp_; }
     int flash() const { return flash_; }
@@ -331,30 +356,53 @@ public:
             }
             return;
         }
-        const float dir = (marioX < x_) ? -1.0f : 1.0f;
-        x_ += dir * walkSpeed();
+        // Demo 2.1 walk state 4 (FUN_00490890 [C]): on the ground he looks at Mario every 16th tick and speeds up by 0.1 a tick
+        // (DAT_00c32590) toward that side up to the phase's speed, 0.04 a tick (DAT_00c32570) while still sliding the other way.
+        if (onGround_) {
+            if (walkTimer_++ % 16 == 0) dir_ = marioX < x_ ? -1.0f : 1.0f;
+            const float along = vx_ * dir_;
+            if (along < walkSpeed()) vx_ += dir_ * (along >= 0 ? kAccel : kTurn);
+        }
+        x_ += vx_;
         // Jump (vf115 l.448-451 [C]): in phase 2, or Winged, after 60+ ticks on the ground: vy -6.0 (DAT_007a2300), gravity 0.15.
         // [I]: the 60 ticks count from each landing (the decomp counts the state's age and also wants him standing still).
         if (phase_ >= 2 || winged_) {
-            if (vy_ == 0 && y_ == baseY_ && ++leapTimer_ > kJumpAfter) {
+            if (onGround_ && ++leapTimer_ > kJumpAfter) {
                 leapTimer_ = 0;
                 vy_ = kChargeVy;
-            }
-            if (vy_ != 0) {
-                vy_ += kGravity;
-                y_ += vy_;
-                if (y_ >= baseY_) {
-                    y_ = baseY_;
-                    vy_ = 0;
-                }
+                onGround_ = false;
+                leaping_ = true;
             }
         }
     }
 
+    // Ground: he hung in the air at the height he was placed and followed Mario through walls and over pits (LeviByrdGaming's "my
+    // first level", 2026-12-25). Demo 2.1's walk FUN_00490890 / FUN_004907c0 [C]: event 0x138(1.0, 4.0) off the ground = stage
+    // gravity, falling at most 4.0; he stands on what is under him and a wall stops him. A leap falls by his own 0.15. Call after
+    // tick(), with where he was before it.
+    using CollisionFn = std::function<TileCollision(int tx, int ty)>;
+    void collide(const CollisionFn& at, float stageGravity, float prevX, float levelBottom) {
+        if (defeated() || gone_ || !at) return;
+        BossBody b{x_, y_, vy_, onGround_};
+        b.move(at, leaping_ ? kGravity : stageGravity, 4.0f, prevX, kHalfWidth, kHeight);
+        x_ = b.x; y_ = b.y; vy_ = b.vy; onGround_ = b.onGround;
+        if (b.wall) vx_ = 0;
+        if (onGround_) leaping_ = false;
+        else if (y_ > levelBottom + 64.0f) gone_ = true;  // fell into a pit
+    }
+    bool onGround() const { return onGround_; }
+    // Lift riding (Lift.h claimRiders / carryRiders), as Bowser Jr.
+    float halfWidth() const { return kHalfWidth; }
+    bool carriable() const { return !defeated() && !gone_ && vy_ >= 0; }
+    void carry(float dx, float feetY) { x_ += dx; y_ = feetY; vy_ = 0; onGround_ = true; leaping_ = false; }
+    // He wakes when the view first comes near him and stays awake (Demo 2.1's object window FUN_00588d40, as every enemy) [C].
+    bool awake() const { return awake_; }
+    void wake() { awake_ = true; }
+    static constexpr float kAccel = 0.1f, kTurn = 0.04f;
+
 private:
     float x_ = 0;
     float y_ = 0;
-    float baseY_ = 0;
     float vx_ = 0;
     float vy_ = 0;
     float lastMarioX_ = 0;
@@ -367,6 +415,9 @@ private:
     int flash_ = 0;
     int shellTimer_ = 0;
     int leapTimer_ = 0;
+    int walkTimer_ = 0;
+    float dir_ = -1.0f;
+    bool onGround_ = false, leaping_ = false, awake_ = false;
     int phase_ = 0;
     bool winged_ = false;
     bool powerUp_ = false;  // the PowerUp key (+0x7c): halves every hit [C]
