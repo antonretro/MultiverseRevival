@@ -4944,6 +4944,7 @@ void LevelViewer::updateEnemies() {
     }
     const std::vector<SolidBox>* crates = crateBoxes();  // crates are solid to enemies (TileCollision.h SolidBox) [C 2.1]
     for (Enemy& e : enemies_) {
+        e.showOut(false);  // in motion (play, the title scenery): never the editor's standing-out plant
         if (wokeThisTick.count(&e)) continue;
         e.tick(collide, stageGravity_, player_.x(), player_.y(), crates);
         if (e.standing())  // a conveyor belt carries what stands on it (#99)
@@ -5813,6 +5814,7 @@ void LevelViewer::setScenery(bool on) {
     scenery_ = on;
     if (!on) return;
     playing_ = true;  // the world draws and ticks as in play (playing() still answers false)
+    for (Enemy& e : enemies_) e.showOut(false);
     input_ = {};
     dyingTicks_ = 0;
     deathReported_ = false;
