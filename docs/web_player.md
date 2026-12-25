@@ -28,6 +28,7 @@ files of its style out of the theme packs. Live since Beta 9.1 (Dec 19); this is
 ## How it differs from the app
 
 - One frame per `requestAnimationFrame`, the same 60 ticks a second (`GameLoop.cpp`). No threads: music is decoded at once.
-- 3D backgrounds are off: the style's flat layers are drawn (`Backdrop3D::enabled`).
+- 3D backgrounds are off: the flat layers of the style are drawn (`Backdrop3D::enabled`), and the page does not download the
+  `.mvb3` files (Wonder 1.1 has 190 MB of them, over the 160 MB limit).
 - Message boxes are drawn by the page (`Module.dialogue`); one press closes them (`dismissBrowserDialogue`).
 - Styles the page cannot find say so and offer the download. A stage may use up to 160 MB of style files.
