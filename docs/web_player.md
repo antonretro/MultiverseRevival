@@ -8,6 +8,7 @@ files of its style out of the theme packs. Live since Beta 9.1 (Dec 19); this is
 | Program | `app/web_main.cpp` + the game (`if(EMSCRIPTEN)` in `CMakeLists.txt`), Emscripten 7.0.5 |
 | Page | `platform/web/index.html`, `player.css`, `player.js` (bundled and minified; its unbundled source is lost, edit with care) |
 | Base data | `tools/web/make_data.py`: out of the released Windows base game, no Nintendo asset |
+| Web server | `tools/web/nginx_play.conf`; the level page is `server/web/` |
 | Pack index | `tools/web/index_packs.py` (file positions in every style pack), `tools/web/blocks.py` (small files in 2 MB blocks) |
 
 ## A new version

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#2e9e3e">
 <title>Multiverse Revival - Online Levels</title>
 <meta name="description" content="Levels made by players of Multiverse Revival. Browse, search and copy a level code to play it in the game.">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=play91a">
 </head>
 <body class="s-ours">
 <div class="window">
@@ -17,13 +17,39 @@
       <p class="sub">Multiverse Revival</p>
     </div>
     <span class="count" id="count" aria-live="polite"></span>
+    <nav class="sites" aria-label="Multiverse Revival sites">
+      <a class="site on" aria-current="page" href="https://levels.antonretro.com/">Levels</a>
+      <a class="site" href="https://themes.antonretro.com/">Themes</a>
+    </nav>
   </header>
 
   <main class="body">
+    <div class="how">
+      <a class="btn small accent" href="https://www.antonretro.com/library/mario-multiverse-revival/">Download the game</a>
+      <details>
+        <summary>How to play</summary>
+        <p><b>Play here</b> &middot; Choose Play on a level to start in your browser. Exit returns you to the list.</p>
+        <p><b>Level packs</b> &middot; Choose Download pack ZIP and extract the folder into MyLevels. In the game, install the pack under Levels &rarr; Online &rarr; Packs.</p>
+        <p><b>Single levels</b> &middot; Choose Download level file and drop it onto the desktop title screen. All levels includes individual stages from packs.</p>
+        <p><b>Discord levels</b> &middot; Choose Download level file. On desktop, drop it onto the title screen or open Level codes and files.</p>
+        <p>Missing a style? Review the required downloads before playing. Optional costumes can be skipped.</p>
+      </details>
+    </div>
+    <section id="local-level" aria-label="Local level">
+      <div><strong>Drop a level here to play</strong><small>.sfmb_map or .map · Your file stays on this device.</small><small role="status"></small></div>
+      <input id="level-file" type="file" accept=".sfmb_map,.map" hidden>
+      <button type="button" class="btn small accent">Choose level file</button>
+    </section>
     <nav class="sources" aria-label="Where the levels come from">
-      <button class="src on" id="src-ours" data-src="ours" type="button">Player levels</button>
+      <button class="src on" id="src-ours" data-src="ours" type="button">Single levels</button>
+      <button class="src" id="src-packs" data-src="packs" type="button">Level packs</button>
+      <button class="src" id="src-all" data-src="all" type="button">All levels</button>
       <button class="src" id="src-discord" data-src="discord" type="button">Discord levels</button>
     </nav>
+    <div class="packhead" id="packhead" hidden>
+      <button class="btn" id="packback" type="button">&larr; All packs</button>
+      <div><h2 id="packname"></h2><p class="note" id="packinfo"></p></div><div id="packdownload"></div>
+    </div>
     <p class="srcnote" id="srcnote" hidden>Levels shared on the Mario Multiverse Discord, from neoarc's level list. Credit goes to each creator.</p>
 
     <div class="controls">
@@ -42,20 +68,12 @@
     <section class="grid" id="grid" aria-live="polite"></section>
     <p class="more"><button class="btn" id="more" type="button" hidden>Load more</button></p>
 
-    <aside class="how">
-      <h2>How to play a level</h2>
-      <ol>
-        <li>Press <b>Copy full level code</b> on a card.</li>
-        <li>In the game open <b>LEVELS &gt; ONLINE</b> (or <b>Level codes and files</b>).</li>
-        <li>Paste it. In the ONLINE tab you can also type a short code like <b>ABC-DEF-GHJ</b>.</li>
-      </ol>
-    </aside>
   </main>
 
   <footer class="foot">
     Multiverse Revival, the open version of Mario Multiverse; thanks to neoarc.
   </footer>
 </div>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=play101a"></script>
 </body>
 </html>
