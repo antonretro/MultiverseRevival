@@ -80,7 +80,9 @@ Anthony, 2026-12-26: a better or newer version of a sprite comes over too. Every
 - Done: `GradationLightInDarkStage` (soft light edge), `BoomBoomSpriteShouldFlip`, `WarningForPlayer` (1 not finished, 2 can
   hurt the eyes; the editor says both, a player is told about 2 only; no reader was found in the original game).
 - Done: `UseChainSpriteSizeForBallNChainGap` (FUN_0049b700).
-- To do: `DisableHelmetWobble` (FUN_0061c450; what sets the wobble is not found yet).
+- To do: `DisableHelmetWobble`. The rule is read [C]: while the wearer moves on the ground (vx not 0, vy 0) the helmet is drawn
+  +0x1d0 px lower; FUN_005d21b0 (vtable slot 0x5c0) sets that to rand % 2n - n, n = (int)(|vx| * 3). Still open: how often the
+  slot is called. Without that the shake would be a guess, so it is not in yet.
 - No theme needs them: `LuigiDoesFlutterJump` (never used), `VehicleSpriteVersion` (always 2).
 
 ## What Demo 2.1 / 8.3.2 has and Revival lacks (rechecked in the code, 2026-12-26)
