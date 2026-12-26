@@ -1824,6 +1824,7 @@ public:
     const Batch2State& batch2() const { return b2_; }
     const CustomBlocks& customBlocks() const { return custom_; }  // read-only, for tests
     const Batch3State& batch3() const { return b3_; }
+    void beatDryBowsersForTest() { for (Bowser& b : b3_.dryBowsers) b.hurt(Bowser::kHp * 2); }  // dev proof shots
     const FinalObjectsState& finalObjects() const { return fin_; }
     const PlatformState& platforms() const { return plat_; }
     PlatformState& platformsForTest() { return plat_; }  // proof tools only (tests/b55_proof.cpp drops a lift to watch it respawn)

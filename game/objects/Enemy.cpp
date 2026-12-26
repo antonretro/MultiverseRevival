@@ -193,7 +193,7 @@ const char* Enemy::sheetKey(int type) {
         case 3048: return "E_Grinder";
         case 3007: return "E_Podoboo";
         case 3008: return "E_Bowser";
-        case 3082: return "E_Bowser";
+        case 3082: return "E_DryBowser";
         case 3010: return "E_Blooper";
         case 3011: case 3012: return "E_CheepCheep";
         case 3015: return "E_HammerBros";

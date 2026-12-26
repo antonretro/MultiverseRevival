@@ -446,6 +446,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
             viewer.setTestInput(in);
             if (const char* hit = std::getenv("MVR_SHOT_HIT")) { if (t == std::atoi(hit)) viewer.testHit(); }  // dev: hurt Mario at that tick (proof of the shrink path)
             if (const char* kill = std::getenv("MVR_SHOT_KILL")) {  // dev: kill every walking enemy at that tick (Goombas squashed, the rest knocked away)
+                if (t == std::atoi(kill)) viewer.beatDryBowsersForTest();
                 if (t == std::atoi(kill))
                     for (Enemy& e : viewer.enemiesForTest()) {
                         if (!e.active() || e.state() != Enemy::State::Walk) continue;
