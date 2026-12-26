@@ -1,0 +1,301 @@
+# Multiverse Revival: the full change list
+
+Checked on 2026-12-26 against SFMB 8.3.2 (the Demo 2.1 build that comes with the Restored Mod 0.6).
+
+- [What's new in 2.0 so far](#whats-new-in-20-so-far)
+- [What 8.3.2 has that we don't](#what-832-has-that-we-dont)
+- [Every version before](#every-version-before)
+
+## What's new in 2.0 so far
+
+**2.0: The Restored Update.** In progress, not released.
+
+### New themes (tested on PC, not packed for download yet)
+| Theme | Areas |
+|---|---:|
+| Super Mario Land 2 | 45 |
+| Super Mario Bros. 3 | 42 |
+| The Lost Levels | 42 |
+| Super Mario Bros. 2 | 39 |
+| Super Mario Bros. Special | 39 |
+| Super Mario Bros. All-Stars | 37 |
+| Super Mario Advance 4 | 34 (3 built by us from its unused art) |
+| Mario Altern & The Magic Orb | 23 |
+| New Super Mario Bros. Retro | 20 |
+| Super Mario Odyssey | 11 |
+
+They are made by Nintendp, Vini, Keira S., Elpepe, Gonza and their helpers. They sit next to the styles we already have.
+Nothing is replaced.
+
+### Super Mario World theme update
+- 42 new pictures and 31 newer ones: ice blocks, faces on hearts and clouds, Roto Disc colours, right sky colours.
+- New areas from 8.3.2: City, Overwater and Swamp.
+- New areas we built from its unused art: Dark Forest, Forest Top, Snow Land, Underwater Night and a second Athletic.
+
+### In the game
+- Dry Bowser has his real skeleton look, flame and bones in every style that has his art. He falls apart when beaten.
+- Boom Boom turns the way each style says.
+- Ball 'N' Chain links are spaced to fit each style's chain picture.
+- Lights in dark levels have a soft edge in the styles that ask for it.
+- A style that can hurt the eyes says so before you play. The editor also says when a style isn't finished.
+- The credits list the Restored theme makers, with a link to their project.
+- A theme can now correct one wrong sprite position without changing the maker's own files.
+
+### In the editor
+- New level options: sky stage, entrance type, camera can go down, ground pattern and starting HP.
+- New locks: platforms, pixel art and rivers.
+
+### In the browser version (already live)
+- The phone controls no longer select the arrow text, and the D-pad does diagonals.
+
+## What 8.3.2 has that we don't
+
+**Yes, there are things left, but no missing game mode.** Every object you can place is in: 169 of 169, and all 210 editor
+tiles. In total, 1,124 of the 1,307 things a script can count are in (86%). It counts names, not how well each one works. Many
+of the other 183 are developer tools, settings for neoarc's old server, or small sounds and effects.
+
+### 1. First: options real levels use
+These are saved in shipped levels, but our game ignores them.
+
+| What | Levels |
+|---|---:|
+| What a character does after talking (vanish, rocket jump, give an item...) | 10 |
+| Checkpoint bonus: what a checkpoint gives you | 7 |
+| Empty shells: a shell with no Koopa, Buzzy Beetle or Spiny in it | 6 |
+| What Lakitu throws | 5 |
+| Cannon: faster shots | 2 |
+| Character voices: the instrument and pitch | 2 |
+| Text colour glow | 2 |
+| Launcher fire count and better shots | 1 |
+| Homing Bullet Bill | 1 |
+| How long Chargin' Chuck's balls last | 1 |
+| The second axe look | 1 |
+| Loop gate number | 1 |
+
+### 2. Editor tools
+- Right-click tools: insert an empty page, make a balanced lift, piranha plants on all pipes, mushrooms to mushroom/flowers,
+  clear the stage, clear the ground, build a bonus stage, check the level, delete a sub-stage.
+- Level tags, and writing the creator's comment.
+- Windows to edit a theme and a character, and a button to copy a theme.
+- Pixel art favourites, and an easy way to pick the frames of an animation.
+- Hiding platforms, pixel art and rivers one at a time (we hide them by layer).
+- Starting defaults for new levels (style, theme, ability cards).
+
+### 3. Sounds and music
+- About 25 sounds the original plays and we don't: scene changes, the stage intro, helmets, Goomba's Shoe steps, thunder,
+  Yoshi's egg, the end of Mega Mario, loop gates and more. Each needs a listen first.
+- Alternative music, and the option that keeps the music going when you retry a hard level.
+
+### 4. How things move
+- Peach's own physics. She moves like Mario now.
+- 202 notes in our code mark a number as a guess, mostly for the extra enemies, custom enemies, Yoshi and bosses. The exact
+  numbers have to be read from the original.
+- The helmet wobble while running (the rule is found, its timing isn't).
+- Our test shows normal jumps about 4 pixels higher than the original's. To be confirmed.
+
+### 5. Small effects and screens
+- About 20 small effects: splashes, leaves, bubbles, the Mega Mario ring, debris.
+- Better times list after a level: the top 3 with comments. We show your own best.
+- 7 more languages: Estonian, Finnish, Hungarian, Polish, Russian, Serbian and Ukrainian.
+
+### 6. Unfinished in 8.3.2 too
+These are only names or a few pictures there, so we would build them ourselves with real sprites.
+- **Objects:** Track, Teleporter, Environment Switcher, Custom Object, Thunder Flower, Mini and Wide Mushroom, Item Block helmet.
+- **Enemies:** Cooligan, Sumo Bro, Spike, Blue and Yellow Koopa, Mecha Koopa, Fire Snake, Red Bullet Bill, Baby Blooper.
+- **Other:** a card mini-game (one picture), Nyle Luigi (small size only), Sonic moves.
+- **Unused backgrounds:** Super Mario Bros. 2 Inside Log and Warehouse, Odyssey Overworld Night and Seaside Kingdom, NSMB Retro
+  Volcano Cave and Graya.
+
+### Left out on purpose
+- The original camera: we keep ours.
+- The original server, Discord login and developer test screens.
+
+### Still to do before 2.0 is out
+- Test it on 3DS, Wii U, Android and in the browser.
+- Test the new themes with real levels, all objects and music.
+- Get the Restored team's OK, then pack the themes for the server.
+
+## Every version before
+
+### 1.0.1: The Piranha Plant Fix (2026-12-25)
+- Piranha Plants stand on the middle of their pipe, and hide and come out with the original timing.
+- Fire Piranha Plants turn to Mario and spit fireballs. In 1.0 they never did.
+- Jumping Piranha Plants leap out of their pipe, and a ceiling stops them.
+- A plant placed off a pipe stays out instead of sinking into the ground.
+- Plants show properly in the editor.
+- Goomba's Shoe, helmets and springs with nothing under them fall to the floor.
+- Boulders, Rugby Balls and Pokeys move along the floor like in the original.
+- Boom Boom falls, lands and stops at walls.
+- Sledge Bros only shake the screen when they land.
+- The New Super Mario Bros. R style no longer offers the Frog and Penguin suits, because their art was never finished.
+
+### 1.0: The Wonder Update (2026-12-25)
+- Super Mario Bros. Wonder is a full style now: its own worlds, blocks, enemies, items, sounds and on-screen display.
+- Wonder's 19 backgrounds are real 3D worlds that move with the camera.
+- 3DS, Wii, Wii U and older devices show the same Wonder worlds in layers, with real depth on the 3DS.
+- Three new Wonder stages: Blossom Hill Hop, Puffshroom Canopy and Bowser's Ember Keep.
+- Stickman has its own 3D world, Sketchbook Valley.
+- An object a style has no version of now disappears in that style, and comes back when you switch back.
+- Wall slides and wall jumps work again in every style.
+- Magikoopa casts his real spell, not a small copy of himself.
+- Items in low ceilings walk out instead of jumping sideways.
+- Replays always start with a fresh Mario and a fresh timer.
+- The Wii U version now also starts in the Cemu emulator, and menu text on Wii and Wii U has no yellow boxes.
+- At small sizes, clicking an editor tab opens that tab and not the next one.
+
+### 1.0 Beta 9.3: The Import Update (2026-12-23)
+- Import levels on Android: the Import buttons now open your phone's file picker.
+- Import a stage pack from a .zip on every platform.
+- Export a level as an older .map for Mario Multiverse versions before Demo 2.1.
+- Choose Original in Options > Video > Main menu for a picture grid like Demo 2.1's.
+- A damaged sub-stage no longer closes the game.
+- Objects hidden by one style no longer leak into the next level.
+- Placed Cannon Balls wait until they are near the screen.
+- What's new now appears after small updates too.
+
+### 1.0 Beta 9.2: The Power-Up Update (2026-12-20)
+- Drop a Propeller Mushroom onto a supported walker to give it a flying patrol.
+- Use Up + Jump in the Propeller Suit to see the full lift and spin animation.
+- Hold Down + Run in the Penguin Suit to slide low or glide underwater. Tap Jump to hop.
+- Slide through bricks and hit switches at speed in Snowy Slide.
+- Kick giant shells through hard bricks in Candy Nights Classic 3-3.
+- Finish through end pipes and advance to the next course in a pack.
+- Switch between Original and Revival editor layouts without losing unsaved edits.
+
+### 1.0 Beta 9.1: The Challenge Update (2026-12-19)
+- Launch into a mystery level in Challenge. Mario Core adds the space flight sequence.
+- Challenge now shuffles in 24 Candy Nights courses without filling up My Levels.
+- Place Rocky Wrench on a floor and send it flying with a stomp.
+- Switch editor layouts without losing your open level, unsaved edits or undo history.
+- See the pack name, percentage and verification result during theme downloads.
+- Install required style music with shared packs. Extra picker tracks remain optional.
+- See full and empty hearts for SMEW health.
+- Use Up + Jump for more Propeller lift. Jump again in midair for a Cloud Flower puff.
+- Slide to the top of raised flagpole bases and finish levels without a castle.
+
+### 1.0 Beta 9: The Polish Pass (2026-12-19)
+- Get themes takes you straight from the welcome screen to optional style downloads.
+- Choose Cards or List in Options > Video > Main menu. Both open the same modes and keep the toolbar.
+- Vote to retry a stage with friends and return to room setup after a disconnect.
+- Jump between custom enemy settings with the section buttons or Tab and Shift+Tab.
+- Drop a level onto the title screen or Levels on desktop to play or edit it. Drop several to add them to My Levels.
+- Save & Play now checks the styles and costumes used in subareas, even when a search was active.
+- When a supported style is unavailable, save a copy with a suggested replacement and keep the original.
+- Fixed reversed brick and question block graphics in the Game Boy and Color Super Mario Land styles.
+- Editable style copies keep linked artwork and background layers. On Windows you can open the new folder after copying.
+- Dragging an editor panel now respects the release position and cancels safely if the window loses focus.
+- The theme picker prepares shared tile and background images before drawing previews.
+
+### 1.0 Beta 8: Play Together (2026-12-18)
+- Pick a stage for local co-op or split-screen racing and choose each player's character.
+- Try experimental friend rooms for two to four players on Windows and Android using a compatible self-hosted server.
+- See required styles and optional costumes before playing a level.
+- Browse grouped styles with faster previews and improved recovery when a preview fails.
+- On Windows, import legacy theme folders and import or export images in the painters.
+- Explore all 58 Object Generator choices and view ability cards from Pause.
+- Vines respect solid blocks, swimming enemies avoid tile corners and one-way floors keep players grounded.
+
+### 1.0 Beta 7: Make It Yours (2026-12-17)
+- The base game has no Nintendo files: it comes with our own Candy Arcade (the default) and Stickman looks.
+- Every Mario style is now a Theme Pack you install in the game, from themes.antonretro.com.
+- Theme Packs are checked before they are used, and update on their own when a new version is out.
+- Download one pack or all of them from the Theme Packs screen; coming from Beta 6, Welcome back offers the styles you had.
+- Opening a level whose style you don't have asks to download it, and the editor's style picker lists styles you can download.
+- Open a .mvrpack file with the game to install it.
+- Built-in levels are now stage packs on the levels server, and Adventure is one of them.
+- Android TV boxes are recognised as TVs: hints show remote buttons and every screen works with the remote.
+- Editor tabs are cleaner, dock windows move live, and Classic is an editor look with readable icons.
+- Editor size is a 50 to 200% setting, and full screen keeps your size.
+- Mega Mario smashes blocks, big shells break whole columns, and Buzzy Beetles and Dry Bones are fireproof.
+- Luigi and the Toads walk into the castle and slide down the flagpole in every style.
+- Key Coins, skewers, Light Blocks, vines, music blocks and crates work like Demo 2.1.
+- HD styles draw the Bros, Blooper, Cheep Cheep, Lakitu, Wiggler, Monty Mole, Rocky Wrench and Magikoopa with their real animations.
+- New Demo 2.1 options: Controller helper, Simple title text, Rough movement, Limit sprite count, Object shadow.
+- The title logo shadow and the 3DS menus are fixed.
+- Upgrading from Beta 6 keeps your settings, and levels with odd theme settings load instead of failing.
+
+### 1.0 Beta 6: Beyond the Pixels (2026-12-07)
+- New style: Stickman, a pen-and-paper look with its own enemies, an apple power-up and a level to play.
+- Camera zoom: the play view keeps the original's height at any window size, with a Zoom slider and the Original camera by default.
+- The Mario font is used for menus, headers and Options.
+- Menu page titles are bigger and the same size on every screen.
+- The Discord levels list now makes a preview for levels that have no picture.
+- New smooth loading spinner when music, themes, levels or previews take a moment.
+- Level bot in the editor: ask if a level can be beaten, watch it play, and set what it can do.
+- New Galoomba: stomp it and it is stunned upside down instead of squashed.
+- Yoshi: ridden stomps, pits and animation now match Demo 2.1.
+- Red Koopas turn at ledges like the original, and Bob-ombs bounce off walls.
+- Bowser is drawn from the style's own Bowser sheet, not a jumble of pieces.
+- Double, long and triple jump cards, a Slope Slide card and a Spin button.
+- Dialogue boxes redone, with text effects (typewriter, wave, shake, rainbow and more).
+- Striped headers, pill buttons and a Menu text (Pixel / HD) setting across the menus.
+- Performance mode and an FPS overlay in Options.
+- Pipes that lead back return you to the right stage; crates stay under Mario as they move.
+- Fixes: Options and editor text at 400x240, the Music screen grey box, a rare crash on exit and the Bot panel layout.
+
+### 1.0 Beta 5: Power Up! (2026-12-03)
+- Ability cards: carry shells, ground pound, spin jump, air spin, super jump and an item box; levels can allow them and the editor has a card grid.
+- Real run meter and Raccoon / Tanooki flight, as in Demo 2.1.
+- Carry a POW block or a lit Bob-omb with Run, then kick, throw or put it down.
+- The Adventure world map is now the Super Mario Bros. Deluxe map, with a Shop where coins buy extra lives and ability cards.
+- The title screen icons work: Mail, Messages, Friends, Shop, Gallery and Help.
+- MY LEVELS shows your own levels as cards; Open in Editor from the pause menu and level lists.
+- Levels Online: version and works-in-Revival filters, grid or list view, and faster scrolling.
+- New stage intro card with the hero, lives, level name and creator.
+- Press to talk is the new default for dialogue (Automatic is still there).
+- Report a bug from the pause menu (or Shift+F12) saves a zip with a screenshot and your level.
+- Menus and Options in 11 languages, including Japanese, Chinese, Korean and Arabic.
+- Options > UI size is a percentage slider; the editor starts smaller; the picture is sharper.
+- Full gamepad support in menus and the editor, with an on-screen keyboard and the right button hints for each console.
+- Wii support, and Wii U and 3DS fixes.
+- Custom blocks, Pixel Art Wall, 3UP Moon, Angry Sun and a full set of generators.
+- New costumes (including the Noob and Yumetaro), each with a short description.
+- Real Yoshi art in every style (never a cloud), and Baby Yoshi from the level.
+- Enemies walk up slopes and turn at walls, shells hit blocks, and Bowser Jr., Boom Boom and Goombrat act like the original.
+- Saves keep a backup copy of the last good file.
+- Fixes: pipes into other stages, black skies, water themes, camera boundaries, crates and the SMB Deluxe HUD hearts.
+
+### 1.0 Beta 4: Adventure Awaits (2026-11-25)
+- NEW GAME is now Classic Adventure: play the Classic pack world by world, 1-1 to 8-4.
+- 3 save slots keep your name, avatar, world, lives, score, power-up, coins and time played.
+- The game saves by itself after each level you clear.
+- Continue, start a New game or Delete a save; pick any world you have reached.
+- A short tutorial level teaches the basics. It is offered the first time you play; replay it from Options.
+- Editor tips the first time you open the editor.
+- This What's new screen (also in Options).
+- Classic Adventure has a world map in the Super Mario Bros. Deluxe look.
+- New style: Super Mario 64, with 20 course themes, 64 enemies, items, HUD and the real 64 music from your own ROM.
+- New style: Super Mario Land 2 DX colour, plus the v7.25 theme pack (603 themes) and the ASMB style.
+- Styles work like Super Mario Maker: objects a style has no art for are hidden, never drawn with another style's art.
+- Switching style keeps your theme when the new style has it, and remembers it when you switch back.
+- Music library: play your own OGG, MP3, WAV or MIDI songs in any level, with credits for every track.
+- Live title screen with Mario playing behind the menu, and Mario Maker-style transitions.
+- Pick a player icon (44 to choose from) and type your name; your icon shows on your online levels.
+- Options > Display: Smooth or Retro pixel grid, 60 / monitor / unlimited frame rate, and VSync.
+- Editor: Ctrl + / Ctrl - zoom, more shortcuts, an F1 cheat sheet and a theme picker panel (T).
+- Editor themes: Dark, Light, Classic, High Contrast, Retro Orange and Midnight Blue.
+- Hitboxes follow each character's sprite; small characters still fit through one-tile gaps.
+- Slopes drawn from each theme's own ground, outlined text and HUD, and framed message boxes.
+- Fullscreen fits the whole picture and the HUD is never cut off.
+- New costume: Yumetaro, built from your own Gimmick! ROM.
+- The game tells you when a new version is out.
+- Lots of fixes: no invisible platforms, background art always behind blocks, no level plays without music.
+
+### 1.0 Beta 3: Play Anywhere (2026-11-24)
+- Online levels on Windows, Android and Wii U.
+- Options > Server checks the level server.
+- No black side bars: the view fills wide screens (Fill).
+- Items no longer show under a block while they rise.
+- Your profile (name and avatar) sits in the top-right corner.
+- Custom Enemy runs every template field; template editor.
+
+### 1.0 Beta 2: Share Your World (2026-11-24)
+- Online levels at levels.antonretro.com: browse, search, download, like and report from the ONLINE tab.
+- Upload your own levels from the editor after a clear check.
+- Uploaded levels get a preview picture.
+- Enemy fixes: Bowser Jr., Boo, Boom Boom, Monty Mole, Magikoopa, Chargin' Chuck, Dry Bowser, Pokey and more.
+
+### 1.0 Beta: The Revival (2026-11-23)
+- The first public build: over 600 levels from Demo 2.1, Classic 2019 and v7.8, with the level editor built in.
+- Windows, Android (phones and TV boxes) and Wii U.
+- Stage Pack and Challenge modes, the LEVELS hub and profiles.
