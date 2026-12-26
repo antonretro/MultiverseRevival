@@ -51,12 +51,13 @@ std::string lower(std::string s) {
 std::string categoryOf(const std::string& key, bool stage) {
     if (stage) {
         if (key == "Title" || key == "Creator") return "MetaInfo";
-        if (key.rfind("AutoScroll", 0) == 0 || key == "CanGoBack") return "Scroll";
+        if (key.rfind("AutoScroll", 0) == 0 || key == "CanGoBack" || key == "CanGoDown") return "Scroll";
         if (key == "GameTheme" || key == "Theme" || key == "BackgroundTheme" || key == "MVRMusic" || key == "RestartBGMMethod" ||
             key == "MVRThemeDecorations")
             return "Theme";
         if (key == "Environment" || key == "Gravity" || key.rfind("LiquidLayer", 0) == 0) return "Environment";
-        if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP" || key == "PlayableCharacters") return "Advanced setting";
+        if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP" || key == "InitialHP" ||
+            key == "PlayableCharacters") return "Advanced setting";
         if (key.rfind("MVRCC", 0) == 0) return "Clear condition";  // MM2-style goals (EditorClearCondition.cpp)
         if (key == "AbilityFlag" || key == "MVRAirSpins") return "Ability cards";
         return "Stage";
@@ -86,6 +87,11 @@ const char* tipFor(const std::string& key) {
         {"BackgroundTheme", "The background decorations (hills, clouds, fences...) apart from the tile theme. Theme's own = the theme's set."},
         {"NextStageName", "The stage that follows when this one is cleared."},
         {"CanGoBack", "Off: the camera never scrolls back left (like SMB)."},
+        {"CanGoDown", "Off: the camera never scrolls back down."},
+        {"SkyStageName", "The stage Mario enters by climbing off the top of the screen. Empty: none."},
+        {"EntranceType", "How Mario arrives: standing, walking in first, out of pipe exit 0, or as a sky stage."},
+        {"RandomSeed", "Changes the random mix of ground pictures. Any number works."},
+        {"InitialHP", "Hit points at the start (needs the HP ability card)."},
         {"HideHUD", "Hide the score, coins and time."},
         {"PlayableCharacters", "Who may play this stage, e.g. Luigi or Mario,Toad. Empty = anyone."},
         {"InitialLifeCount", "Lives at the start. -1: infinite."},

@@ -158,6 +158,7 @@ json fieldDefault(const std::string& key, int type = 0) {
     if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
     if (key == "RespawnTime") return Lift::kDefaultRespawnSeconds;  // falling lifts' on-screen timer (ours, Lift.h)
+    if (key == "InitialHP") return 3;  // LevelViewer: hp_.setup
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
     return nullptr;
 }
@@ -2052,10 +2053,16 @@ std::vector<Editor::Field> Editor::settingsFields() const {
                   "Red cloud", "Underground", "Castle", "Ghost house", "Airship"},
                  {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}});
     f.push_back({"NextStageName", "Next stage", Field::Text});
+    // Stage keys of Demo 2.1's editor that the game already played but no row could change (2.0).
+    f.push_back({"SkyStageName", "Sky stage", Field::Text});
+    f.push_back({"EntranceType", "Entrance", Field::Enum, {"Normal", "Walk in (CommonEntrance)", "Out of pipe exit 0", "Sky stage"}, {0, 1, 2, 3}});
     f.push_back({"CanGoBack", "Can go back", Field::Bool});
+    f.push_back({"CanGoDown", "Can go down", Field::Bool});
+    f.push_back({"RandomSeed", "Ground pattern", Field::Int, {}, {}, 1, 0, 32767});
     f.push_back({"HideHUD", "Hide HUD", Field::Bool});
     f.push_back({"InitialLifeCount", "Lives (-1 = inf)", Field::Int, {}, {}, 1, -1, 99});
     f.push_back({"RestartBGMMethod", "BGM after death", Field::Enum, kRestartBgm});
+    f.push_back({"InitialHP", "Starting HP", Field::Int, {}, {}, 1, 1, 99});
     f.push_back({"MaxHP", "Max HP", Field::Int, {}, {}, 1, 0, 99});
     // "PlayableCharacters" (Demo 2.1 Stage key [C]): who may play this stage, a comma list ("Luigi", "Mario,Toad"); empty = anyone.
     f.push_back({"PlayableCharacters", "Playable characters", Field::Text});
@@ -2424,7 +2431,8 @@ void Editor::settingsChanged(const std::string& key) {
         clearSelection();
         region_ = {};
         selItemCell_ = -1;
-    } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic" || key == "BackgroundTheme" || key == "PlayableCharacters") {
+    } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic" || key == "BackgroundTheme" || key == "PlayableCharacters" ||
+               key == "RandomSeed") {
         // b55: a style / theme switch loads sprites and sounds on this thread: "Loading theme" is painted first
         // (only for the style / theme itself; the other keys are quick, and LoadingScope skips the frame when the last one was fast)
         std::unique_ptr<LoadingScope> wait;
