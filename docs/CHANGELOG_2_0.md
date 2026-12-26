@@ -55,7 +55,8 @@ Nothing is replaced.
 ### Lost stages, rebuilt
 neoarc's showcase video of February 2025 shows eight stages whose files are gone. With the makers' OK we rebuild them from the video.
 - **Cinnamon Timbers** by TheLBcats: done. It lines up with the video, and it can be finished from start to goal.
-- Prehistoric Panic, Honeycomb Hustle & Buzzle, Futuristic Frenzy and Caliente Cavern (TheLBcats), Emerging Emergency, A Pane in the
+- **Prehistoric Panic** by TheLBcats: done. Its dinosaurs, hatching eggs, swaying plants and butterflies are back, and it can be finished.
+- Honeycomb Hustle & Buzzle, Futuristic Frenzy and Caliente Cavern (TheLBcats), Emerging Emergency, A Pane in the
   Glass and The Pit of 100 (SanS1m0n): to do.
 
 ### In the editor

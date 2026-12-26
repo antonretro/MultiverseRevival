@@ -11,7 +11,7 @@ yes to rebuilding them. These are the tools; the art they produce comes from the
 | A Pane in the Glass | SanS1m0n | "MarioBros" | to do |
 | Honeycomb Hustle & Buzzle | TheLBcats | SMW | to do |
 | Futuristic Frenzy | TheLBcats | SMW | to do |
-| Prehistoric Panic | TheLBcats | SMW | to do |
+| Prehistoric Panic | TheLBcats | SMW | rebuilt |
 | Caliente Cavern | TheLBcats | SMW | to do |
 
 ## Rules
@@ -35,6 +35,20 @@ yes to rebuilding them. These are the tools; the art they produce comes from the
    finds keys that reach the goal, then plays the same keys again. The result goes next to the scripts (`route.txt`).
 
 The scripts carry the paths of the machine they were made on (C:/mvr_video/work); change them at the top.
+
+Newer and better than step 1 and 2, for every stage after Cinnamon Timbers: `prehistoric_panic/grab2.py` samples the exact pixel grid
+of the 1080p video and `pp_snap.py` fixes the camera on the ground's own texture. The map comes out pixel for pixel.
+`pp_fix.py` turns the video's colours back into the game's (fitted on stock blocks). `pp_fr.py <frames>` shows the game beside the real
+frame at the same camera. The test folder needs the style as players have it: v7.8 with v7.25 on top, not the old "DEMO2" pack.
+
+## Prehistoric Panic: what is not from the video
+- Everything right of column 80: the far side of the last rock, the floor, the goal, the talking man's text.
+- The six rows above the picture: the ceiling, walls and pipe simply go on.
+- One stomp beats a dinosaur, its baby or an egg; the plants can't be stomped. The video never shows either.
+- Where the dinosaurs start, and how close Mario must be (80 px) for an egg to hatch. The baby does not hop out of the shell.
+- What the ? blocks hold (coins), and whether the pipes lead anywhere (they don't).
+- The butterflies' exact paths. Ground shapes the stage never uses are put together from the ones it does.
+- Abilities: the "SFMB" preset, as in Cinnamon Timbers.
 
 ## Cinnamon Timbers: what is not from the video
 - The first three tiles and row 0-1 above them (the HUD hides them), the last 25 tiles with the goal, the talking man's text.
