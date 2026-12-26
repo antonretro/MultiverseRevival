@@ -32,6 +32,22 @@ Nothing is replaced.
 - New areas from 8.3.2: City, Overwater and Swamp.
 - New areas we built from its unused art: Dark Forest, Forest Top, Snow Land, Underwater Night and a second Athletic.
 
+### Better versions of the art
+- Every file of 8.3.2 and the Restored Mod was compared with ours, byte for byte (2026-12-26). All of its art, music and sounds are in.
+- Not taken: their logo, their welcome level, and 50 newer lines of the original's Portuguese text, which our game doesn't use.
+- The newer art sits in their own themes, next to ours: "SMW Vanilla" has the newer Super Mario World pictures, "SMB3Reborn" the
+  newer Super Mario Bros. 3 ones, and so on. The styles we already had look the same as before.
+
+### Fixed, from the original's own code (found with the new Check level tool)
+- Exits without a number now count in order, like the original. World 8-4's pipe maze works: the right pipes lead on, the wrong ones
+  lead back. Before, two pipes did nothing and the wrong ones jumped to the end.
+- Coming out of a bonus room puts you at the exit the pipe names. In World 1-1 the room skips ahead again.
+- Cannon pipes shoot Mario out. They did nothing before.
+- Doors and boundary warps marked "end of stage" finish the level. The Yonder 3-3 level needs both to be finished.
+- Landing on a bumper bounces you higher, and higher still with Jump held, as in Demo 2.1.
+- New sounds in the right places: putting on a helmet, a long bumper jump, Yoshi's egg opening, the end of Mega Mario.
+- After Mega Mario wears off you are safe for 4 seconds.
+
 ### In the game
 - Dry Bowser has his real skeleton look, flame and bones in every style that has his art. He falls apart when beaten.
 - Boom Boom turns the way each style says.
@@ -63,6 +79,11 @@ neoarc's showcase video of February 2025 shows eight stages whose files are gone
 ### In the editor
 - **Creatures shelf:** 27 custom enemies from the rebuilt stages (dinosaurs, glass pokeys, lava columns, bees, laser beams and more).
   They sit next to "My library" in the enemy tab, and you can place them in any level and any style.
+- **Stage tools** (Stage > Stage tools), after the right-click tools of the original's editor:
+  - Check level: lists pipes and doors that lead nowhere, half a balanced lift, a missing goal or start, and takes you there.
+  - Insert an empty page, add a balanced lift, put Piranha Plants on all pipes, turn Mushrooms into Mushroom/Flower.
+  - Build a bonus room: select a pipe first and it leads there and back.
+  - Copy a stage to a new sub-stage, remove all ground, clear a stage, delete a sub-stage.
 - New level options: sky stage, entrance type, camera can go down, ground pattern and starting HP.
 - New locks: platforms, pixel art and rivers.
 
@@ -81,8 +102,6 @@ simpler than the original: a talking character's voice plays the right melody, b
 instrument the level picked.
 
 ### 2. Editor tools
-- Right-click tools: insert an empty page, make a balanced lift, piranha plants on all pipes, mushrooms to mushroom/flowers,
-  clear the stage, clear the ground, build a bonus stage, check the level, delete a sub-stage.
 - Level tags, and writing the creator's comment.
 - Windows to edit a theme and a character, and a button to copy a theme.
 - Pixel art favourites, and an easy way to pick the frames of an animation.
@@ -90,8 +109,9 @@ instrument the level picked.
 - Starting defaults for new levels (style, theme, ability cards).
 
 ### 3. Sounds and music
-- About 25 sounds the original plays and we don't: scene changes, the stage intro, helmets, Goomba's Shoe steps, thunder,
-  Yoshi's egg, the end of Mega Mario, loop gates and more. Each needs a listen first.
+- 5 sounds the original plays and we don't: 3 in its animated stage intro (we show a simpler one), the running steps in a
+  many-player screen, and the "ready to fly" loop. About 20 more are in its files,
+  but we found no place in its code that plays them.
 - Alternative music, and the option that keeps the music going when you retry a hard level.
 
 ### 4. How things move

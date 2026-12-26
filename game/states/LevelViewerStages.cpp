@@ -85,6 +85,33 @@ void LevelViewer::storeSubStage(json& list, const Level& lv) const {
     list.push_back(std::move(j));
 }
 
+json LevelViewer::stageCopy() const {
+    json j = subStageJson(openStageLevel());
+    for (const char* key : {"Title", "Creator", "SubStage", "CustomEnemyTemplate", "Name"}) j.erase(key);  // the main stage's own
+    if (stage_ == 0) return j;
+    if (level_.raw.value("GameTheme", std::string()).empty() && !mainStage_.gameTheme.empty()) j.erase("GameTheme");
+    return j;
+}
+
+bool LevelViewer::putSubStage(int stage, json s) {
+    if (stage < 1 || stage >= kStageCount || stageExists(stage) || !s.is_object()) return false;
+    s["Name"] = stageName(stage);
+    if (!subStages_.is_array()) subStages_ = json::array();
+    subStages_.push_back(std::move(s));
+    return true;
+}
+
+bool LevelViewer::deleteSubStage(int stage) {
+    if (stage < 1 || stage == stage_ || !subStages_.is_array()) return false;
+    const std::string name = stageName(stage);
+    for (size_t i = 0; i < subStages_.size(); ++i)
+        if (subStages_[i].is_object() && subStages_[i].value("Name", std::string()) == name) {
+            subStages_.erase(i);
+            return true;
+        }
+    return false;
+}
+
 json LevelViewer::documentJson() const {
     json subs = subStages_;
     Level main = stage_ == 0 ? openStageLevel() : mainStage_;

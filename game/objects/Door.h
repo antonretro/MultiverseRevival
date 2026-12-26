@@ -16,6 +16,7 @@ struct DoorInfo {
     int pair = 0;
     bool locked = false, resetStage = false, pSwitchDoor = false;
     std::string stage;
+    bool endOfStage = false;  // IsEndOfStage (Door +0x150): going through clears the stage
 };
 
 // EventObject 6020 P-Switch. PSwitch::vfunction204 @ 0x0059dd20 sets the stage P timer (+0x11c) to 0x2d0 = 720 ticks

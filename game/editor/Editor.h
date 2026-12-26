@@ -23,6 +23,7 @@
 #include "game/editor/PixelArtEditor.h"
 #include "game/editor/PreviewHashes.h"
 #include "game/editor/PreviewSchedule.h"
+#include "game/editor/StageTools.h"
 #include "game/editor/shell/DockLayout.h"
 #include "game/editor/shell/Hotbar.h"
 #include "game/states/LevelViewer.h"
@@ -312,7 +313,7 @@ public:
         return p == kSizeSmall ? 1 : p == kSizeMedium ? 2 : p == kSizeLarge ? 3 : 0;
     }
     // Title-bar menus (File .. Window), then the two lists with no title: File > Preferences and its Colour theme list.
-    static constexpr int kTitleMenus = 6, kPrefsMenu = 6, kLookMenu = 7;
+    static constexpr int kTitleMenus = 6, kPrefsMenu = 6, kLookMenu = 7, kToolsMenu = 8;
     int openMenu() const { return menuOpen_; }  // the open drop-down (-1 none), for tests
     // Centre (UI units) of a modern-layout button, for tests and pad hints: "menu:N" (title), "item:<id>" (open drop-down),
     // "tool:<id>", a dock command ("dock:1", "search", "cat:3", "stage1", ...), "ctx:<id>" (an open right-click menu's
@@ -709,6 +710,9 @@ private:
     bool handleShellEvent(const SDL_Event& e); // true when the shell used it
     bool handlePanelClick(const DockHit& h, int button, int x, int y);
     void shellCommand(const std::string& id);
+    bool stageTool(const std::string& id);     // Stage > Stage tools (StageTools.cpp); false: not one of them
+    void showProblem(size_t i);                // Check level: the i-th problem in the question box
+    std::vector<stagetools::Problem> problems_;
     void openPopover(const ObjRef& ref, int tx, int ty);
     void addFx(int kind, int wx, int wy, int w = 16, int h = 16);
     void placeSound(int type);

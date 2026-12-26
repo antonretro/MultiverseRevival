@@ -96,6 +96,7 @@ void stageExits(const nlohmann::json& j, int self, std::vector<StageExit>& out, 
             if (d >= 0 && d != self) out.push_back({d, false});
         }
         if (type == 6023) {
+            if (o.value("IsEndOfStage", false)) goal = true;
             const int d = stageIndexOf(o.value("StageName", std::string()), self);
             if (d >= 0 && d != self) out.push_back({d, false});
         }
@@ -103,6 +104,7 @@ void stageExits(const nlohmann::json& j, int self, std::vector<StageExit>& out, 
     each("MapObject", [&](const nlohmann::json& o) {
         if (o.value("Type", 0) != 1001 && o.value("Type", 0) != 1009) return;  // upright and side pipes
         const std::string name = o.value("StageName", std::string());
+        if (o.value("PipeType", 0) == 5) goal = true;  // an End pipe
         const int d = stageIndexOf(name, self);
         if (d >= 0 && d != self) out.push_back({d, false});
         else if (name.empty() && (o.value("PipeType", 0) == 1 || o.value("PipeType", 0) == 4)) out.push_back({-1, true});
@@ -600,6 +602,7 @@ void LevelBot::planCosts(LevelViewer& v) {
     };
     auto nodeOf = [&](int x, int y) { return (x < 0 || y < 0 || x >= w_ || y >= h_) ? -1 : y * w_ + x; };
     const auto& raw = v.level().raw;
+    bool endOverhead = false;  // a boundary at the top of the stage that ends it
     // goals of this stage
     if (auto it = raw.find("EventObject"); it != raw.end() && it->is_array())
         for (const auto& o : *it) {
@@ -618,6 +621,7 @@ void LevelBot::planCosts(LevelViewer& v) {
                 if (c >= kInf) continue;
                 const float half = std::max(1.0, o.value("Width", 16.0)) * T * 0.5f;
                 const bool top = o.value("Direction", 0) != 1;
+                endOverhead = endOverhead || (top && o.value("IsEndOfStage", false));
                 const int x0 = std::max(0, static_cast<int>(std::floor((ox - half) / T))), x1 = std::min(w_ - 1, static_cast<int>(std::floor((ox + half) / T)));
                 for (int x = x0; x <= x1; ++x) {
                     if (top) {
@@ -646,7 +650,7 @@ void LevelBot::planCosts(LevelViewer& v) {
             }
             if (type == 6023 && set_.doors) {
                 const int d = stageIndexOf(o.value("StageName", std::string()), stage_);
-                const float c = destCost(d);
+                const float c = o.value("IsEndOfStage", false) ? 0.0f : destCost(d);
                 if (c < kInf) seed(nodeOf(static_cast<int>(std::floor(ox / T)), static_cast<int>(std::floor((oy - 1) / T))), c, Act::DoorUp, ox);
             }
         }
@@ -661,6 +665,8 @@ void LevelBot::planCosts(LevelViewer& v) {
                 int d = stageIndexOf(name, stage_);
                 if (name.empty() && (o.value("PipeType", 0) == 1 || o.value("PipeType", 0) == 4)) d = backTo;
                 float c = destCost(d);
+                if (o.value("PipeType", 0) == 5) c = 0.0f;
+                if (o.value("PipeType", 0) == 6 && endOverhead) c = 60.0f;  // a Cannon pipe shoots up into the way out (Yonder 3-3)
                 // Classic 1-2, 2-2, 4-2, 7-2: the way out is a side pipe to another level file (CommonExit, where the flagpole is).
                 if (side && d < 0 && !name.empty()) c = 0.0f;
                 if (c >= kInf) continue;

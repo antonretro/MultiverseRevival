@@ -10,6 +10,7 @@
 #include "game/profile/Profile.h"
 #include "game/editor/EditorLook.h"
 #include "game/render/PipeArt.h"
+#include "game/objects/PipeExits.h"
 #include "game/objects/PipePlant.h"
 #include "game/physics/TileCollision.h"
 #include <SDL.h>
@@ -4281,9 +4282,12 @@ void Editor::drawOverlays() {
                     outline(r_, {x + 4, y + 4, 8, 8}, L().marker);
             }
     // Map objects the game draws from other data: start point (palette icon), pipe exits (index).
+    int exitsBefore = 0;
     if (!hideObjects_)
         if (auto it = raw.find("MapObject"); it != raw.end() && it->is_array())
             for (const json& o : *it) {
+                const int exitNo = pipeexits::number(o, exitsBefore);
+                if (exitNo >= 0) ++exitsBefore;
                 const int type = o.value("Type", 0), x = o.value("X", 0) * T - cx, y = o.value("Y", 0) * T - cy;
                 if (type == 1003) {
                     drawIcon(16, x, y);
@@ -4295,7 +4299,7 @@ void Editor::drawOverlays() {
                 }
                 else if (type == 1006) {
                     outline(r_, {x, y, T, T}, L().selection);
-                    skin_.text(r_, std::to_string(o.value("ExitIndex", 0)), x + 8, y + 4, edlook::argb(edlook::kOverlay),
+                    skin_.text(r_, std::to_string(exitNo), x + 8, y + 4, edlook::argb(edlook::kOverlay),
                                BitmapFont::Align::Center, BitmapFont::Style::Outline);
                 }
             }

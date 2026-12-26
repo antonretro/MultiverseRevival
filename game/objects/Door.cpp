@@ -35,6 +35,7 @@ std::vector<DoorInfo> parseDoors(const nlohmann::json& stage) {
         d.resetStage = boolean(o, "ResetStage", false);
         d.pSwitchDoor = boolean(o, "PSwitchDoor", false);
         d.stage = text(o, "StageName");
+        d.endOfStage = boolean(o, "IsEndOfStage", false);
         out.push_back(std::move(d));
     }
     return out;

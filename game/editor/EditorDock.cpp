@@ -65,7 +65,7 @@ const std::vector<DockItem> kMenuItems[] = {
      {"keys", "Keyboard shortcuts", "F1"}},  // Preferences: File only
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"pagew+", "Wider (+1 page)", ""}, {"pagew-", "Narrower", ""},
-     {"pageh+", "Taller (+1 page)", ""}, {"pageh-", "Shorter", ""}, {"settings", "Stage settings...", ""},  // Replay: Play only
+     {"pageh+", "Taller (+1 page)", ""}, {"pageh-", "Shorter", ""}, {"settings", "Stage settings...", ""}, {"toolsmenu", "Stage tools...", ""},  // Replay: Play only
      {"theme", "Style and theme...", "Ctrl+T"}, {"locktiles", "Lock tiles", ""}, {"lockitems", "Lock items", ""},
      {"lockobj", "Lock objects", ""}, {"locksemi", "Lock platforms", ""}, {"lockpixel", "Lock pixel art", ""},
      {"lockwater", "Lock rivers", ""}},
@@ -88,6 +88,11 @@ const std::vector<DockItem> kMenuItems[] = {
     {{"look0", "Dark", ""}, {"look1", "Light", ""}, {"look2", "Original editor", ""}, {"look3", "High Contrast", ""},
      {"look4", "Retro Orange", ""}, {"look5", "Midnight Blue", ""}, {"look6", "Navy", ""}, {"look7", "Red", ""},
      {"look8", "Green", ""}, {"look9", "Purple", ""}},
+    // kToolsMenu: Stage > Stage tools, the batch tools of the original's right-click menu (StageTools.cpp).
+    {{"tool:check", "Check level", ""}, {"tool:page", "Insert empty page here", ""}, {"tool:lift", "Add balanced lift", ""},
+     {"tool:plants", "Piranha Plants on all pipes", ""}, {"tool:flowers", "Mushrooms to Mushroom/Flower", ""},
+     {"tool:bonus", "Build bonus room", ""}, {"tool:copy", "Copy to a new sub-stage", ""}, {"tool:ground", "Remove all ground", ""},
+     {"tool:clear", "Clear this stage", ""}, {"tool:delete", "Delete this sub-stage...", ""}},
 };
 }  // namespace
 
@@ -278,6 +283,8 @@ void Editor::modernCommand(const std::string& id) {
     }
     else if (id == "prefs" && !classic_) menuOpen_ = kPrefsMenu;  // File / View > Preferences: drops down under that title (menuFrom_)
     else if (id == "lookmenu" && !classic_) menuOpen_ = kLookMenu;
+    else if (id == "toolsmenu" && !classic_) menuOpen_ = kToolsMenu;
+    else if (id.rfind("tool:", 0) == 0) stageTool(id);
     else if (id == "duplicate") duplicateSelection();
     else if (id == "fromcursor") playFromCursor();
     else if (id == "teststart") togglePlaytest(true);

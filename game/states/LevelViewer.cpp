@@ -33,6 +33,7 @@
 #include "game/objects/HitRules.h"
 #include "game/objects/NonPlayerCharacter.h"
 #include "game/objects/ObjectSprites.h"
+#include "game/objects/PipeExits.h"
 #include "game/objects/PipePlant.h"
 #include "game/objects/Platforms.h"
 #include "game/player/Character.h"
@@ -1250,6 +1251,7 @@ void LevelViewer::respawn() {
     tailTicks_ = dashTicks_ = giantTicks_ = clockTicks_ = 0;
     throwTicks_ = 0;
     pipeEnterTicks_ = pipeExitTicks_ = 0;
+    cannonPipe_ = false;
     // Never start inside solid tiles: a level with no Starting Point (1-3 Bullet Bill Heights has none: the default spot is the stage's
     // bottom-left, which is ground there) or one placed in the ground starts at the first free spot straight up [ours; the original's
     // default is not traced].
@@ -2763,6 +2765,7 @@ void LevelViewer::buildStructures() {
     struct BuiltPipe { int x, y, dir; };
     std::vector<BuiltPipe> builtPipes;
     std::vector<std::pair<int, std::pair<int, int>>> rawPipeExits;
+    int exitsBefore = 0;
     struct RunEnd { int ex, y, color; bool runsRight; int obj; };  // the column just past a horizontal pipe's last body piece
     std::vector<RunEnd> runEnds;
     for (const auto& o : *it)
@@ -2874,7 +2877,13 @@ void LevelViewer::buildStructures() {
             solidify(tx, ty);
         };
 
-        if (type == 1006) { rawPipeExits.push_back({o.value("ExitIndex", 0), {x, y}}); continue; }  // MapObjectPipeExit marker
+        // Exits count in object order and the first of a number wins (PipeExits.h) [C]: Classic 8-4's four markers are 0, 1, 2, 3.
+        const int exitNo = pipeexits::number(o, exitsBefore);
+        if (exitNo >= 0) ++exitsBefore;
+        if (type == 1006) {  // MapObjectPipeExit marker: its pipe is found below, with every pipe built
+            if (!pipeExits_.count(exitNo)) { pipeExits_[exitNo] = {x, y + 1, 1}; rawPipeExits.push_back({exitNo, {x, y}}); }
+            continue;
+        }
         if (type == 1008) { checkpoints_.push_back({x, y}); continue; }                 // MapObjectCheckPoint
         if (type == 1022) { add(x, y, 20); continue; }                                  // MapObjectMessageBlock (tile 0x14)
 
@@ -3104,6 +3113,11 @@ void LevelViewer::buildStructures() {
         }
         pipeExits_[exIdx] = resolved;
     }
+    // Out of a Bonus stage Mario comes from the exit the pipe he went in names (GameStateEnterPipe FUN_00633180 case 1: the main
+    // stage's FindPipeExit with that pipe's ExitIndex) [C]: Classic 1-1's room skips ahead. No such exit: the pipe itself (ours).
+    pipeBack_.clear();
+    for (const Warp& w : warps_)
+        if (w.pipeType == 1 && !w.stage.empty() && pipeExits_.count(w.exitIndex)) pipeBack_[pipeAtKey(w.x, w.y)] = w.exitIndex;
     if (false) {
         if (false) {
     return;
@@ -3581,7 +3595,7 @@ bool LevelViewer::enterPipe() {
         // conditions as a flagpole before committing to the entry animation.
         if (w.pipeType == 5) {
             if (scenery_ || !goalAllowed()) continue;
-        } else if (w.stage.empty() && !(isReturnPipe(w) && !returnStage_.empty()) && entranceFrom_ < 0 && !(w.pipeType == 2 && pipeExits_.count(w.exitIndex))) continue;
+        } else if (w.stage.empty() && !(isReturnPipe(w) && !returnStage_.empty()) && entranceFrom_ < 0 && w.pipeType != 6 && !(w.pipeType == 2 && pipeExits_.count(w.exitIndex))) continue;
         pipeWarp_ = w;
         pipeEnterTicks_ = kPipeAnimTicks;
         pipeAnimHorz_ = (w.dir == Warp::Right || w.dir == Warp::Left);
@@ -3616,6 +3630,7 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form, b
     keepPower_ = true;
     player_.setBig(big);
     setForm(form);
+    if (const auto back = pipeBack_.find(exitIndex); back != pipeBack_.end()) exitIndex = back->second;
     const auto e = pipeExits_.find(exitIndex);
     float startX = spawnX_, startY = spawnY_, endX = spawnX_, endY = spawnY_;
     bool hasExit = (e != pipeExits_.end());
@@ -5993,6 +6008,10 @@ void LevelViewer::tick() {
                 if (w.pipeType == 5) {
                     stats::bump(stats::StagesCleared);
                     beginGoalEnd("LevelComplete", false);
+                } else if (w.pipeType == 6) {  // Cannon: shot out of the same pipe (FUN_00634a20) [C]
+                    spawnAtPipeExit(pipeAtKey(w.x, w.y), player_.big(), form_, true);
+                    pipeExitTicks_ = kCannonPipeTicks;
+                    cannonPipe_ = true;
                 } else if (entranceFrom_ >= 0) leaveEntranceStage();  // CommonEntrance's pipe leads back to the real stage
                 else if (!w.stage.empty()) {
                     // Remember the way back (a stack: Main -> Sub2 -> Sub3 returns to Sub2, then to Main), landing on the pipe entered.
@@ -6022,6 +6041,21 @@ void LevelViewer::tick() {
         }
         if (pipeExitTicks_ > 0) {
             --pipeExitTicks_;
+            if (cannonPipe_) {
+                if (pipeExitTicks_ > 0) return;
+                cannonPipe_ = false;
+                player_.spawn(pipeEndX_, pipeEndY_);
+                prevPX_ = pipeEndX_;
+                prevPY_ = pipeEndY_;
+                if (pipeWarp_.dir == Warp::Right) player_.startCannon(-Player::kCannonSide, 0.0f);      // the mouth faces left
+                else if (pipeWarp_.dir == Warp::Left) player_.startCannon(Player::kCannonSide, 0.0f);
+                else if (pipeWarp_.dir == Warp::Down) player_.startCannon(0.0f, -Player::kCannonUp);
+                playSE("Cannon");
+                spawnEffect(FxKind::Dust, pipeEndX_ - 8.0f, pipeEndY_);  // a puff to each side [C: 0x1391 twice]
+                spawnEffect(FxKind::Dust, pipeEndX_ + 8.0f, pipeEndY_);
+                followCamera();
+                return;
+            }
             const float t = 1.0f - static_cast<float>(pipeExitTicks_) / static_cast<float>(kPipeAnimTicks);
             player_.spawn(pipeStartX_ + (pipeEndX_ - pipeStartX_) * t, pipeStartY_ + (pipeEndY_ - pipeStartY_) * t);
             if (pipeExitTicks_ == 0) followCamera();  // held on the final frame while he climbs out (#77); follows again from the last tick
@@ -7169,6 +7203,14 @@ void LevelViewer::tickGoalBoxEnd() {
         }
     }
     updateEffects();
+}
+
+// The original's door, boundary warp and End pipe share their ending: the time turns into points, then the stage is cleared [C].
+bool LevelViewer::endStageHere() {
+    if (scenery_ || !goalAllowed()) return false;
+    stats::bump(stats::StagesCleared);
+    beginGoalEnd("LevelComplete", false);
+    return true;
 }
 
 // Goal Box / Magic Orb: the jingle named after the state (HitGoalBox / HitGoalOrb, confirmed strings) plays once, then

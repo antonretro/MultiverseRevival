@@ -106,9 +106,8 @@ AxeVersion, GateIndex. Open: VoiceType's instrument (the original plays MIDI fro
 Stages from neoarc's showcase video of 2025-02-03 (Anthony, 2026-12-26: neoarc and the makers said yes): eight stages by SanS1m0n and
 TheLBcats are being rebuilt from the video. Method, tools and rules: tools/showcase/README.md.
 
-- Editor batch tools, as named in MarioMapEditor.exe's right-click menu [C, string table at 0x96b0a2]: Insert empty page at
-  current position, Create Balanced Lift, Create PiranhaPlant on all pipes, Change all Mushrooms to Mushroom/Flowers, Clear
-  current stage, Clear ground blocks, Auto building > Underground Bonus Stage, Check valid, Delete current Sub Stage. **Next.**
+- Editor batch tools: done on 2026-12-26 (`game/editor/StageTools.cpp`, Stage > Stage tools; test `mvr_editor_tools_tests`). The names are
+  the original's [C]; what each does exactly is ours, because MarioMapEditor.exe was never decompiled.
 - Editor: level tags, theme and character definition windows, clone a theme.
 - Editor locks: done on 2026-12-26 (platforms, pixel art, rivers). Hiding them one by one: the scene layers cover most of it.
 - Level options: done on 2026-12-26 (rows for sky stage, entrance, can go down, ground pattern, starting HP).

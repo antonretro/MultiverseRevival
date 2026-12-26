@@ -54,6 +54,7 @@ void LevelViewer::updateFinal() {
     for (YoshiEgg& e : fin_.eggs)
         if (e.tick()) {  // hatch: FUN_0048c4d0(x, y, 0x1f41, 0) makes Vehicle 8001, a green Yoshi, where the egg is [C]
             ++fin_.eggsHatched;
+            playSE("YoshiEggBreak");  // FUN_00506290 [C]
             b3_.yoshis.emplace_back(e.x(), e.y(), YoshiVehicle::Color::Green);
         }
     fin_.eggs.erase(std::remove_if(fin_.eggs.begin(), fin_.eggs.end(), [](const YoshiEgg& e) { return e.hatched(); }), fin_.eggs.end());
