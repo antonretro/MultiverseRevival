@@ -74,7 +74,8 @@ int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     std::string toward = "right";
     int seconds = 60, seed = 1;
-    std::vector<std::tuple<int, float, float>> via;
+    std::vector<std::tuple<int, float, float, int>> via;  // stage, x, y, key coins of that stage taken by then
+    bool coins = false;
     std::string from;
     float pull = 80.0f;  // px ahead that weigh as much as one try less: small = hurry on, big = look everywhere
     for (int i = 2; i < argc; ++i) {
@@ -89,7 +90,9 @@ int main(int argc, char** argv) {
             for (std::string one; std::getline(ss, one, ';');) {
                 int st = 0;
                 float x = 0, y = 0;
-                if (std::sscanf(one.c_str(), "%d:%f,%f", &st, &x, &y) == 3) via.push_back({st, x * 16.0f, y * 16.0f});
+                int need = 0;  // "stage:x,y,coins": the point only counts with that many key coins
+                if (std::sscanf(one.c_str(), "%d:%f,%f,%d", &st, &x, &y, &need) >= 3) via.push_back({st, x * 16.0f, y * 16.0f, need});
+                coins = coins || need > 0;
             }
         }
         else dirs.push_back(a);
@@ -108,14 +111,14 @@ int main(int argc, char** argv) {
     size_t passed = 0;  // points of --via passed in this game
     auto pass = [&] {
         while (passed < via.size()) {
-            const auto& [st, x, y] = via[passed];
-            if (viewer.stage() != st || std::abs(viewer.playerX() - x) > 28.0f || std::abs(viewer.playerY() - y) > 28.0f) break;
+            const auto& [st, x, y, need] = via[passed];
+            if (viewer.stage() != st || viewer.keyCoinCount() < need || std::abs(viewer.playerX() - x) > 28.0f || std::abs(viewer.playerY() - y) > 28.0f) break;
             ++passed;
         }
     };
     auto progress = [&] {
         if (passed < via.size()) {
-            const auto& [st, x, y] = via[passed];
+            const auto& [st, x, y, need] = via[passed];
             const float d = viewer.stage() == st ? std::hypot(viewer.playerX() - x, viewer.playerY() - y) : 1500.0f;
             return static_cast<float>(passed) * 2000.0f - std::min(d, 1500.0f);
         }
@@ -188,7 +191,7 @@ int main(int argc, char** argv) {
         }
         ++pick->tried;
         Tape t = pick->tape;
-        if (games % 25 == 24) fresh(); else start();
+        if (coins || games % 25 == 24) fresh(); else start();  // taken key coins stay taken from game to game: load anew
         ++games;
         int end = 0;
         for (size_t i = 0; i < t.size() && !end; ++i) end = step(t[i]);

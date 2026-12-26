@@ -30,14 +30,16 @@ def build():
     for y in range(42,53):
         for x in range(20,24):put((x,y),(x,46+y%2))
     for x in range(12,16):put((x,0),(x,5))
+    for x in(*range(0,9),*range(19,26)):put((x,5),(x,3))      # the heads-up display's shadow
+    for x in range(12,16):put((x,2),(x,5))                    # a step halfway, so the last jump is an easy one
     for y in range(6,21):
         for x in range(12,16):put((x,y),(x,14+y%2))
     for d,q in(((24,81),(24,79)),((25,81),(25,79)),((1,81),(3,81)),((0,81),(4,81)),((1,80),(2,80)),((0,80),(2,80))):A[(d[1]+UP)*16:(d[1]+UP)*16+16,d[0]*16:d[0]*16+16]=A[(q[1]+UP)*16:(q[1]+UP)*16+16,q[0]*16:q[0]*16+16]
     global B;B=np.concatenate([A,A[-16:]]);S=set(solid)|{(x,95) for x,y in solid if y==94}|{(x,y) for x in range(26,32) for y in range(96)}
-    a=Area(B,S,semi|W((12,0,15,0)),theme='Honeycomb',pages=2,vpages=6,Time=500);a.scenery()
+    a=Area(B,S,semi|W((12,0,15,0),(12,2,15,2)),theme='Honeycomb',pages=2,vpages=6,Time=500);a.scenery()
     a.tile(64,*donut);a.tile(152,*flip);a.tile(178,*red);a.tile(183,*blue);a.item(2001,*coin);a.item(2024,*key);a.item(2039,(22,10+UP));a.item(2037,(22,78+UP))
     H=dict(AbleToFlip=False,CanBeEaten=False,OnHitFireBall=3,OnHitIceBall=2,OnHitBoomerang=3,OnHitShell=3,OnHitObject=3)
-    hv=hive(140,165,191);a.kind('HiveBarrel',[hv],Behavior=0,HitBoxWidth=28,HitBoxHeight=30,OnStomp=2,OnHitSpinJump=2,CanHurtPlayer=False,HP=9999,**H)
+    hv=hive(140,165,191);a.kind('HiveBarrel',[hv],Behavior=0,HitBoxWidth=28,HitBoxHeight=37,OnStomp=2,OnHitSpinJump=2,CanHurtPlayer=False,HP=9999,**H)
     b=[grab(20,330,104,366,132)[:,::-1],grab(170,168,95,204,123)[:,::-1]];a.kind('Bee',b,delay=4,Behavior=3,FlyStyle=7,FlyAngle=0.0,FlySpeed=0.9,FlyDistance=56.0,HitBoxWidth=14,HitBoxHeight=11,OnStomp=5)
     for x,y in hives:a.enemy('HiveBarrel',x*16,(y+UP)*16+18)
     for x,y in((21,71.5),(21,75.5),(10.5,74.5),(18,64),(10,34.5),(9.5,51),(20,47),(7,58),(20,17),(5,24),(9,11),(8,16),(13,23),(18,35)):a.enemy('Bee',x*16,(y+UP)*16+8)

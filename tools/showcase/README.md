@@ -45,7 +45,7 @@ frame at the same camera. The test folder needs the style as players have it: v7
 `kit/kb.py` writes a stage from a stitched map: the video's own picture is the scenery, and invisible solid or one-way tiles, items,
 creatures, doors and pipes lie on top. One script per stage (`fu` Futuristic, `cc` Caliente, `ee` Emergency, `ho` Honeycomb, `pa` Pane,
 `pi` Pit); `*_art.py` cut out the creatures. `shots.py` photographs the running game, `go.sh <tag> "<stage>" <seconds>` searches for a
-way to finish it (`<tag>.via` = way points), and a finish only counts if the same keys work again on a freshly loaded stage.
+way to finish it (`<tag>.via` = way points, `stage:x,y` or `stage:x,y,key coins`), and a finish only counts if the same keys work again on a freshly loaded stage.
 `library.py <stages> <data folder>` puts every unique creature on the editor's "Creatures" shelf (Resources/EnemyLibrary), so it can be
 placed in any level and any style.
 `crisp.py` turns the cut-outs into real pixel art: one game pixel per art pixel, hard edges, 15 colours per creature (the video's blur
@@ -58,10 +58,11 @@ are ours, because the video cuts away before the end.
 - **Futuristic Frenzy:** what is behind the HUD, and the exact on and off times of the beams.
 - **Caliente Cavern:** the way out of the cave. The lava columns' rhythm is measured, but where the HUD hid a column it is a guess.
 - **Emerging Emergency:** the door that joins the two halves, and the small ice pieces, which are one size.
-- **Honeycomb Hustle & Buzzle:** the top room with the goal, where the locked door leads, and that hives bounce Mario.
+- **Honeycomb Hustle & Buzzle:** the top room with the goal and the two steps up to it, where the locked door leads, and that hives bounce Mario.
 - **A Pane in the Glass:** the glass block that shatters is made of five breakable blocks; pokeys stand still; the checkpoint is ours.
 - **The Pit of 100:** only the rooms the video shows. In the original every beaten enemy counts and the last one gives the key; here the key
-  comes from the room's red coins. The way back up is an ordinary door.
+  comes from the room's red coins. The way back up is an ordinary door. The last room stands far right in the main area, because a level
+  has four sub areas at most.
 
 ## Prehistoric Panic: what is not from the video
 - Everything right of column 80: the far side of the last rock, the floor, the goal, the talking man's text.
