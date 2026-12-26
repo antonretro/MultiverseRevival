@@ -8,9 +8,12 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 #include "engine/platform/Screen.h"
+#include "engine/assets/Sprite.h"
 #include "game/physics/TileCollision.h"
 #include "game/objects/Bobomb.h"
 #include "game/objects/CustomEnemy.h"
@@ -3097,6 +3100,22 @@ static void autoScrollAndLight() {
     CHECK(plain.gap() == 16 && plain.length() == 5 && nearf(plain.ballX(), 164), "BallNChain: 16 px links by default");
     CHECK(tight.gap() == 13 && tight.length() == 6 && nearf(tight.ballX(), 165), "BallNChain: a 12x14 link gives six points 13 px apart");
     CHECK(none.gap() == 16 && none.length() == 5, "BallNChain: a picture with no size changes nothing");
+    CHECK(std::string(Enemy::sheetKey(3082)) == "E_DryBowser", "Dry Bowser: his own sheet, not Bowser's");
+    {  // a theme add-on moves one frame of a sheet; the maker's file and the other frames stay as they are
+        namespace fs = std::filesystem;
+        const fs::path style = fs::temp_directory_path() / "mvr_sprite_addon_test";
+        std::error_code ec;
+        fs::create_directories(style / "Sprite", ec);
+        fs::create_directories(style / "ThemeAddOns" / "Sprite", ec);
+        std::ofstream(style / "Sprite" / "Effect.sprite") << R"({"Frames":[{"Offset":"1 2","Rect":"0 0 8 8"},{"Offset":"3 4","Rect":"8 0 16 8"}]})";
+        std::ofstream(style / "ThemeAddOns" / "Sprite" / "Effect.json")
+            << R"({"Frames":{"1":{"Rect":"20 30 43 60","Offset":"11 30"},"9":{"Rect":"0 0 4 4"},"x":{"Rect":"0 0 4 4"},"0":{"Rect":"9 9 2 2"}}})";
+        const SpriteSheet s = loadSprite((style / "Sprite").string(), "Effect");
+        CHECK(s.frames.size() == 2 && s.frames[1].x == 20 && s.frames[1].y == 30 && s.frames[1].w == 23 && s.frames[1].h == 30 &&
+              s.frames[1].ox == 11 && s.frames[1].oy == 30, "Sprite add-on: frame 1 is put right");
+        CHECK(s.frames[0].x == 0 && s.frames[0].w == 8 && s.frames[0].ox == 1, "Sprite add-on: a bad box, a missing frame and a bad key change nothing");
+        fs::remove_all(style, ec);
+    }
     // Dry Bowser draws his own frames, not Bowser's (2.1 FUN_004731e0, FUN_00451a30, FUN_00452fe0).
     Bowser dry(100, 100, true, true, false, 8, true, 3082u);
     CHECK(dry.dryFrame() == 0xe5 && dry.frame() == 0x68, "Dry Bowser: his own walking frame");
