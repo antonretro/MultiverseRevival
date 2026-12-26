@@ -7,8 +7,8 @@ the programs there end in `.bin` so nobody starts them. Defender found nothing. 
 
 ## Name and shout-out (Anthony, 2026-12-26)
 
-- The update is called **The Restored Update**. The number is open: 1.5 if it ships with the themes first, 2.0 once what Revival
-  lacks from 8.3.2 is in as well.
+- **2.0: The Restored Update.** It brings in the missing content: the themes, the newer sprites, the unused things and what
+  Revival still lacks from 8.3.2 (list below). It ships when those are in; there is no 1.5 with the themes alone.
 - The release notes, the site post and the video point people to the SFMB Restored Mod and its makers, with a link to their page
   (github.com/Nintendp-SFMB). The game's credits do so already.
 - Write "partnered with" only after the Restored Team has said yes. Until then: "with themes from the SFMB Restored team".
