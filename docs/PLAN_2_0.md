@@ -5,6 +5,14 @@ Anthony, 2026-12-26: all of this content goes into a 2.0 update, including the u
 Source: `SFMB (v8.3.2) + Restored Mod (v0.6).zip` (his Downloads). Unpacked for reading only in `C:\mvr_restored832`;
 the programs there end in `.bin` so nobody starts them. Defender found nothing. The game itself has not been run.
 
+## Name and shout-out (Anthony, 2026-12-26)
+
+- The update is called **The Restored Update**. The number is open: 1.5 if it ships with the themes first, 2.0 once what Revival
+  lacks from 8.3.2 is in as well.
+- The release notes, the site post and the video point people to the SFMB Restored Mod and its makers, with a link to their page
+  (github.com/Nintendp-SFMB). The game's credits do so already.
+- Write "partnered with" only after the Restored Team has said yes. Until then: "with themes from the SFMB Restored team".
+
 ## What it is
 
 - `Mario.exe` and `MarioMapEditor.exe` are the Demo 2.1 build we already decompiled (8.3.2.101, linked 2025-08-31, same

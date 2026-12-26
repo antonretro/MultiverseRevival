@@ -1196,6 +1196,8 @@ void CreditsScreen::build() {
     // 2.0: the themes that came with SFMB Restored v0.6 (Anthony, 2026-12-26: credit Nintendp). The names are the themes' own
     // ThemeSettings "Manager" / "Contributors", and SMB2Restored/Credits.txt.
     add(K::Heading, "SFMB Restored themes");
+    add(K::Note, "Check out their project: the SFMB Restored Mod for Mario Multiverse");
+    add(K::Note, "github.com/Nintendp-SFMB");
     add(K::Label, "Theme makers");
     for (const char* n : {"Nintendp", "Vini", "Keira S.", "Elpepe", "Gonza"}) add(K::Name, n);
     add(K::Label, "With help from");
