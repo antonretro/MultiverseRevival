@@ -403,6 +403,7 @@ std::vector<Editor::DockHit> Editor::panelHits(dock::Panel p, UiRect rc) const {
             y += 15;
             label("LOCK");
             chips({{"Tiles", "locktiles"}, {"Items", "lockitems"}, {"Objects", "lockobj"}});
+            chips({{"Platforms", "locksemi"}, {"Pixel art", "lockpixel"}, {"Rivers", "lockwater"}});
             label("HIDE");
             chips({{"Tiles", "hidetiles"}, {"Items", "hideitems"}, {"Objects", "hideobj"}});
             label("VIEW");
@@ -1535,11 +1536,13 @@ void Editor::drawPanelBody(dock::Panel p, UiRect rc) {
             continue;
         }
         if (c.rfind("cat:", 0) == 0 || c.rfind("stage", 0) == 0 || c == "locktiles" || c == "lockitems" || c == "lockobj" ||
+            c == "locksemi" || c == "lockpixel" || c == "lockwater" ||
             c == "hidetiles" || c == "hideitems" || c == "hideobj" || c == "grid" || c == "boundary" || c == "trail") {
             const bool on = c.rfind("cat:", 0) == 0 ? std::stoi(c.substr(4)) == std::max(3, tab_) : commandOn(c);
             std::string text;
             if (c.rfind("cat:", 0) == 0) text = tabLabel(paletteTabs()[static_cast<size_t>(std::stoi(c.substr(4)) - 3)].name);
             else if (c.rfind("stage", 0) == 0) text = c == "stage0" ? "Main" : "Sub " + c.substr(5);
+            else if (c == "locksemi" || c == "lockpixel" || c == "lockwater") text = c == "locksemi" ? "Platforms" : c == "lockpixel" ? "Pixel art" : "Rivers";
             else if (c.rfind("lock", 0) == 0 || c.rfind("hide", 0) == 0) text = c.substr(4) == "obj" ? "Objects" : c.substr(4) == "tiles" ? "Tiles" : "Items";
             else text = c == "grid" ? "Grid" : c == "boundary" ? "Boundary" : "Trail";
             kit::roundFill(r_, F(h.rc), h.rc.h / 2.0f, on ? K().accent : hover ? K().hover : K().panelAlt);

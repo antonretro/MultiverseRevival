@@ -171,7 +171,8 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"Show", {small("grid", "Grid"), small("boundary", "Boundary"), small("trail", "Test trail"),
                                 small("inputs", "Test inputs")}});
         out.push_back({"Hide", {small("hidetiles", "Hide Tiles"), small("hideitems", "Hide Items"), small("hideobj", "Hide Objects")}});
-        out.push_back({"Lock", {small("locktiles", "Lock Tiles"), small("lockitems", "Lock Items"), small("lockobj", "Lock Objects")}});
+        out.push_back({"Lock", {small("locktiles", "Lock Tiles"), small("lockitems", "Lock Items"), small("lockobj", "Lock Objects"),
+                                small("locksemi", "Lock Platforms"), small("lockpixel", "Lock Pixel Art"), small("lockwater", "Lock Rivers")}});
         // Beta 6.5 #1: the editor's size as a percentage (5% a click; Preferences has the Small / Medium / Large presets)
         out.push_back({"Editor size " + std::to_string(editorPercent()) + "%",
                        {small("uiminus", "Smaller"), small("uiplus", "Bigger"), small("uidefault", "Default")}});

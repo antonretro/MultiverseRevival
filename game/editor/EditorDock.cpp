@@ -67,7 +67,8 @@ const std::vector<DockItem> kMenuItems[] = {
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"pagew+", "Wider (+1 page)", ""}, {"pagew-", "Narrower", ""},
      {"pageh+", "Taller (+1 page)", ""}, {"pageh-", "Shorter", ""}, {"settings", "Stage settings...", ""},  // Replay: Play only
      {"theme", "Style and theme...", "Ctrl+T"}, {"locktiles", "Lock tiles", ""}, {"lockitems", "Lock items", ""},
-     {"lockobj", "Lock objects", ""}},
+     {"lockobj", "Lock objects", ""}, {"locksemi", "Lock platforms", ""}, {"lockpixel", "Lock pixel art", ""},
+     {"lockwater", "Lock rivers", ""}},
     {{"test", "Play test", "F5"}, {"fromcursor", "Play from cursor", "Ctrl+Enter"}, {"teststart", "Play from start point", "F6"}, {"ingame", "Play in game", ""},
      {"replay", "Replay last test", ""}, {"playbot", "Set test start point", ""}, {"botcheck", "Can this be beaten? (bot)", ""}, {"botwatch", "Watch bot play", ""},
      {"botsettings", "Bot settings...", ""}},
@@ -243,7 +244,8 @@ bool Editor::commandOn(const std::string& id) const {
            (id == "erase" && tool_ == Tool::Erase) || (id == "fill" && tool_ == Tool::Fill) ||
            (id == "playbot" && tool_ == Tool::PlayBot) || (id == "pick" && tool_ == Tool::Pick) ||
            (id == "pan" && tool_ == Tool::Pan) || (id == "locktiles" && lockTiles_) || (id == "lockitems" && lockItems_) ||
-           (id == "lockobj" && lockObjects_) || (id == "hidetiles" && hideTiles_) || (id == "hideitems" && hideItems_) ||
+           (id == "lockobj" && lockObjects_) || (id == "locksemi" && lockSemi_) || (id == "lockpixel" && lockPixel_) ||
+           (id == "lockwater" && lockWater_) || (id == "hidetiles" && hideTiles_) || (id == "hideitems" && hideItems_) ||
            (id == "hideobj" && hideObjects_) || (id == "grid" && grid_) || (id == "inputs" && showInputs_) ||
            (id == "trail" && showTrail_) || (id == "boundary" && showBoundary_) ||
            (id == "uismall" && uiScale() == 1) || (id == "uimed" && uiScale() == 2) || (id == "uilarge" && uiScale() == 3) ||

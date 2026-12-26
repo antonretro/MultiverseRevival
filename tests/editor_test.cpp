@@ -2568,7 +2568,7 @@ static void saveAskShot(Editor& ed, SDL_Renderer* r, const std::string& dir) {
 }
 
 // MVR_EDITOR_SHOTS: Stage settings > Ability cards, the card grid (1920x1080; the proof shot for Anthony's request).
-static void abilityCardsShot(Editor& ed, SDL_Renderer* r, const std::string& dir) {
+static void abilityCardsShot(Editor& ed, SDL_Renderer* r, const std::string& dir, const char* term = "ability", const char* file = "ability_cards") {
     constexpr int W = 1920, H = 1080;
     SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
     if (!target) return;
@@ -2580,7 +2580,7 @@ static void abilityCardsShot(Editor& ed, SDL_Renderer* r, const std::string& dir
     ed.renderUi();
     int x = 0, y = 0;
     if (ed.findButton("psearch", x, y)) click(ed, x, y);
-    typeText(ed, "ability");
+    typeText(ed, term);
     ed.handleEvent(keyDown(SDLK_RETURN));
     ed.renderUi();
     if (ed.findButton("card:2", x, y)) ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));  // hover: the footer says what it does
@@ -2594,9 +2594,9 @@ static void abilityCardsShot(Editor& ed, SDL_Renderer* r, const std::string& dir
     SDL_RenderSetScale(r, 1, 1);
     SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
     SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
-    IMG_SavePNG(shot, (dir + "/ability_cards.png").c_str());
+    IMG_SavePNG(shot, (dir + "/" + file + ".png").c_str());
     SDL_FreeSurface(shot);
-    std::printf("  shot %s/ability_cards.png\n", dir.c_str());
+    std::printf("  shot %s/%s.png\n", dir.c_str(), file);
     if (ed.findButton("psearch", x, y)) click(ed, x, y);
     ed.handleEvent(keyDown(SDLK_ESCAPE));
     SDL_SetRenderTarget(r, nullptr);
@@ -2672,7 +2672,39 @@ static size_t findLevel(LevelViewer& v, const char* part) {
 }
 
 // Zoom, stages, object list, region move, multi-select, resize handles, live text edit, manage, in-game test.
+// Locks for one kind of object (2.0): a locked platform / picture / river is not picked, and other objects still are.
+static void kindLockChecks(Editor& ed, LevelViewer& viewer) {
+    using nlohmann::json;
+    const json mapWas = viewer.levelData().value("MapObject", json::array()), evWas = viewer.levelData().value("EventObject", json::array());
+    json semi = {{"Type", 1021}, {"X", 4}, {"Y", 4}, {"Width", 3}, {"Height", 3}}, river = semi;
+    river["Type"] = 1014;
+    river["X"] = 24;
+    json picture = {{"Type", 6040}, {"X", 232.0}, {"Y", 96.0}}, spring = {{"Type", 6017}, {"X", 312.0}, {"Y", 96.0}};
+    viewer.levelData()["MapObject"] = json::array();
+    viewer.levelData()["MapObject"].push_back(semi);
+    viewer.levelData()["MapObject"].push_back(river);
+    viewer.levelData()["EventObject"] = json::array();
+    viewer.levelData()["EventObject"].push_back(picture);
+    viewer.levelData()["EventObject"].push_back(spring);
+    auto at = [&](int x, int y) { return ed.objectAtForTests(x, y); };
+    CHECK(at(72, 72) && at(392, 72) && at(232, 90) && at(312, 90), "Lock by kind: nothing locked, all four objects can be picked");
+    ed.commandForTests("locksemi");
+    CHECK(!at(72, 72) && at(392, 72) && at(232, 90) && at(312, 90), "Lock platforms: only the platform cannot be picked");
+    ed.commandForTests("locksemi");
+    ed.commandForTests("lockpixel");
+    CHECK(at(72, 72) && !at(232, 90) && at(312, 90), "Lock pixel art: only the pixel art cannot be picked");
+    ed.commandForTests("lockpixel");
+    ed.commandForTests("lockwater");
+    CHECK(at(72, 72) && !at(392, 72) && at(232, 90), "Lock rivers: only the river cannot be picked");
+    ed.commandForTests("lockwater");
+    CHECK(at(72, 72) && at(392, 72) && at(232, 90) && at(312, 90), "Lock by kind: unlocked again");
+    viewer.levelData()["MapObject"] = mapWas;
+    viewer.levelData()["EventObject"] = evWas;
+    viewer.objectsChanged();
+}
+
 static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin, const fs::path& saveDir) {
+    kindLockChecks(ed, viewer);
     const int homeY = Editor::kTabH + 2 + 7;
     // --- Zoom ---
     key(ed, SDLK_MINUS);
@@ -3888,6 +3920,7 @@ int main(int argc, char** argv) {
             characterListShot(ed, viewer, r, dir);
             saveAskShot(ed, r, dir);
             abilityCardsShot(ed, r, dir);
+            abilityCardsShot(ed, r, dir, "entrance", "stage_entrance");  // 2.0: the stage options the game already played
         }
         viewer.newLevel("Restored palette");
         nlohmann::json enemyGen = {{"Type", 6012}, {"X", 72}, {"Y", 160}};

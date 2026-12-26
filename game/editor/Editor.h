@@ -207,6 +207,7 @@ public:
     // Tests: arm a palette pick, place at a world point, is the template editor open.
     void armTypeForTests(int type) { armType(type); syncCustomPalette(); }
     bool placeForTests(int wx, int wy) { return applyDraw(wx, wy, true); }
+    bool objectAtForTests(int wx, int wy) const { return objectAt(wx, wy).valid(); }
     // Shots: the palette tab that holds a "Custom" panel, scrolled by `scroll` UI pixels.
     void showCustomPaletteForTests(int scroll) {
         for (size_t t = 0; t < paletteTabs().size(); ++t)
@@ -469,6 +470,7 @@ private:
     void clearSelection() { selected_ = {}; extraSel_.clear(); }
     void toggleSelectedKey(const char* key);
     bool locked(ObjectGroup g) const;
+    bool lockedType(int type) const;  // an object type: Lock objects, or the lock of its own kind (below)
     void regionContents(int& tiles, std::vector<ObjRef>& objects) const;
     int contentOutside(int widthTiles, int heightTiles) const;  // what a smaller stage (bottom-left kept) would lose  // what the tile region selection holds
 
@@ -996,6 +998,7 @@ private:
     int moveDX_ = 0, moveDY_ = 0;          // region move: tiles
     bool grid_ = true;
     bool lockTiles_ = false, lockItems_ = false, lockObjects_ = false;
+    bool lockSemi_ = false, lockPixel_ = false, lockWater_ = false;  // one kind of object only (2.0: a big platform or picture stays put)
     bool hideTiles_ = false, hideItems_ = false, hideObjects_ = false;
     // Home > Options (original). The D7 layout shows the boundary (the original's yellow line) and the trail by default.
     bool showBoundary_ = true, showTrail_ = true, showInputs_ = false;

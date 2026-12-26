@@ -76,7 +76,8 @@ const Command kHome[] = {{"new", "New", "Ctrl+N"},          {"open", "Open", "Ct
                          {"modern", "New UI", "menu bar, tools and dock (ours)"}};
 const Command kGeneral[] = {{"select", "Select", "S"},   {"erase", "Eraser", "E"},   {"fill", "Fill", "F"},
                             {"playbot", "Test start", "B"}, {"locktiles", "Lock T", ""}, {"lockitems", "Lock I", ""},
-                            {"lockobj", "Lock O", ""},   {"hidetiles", "Hide T", ""}, {"hideitems", "Hide I", ""},
+                            {"lockobj", "Lock O", ""},   {"locksemi", "Lock platforms", ""}, {"lockpixel", "Lock pixel art", ""},
+                            {"lockwater", "Lock rivers", ""}, {"hidetiles", "Hide T", ""}, {"hideitems", "Hide I", ""},
                             {"hideobj", "Hide O", ""},   {"grid", "Grid", "G"},      {"stage0", "Main", "`"},
                             {"stage1", "Sub1", "1"},     {"stage2", "Sub2", "2"},    {"stage3", "Sub3", "3"},
                             {"stage4", "Sub4", "4"}};
@@ -1018,6 +1019,9 @@ void Editor::command(const std::string& id) {
     else if (id == "locktiles") lockTiles_ = !lockTiles_;
     else if (id == "lockitems") lockItems_ = !lockItems_;
     else if (id == "lockobj") lockObjects_ = !lockObjects_;
+    else if (id == "locksemi") lockSemi_ = !lockSemi_;
+    else if (id == "lockpixel") lockPixel_ = !lockPixel_;
+    else if (id == "lockwater") lockWater_ = !lockWater_;
     else if (id == "hidetiles") hideTiles_ = !hideTiles_;
     else if (id == "hideitems") hideItems_ = !hideItems_;
     else if (id == "hideobj") hideObjects_ = !hideObjects_;
@@ -1076,7 +1080,7 @@ void Editor::regionContents(int& tiles, std::vector<ObjRef>& objects) const {
         if (it == raw.end() || !it->is_array()) continue;
         for (int i = 0; i < static_cast<int>(it->size()); ++i) {
             const json& o = (*it)[static_cast<size_t>(i)];
-            if (!o.is_object()) continue;
+            if (!o.is_object() || lockedType(o.value("Type", 0))) continue;
             const int ox = usesTiles(group) ? o.value("X", 0) : static_cast<int>(o.value("X", 0.0)) / T;
             const int oy = usesTiles(group) ? o.value("Y", 0) : static_cast<int>(o.value("Y", 0.0) - 1) / T;
             if (ox >= region_.x0 && ox <= region_.x1 && oy >= region_.y0 && oy <= region_.y1) objects.push_back({group, i});
@@ -1110,6 +1114,16 @@ bool Editor::locked(ObjectGroup g) const {
     return lockObjects_;
 }
 
+bool Editor::lockedType(int type) const {
+    if (locked(groupOfType(type))) return true;
+    switch (type) {
+        case 1013: case 1019: case 1021: return lockSemi_;   // Island, Mushroom Island, Semi Solid
+        case 6040: case 6044: case 6063: return lockPixel_;  // Pixel Art, Animated Pixel Art, Pixel Art Wall
+        case 1014: return lockWater_;                        // River
+        default: return false;
+    }
+}
+
 // Topmost object under a world point: map objects by their tile, the rest by the 16x16 box above their feet.
 Editor::ObjRef Editor::objectAt(int wx, int wy) const {
     if (lockObjects_ || hideObjects_) return {};
@@ -1119,7 +1133,7 @@ Editor::ObjRef Editor::objectAt(int wx, int wy) const {
         if (it == raw.end() || !it->is_array()) continue;
         for (int i = static_cast<int>(it->size()) - 1; i >= 0; --i) {
             const json& o = (*it)[i];
-            if (!o.is_object()) continue;
+            if (!o.is_object() || lockedType(o.value("Type", 0))) continue;
             // The whole box the object covers (sized map objects: every tile of their Width x Height, pipes their
             // length, lifts their Length), not only its anchor tile (Anthony: "kind of weird").
             const Box b = const_cast<Editor*>(this)->extentOf({group, i}).box;
@@ -1393,7 +1407,7 @@ static void clearSlopePartner(LevelViewer& v, int tx, int ty) {
 bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     const int tx = wx / T, ty = wy / T;
     const ObjectGroup g = groupOfType(current_.type);
-    if (locked(g)) return false;
+    if (lockedType(current_.type)) return false;
     if (current_.type == 3068 && !*current_.tpl) {  // the generic "Custom Enemy" tile makes one, it never places (a Goomba)
         syncCustomPalette();
         return false;
@@ -1761,7 +1775,7 @@ void Editor::copySelection(bool cut) {
                 c["Y"] = usesTiles(group) ? json(ty - region_.y0) : json(y - region_.y0 * T);
                 clip_.objects[group].push_back(c);
             }
-            if (!(inside && cut && !lockObjects_)) kept.push_back(o);
+            if (!(inside && cut && !lockedType(o.value("Type", 0)))) kept.push_back(o);
         }
         *it = std::move(kept);
     }
@@ -1820,6 +1834,7 @@ void Editor::paste(int tx, int ty, bool undoable) {
         json& list = raw[it.key()];
         if (!list.is_array()) list = json::array();
         for (json c : *it) {
+            if (c.is_object() && lockedType(c.value("Type", 0))) continue;  // as in the cut: a move never doubles it
             if (usesTiles(it.key())) { c["X"] = c.value("X", 0) + tx; c["Y"] = c.value("Y", 0) + ty; }
             else { c["X"] = c.value("X", 0.0) + tx * T; c["Y"] = c.value("Y", 0.0) + ty * T; }
             list.push_back(c);
