@@ -469,7 +469,11 @@ void Editor::applyTheme(const std::string& style, const std::string& theme) {
     raw["Theme"] = theme;
     startSwitchFx();
     settingsChanged("GameTheme");  // applySettings: style, theme, sprites (and the palette icons, paletteSheet); shows "Loading theme"
-    toast("Theme: " + style + " / " + theme);
+    // The style's own warning ("WarningForPlayer"): shown where 2.1 names it, in the editor.
+    const int warning = viewer_.styleWarning();
+    toast(warning == 1   ? "Theme: " + style + " / " + theme + ". Not finished: some hitboxes or art may be off"
+          : warning == 2 ? "Theme: " + style + " / " + theme + ". Its bright colours can hurt your eyes"
+                         : "Theme: " + style + " / " + theme);
 }
 
 // A cheap fingerprint of a style's files: names, sizes and dates of its ThemeSettings and Sprite folder, per data folder.

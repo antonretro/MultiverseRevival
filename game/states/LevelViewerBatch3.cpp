@@ -2924,7 +2924,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const bool shell = bm.spiked();
         const char* anim = bm.defeated() ? "Stomped" : shell ? "Crouch" : "Walk";
         const int fi = bm.defeated() ? 0xa0 + static_cast<int>((tick_ % 8) / 4) : shell ? 0x9a : 0x9c + static_cast<int>((tick_ % 32) / 8);
-        enemyFrame(3042, anim, fi, bm.x(), bm.y(), player_.x() > bm.x(), bm.flipY() ? 180.0 : 0.0);
+        // He is mirrored only when the style says "BoomBoomSpriteShouldFlip" (draw FUN_004905f0, theme +0x189 [C]); a style without
+        // the key (our own ones) keeps turning to Mario.
+        const bool turn = themeSettings_.rawValue("BoomBoomSpriteShouldFlip", true) && player_.x() > bm.x();
+        enemyFrame(3042, anim, fi, bm.x(), bm.y(), turn, bm.flipY() ? 180.0 : 0.0);
     }
     for (const Bowser& db : band(b3_.dryBowsers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.dryBowsers, db);
         if (db.gone() || (db.flash() > 0 && (db.flash() & 2))) continue;
@@ -3499,18 +3502,31 @@ void LevelViewer::drawDarkness(int cx, int cy) {
     }
     const ScreenLayout& s = screenLayout();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, static_cast<Uint8>(darknessAlpha(env, lights.size(), tick_)));
-    constexpr int capacity = 64;
-    SDL_Rect batch[capacity];
-    int count = 0;
-    darkRects(s.worldW, s.worldH, lights, [&](int x, int y, int w, int h) {
-        batch[count++] = {x, y, w, h};
-        if (count == capacity) {
-            SDL_RenderFillRects(renderer_, batch, count);
-            count = 0;
-        }
-    });
-    if (count) SDL_RenderFillRects(renderer_, batch, count);
+    const int dark = darknessAlpha(env, lights.size(), tick_);
+    const auto layer = [&](const std::vector<LightSource>& discs, int layerAlpha) {
+        if (layerAlpha <= 0) return;
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, static_cast<Uint8>(std::min(layerAlpha, 255)));
+        constexpr int capacity = 64;
+        SDL_Rect batch[capacity];
+        int count = 0;
+        darkRects(s.worldW, s.worldH, discs, [&](int x, int y, int w, int h) {
+            batch[count++] = {x, y, w, h};
+            if (count == capacity) {
+                SDL_RenderFillRects(renderer_, batch, count);
+                count = 0;
+            }
+        });
+        if (count) SDL_RenderFillRects(renderer_, batch, count);
+    };
+    if (!themeSettings_.rawValue("GradationLightInDarkStage", false)) {
+        layer(lights, dark);
+        return;
+    }
+    std::vector<LightSource> discs = lights;
+    for (const LightLayer& l : softLightLayers(dark)) {
+        for (size_t i = 0; i < lights.size(); ++i) discs[i].radius = std::max(0.0f, lights[i].radius - l.inset);
+        layer(discs, l.alpha);
+    }
 }
 
 }  // namespace mvr

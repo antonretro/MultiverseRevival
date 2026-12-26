@@ -490,6 +490,8 @@ public:
     // The open style's and its BaseTheme's own Sprite folders (level's data folder first), e.g. for the editor palette.
     const std::vector<std::string>& styleSpriteDirs() const { return styleSpriteDirs_; }
     const std::string& themeName() const { return level_.theme; }
+    // The open style's "WarningForPlayer" (Demo 2.1's list 0xc9ce64 [C]): 0 none, 1 not finished, 2 can hurt the eyes.
+    int styleWarning() const { return themeSettings_.rawValue("WarningForPlayer", 0); }
     const std::string& styleName() const { return level_.gameTheme; }
     uint64_t texturesGeneration() const { return texturesGen_; }  // bumps when the style's textures are replaced (caches key on it)
     const std::vector<std::string>& dataDirs() const { return dataDirs_; }

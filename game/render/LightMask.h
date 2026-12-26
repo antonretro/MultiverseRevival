@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -12,6 +13,26 @@ namespace mvr {
 struct LightSource {
     float x = 0, y = 0, radius = 0;  // view pixels
 };
+
+// The soft light edge of a style with ThemeSettings "GradationLightInDarkStage". Demo 2.1's circle writer FUN_00528e70 [C]: two
+// rings of 8 px outside the fully lit middle, black at 80 / 255 (0x50000000 a step) and 160 / 255, then the dark layer itself.
+// The outer edge stays at the light's radius, as its Direct3D pass FUN_00646160 has it (its OpenGL pass is 8 px smaller).
+// Layers to draw one over the other: everything outside radius - inset, at alpha. A ring is never darker than the dark layer.
+struct LightLayer {
+    float inset;
+    int alpha;
+};
+inline std::array<LightLayer, 3> softLightLayers(int dark) {
+    std::array<LightLayer, 3> out{{{16.0f, 0}, {8.0f, 0}, {0.0f, 0}}};
+    const int want[3] = {std::min(80, dark), std::min(160, dark), dark};
+    float through = 1.0f;  // how much of the picture the layers so far let through
+    for (int i = 0; i < 3; ++i) {
+        const float target = 1.0f - static_cast<float>(want[i]) / 255.0f;
+        out[static_cast<size_t>(i)].alpha = through <= 0 ? 0 : static_cast<int>(std::lround((1.0f - target / through) * 255.0f));
+        through = target;
+    }
+    return out;
+}
 
 // The dark spans [x0, x1) of one view row (row y, width w): what no light disc covers. Pure, so it is testable.
 using LightSpans = std::vector<std::pair<int, int>>;

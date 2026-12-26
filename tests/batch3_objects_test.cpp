@@ -3075,6 +3075,19 @@ static void autoScrollAndLight() {
     CHECK(verifyMask(one) > 0 && verifyMask(one) < 240 && verifyMask(two) > 0 &&
           verifyMask({{-10, 0, 50}, {400, 230, 60}, {208.5f, 120.5f, 208}}) > 0,
           "Dark cave: merged rectangles reproduce every span for single, overlapping and clipped lights");
+    // GradationLightInDarkStage: the layers add up to 80, 160 and the dark layer's own alpha from the middle outwards.
+    for (int dark : {114, 165, 242, 255}) {
+        float through = 1.0f;
+        bool ok = true;
+        const int want[3] = {std::min(80, dark), std::min(160, dark), dark};
+        const auto layers = softLightLayers(dark);
+        for (int i = 0; i < 3; ++i) {
+            through *= 1.0f - static_cast<float>(layers[static_cast<size_t>(i)].alpha) / 255.0f;
+            ok = ok && std::fabs((1.0f - through) * 255.0f - static_cast<float>(want[i])) < 1.5f;
+        }
+        CHECK(ok && layers[0].inset == 16.0f && layers[1].inset == 8.0f && layers[2].inset == 0.0f,
+              "Dark cave: the soft light edge is two 8 px rings at 80 and 160, never darker than the cave");
+    }
 }
 
 // B5 batch 2: Safe Block star dust (F1), Light Brightness (F11), Generator items (F4), Magic Orb (F24).

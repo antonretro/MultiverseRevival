@@ -1192,6 +1192,17 @@ void CreditsScreen::build() {
     add(K::Name, "Gato");
     add(K::Label, "Candy Nights stage pack");
     add(K::Name, "Abacta (Jerome Botang)");
+    add(K::Gap);
+    // 2.0: the themes that came with SFMB Restored v0.6 (Anthony, 2026-12-26: credit Nintendp). The names are the themes' own
+    // ThemeSettings "Manager" / "Contributors", and SMB2Restored/Credits.txt.
+    add(K::Heading, "SFMB Restored themes");
+    add(K::Label, "Theme makers");
+    for (const char* n : {"Nintendp", "Vini", "Keira S.", "Elpepe", "Gonza"}) add(K::Name, n);
+    add(K::Label, "With help from");
+    for (const char* n : {"NachoRED274", "MylesWS", "Bel2004", "christian035255 (Boomer)", "Urikett", "Chilllll", "Marco Alejandro", "ChefGatu"})
+        add(K::Name, n);
+    add(K::Label, "Super Mario Bros. 2 theme");
+    for (const char* n : {"Oxiriark", "Hzx_Gato", "Magnus87", "Bredi", "SubPixuru", "Felipe", "EmmaNerd", "MadNyle", "MauroGRF"}) add(K::Name, n);
     // Music library credits (ours): each Music/<Game>/credits.json (hack authors, song porters).
     const auto music = musiclib::creditsScreenLines();
     if (!music.empty()) add(K::Gap);
