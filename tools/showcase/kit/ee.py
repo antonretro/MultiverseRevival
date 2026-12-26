@@ -19,7 +19,7 @@ def solidify(al,solid):
     for x,y in solid:
         if 0<=y<15 and x*16<al.shape[1]:al[y*16:y*16+16,x*16:x*16+16]=1
 FL=grab(60,88,0,130,34);BALL=grab(250,241,126,272,160)
-q=np.zeros((42,42,4),np.float32);b=BALL[:42,:42];q[(42-b.shape[0])//2:(42-b.shape[0])//2+b.shape[0],(42-b.shape[1])//2:(42-b.shape[1])//2+b.shape[1]]=b;BALL=q
+q=np.zeros((42,42,4),np.float32);b=BALL[:42,:42];q[(42-b.shape[0])//2:(42-b.shape[0])//2+b.shape[0],(42-b.shape[1])//2:(42-b.shape[1])//2+b.shape[1]]=b;_y,_x=np.mgrid[:42,:42];_w=(q[...,0]>q[...,2]+12)|((_x<10)&(q[...,:3].sum(2)<150));q[...,3]=np.where((np.hypot(_x-20.5,_y-20.5)>17)|(_w&(_x<12)),0,q[...,3]);BALL=tidy(q)
 pole=grab(160,224,125,250,192);a=np.asarray(F[160])[126:191,226:250].astype(np.float32);bb=BG[126:191,(np.arange(226,250)+int(round(P1[160]*.5)))%512];r,g,b_=a[...,0],a[...,1],a[...,2]
 pm=np.abs(a-bb).sum(2)>70;pm&=~((b_>r+75)&(r<70))
 xs=np.arange(24);mid=int(np.argmax((pm[20:55]).sum(0)));keep=np.zeros(pm.shape,bool);keep[:17,max(0,mid-8):mid+9]=1;keep[17:57,max(0,mid-3):mid+4]=1;keep[57:,max(0,mid-6):mid+7]=1;POLE=np.dstack([a,(pm&keep)*255.]);ys,xs=np.nonzero(POLE[...,3]);POLE=POLE[ys.min():ys.max()+1,xs.min():xs.max()+1]

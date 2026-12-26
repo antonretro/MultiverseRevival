@@ -82,6 +82,10 @@ class Area:
             Design=dict(Camera=dict(X=0.0,Y=float(max(0,(H-15)*16))),PlayBot=dict(X=float(start[0]),Y=float(start[1]+d*16))),**s.kw)
         if s.name:j['Name']=s.name
         return j
+def tidy(p):
+    """thin bits of something else that stick out of a cut-out go"""
+    from scipy import ndimage as nd
+    m=p[...,3]>127;o=nd.binary_opening(np.pad(m,3),np.ones((3,3)))[3:-3,3:-3];p=p.copy();p[...,3]=np.where(m&nd.binary_dilation(o),255.,0);return p
 def write(title,creator,areas,starts,time=500,out=None):
     J=[a.json(s) for a,s in zip(areas,starts)];tex={};tpl={}
     for a in areas:
@@ -92,7 +96,7 @@ def write(title,creator,areas,starts,time=500,out=None):
             if o.get('PixelArtID') in ren:o['PixelArtID']=ren[o['PixelArtID']]
         for n,t in a.tpl.items():
             if n not in tpl:t=dict(t);t['PixelArtID']=','.join(ren.get(q,q) for q in t['PixelArtID'].split(','));tpl[n]=t
-    m=J[0];m.update(Title=title,Creator=creator,NextStageName='',Time=time,Texture=[pic(n,p) for n,p in tex.items()],CustomEnemyTemplate=list(tpl.values()) or None,SubStage=J[1:] or None)
+    m=J[0];m.update(Title=title,Creator=creator,NextStageName='',Time=time,Texture=[pic(n,p) for n,p in tex.items()],CustomEnemyTemplate=list(tpl.values()) or None,SubStage=J[1:] or None);import crisp;crisp.level(m)            # creatures: real pixel art, one small palette each
     f=out or OUT+'levels/'+title.replace(':','')+'.sfmb_map';open(f,'wb').write(b"Neoarc's bJson v0.1|"+msgpack.packb(m));print(title,'|',len(J),'areas',sum(len(j['EventObject'] or []) for j in J),'objects',sum(len(j['Enemy'] or []) for j in J),'enemies',len(tex),'pictures',os.path.getsize(f)//1024,'KB');return f
 def pinkpipes(ids=(11,12,13,14,15,27,28,29,30,31,46,47)):
     """the style's green pipe tiles in the video's pink"""

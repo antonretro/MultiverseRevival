@@ -48,6 +48,9 @@ creatures, doors and pipes lie on top. One script per stage (`fu` Futuristic, `c
 way to finish it (`<tag>.via` = way points), and a finish only counts if the same keys work again on a freshly loaded stage.
 `library.py <stages> <data folder>` puts every unique creature on the editor's "Creatures" shelf (Resources/EnemyLibrary), so it can be
 placed in any level and any style.
+`crisp.py` turns the cut-outs into real pixel art: one game pixel per art pixel, hard edges, 15 colours per creature (the video's blur
+leaves hundreds). `kb.write` does it for every stage. A creature that is a stock enemy does not go on the shelf: the Pit's tan Goomba
+is SMB3's own, so the stage uses that sprite.
 
 ## The last six: what is not from the video
 These are playable best interpretations, not pixel-exact copies. In all of them the goal, the ground around it, and the man with the note

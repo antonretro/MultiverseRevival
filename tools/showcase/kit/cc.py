@@ -32,7 +32,7 @@ SK=skull()
 def common(a,cols,skulls,surf,rise=128.):
     """lava columns: bubble 54 ticks, up 40, sway 150, down 64; as measured: hall 1 pairs a quarter cycle apart, hall 2 all together"""
     k=dict(AbleToFlip=False,CanBeEaten=False,OnStomp=1,OnHitSpinJump=1,OnHitFireBall=3,OnHitIceBall=2,OnHitBoomerang=3,OnHitShell=3,OnHitObject=3,CanHurtPlayer=True,HitBoxWidth=34,HitBoxHeight=160,TransformCondition=2)
-    ids=[a.art(f'LavaColumn_{i}',p) for i,p in enumerate(COLS)]
+    ids=[a.art(f'LavaColumn_{i}',tidy(p)) for i,p in enumerate(COLS)]
     a.kind('LavaWait',ids,delay=9,Behavior=0,TransformConditionValue=54.0,TransformID='LavaUp',**k);a.kind('LavaUp',ids,delay=9,Behavior=3,FlyStyle=1,FlyAngle=90.0,FlySpeed=rise/40,FlyDistance=0.0,TransformConditionValue=40.0,TransformID='LavaColumn',**k)
     a.kind('LavaColumn',ids,delay=9,Behavior=0,TransformConditionValue=150.0,TransformID='LavaDown',**k);a.kind('LavaDown',ids,delay=9,Behavior=3,FlyStyle=1,FlyAngle=270.0,FlySpeed=rise/64,FlyDistance=0.0,TransformConditionValue=64.0,TransformID='LavaWait',**k)
     for x,up in cols:a.enemy('LavaUp' if up else 'LavaWait',x*16,surf*16+36+rise)

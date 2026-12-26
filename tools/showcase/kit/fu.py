@@ -54,7 +54,7 @@ def build():
         a.kind(n+'On',[a.art(f'Beam_on{k}',p) for k,p in enumerate(on)],delay=5,HitBoxWidth=56,HitBoxHeight=8,CanHurtPlayer=True,TransformCondition=2,TransformConditionValue=float(l),TransformID=n+'Off',**safe)
     for L,n in((SLOW,'Slow'),(FAST,'Fast')):
         for x,y,ph in L:a.enemy(n+('On' if ph else 'Off'),x*16+32,y*16+16)
-    f=[fx(i,56,5,2,2,A[80:112,56*16:58*16],70) for i in(290,291,292,293)];a.kind('ElectricFace',f,delay=5,HitBoxWidth=22,HitBoxHeight=22,CanHurtPlayer=True,**safe)
+    f=[fx(i,56,5,2,2,A[80:112,56*16:58*16],70) for i in(290,291,292,293)];a.kind('ElectricFace',[tidy(q) for q in f],delay=5,HitBoxWidth=22,HitBoxHeight=22,CanHurtPlayer=True,**safe)
     for x,y in FACE:a.enemy('ElectricFace',x*16+16,y*16+32)
     a.item(2001,*COIN);a.item(2024,*RED);[a.item(t,c) for c,t in BIG.items()]
     a.tile(64,*WHITE);a.tile(2,*QUEST);a.tile(1,*BRICK);a.tile(152,*FLIP);a.item(2002,(120,6))

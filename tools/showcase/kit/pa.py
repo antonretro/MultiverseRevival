@@ -21,7 +21,7 @@ white=lambda r,g,b:(r>170)&(g>165)&(b>150)
 def plain(i,x0,y0,x1,y1,fill,thr=70):
     """a piece in front of one flat colour (the corner pixel's)"""
     a=np.asarray(F[i])[y0:y1,x0:x1].astype(np.float32);bg=np.median(a.reshape(-1,3),0) if not fill else a[0,0];m=np.abs(a-bg).sum(2)>thr;lb,n=nd.label(m,np.ones((3,3)));k=nd.sum(m,lb,range(1,n+1));m=np.isin(lb,1+np.nonzero(k>=6)[0]);m=nd.binary_fill_holes(m) if fill else m;ys,xs=np.nonzero(m);return np.dstack([a,m*255.])[ys.min():ys.max()+1,xs.min():xs.max()+1]
-HEAD=plain(440,111,46,131,64,True);SPK=plain(440,112,64,131,81,False);RING=plain(602,273,80,291,96,False)
+HEAD=plain(440,111,46,131,64,True);SPK=plain(440,112,64,131,81,False);SPK[...,3]=np.where(np.abs(SPK[...,:3]-[94,34,77]).sum(2)<45,0,SPK[...,3]);RING=plain(602,273,80,291,96,False)
 WHEAD=solidfill(seg(602,335,141,356,160,lambda r,g,b:white(r,g,b)|((r+g+b)<90)));WBALL=solidfill(seg(602,337,161,358,176,white))
 _c=np.asarray(F[332])[165:200,134:158].astype(np.float32);r,g,b=_c[...,0],_c[...,1],_c[...,2];m=((r>150)&(g>110))|((r>190)&(g>60)&(b<130))|((r>150)&(b>60)&(g<75)&(b<115));m=nd.binary_fill_holes(nd.binary_closing(np.pad(m,3),np.ones((3,3)))[3:-3,3:-3]);m[31:]=0;ys,xs=np.nonzero(m);m[ys.min()+27:]=0;ys,xs=np.nonzero(m);CANDLE=np.dstack([_c,m*255.])[ys.min():ys.max()+1,xs.min():xs.max()+1]
 PANE=np.asarray(F[494])[96:112,215:231].astype(np.float32)

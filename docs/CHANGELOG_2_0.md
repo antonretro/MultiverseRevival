@@ -61,7 +61,7 @@ neoarc's showcase video of February 2025 shows eight stages whose files are gone
   because the video never shows them. What is a guess is listed in `tools/showcase/README.md`.
 
 ### In the editor
-- **Creatures shelf:** 31 custom enemies from the rebuilt stages (dinosaurs, glass pokeys, lava columns, bees, laser beams and more).
+- **Creatures shelf:** 27 custom enemies from the rebuilt stages (dinosaurs, glass pokeys, lava columns, bees, laser beams and more).
   They sit next to "My library" in the enemy tab, and you can place them in any level and any style.
 - New level options: sky stage, entrance type, camera can go down, ground pattern and starting HP.
 - New locks: platforms, pixel art and rivers.

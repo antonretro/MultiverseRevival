@@ -139,7 +139,7 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
             v3.levelData()["GameTheme"] = style;
             v3.applySettings();
             int x = 40;
-            for (const char* name : {"Dinosaur", "Bony Goomba", "Candle Guy", "Glass Pokey Head", "Electric Face", "Bee", "Hive Barrel", "Spike Ball", "Ice Flame"}) {
+            for (const char* name : {"Dinosaur", "Flower", "Bony Goomba", "Candle Guy", "Glass Pokey Head", "Electric Face", "Bee", "Hive Barrel", "Spike Ball"}) {
                 CHECK(ed3.armCustom(std::string("lib:&") + name), name);
                 CHECK(ed3.placeForTests(x, 120), name);
                 x += 34;

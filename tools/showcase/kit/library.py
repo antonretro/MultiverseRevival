@@ -17,17 +17,35 @@ SHELF = {
     'Spike Ball': ('Emerging Emergency', 'SpikeBall'), 'Ice Spike': ('Emerging Emergency', 'IceSpike'),
     'Beam Slow': ('Futuristic Frenzy', 'SlowOn'), 'Beam Fast': ('Futuristic Frenzy', 'FastOn'), 'Electric Face': ('Futuristic Frenzy', 'ElectricFace'),
     'Hive Barrel': ('Honeycomb Hustle & Buzzle', 'HiveBarrel'), 'Bee': ('Honeycomb Hustle & Buzzle', 'Bee'),
-    'Biting Plant 1': ('Prehistoric Panic', 'Plant1'), 'Biting Plant 2': ('Prehistoric Panic', 'Plant2'), 'Biting Plant 3': ('Prehistoric Panic', 'Plant3'),
-    'Flower 1': ('Prehistoric Panic', 'Flower1'), 'Flower 2': ('Prehistoric Panic', 'Flower2'), 'Flower 3': ('Prehistoric Panic', 'Flower3'),
+    'Biting Plant': ('Prehistoric Panic', 'Plant1'), 'Biting Plant Tall': ('Prehistoric Panic', 'Plant3'),
+    'Flower': ('Prehistoric Panic', 'Flower1'),
     'Dinosaur': ('Prehistoric Panic', 'Dinosaur'), 'Baby Dinosaur': ('Prehistoric Panic', 'Baby'), 'Dinosaur Egg': ('Prehistoric Panic', 'Egg'),
     'Blue Butterfly': ('Prehistoric Panic', 'BlueButterfly'), 'Green Butterfly': ('Prehistoric Panic', 'GreenButterfly'),
-    'Pit Goomba': ('The Pit of 100', 'PitGoomba'), 'Pit Red Goomba': ('The Pit of 100', 'PitRedGoomba')}
+    'Angry Red Goomba': ('The Pit of 100', 'PitRedGoomba')}
 
 
 def stage(folder, name):
     p = next(f for f in Path(folder).glob('*.sfmb_map') if f.stem.replace(' (recreation)', '') == name)
     b = p.read_bytes()
     return msgpack.unpackb(b[b.index(b'|') + 1:], strict_map_key=False)
+
+
+def no_soil(t):
+    """the flowers stand in soil in their stage; on the shelf only the flower itself"""
+    import numpy as np
+    from scipy import ndimage as nd
+    from crisp import unpack, repack
+    a = unpack(t); c = a[..., :3].astype(int); lit = (a[..., 3] == 0) | (c.sum(2) > 170); p = np.pad(lit, 1, constant_values=True); lb, _ = nd.label(p)
+    out = (lb == lb[0, 0])[1:-1, 1:-1]; k, n = nd.label(~out, np.ones((3, 3))); big = 1 + int(np.argmax(nd.sum(~out, k, range(1, n + 1))))
+    a[k != big] = 0; ys, xs = np.nonzero(a[..., 3]); t = dict(t); repack(t, a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]); return t
+
+
+def no_strip(t):
+    """the egg lay on soil: its last rows"""
+    import numpy as np
+    from crisp import unpack, repack
+    a = unpack(t); r, g, b = (a[-4:, :, i].astype(int) for i in range(3)); a[-4:][(r > b + 40) & (g > b + 15)] = 0
+    ys, xs = np.nonzero(a[..., 3]); t = dict(t); repack(t, a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]); return t
 
 
 def names(t):  # every template or picture a creature's options point to
@@ -46,7 +64,9 @@ def main(src, data):
         art = [p for p in dict.fromkeys(n for k in take for n in names(kinds[k])) if p in pics]
         assert art, shown
         blob = lambda o: o.decode('ascii')
-        (out / f'{shown}.json').write_text(json.dumps({'Maker': d.get('Creator', ''), 'Templates': [kinds[k] for k in take], 'Texture': [pics[p] for p in art]}, default=blob), encoding='utf-8')
+        (out / f'{shown}.json').write_text(json.dumps({'Maker': d.get('Creator', ''), 'Templates': [kinds[k] for k in take], 'Texture': [no_soil(pics[p]) if shown == 'Flower' else no_strip(pics[p]) if p == 'egg' else pics[p] for p in art]}, default=blob), encoding='utf-8')
+    for f in out.glob('*.json'):
+        if f.stem not in SHELF and f.stem != 'index': f.unlink()         # made here earlier, no longer on the shelf
     (out / 'index.json').write_text(json.dumps({'Enemies': sorted(SHELF)}), encoding='utf-8')
     print(len(SHELF), 'creatures,', sum(f.stat().st_size for f in out.glob('*.json')) // 1024, 'KB')
 
