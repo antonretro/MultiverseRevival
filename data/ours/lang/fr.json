@@ -1,6 +1,7 @@
 {
  "name": "Français",
  "strings": {
+  "NEW": "NOUVEAU",
   "Always run": "Toujours courir",
   "3D depth": "Profondeur 3D",
   "3D effect": "Effet 3D",

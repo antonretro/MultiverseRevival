@@ -41,6 +41,7 @@
 #include "game/objects/StageTiles.h"
 #include "game/objects/StarDust.h"
 #include "game/objects/Effects.h"
+#include "game/objects/HeavyBrothers.h"
 #include "game/objects/PixelArt.h"
 #include "game/objects/Vehicles.h"
 #include "game/objects/Wiggler.h"
@@ -3374,6 +3375,75 @@ static void effectsBatch1() {
     CHECK(b.done(), "FireBoom: gone at age 7 [C]");
 }
 
+// Effects batch 2 (Effects.h): Demo 2.1's bubble, spin sparkle, eggshell, bones, lava and magic effects [C].
+// Which picture an enemy shows and which way it looks (Demo 2.1's picture routines [C]).
+static void enemyLooks() {
+    FishBone swim(200, 208), right(200, 208);
+    const float was = swim.x();
+    for (int i = 0; i < 10; ++i) swim.tick(900, 208);
+    CHECK(swim.faceLeft() == (swim.x() < was) && swim.angle() == 0, "Fish Bone: looks where it swims");
+    for (int i = 0; i < 400 && !right.charging(); ++i) right.tick(240, 180);
+    CHECK(right.charging() && !right.faceLeft() && right.angle() < 0 && right.frame() >= 126, "Fish Bone: dashes looking up and right at Mario");
+    Magikoopa mk(200, 208);
+    mk.tick(100, 208);
+    CHECK(mk.faceLeft(), "Magikoopa: looks at Mario on his left");
+    Magikoopa mr(200, 208);
+    mr.tick(300, 208);
+    CHECK(!mr.faceLeft(), "Magikoopa: looks at Mario on his right");
+    HeavyBrothers fire(3078, 0, 0, 1), ice(3079, 0, 0, 1), boom(3077, 0, 0, 1);
+    CHECK(fire.type() == 3078 && ice.type() == 3079 && boom.type() == 3077, "Heavy brothers keep their number");
+    CHECK(boom.frame(0) == 216 && fire.frame(8) == 221 && ice.frame(0) == 223, "Heavy brothers: pictures of their own");
+    VariantEnemy jump(3084, 100, 100), angry(3051, 100, 100);
+    CHECK(jump.plantFrame(0) == 240 && jump.plantFrame(31) == 243 && angry.plantFrame(8) == 46, "Jumping Piranha Plant: pictures 240 to 243");
+}
+
+static void effectsBatch2() {
+    auto make = [](FxKind k, float vx, float vy, int variant, bool classic) {
+        Effect e; e.kind = k; e.vx = vx; e.vy = vy; e.variant = variant; e.classic = classic; e.y = 100;
+        return e;
+    };
+    auto run = [](Effect& e, int n) { for (int i = 0; i < n; ++i) e.tick(); };
+    Effect bub = make(FxKind::AirBubble, 0, 0, 0, false);
+    run(bub, 60);
+    CHECK(bub.frame() == 0x13 && bub.y < 100.0f && bub.y > 40.0f, "AirBubble: frame 0x13, rises 0 or 1 px a tick, about half of the time");
+    Effect sp = make(FxKind::SpinSplash, 0, 0, 0, false);
+    CHECK(sp.frame() == 0x6b, "SpinSplash: starts on 0x6b");
+    run(sp, 25);
+    CHECK(sp.frame() == 0x77 && !sp.done(), "SpinSplash: ends on 0x77");
+    run(sp, 1);
+    CHECK(sp.done(), "SpinSplash: gone after 26 ticks");
+    Effect shell = make(FxKind::EggShell, -0.5f, -3.0f, 1, true);
+    CHECK(shell.frame() == 0x15, "EggShell: piece 1 is frame 0x15");
+    run(shell, 17);
+    CHECK(shell.frame() == 0x19 && nearf(shell.vy, -3.0f + 17 * 0.25f) && nearf(shell.vx, -0.5f), "EggShell, Classic: falls 0.25 a tick, frame + 4 after 16");
+    Effect soft = make(FxKind::EggShell, 1.0f, 1.0f, 3, false);
+    run(soft, 23);
+    CHECK(!soft.done() && soft.scale() < 0.5f && soft.vx < 0.35f, "EggShell, other styles: slows down and shrinks");
+    run(soft, 1);
+    CHECK(soft.done(), "EggShell, other styles: gone after 24 ticks");
+    Effect bone = make(FxKind::Bones, 0.7f, -2.0f, 0, true);
+    CHECK(bone.frame() == 0x2b && make(FxKind::Bones, 0, 0, 3, true).frame() == 0x3d, "Bones: Dry Bones 0x2b.., Fish Bone 0x3d..");
+    run(bone, 100);
+    CHECK(nearf(bone.vy, 4.0f) && bone.angle() == 0 && bone.falls(), "Bones: vy += 0.125 up to 4, never turned in the Classic pack");
+    Effect chain = make(FxKind::ChainBits, 0, 0, 0, false);
+    run(chain, 20);
+    CHECK(chain.frame() == 0x43 && chain.vy >= 3.0f && chain.vy < 3.25f, "ChainBits: 0.2 a tick until 3");
+    Effect sp2 = make(FxKind::FireSplash, 0, 0, 0, false);
+    CHECK(sp2.frame() == 0x65 && nearf(sp2.scale(), 0.5f), "FireSplash: half size on 0x65");
+    run(sp2, 8);
+    CHECK(sp2.frame() == 0x66 && nearf(sp2.scale(), 1.0f), "FireSplash: full size on 0x66 at age 8");
+    run(sp2, 32);
+    CHECK(sp2.frame() == 0x69, "FireSplash: age 40 shows 0x65 + 4");
+    Effect fl = make(FxKind::MagicFlash, 0, 0, 0, false);
+    CHECK(fl.frame() == 0x55 && fl.overFrame() == 0x58, "MagicFlash: lines with a ring over them");
+    run(fl, 16);
+    CHECK(fl.frame() == 0x57 && fl.overFrame() == 0x5a, "MagicFlash: last pictures from age 16");
+    DryBone dry(100, 100);
+    CHECK(!dry.takeScatter(), "Dry Bones: whole, no pieces");
+    dry.knockAway(90);
+    CHECK(dry.takeScatter() && !dry.takeScatter(), "Dry Bones: comes apart once");
+}
+
 int main(int argc, char** argv) {
     generator();
     chuckGroup();
@@ -3395,6 +3465,8 @@ int main(int argc, char** argv) {
     angrySun();
     b5Batch2();
     effectsBatch1();
+    enemyLooks();
+    effectsBatch2();
     costumeFlyOff();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);

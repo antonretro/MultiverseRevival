@@ -166,7 +166,7 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
         // the level's sheet was known, so the windowed --play-level route drew the Wall stand-in (ice ground art) for a style
         // that has the lavender Solid art, while the MVR_SHOT_LEVEL shot (sheet already loaded) drew lavender.
         const bool solid1027 = type == 1027;
-        backTiles_.push_back({c.tx, c.ty, c.tile, 0, solid1027 ? kSolidDrawPriority : platformCellPriority(c), false, false, y, false, -1, num("Layer", 0)});
+        backTiles_.push_back({c.tx, c.ty, c.tile, 0, solid1027 ? kSolidDrawPriority : platformCellPriority(c), false, false, y, false, -1, num("Layer", 0), hideKindOf(type)});
         if (solid1027) solidCover_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx] = 1;
         uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
         if (c.coll == PlatformCell::Coll::Solid) s = 1;

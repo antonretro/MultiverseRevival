@@ -1,0 +1,182 @@
+{
+ "GameThemeDefinitions": {
+  "BgColorDefinition": [
+   {
+    "Color": 2370619,
+    "Name": "FlatDarkForest"
+   },
+   {
+    "Color": 16310448,
+    "Name": "FlatForestTop"
+   },
+   {
+    "Color": 579,
+    "Name": "FlatSnowLand"
+   },
+   {
+    "Color": 12775652,
+    "Name": "FlatAthletic2"
+   }
+  ],
+  "BgLayerDefinition": [
+   {
+    "AutoScrollH": 0.0,
+    "AutoScrollV": 0.0,
+    "FixedTo": 1,
+    "Name": "FlatDarkForest",
+    "ScrollRatio": 0.33000001311302185,
+    "ScrollRatioY": 1.0,
+    "UseSameScrollRatioForXY": false
+   },
+   {
+    "AutoScrollH": 0.0,
+    "AutoScrollV": 0.0,
+    "FixedTo": 1,
+    "Name": "FlatForestTop",
+    "ScrollRatio": 0.33000001311302185,
+    "ScrollRatioY": 1.0,
+    "UseSameScrollRatioForXY": false
+   },
+   {
+    "AutoScrollH": 0.0,
+    "AutoScrollV": 0.0,
+    "FixedTo": 1,
+    "Name": "FlatSnowLand",
+    "ScrollRatio": 0.33000001311302185,
+    "ScrollRatioY": 1.0,
+    "UseSameScrollRatioForXY": false
+   },
+   {
+    "AutoScrollH": 0.0,
+    "AutoScrollV": 0.0,
+    "FixedTo": 1,
+    "Name": "FlatAthletic2",
+    "ScrollRatio": 0.33000001311302185,
+    "ScrollRatioY": 1.0,
+    "UseSameScrollRatioForXY": false
+   }
+  ],
+  "ThemeDefinition": [
+   {
+    "BGM": "Underwater",
+    "Background": "Underwater",
+    "BgColor": "Night",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "",
+    "DisplayOrder": 3,
+    "EffectSprite": "",
+    "EnemySprite": "",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "",
+    "HudSprite": "",
+    "ItemSprite": "",
+    "Layers": "UnderwaterNight,UnderwaterTop",
+    "LiquidSprite": "",
+    "MapObjectSprite": "",
+    "NPCSprite": "",
+    "Name": "UnderwaterNight",
+    "PipeSprite": "",
+    "TileSprite": "Underwater",
+    "VehicleSprite": ""
+   },
+   {
+    "BGM": "ForestCave",
+    "Background": "UnForest",
+    "BgColor": "FlatDarkForest",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "",
+    "DisplayOrder": 51,
+    "EffectSprite": "",
+    "EnemySprite": "",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "",
+    "HudSprite": "",
+    "ItemSprite": "",
+    "Layers": "FlatDarkForest",
+    "LiquidSprite": "",
+    "MapObjectSprite": "",
+    "NPCSprite": "",
+    "Name": "DarkForest",
+    "PipeSprite": "",
+    "TileSprite": "ForestCave",
+    "VehicleSprite": ""
+   },
+   {
+    "BGM": "ForestSMM2",
+    "Background": "Forest",
+    "BgColor": "FlatForestTop",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "",
+    "DisplayOrder": 52,
+    "EffectSprite": "Overworld",
+    "EnemySprite": "",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "",
+    "HudSprite": "",
+    "ItemSprite": "",
+    "Layers": "FlatForestTop",
+    "LiquidSprite": "",
+    "MapObjectSprite": "",
+    "NPCSprite": "",
+    "Name": "ForestTop",
+    "PipeSprite": "",
+    "TileSprite": "Forest",
+    "VehicleSprite": ""
+   },
+   {
+    "BGM": "SnowNight",
+    "Background": "SnowNight",
+    "BgColor": "FlatSnowLand",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "",
+    "DisplayOrder": 53,
+    "EffectSprite": "",
+    "EnemySprite": "",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "",
+    "HudSprite": "",
+    "ItemSprite": "",
+    "Layers": "FlatSnowLand",
+    "LiquidSprite": "",
+    "MapObjectSprite": "",
+    "NPCSprite": "",
+    "Name": "SnowLand",
+    "PipeSprite": "",
+    "TileSprite": "SnowNight",
+    "VehicleSprite": ""
+   },
+   {
+    "BGM": "Athletic",
+    "Background": "Overworld",
+    "BgColor": "FlatAthletic2",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "",
+    "DisplayOrder": 54,
+    "EffectSprite": "Overworld",
+    "EnemySprite": "",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "",
+    "HudSprite": "",
+    "ItemSprite": "",
+    "Layers": "FlatAthletic2",
+    "LiquidSprite": "",
+    "MapObjectSprite": "",
+    "NPCSprite": "",
+    "Name": "AthleticAlt",
+    "PipeSprite": "",
+    "TileSprite": "Athletic",
+    "VehicleSprite": ""
+   }
+  ]
+ }
+}

@@ -42,6 +42,9 @@ struct StyleRules {
     // later brings the object back by itself.
     static const std::map<std::string, std::map<int, std::vector<std::string>>>& noArtPictures();
     void addNoArt(const std::string& style, const std::function<bool(const std::string& picture)>& hasPicture) {
+        // Koopas only some games have: in a style with their picture, nowhere else.
+        if (!hasPicture("E_BlueKoopa")) unsupportedTypes.insert(3062);
+        if (!hasPicture("E_YellowKoopa")) unsupportedTypes.insert(3063);
         auto it = noArtPictures().find(style);
         if (it == noArtPictures().end()) return;
         for (const auto& [type, pictures] : it->second)

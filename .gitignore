@@ -88,3 +88,5 @@ data/ours/Resources/Sprite/Costumes/Costume1001.*
 data/ours/Resources/Sprite/Costumes/Costume167.*
 tools/animation/art/source/
 data/ours/Resources/Sprite/AbilityCard*.png
+# The Creatures shelf (tools/showcase/kit/library.py): art of the rebuilt stages, with Nintendo pieces; ships with MarioCore
+data/ours/Resources/EnemyLibrary/

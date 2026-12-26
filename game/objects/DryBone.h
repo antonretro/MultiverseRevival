@@ -31,6 +31,9 @@ public:
     // Mario landed on it: true when it fell apart (Mario bounces).
     bool stomp();
     void knockAway(float fromX);
+    // True once after a hit that finishes it: the viewer throws its three bones (FUN_00483340 [C]); the body is not drawn any more.
+    bool takeScatter() { const bool s = scatter_; scatter_ = false; return s; }
+    bool facesRight() const { return facingRight_; }
 
     float x() const { return x_; }
     float y() const { return y_; }
@@ -65,6 +68,7 @@ private:
     float x_, y_, vx_ = -0.5f, vy_ = 0;
     State state_ = State::Walk;
     int timer_ = 0;
+    bool scatter_ = false;
     bool onGround_ = false, facingRight_ = false;
     float levelBottom_ = 4096;
 };

@@ -1,8 +1,11 @@
 """kb.py: a stitched video map becomes a playable level. The map is the scenery (pictures behind everything), the ground is see-through solid tiles,
 and coins, blocks, pipes and creatures are real objects on top; what was drawn in the map at their place is healed from the cells around."""
+import sys;sys.path.insert(0,'C:/mvr_video/work/kit')
+import pixel
 import numpy as np,base64,zlib,msgpack,json,os,shutil
 from PIL import Image,ImageDraw
 R='C:/mvr_video/work/';OUT='C:/mvr_video/out/';SM='C:/mvr_video/dz/Resources/GameThemes/SMW/'
+PX=dict(Futuristic=dict(colours=48,near=3,gain=1.2),Caliente=dict(colours=72,near=3.6),Honeycomb=dict(colours=40,near=5),Glass=dict(colours=44,near=2.6),Emergency=dict(colours=56,near=3),PitOf100=dict(colours=32,near=3))  # pixel.py's settings per stage
 SOLID,SEMI=25,59                                            # two ids kept as written by the game; the "Video" themes draw them see-through
 def load(f,ox,oy,w,h):
     """map cut to whole tiles: (h*16, w*16, 3), and where it was never seen"""
@@ -63,7 +66,9 @@ class Area:
         s.tpl[n]=dict(ID=n,PixelArtID=','.join(ids),PixelArtDelay=delay,**k)
     def enemy(s,n,x,y,**k):s.en.append(dict(Type=3068,TemplateID=n,X=float(x),Y=float(y+s.dy*16),**k) if isinstance(n,str) else dict(Type=n,X=float(x),Y=float(y+s.dy*16),**k))
     def scenery(s,cw=160,ch=128,alpha=None):
-        H,W=s.A.shape[:2]
+        H,W=s.A.shape[:2];k=dict(PX.get(s.theme,{}))
+        if s.theme=='Futuristic':k['back']=[(x,y) for y in range(H//16) for x in range(W//16) if (x,y) not in s.solid and s.A[y*16:y*16+16,x*16:x*16+16].mean()<34]
+        s.A,n=pixel.clean(s.A,**k);print(s.theme,s.name or '',n,'tiles')
         if alpha is not None and len(alpha)<H:alpha=np.concatenate([alpha,alpha[-16:]])
         for y in range(0,H,ch):
             for x in range(0,W,cw):
@@ -108,6 +113,10 @@ def theme(name,bg,sheet='TileOverworld',env=0,layer=None,ratio=.5,tiles={}):
     T=np.asarray(Image.open(SM+f'Sprite/{sheet}.png').convert('RGBA')).copy()
     for i in(SOLID,SEMI):T[i//16*16:i//16*16+16,i%16*16:i%16*16+16]=0
     T[SEMI//16*16+15,SEMI%16*16+8]=(60,40,30,40)              # one barely visible dot: the game swaps an empty one-way tile for its default ledge
+    if tiles:
+        from crisp import crisp
+        tiles={i:crisp([np.dstack([np.clip(p[...,:3],0,255),p[...,3] if p.shape[2]==4 else np.full((16,16),255.)]).astype(np.uint8)])[0].astype(np.float32) for i,p in tiles.items()}
+    if layer is not None:C,q=pixel.palette(np.clip(layer[...,:3],0,255),28);layer=np.dstack([pixel.snap(pixel.sharpen(np.clip(layer[...,:3],0,255),.4),C,q,10),layer[...,3]])
     for i,p in tiles.items():T[i//16*16:i//16*16+16,i%16*16:i%16*16+16]=np.clip(np.dstack([p[...,:3],p[...,3] if p.shape[2]==4 else np.full((16,16),255.)]),0,255).astype(np.uint8)
     th={k:'' for k in('BGM','BulletSprite','DisplayName','EffectSprite','EnemySprite','HelmetSprite','HudSprite','ItemSprite','LiquidSprite','MapObjectSprite','NPCSprite','PipeSprite','TileSprite','VehicleSprite','CrateSprite')}
     th.update(Name=name,Background='',BgColor=name,DisplayName=name+' (video)',DisplayOrder=41,Environment=env,FixBumpyGroundContactPoints=True,Layers=name if layer is not None else '')

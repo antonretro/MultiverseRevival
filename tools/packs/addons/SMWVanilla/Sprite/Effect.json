@@ -1,0 +1,17 @@
+{
+ "Note": "Dry Bowser's three pieces (shell, head, bone): the picture has them here; Effect.sprite looks elsewhere.",
+ "Frames": {
+  "152": {
+   "Rect": "27 313 50 343",
+   "Offset": "11 30"
+  },
+  "153": {
+   "Rect": "53 316 75 343",
+   "Offset": "11 27"
+  },
+  "154": {
+   "Rect": "80 330 96 341",
+   "Offset": "8 11"
+  }
+ }
+}

@@ -149,6 +149,7 @@ struct CustomEnemySpec {
     // OURS, for Wonder's own enemies (tools/wonder/make_wonder_library.py):
     std::string shotId;               // MVR_Shot: the template it throws in place of Weapon's shot (Spike's ball); the original throws Weapon
     bool runAway = false;             // MVR_RunAway: the chasing walk styles run from Mario; what it throws still goes his way
+    int life = 0;                     // MVR_Life: ticks until it is simply gone (the Sumo Bro's fire); 0 = never
     float pictureDrop = 0.0f;         // MVR_PictureDrop: px the picture reaches below the box (wings, spikes of a flyer)
 
     const std::string& firstPicture() const { return pictureId; }
@@ -266,6 +267,7 @@ public:
     bool grounded() const { return grounded_; }
     bool frozen() const { return frozen_ > 0; }
     bool paralyzed() const { return paralyzed_ > 0; }
+    bool justParalyzed() const { return paralyzed_ == kParalyzeTicks - 1; }  // the first tick after the hit
     bool flashing() const { return invuln_ > 0 && ((invuln_ / 3) & 1); }  // blink while it cannot be hit again
     float vx() const { return vx_; }
     float vy() const { return vy_; }

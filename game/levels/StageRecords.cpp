@@ -37,6 +37,13 @@ bool StageRecords::load(const std::string& path) {
         Record r;
         r.timeMs = it->value("TimeMs", static_cast<int64_t>(-1));
         r.score = it->value("Score", -1);
+        if (const auto top = it->find("Top"); top != it->end() && top->is_array())
+            for (const auto& t : *top) {
+                if (!t.is_object() || r.top.size() >= kTop) continue;
+                const int64_t ms = t.value("TimeMs", static_cast<int64_t>(-1));
+                if (ms >= 0) r.top.push_back({ms, t.value("Hero", std::string()), t.value("Date", std::string())});
+            }
+        if (r.top.empty() && r.timeMs >= 0) r.top.push_back({r.timeMs, "", ""});  // a record from before 2.0
         map_[it.key()] = r;
     }
     return true;
@@ -45,7 +52,10 @@ bool StageRecords::load(const std::string& path) {
 bool StageRecords::save() const {
     if (path_.empty()) return false;
     nlohmann::json j = nlohmann::json::object();
-    for (const auto& [k, r] : map_) j[k] = {{"TimeMs", r.timeMs}, {"Score", r.score}};
+    for (const auto& [k, r] : map_) {
+        j[k] = {{"TimeMs", r.timeMs}, {"Score", r.score}};
+        for (const Record::Time& t : r.top) j[k]["Top"].push_back({{"TimeMs", t.ms}, {"Hero", t.hero}, {"Date", t.date}});
+    }
     // A file name can hold bytes that are not UTF-8 (Linux, Android): replaced, never thrown on when a level is cleared.
     const std::string text = j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
     return vfs::writeFileSafe(path_, text, jsonObjectText);  // tmp + flush + rename, the last good copy as .bak
@@ -63,12 +73,21 @@ StageRecords::Record StageRecords::get(const std::string& key) const {
     return it == map_.end() ? Record{} : it->second;
 }
 
-StageRecords::Result StageRecords::add(const std::string& key, int64_t timeMs, int score) {
+StageRecords::Result StageRecords::add(const std::string& key, int64_t timeMs, int score, const std::string& hero, const std::string& date) {
     if (!map_.count(key))
         if (const std::string old = legacyKey(key); !old.empty() && map_.count(old)) map_[key] = map_[old];
     Record& r = map_[key];
     Result out;
     if (timeMs >= 0 && (r.timeMs < 0 || timeMs < r.timeMs)) { r.timeMs = timeMs; out.newTime = true; }
+    if (timeMs >= 0) {
+        size_t at = 0;
+        while (at < r.top.size() && r.top[at].ms <= timeMs) ++at;  // a tie stays behind the older time
+        if (at < kTop) {
+            r.top.insert(r.top.begin() + static_cast<std::ptrdiff_t>(at), {timeMs, hero, date});
+            if (r.top.size() > kTop) r.top.resize(kTop);
+            out.place = static_cast<int>(at) + 1;
+        }
+    }
     if (score >= 0 && (r.score < 0 || score > r.score)) { r.score = score; out.newScore = true; }
     out.best = r;
     return out;

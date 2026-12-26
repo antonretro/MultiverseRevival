@@ -186,6 +186,8 @@ void Editor::drawInventory() {
             int count = 0;
             for (const InvItem& it : cats[i].items) count += i < 2 || !it.group.empty();
             kit::textMid(r_, std::to_string(count), h.rc.x + h.rc.w - 3.0f, h.rc.y, h.rc.h, kTiny, K().textDim, kit::Align::Right);
+            if (i >= 2 && std::any_of(cats[i].items.begin(), cats[i].items.end(), [&](const InvItem& it) { return !it.group.empty() && news_.isNew(NewThings::object(it.type)); }))
+                kit::dot(r_, h.rc.x + 13.0f, h.rc.y + 3.0f, 1.5f);  // something new in here
         } else if (c.rfind("invhead:", 0) == 0) {
             std::string t = c.substr(8);
             for (char& ch : t) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
@@ -204,6 +206,7 @@ void Editor::drawInventory() {
             kit::text(r_, name, r.x + r.w / 2, r.y + r.h - 7, kTiny, K().text, kit::Align::Center, invQuery_.empty() ? kit::Weight::Regular : kit::Weight::Bold);
             const bool fav = std::find(favs_.begin(), favs_.end(), type) != favs_.end();
             if (fav || hover) kit::icon(r_, kit::Icon::Star, r.x + r.w - 4, r.y + 4, 5, fav ? K().warn : K().iconOff);
+            newTag(NewThings::object(type), r, hover || focus);
             if (hover) hoverName_ = std::string(h.entry.name) + statusNote(type) + "  -  click: brush, drag: hotbar, F / middle: favourite";
             if (hover && customBlockEmpty(type)) hoverName_ = "Empty: click to make a custom block";  // row 153
             ++cell;

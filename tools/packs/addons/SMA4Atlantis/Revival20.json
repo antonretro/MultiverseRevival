@@ -1,0 +1,121 @@
+{
+ "GameThemeDefinitions": {
+  "BgColorDefinition": [
+   {
+    "Color": 12634312,
+    "Name": "FlatBowserWorld"
+   },
+   {
+    "Color": 1054776,
+    "Name": "FlatNight"
+   },
+   {
+    "Color": 13148264,
+    "Name": "FlatInsidePyramid"
+   }
+  ],
+  "BgLayerDefinition": [
+   {
+    "AutoScrollH": 0.0,
+    "AutoScrollV": 0.0,
+    "FixedTo": 1,
+    "Name": "FlatBowserWorld",
+    "ScrollRatio": 0.33000001311302185,
+    "ScrollRatioY": 0.33000001311302185,
+    "UseSameScrollRatioForXY": false
+   },
+   {
+    "AutoScrollH": 0.0,
+    "AutoScrollV": 0.0,
+    "FixedTo": 1,
+    "Name": "FlatNight",
+    "ScrollRatio": 0.33000001311302185,
+    "ScrollRatioY": 0.33000001311302185,
+    "UseSameScrollRatioForXY": false
+   },
+   {
+    "AutoScrollH": 0.0,
+    "AutoScrollV": 0.0,
+    "FixedTo": 1,
+    "Name": "FlatInsidePyramid",
+    "ScrollRatio": 0.33000001311302185,
+    "ScrollRatioY": 0.33000001311302185,
+    "UseSameScrollRatioForXY": false
+   }
+  ],
+  "ThemeDefinition": [
+   {
+    "BGM": "AirShip",
+    "Background": "Volcano",
+    "BgColor": "FlatBowserWorld",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "",
+    "DisplayOrder": 32,
+    "EffectSprite": "",
+    "EnemySprite": "Dark",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "Underground",
+    "HudSprite": "",
+    "ItemSprite": "",
+    "Layers": "FlatBowserWorld",
+    "LiquidSprite": "",
+    "MapObjectSprite": "",
+    "NPCSprite": "",
+    "Name": "BowserWorld",
+    "PipeSprite": "",
+    "TileSprite": "BowserWorld",
+    "VehicleSprite": ""
+   },
+   {
+    "BGM": "Overworld",
+    "Background": "Overworld",
+    "BgColor": "FlatNight",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "",
+    "DisplayOrder": 33,
+    "EffectSprite": "",
+    "EnemySprite": "",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "",
+    "HudSprite": "",
+    "ItemSprite": "",
+    "Layers": "FlatNight",
+    "LiquidSprite": "",
+    "MapObjectSprite": "",
+    "NPCSprite": "",
+    "Name": "OverworldNight",
+    "PipeSprite": "",
+    "TileSprite": "OverworldDark",
+    "VehicleSprite": ""
+   },
+   {
+    "BGM": "Underground",
+    "Background": "UnDesert",
+    "BgColor": "FlatInsidePyramid",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "",
+    "DisplayOrder": 34,
+    "EffectSprite": "",
+    "EnemySprite": "Dark",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "Underground",
+    "HudSprite": "",
+    "ItemSprite": "",
+    "Layers": "FlatInsidePyramid",
+    "LiquidSprite": "",
+    "MapObjectSprite": "GhostHouse",
+    "NPCSprite": "",
+    "Name": "InsidePyramid",
+    "PipeSprite": "",
+    "TileSprite": "InsidePyramid",
+    "VehicleSprite": ""
+   }
+  ]
+ }
+}

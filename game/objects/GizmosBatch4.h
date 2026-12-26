@@ -148,6 +148,7 @@ public:
 
     BanzaiBill(float x, float y, bool faceLeft = true)
         : x_(x), y_(y), vx_(faceLeft ? -kSpeed : kSpeed) {}
+    float vx() const { return vx_; }
 
     float x() const { return x_; }
     float y() const { return y_; }

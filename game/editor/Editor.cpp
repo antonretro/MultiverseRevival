@@ -80,7 +80,8 @@ const Command kGeneral[] = {{"select", "Select", "S"},   {"erase", "Eraser", "E"
                             {"playbot", "Test start", "B"}, {"locktiles", "Lock T", ""}, {"lockitems", "Lock I", ""},
                             {"lockobj", "Lock O", ""},   {"locksemi", "Lock platforms", ""}, {"lockpixel", "Lock pixel art", ""},
                             {"lockwater", "Lock rivers", ""}, {"hidetiles", "Hide T", ""}, {"hideitems", "Hide I", ""},
-                            {"hideobj", "Hide O", ""},   {"grid", "Grid", "G"},      {"stage0", "Main", "`"},
+                            {"hideobj", "Hide O", ""},   {"hidesemi", "Hide platforms", ""}, {"hidepixel", "Hide pixel art", ""}, {"hidewater", "Hide rivers", ""},
+                              {"grid", "Grid", "G"},      {"stage0", "Main", "`"},
                             {"stage1", "Sub1", "1"},     {"stage2", "Sub2", "2"},    {"stage3", "Sub3", "3"},
                             {"stage4", "Sub4", "4"}};
 
@@ -132,6 +133,8 @@ void lineColor(SDL_Renderer* r, uint32_t rgb, uint8_t a = 255) { SDL_SetRenderDr
 void defaultsFor(int type, json& o) {
     if (type == 6012) o["EnemyType"] = 1;  // Goomba
     if (type == 6035) o["GenerateType"] = 9;  // coin
+    if (type == 6055) { o["Environment"] = 1; o["Width"] = 10; o["Height"] = 15; }
+    if (type == 6058) { o["Index"] = 0; o["TargetIndex"] = 1; o["Width"] = 2; o["Height"] = 2; }
     if (type == 1001) { o["Length"] = 2; o["Direction"] = 1; o["Color"] = 0; o["PipeType"] = 0; }
     if (type == 1010) o["Length"] = 2;
     if (type == 6003 || type == 6010) { o["Length"] = 3; o["BridgeType"] = 0; }
@@ -149,8 +152,8 @@ json fieldDefault(const std::string& key, int type = 0) {
         if (key == "Chance") return 100;
         if (key == "Interval") return 1;
     }
-    if (type == 6046 && key == "Width") return 10;
-    if (type == 6046 && key == "Height") return 16;
+    if ((type == 6046 || type == 6050) && key == "Width") return 10;
+    if ((type == 6046 || type == 6050) && key == "Height") return 16;
     if ((type == 6044 || type == 6063) && key == "Delay") return 16;  // LevelViewerBatch3 (Demo 2.1's 0x10)
     if (key == "PixelArtDelay") return NonPlayerCharacter::kDefaultPixelArtDelay;
     if (key == "MVRThemeDecorations") return true;  // the theme's decorations show unless a level turns them off (ours)
@@ -1036,9 +1039,13 @@ void Editor::command(const std::string& id) {
     else if (id == "hidetiles") hideTiles_ = !hideTiles_;
     else if (id == "hideitems") hideItems_ = !hideItems_;
     else if (id == "hideobj") hideObjects_ = !hideObjects_;
+    else if (id == "hidesemi") hideKinds_ ^= LevelViewer::HidePlatforms;
+    else if (id == "hidepixel") hideKinds_ ^= LevelViewer::HidePixelArt;
+    else if (id == "hidewater") hideKinds_ ^= LevelViewer::HideRivers;
     else if (id == "grid") grid_ = !grid_;
     else if (id.rfind("stage", 0) == 0 && id.size() == 6) switchStage(id[5] - '0');
     viewer_.setHidden(hideTiles_, hideObjects_);
+    viewer_.setHiddenKinds(hideKinds_);
 }
 
 // ---------------------------------------------------------------- canvas helpers
@@ -1144,7 +1151,7 @@ Editor::ObjRef Editor::objectAt(int wx, int wy) const {
         if (it == raw.end() || !it->is_array()) continue;
         for (int i = static_cast<int>(it->size()) - 1; i >= 0; --i) {
             const json& o = (*it)[i];
-            if (!o.is_object() || lockedType(o.value("Type", 0))) continue;
+            if (!o.is_object() || lockedType(o.value("Type", 0)) || (LevelViewer::hideKindOf(o.value("Type", 0)) & hideKinds_)) continue;
             // The whole box the object covers (sized map objects: every tile of their Width x Height, pipes their
             // length, lifts their Length), not only its anchor tile (Anthony: "kind of weird").
             const Box b = const_cast<Editor*>(this)->extentOf({group, i}).box;
@@ -1395,6 +1402,7 @@ bool Editor::onTestFlag(int wx, int wy) const {
 // Mario Maker rule (Anthony agreed): a palette type with no picture in this style's DesignPalette is hidden. Tiles
 // draw from the level's own tile sheet and always count as having art.
 bool Editor::iconMissing(const PaletteEntry& e) const {
+    if (e.type == 6055 || e.type == 6058) return false;  // our own marks
     if (e.type == 6046) return false;  // the editor draws the flake itself
     if (groupOfType(e.type) == ObjectGroup::Tile)  // a tile the style's sheet leaves blank (e.g. NSMBU's P Block); ground
         return e.type != 121 && e.type > 0 && e.type < 256 && !viewer_.tileHasArt(e.type);  // (auto-shaped) and ours (256+) always show
@@ -1942,6 +1950,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
                   "Weird Mushroom", "Propeller Mushroom", "Clock", "Heart", "Heart Container"}});
             add({"ActionAfterEvent", "After talking", Field::Enum,
                  {"Stays", "Blinks away", "Shrinks away", "Explodes", "Puff of smoke", "Falls off", "Rocket jump"}});
+            add({"MVRCardGame", "Card game after talking", Field::Bool});
             add({"VoiceType", "Voice (-1 = normal)", Field::Int, {}, {}, 1, -1, 127});
             add({"VoiceOctave", "Voice octave", Field::Int, {}, {}, 1, -3, 3});
         }
@@ -1967,7 +1976,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         if (Enemy::supportsPropeller(type)) add({"MVRPropeller", "Propeller", Field::Bool});
         add({"PowerUp", "", Field::Bool});
         add({"Direction", "", Field::Int, {}, {}, 1, 0, 3});
-        if (type == 3002 || type == 3004 || type == 3017 || type == 3018) add({"IsEmptyShell", "Empty shell", Field::Bool});
+        if (type == 3002 || type == 3004 || type == 3062 || type == 3063 || type == 3017 || type == 3018) add({"IsEmptyShell", "Empty shell", Field::Bool});
         if (type == 3019) add({"IsHomingMode", "Homing (red)", Field::Bool});
         if (type == 3031) add({"BallAliveTime", "Ball lasts (seconds)", Field::Int, {}, {}, 1, 3, 60});
         if (type == 3016)
@@ -2049,6 +2058,18 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     } else if (type == 6050) {
         add({"BGM", "", Field::Music});  // music picker: a library song ("Music/<id>") or a style track name
         add({"WholeStage", "", Field::Bool});
+        add({"Width", "Width (tiles)", Field::Int, {}, {}, 1, 1, 512});
+        add({"Height", "Height (tiles)", Field::Int, {}, {}, 1, 1, 512});
+    } else if (type == 6055) {
+        add({"Environment", "Lighting and weather", Field::Enum, kEnvironment});
+        add({"KeepEnvironment", "Stays after leaving", Field::Bool});
+        add({"Width", "Width (tiles)", Field::Int, {}, {}, 1, 1, 512});
+        add({"Height", "Height (tiles)", Field::Int, {}, {}, 1, 1, 512});
+    } else if (type == 6058) {
+        add({"Index", "Number", Field::Int, {}, {}, 1, 0, 99});
+        add({"TargetIndex", "Goes to number", Field::Int, {}, {}, 1, 0, 99});
+        add({"Width", "Width (tiles)", Field::Int, {}, {}, 1, 1, 64});
+        add({"Height", "Height (tiles)", Field::Int, {}, {}, 1, 1, 64});
     } else if (type == 6056) {
         add({"Index", "", Field::Int, {}, {}, 1, 0, 99});
         add({"TargetIndex", "", Field::Int, {}, {}, 1, 0, 99});
@@ -4248,6 +4269,7 @@ void Editor::drawRibbon() {
         if (chosen) fillRect(r_, {b.rc.x - 1, b.rc.y - 1, 18, 18}, L().accent);
         if (!drawEntryIcon(entry, b.rc.x, b.rc.y)) outline(r_, {b.rc.x, b.rc.y, 16, 16}, L().border);  // ours: tiles as the tile itself
         if (variants.size() > 1) fillRect(r_, {b.rc.x + 13, b.rc.y + 13, 3, 3}, L().marker);  // drop-down mark
+        newTag(newKey(entry), {static_cast<float>(b.rc.x), static_cast<float>(b.rc.y), 16, 16}, hover);
         if (hover) {
             outline(r_, {b.rc.x - 1, b.rc.y - 1, 18, 18}, L().focus);
             hoverName_ = std::string(entry.name) + statusNote(entry.type) + (variants.size() > 1 ? "  (right-click: next)" : "");

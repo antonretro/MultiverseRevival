@@ -1,6 +1,7 @@
 {
  "name": "Eesti",
  "strings": {
+  "NEW": "UUS",
   "3D depth": "3D sügavus",
   "3D effect": "3D efekt",
   "ACCOUNT": "KONTO",

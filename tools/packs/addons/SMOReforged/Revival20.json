@@ -1,0 +1,84 @@
+{
+ "GameThemeDefinitions": {
+  "BgColorDefinition": [
+   {
+    "Color": 10324,
+    "Name": "NightSky"
+   },
+   {
+    "Color": 3510271,
+    "Name": "SeasideSky"
+   }
+  ],
+  "BgLayerDefinition": [
+   {
+    "AutoScrollH": 0.0,
+    "AutoScrollV": 0.0,
+    "FixedTo": 1,
+    "Name": "OverworldNight",
+    "ScrollRatio": 0.33,
+    "ScrollRatioY": 0.33,
+    "UseSameScrollRatioForXY": false
+   },
+   {
+    "AutoScrollH": 0.0,
+    "AutoScrollV": 0.0,
+    "FixedTo": 1,
+    "Name": "SeasideKingdom",
+    "ScrollRatio": 0.33,
+    "ScrollRatioY": 0.33,
+    "UseSameScrollRatioForXY": false
+   }
+  ],
+  "ThemeDefinition": [
+   {
+    "BGM": "CityNight",
+    "Background": "Overworld",
+    "BgColor": "NightSky",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "",
+    "DisplayOrder": 11,
+    "EffectSprite": "",
+    "EnemySprite": "",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "",
+    "HudSprite": "",
+    "ItemSprite": "",
+    "Layers": "OverworldNight",
+    "LiquidSprite": "",
+    "MapObjectSprite": "",
+    "NPCSprite": "",
+    "Name": "OverworldNight",
+    "PipeSprite": "",
+    "TileSprite": "Overworld",
+    "VehicleSprite": ""
+   },
+   {
+    "BGM": "Beach",
+    "Background": "Beach",
+    "BgColor": "SeasideSky",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "Seaside Kingdom",
+    "DisplayOrder": 12,
+    "EffectSprite": "",
+    "EnemySprite": "",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "",
+    "HudSprite": "",
+    "ItemSprite": "",
+    "Layers": "SeasideKingdom",
+    "LiquidSprite": "",
+    "MapObjectSprite": "",
+    "NPCSprite": "",
+    "Name": "SeasideKingdom",
+    "PipeSprite": "",
+    "TileSprite": "Beach",
+    "VehicleSprite": ""
+   }
+  ]
+ }
+}

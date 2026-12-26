@@ -19,6 +19,7 @@
 #include "game/editor/Palette.h"
 #include "game/editor/EnemyTemplateEditor.h"
 #include "game/editor/MusicPicker.h"
+#include "game/editor/NewThings.h"
 #include "game/editor/LevelBot.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/editor/PreviewHashes.h"
@@ -259,6 +260,15 @@ public:
     bool themeSettingsOpenForTests() const { return mode_ == Mode::ThemeSettings; }
     void themeSettingForTests(const std::string& key, const nlohmann::json& value) { ts_.view[key] = value; themeSettingsChanged(key); }
     void openPicturesForTests() { openPictures(nullptr, nullptr, {}, false); }
+    bool newForTests(const std::string& key) const { return news_.isNew(key); }  // has a NEW tag (NewThings.h)
+    void inventoryForTests(const std::string& query) { if (!invOpen_) toggleInventory(); invQuery_ = query; }
+    bool pointAtForTests(int type) {  // the mouse on that tile of the open inventory
+        for (const DockHit& h : invHits())
+            if (h.cmd == "inv" && h.entry.type == type) { mouseX_ = h.rc.x + h.rc.w / 2; mouseY_ = h.rc.y + h.rc.h / 2; return true; }
+        return false;
+    }
+    void themePickerForTests() { openThemeMenu(); }
+    bool commandOnForTests(const std::string& id) const { return commandOn(id); }
     bool picturesOpenForTests() const { return mode_ == Mode::Pictures; }
     size_t keptPicturesForTests() { loadFavouritePictures(); return favPics_.size(); }
     bool showTrail() const { return showTrail_; }
@@ -710,6 +720,10 @@ private:
     void armEntry(const PaletteEntry& e, bool fromPalette);
     void pickVariant(const DockHit& b, int mouseButton);
     void toggleFavourite(int type);
+    // The NEW tag (NewThings.h): drawn at the top left of rc while the thing is new; pointed: the mouse, a finger or the pad is on it.
+    void newTag(const std::string& key, kit::FRect rc, bool pointed);
+    void meetObjects();  // the objects there are now
+    std::string newKey(const PaletteEntry& e) const { return NewThings::object(e.type, e.tpl, viewer_.styleName()); }
     bool drawEntryIcon(const PaletteEntry& e, int x, int y);  // tiles in the level's tile sheet, else the palette icon
     // Objects whose behaviour isn't built (objectStatus Todo; tiles always count as built) are greyed out and can't be
     // placed unless View > Show unfinished objects is on. Levels holding them still load and save them unchanged.
@@ -865,6 +879,7 @@ private:
     std::filesystem::path libraryDir() const;
     void loadLibrary();
     bool drawLibraryIcon(const std::string& stem, SDL_Rect box);
+    NewThings news_;
     std::map<std::string, nlohmann::json> library_;  // by file name (the tile "lib:<name>"); "@<name>": the open style's own (its EnemyLibrary folder)
     std::vector<std::string> libraryFrom_;           // the style's folders those came from
     struct LibraryIcon { PixelArtImage image; SDL_Texture* tex = nullptr; };
@@ -1063,6 +1078,7 @@ private:
     bool lockTiles_ = false, lockItems_ = false, lockObjects_ = false;
     bool lockSemi_ = false, lockPixel_ = false, lockWater_ = false;  // one kind of object only (2.0: a big platform or picture stays put)
     bool hideTiles_ = false, hideItems_ = false, hideObjects_ = false;
+    int hideKinds_ = 0;  // LevelViewer::HideKind
     // Home > Options (original). The D7 layout shows the boundary (the original's yellow line) and the trail by default.
     bool showBoundary_ = true, showTrail_ = true, showInputs_ = false;
     std::vector<std::array<float, 2>> trail_;                         // last test's path (feet), on trailStage_

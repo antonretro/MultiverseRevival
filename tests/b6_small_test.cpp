@@ -70,6 +70,104 @@ static void powTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
     CHECK(v.items()[0].y() > coinY + 16.0f && v.items()[0].state() == Item::State::Active, "a coin on screen falls and stays");
 }
 
+// 6058 Teleporter and 6055 Environment Switcher in a running stage.
+static void stageAreaTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    LevelViewer v(r, dirs);
+    v.newLevel("areas", false);
+    put(v, "EventObject", {{"Type", 6058}, {"X", 120.0}, {"Y", 208.0}, {"Index", 0}, {"TargetIndex", 1}});
+    put(v, "EventObject", {{"Type", 6058}, {"X", 600.0}, {"Y", 208.0}, {"Index", 1}, {"TargetIndex", 0}});
+    put(v, "EventObject", {{"Type", 6055}, {"X", 600.0}, {"Y", 240.0}, {"Width", 4}, {"Height", 15}, {"Environment", 1}});
+    v.startPlaytest(60, 208);
+    for (int i = 0; i < 10; ++i) v.tick();
+    CHECK(v.environmentForTests() == 0 && std::fabs(v.player().x() - 60.0f) < 2.0f, "outside both areas nothing changes");
+    PlayerInput right;
+    right.right = true;
+    v.setTestInput(right);
+    int t = 0;
+    while (t < 200 && v.player().x() < 400.0f) { v.tick(); ++t; }
+    CHECK(v.player().x() > 590.0f, "walking into a teleporter moves Mario to the other one");
+    v.tick();
+    CHECK(v.environmentForTests() == 1, "...where the switcher makes it a dark cave");
+    for (int i = 0; i < 90; ++i) v.tick();
+    CHECK(v.environmentForTests() == 0 && v.player().x() > 632.0f, "walking on out of it brings the light back, and no trip back");
+}
+
+// A proof picture, only with MVR_B6_SHOT set.
+static void picture(SDL_Renderer* r, LevelViewer& v, const char* name) {
+    const char* out = std::getenv("MVR_B6_SHOT");
+    if (!out) return;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(416, 240);
+    v.render(1.0);
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+    IMG_SavePNG(shot, (std::string(out) + "_" + name + ".png").c_str());
+    SDL_FreeSurface(shot);
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+}
+
+// The card game a character offers after talking (PictureMatch.h).
+static void cardGameTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    int won[6] = {}, lost = 0;
+    for (uint32_t seed = 0; seed < 400; ++seed) {  // presses at any time: every row stands exactly on a picture, and the prize fits
+        PictureMatch g;
+        g.start(seed);
+        PictureMatch::Event last = PictureMatch::Event::None;
+        for (int t = 0; t < 900 && g.on(); ++t) {
+            const PictureMatch::Event e = g.tick(t % (17 + static_cast<int>(seed % 23)) == 5);
+            if (e == PictureMatch::Event::Won || e == PictureMatch::Event::Lost) {
+                last = e;
+                for (int row = 0; row < 3; ++row)
+                    if (g.offset(row, g.picture(row)) != 0) { CHECK(false, "a row stands off its picture"); }
+                const bool same = g.picture(0) == g.picture(1) && g.picture(1) == g.picture(2);
+                if (same != (e == PictureMatch::Event::Won) || (same && g.lives() != PictureMatch::livesFor(g.picture(0)))) CHECK(false, "wrong prize");
+                if (same) ++won[g.lives()]; else ++lost;
+            }
+        }
+        if (g.on() || last == PictureMatch::Event::None) { CHECK(false, "a card game never ended"); break; }
+    }
+    CHECK(won[2] > 0 && won[3] > 0 && won[5] > 0 && lost > won[2] + won[3] + won[5], "the card game: every prize can be won, most blind tries lose");
+
+    LevelViewer v(r, dirs);
+    v.newLevel("cards", false);
+    put(v, "EventObject", {{"Type", 6032}, {"X", 100.0}, {"Y", 208.0}, {"NpcType", 1}, {"Message", "Pick a card"}, {"MVRCardGame", true}});
+    v.startPlaytest(60, 208);
+    PlayerInput in;
+    in.right = true;
+    v.setTestInput(in);
+    int t = 0;
+    for (; t < 1200 && !v.cardGame().on(); ++t) {  // walk to him, then press through the talk
+        in.right = v.player().x() < 96.0f;
+        in.jump = v.batch3().npcs[0].isTalking() && t % 20 < 3;  // walking up to him starts the talk; A turns the page and closes
+        v.setTestInput(in);
+        v.tick();
+    }
+    CHECK(v.cardGame().on(), "a character starts the card game after talking");
+    const float x = v.player().x();
+    int guard = 0;
+    bool shown = false, won5 = false;
+    for (; guard < 1200 && v.cardGame().on(); ++guard) {
+        in = {};
+        in.right = true;
+        // stops each row at the star
+        const PictureMatch& g = v.cardGame();
+        const int d = g.row() < 3 ? g.offset(g.row(), PictureMatch::Star) * (PictureMatch::kSpeed[static_cast<size_t>(g.row())] > 0 ? 1 : -1) : 0;
+        in.jump = guard > 60 && g.row() < 3 && d > 12 && d < 60;
+        v.setTestInput(in);
+        v.tick();
+        if (guard == 50) picture(r, v, "cards");
+        if (v.cardGame().judged() && !shown) { shown = true; won5 = v.cardGame().lives() == 5; picture(r, v, "cards_won"); }
+        if (guard == 40) CHECK(v.player().x() == x, "the stage waits while the cards run");
+    }
+    CHECK(!v.cardGame().on() && won5, "three stops on the star win five lives");
+    in = {};
+    v.setTestInput(in);
+    for (int i = 0; i < 60; ++i) v.tick();
+    CHECK(!v.cardGame().on(), "and he offers it only once");
+}
+
 static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
     const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
     TextureCache tex(r);
@@ -129,6 +227,14 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
             CHECK(ed2.placeForTests(100, 200), "...and places");
             CHECK(v2.levelData()["CustomEnemyTemplate"].size() == 2, "...with the one it turns into");
         }
+    }
+    {   // MVR_Life: the Sumo Bro's fire goes out by itself
+        CustomEnemy fire(100, 100, resolveCustomTemplate(nlohmann::json{{"ID", "Fire"}, {"Behavior", 0}, {"MVR_Life", 30}}), nullptr);
+        const auto none = [](int, int) { return false; };
+        for (int i = 0; i < 29; ++i) fire.tick(none, 400.0f, 0.0f, 0.0f, 0);
+        const bool there = !fire.gone();
+        fire.tick(none, 400.0f, 0.0f, 0.0f, 0);
+        CHECK(there && fire.gone(), "MVR_Life: gone after that many ticks");
     }
     if (const char* out = std::getenv("MVR_SHELF_SHOT")) {  // proof pictures: the real shelf's creatures in other styles
         for (const char* style : {"SMB3", "SMW"}) {
@@ -299,6 +405,8 @@ int main(int argc, char** argv) {
     SDL_Window* win = SDL_CreateWindow("b6 small test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
     powTest(r, dirs);
+    stageAreaTest(r, dirs);
+    cardGameTest(r, dirs);
     customTileTest(r, dirs);
     editPlacedTest(r, dirs);
     kit::shutdown();  // its textures go before the renderer

@@ -35,6 +35,7 @@ void LevelViewer::updateCustomEnemies() {
         ce.setPlatformTest(oneWayTop);
         ce.setMarioMotion(player_.onGround(), player_.vy());
         ce.tick(solid, stageH, px, py, player_.facing());
+        if (ce.justParalyzed()) paralyzeSparks(ce.x(), ce.y(), ce.halfWidth(), ce.height());
         if (!ce.alive()) {
             // dying: events below
         } else {

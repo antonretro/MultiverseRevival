@@ -63,6 +63,7 @@ const std::vector<DockItem> kMenuItems[] = {
     {{"grid", "Grid", "G"}, {"zoomin", "Zoom in", "="}, {"zoomout", "Zoom out", "-"}, {"zoom100", "Zoom 100%", "Ctrl+0"},
      {"boundary", "Boundary", ""}, {"trail", "Test trail", ""}, {"inputs", "Test inputs", ""},
      {"hidetiles", "Hide tiles", ""}, {"hideitems", "Hide items", ""}, {"hideobj", "Hide objects", ""},
+     {"hidesemi", "Hide platforms", ""}, {"hidepixel", "Hide pixel art", ""}, {"hidewater", "Hide rivers", ""},
      {"keys", "Keyboard shortcuts", "F1"}},  // Preferences: File only
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"pagew+", "Wider (+1 page)", ""}, {"pagew-", "Narrower", ""},
@@ -105,6 +106,11 @@ void Editor::loadUiPrefs() {
     if (!dock_) { dock_ = std::make_unique<dock::Layout>(); dock_->pro(screenLayout().uiW > 0 ? screenLayout().uiW : 640); }
     tab_ = 3;  // the first palette category
     json j;
+    {   // an editor file from an earlier version: the player is updating
+        std::error_code ec;
+        news_.load(fs::path(saveDir_) / ".new_things.json", fs::exists(fs::path(saveDir_) / "editor_ui.json", ec));
+        meetObjects();
+    }
     try {
         std::ifstream in(fs::path(saveDir_) / "editor_ui.json");
         if (!in) return;
@@ -172,6 +178,23 @@ void Editor::loadUiPrefs() {
         if (!classic_) tab_ = std::clamp(get("RibbonTab", 3), 0, static_cast<int>(paletteTabs().size()) + 2);
     }
     if (classic_) tab_ = 2;
+}
+
+void Editor::meetObjects() {
+    std::vector<std::string> types;
+    for (const PaletteTab& tab : paletteTabs())
+        for (const PalettePanel& p : tab.panels)
+            for (const PaletteButton& b : p.buttons)
+                for (const PaletteEntry& v : b.variants)
+                    if (!*v.tpl && v.type < 60000) types.push_back(std::to_string(v.type));
+    news_.meet("o", types);
+}
+
+void Editor::newTag(const std::string& key, kit::FRect rc, bool pointed) {
+    if (key.empty() || !news_.isNew(key)) return;
+    if (pointed) { news_.seen(key); return; }
+    const float w = kit::textW("NEW", 11.0f / 3, kit::Weight::Heavy) + 3;
+    kit::badge(r_, {rc.x - 1, rc.y - 1, w, 6}, "NEW", kit::look().warn, kit::argb(0x1A1A1A));
 }
 
 void Editor::saveUiPrefs() const {
@@ -255,7 +278,8 @@ bool Editor::commandOn(const std::string& id) const {
            (id == "pan" && tool_ == Tool::Pan) || (id == "locktiles" && lockTiles_) || (id == "lockitems" && lockItems_) ||
            (id == "lockobj" && lockObjects_) || (id == "locksemi" && lockSemi_) || (id == "lockpixel" && lockPixel_) ||
            (id == "lockwater" && lockWater_) || (id == "hidetiles" && hideTiles_) || (id == "hideitems" && hideItems_) ||
-           (id == "hideobj" && hideObjects_) || (id == "grid" && grid_) || (id == "inputs" && showInputs_) ||
+           (id == "hideobj" && hideObjects_) || (id == "hidesemi" && (hideKinds_ & LevelViewer::HidePlatforms)) ||
+           (id == "hidepixel" && (hideKinds_ & LevelViewer::HidePixelArt)) || (id == "hidewater" && (hideKinds_ & LevelViewer::HideRivers)) || (id == "grid" && grid_) || (id == "inputs" && showInputs_) ||
            (id == "trail" && showTrail_) || (id == "boundary" && showBoundary_) ||
            (id == "uismall" && uiScale() == 1) || (id == "uimed" && uiScale() == 2) || (id == "uilarge" && uiScale() == 3) ||
            (id == "uidefault" && editorPercent() == ScreenLayout::kEditorPercentDefault) ||
@@ -418,6 +442,7 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
         return true;
     if (groupOfType(e.type) == ObjectGroup::Tile && e.type > 0 && viewer_.drawTile(static_cast<uint16_t>(e.type), x, y)) return true;
     const bool off = !placeable(e.type);
+    if ((e.type == 6055 || e.type == 6058) && !off) { LevelViewer::drawAreaIcon(r_, e.type, x, y); return true; }
     if (e.type == 6046 && !off) {
         // The old palette has no snow cell. Draw a flake in the 16px picker.
         fill(r_, {x + 1, y + 1, 14, 14}, 0x2878AA, 255);

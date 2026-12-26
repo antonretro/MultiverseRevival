@@ -203,9 +203,10 @@ int main() {
               "E_ sheet keys from the skin table (aliases have none)");
         CHECK(Enemy::sheetKey(3025) && std::string(Enemy::sheetKey(3025)) == "E_DryBone",
               "Dry Bones uses E_DryBone (Demo 2.1 skin table 0xbd1), not E_DryBones");
-        CHECK(Enemy::sheetKey(3051) && std::string(Enemy::sheetKey(3051)) == "E_PiranhaPlant" && Enemy::sheetKey(3084) &&
-                  std::string(Enemy::sheetKey(3084)) == "E_PiranhaPlant",
-              "Aggressive / Jumping Piranha draw from the plain plant's E_PiranhaPlant (Demo 2.1 ctor type word 0xbbb)");
+        CHECK(std::string(Enemy::sheetKey(3051)) == "E_AggressivePiranhaPlant" && std::string(Enemy::spareSheetKey(3051)) == "E_PiranhaPlant" &&
+                  std::string(Enemy::spareSheetKey(3084)) == "E_PiranhaPlant" && std::string(Enemy::sheetKey(3078)) == "E_HeavyFireBros" &&
+                  std::string(Enemy::spareSheetKey(3078)) == "E_SledgeBros" && !Enemy::spareSheetKey(3001),
+              "Enemies with a sheet of their own use it, and the plain one where a style has none");
         bool animated = false;
         CHECK(std::string(koopa.animation(animated)) == "ShellSpin" && animated, "Kicked shell plays ShellSpin");
     }
@@ -586,6 +587,15 @@ int main() {
             galoombaHopped = galoombaHopped || (was && galoomba.vy() < 0);
         }
         // Beta 6 #121: a Demo 2.1 run with "Winged" on a Galoomba shows two side wings and the Paragoomba hops [T].
+        // The blue and yellow Koopas (SMW): faster; the blue one is the kind that turns at edges.
+        for (const int type : {3062, 3063}) {
+            Enemy k(type == 3062 ? Enemy::Kind::RedKoopa : Enemy::Kind::GreenKoopa, 160, 160);
+            k.setType(type);
+            k.activate();
+            k.tick(room, g);
+            CHECK(std::fabs(k.vx()) == 0.75f, "Blue / yellow Koopa walks at 12/16");
+            CHECK(Enemy::sheetKey(type) && k.stomp(0.0f) && k.isShell(), "...has its own sheet and its shell");
+        }
         CHECK(galoomba.winged() && galoombaHopped, "Winged Galoomba: keeps its wings and hops like the Paragoomba (2.1 run)");
     }
 

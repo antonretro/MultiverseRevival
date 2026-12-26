@@ -95,9 +95,13 @@ void StageClearScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     std::vector<pane::Btn> bs;
     for (const Btn& b : buttons_) bs.push_back({b.label, b.icon, false});
     const float btnsH = pane::buttonsHeight(bs, W - 2 * pad, bh, 5);  // one row, or stacked on a narrow screen
+    // The 2nd and 3rd best times under the best one, as long as the card still fits (many clear conditions: they go first).
+    int more = std::clamp(static_cast<int>(rec_.best.top.size()) - 1, 0, 2);
+    const float room = cv.h - top - (headH + pad + titleH + 6 + 3 * rowH + 8 + btnsH + pad + 10.0f) - 4 - rowH * static_cast<float>(condRows_.size());
+    more = std::min(more, std::max(0, static_cast<int>(room / rowH)));
     const float condH = condRows_.empty() ? 0.0f : 4 + rowH * static_cast<float>(condRows_.size());
     // The last term is the key-hint line at the bottom (card.b() - 11): on the pixel canvas too, where it overlapped the buttons.
-    const float H = headH + pad + titleH + 6 + 3 * rowH + condH + 8 + btnsH + pad + (pixel ? 6.0f : 10.0f);
+    const float H = headH + pad + titleH + 6 + static_cast<float>(3 + more) * rowH + condH + 8 + btnsH + pad + (pixel ? 6.0f : 10.0f);
     const kit::FRect card{std::round((cv.w - W) / 2), std::round(std::max(top, (cv.h - H) / 2)), W, H};
     kit::shadow(r, card, kit::windowR(), 3);
     kit::roundFill(r, card, kit::windowR(), kit::mix(L.window, L.accent, 0.16f));
@@ -124,10 +128,19 @@ void StageClearScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     y += 6;
     // CLEAR TIME / BEST TIME / BEST SCORE, one after the other (7.8's frames 63 / 87 / 111 [C]).
-    struct Row { const char* label; std::string value; bool isNew; int at; };
-    const Row rows[3] = {{"CLEAR TIME", formatClearTime(clearMs_), false, kTimeAt},
-                         {"BEST TIME", formatClearTime(rec_.best.timeMs), rec_.newTime, kBestTimeAt},
-                         {"BEST SCORE", rec_.best.score >= 0 ? std::to_string(rec_.best.score) : std::string("-"), rec_.newScore, kBestScoreAt}};
+    struct Row { const char* label; std::string value; const char* badge; int at; std::string who; };
+    const auto who = [&](size_t i) {  // "Luigi  2026-12-24"
+        if (i >= rec_.best.top.size()) return std::string();
+        const StageRecords::Record::Time& t = rec_.best.top[i];
+        return t.hero + (t.hero.empty() || t.date.empty() ? "" : "  ") + t.date;
+    };
+    std::vector<Row> rows = {{"CLEAR TIME", formatClearTime(clearMs_), nullptr, kTimeAt, {}},
+                             {"BEST TIME", formatClearTime(rec_.best.timeMs), rec_.newTime ? "NEW BEST!" : nullptr, kBestTimeAt, who(0)}};
+    for (int i = 1; i <= more; ++i)
+        rows.push_back({i == 1 ? "2ND BEST" : "3RD BEST", formatClearTime(rec_.best.top[static_cast<size_t>(i)].ms),
+                        rec_.place == i + 1 ? "NEW!" : nullptr, kBestTimeAt + 8 * i, who(static_cast<size_t>(i))});
+    rows.push_back({"BEST SCORE", rec_.best.score >= 0 ? std::to_string(rec_.best.score) : std::string("-"),
+                    rec_.newScore ? "NEW BEST!" : nullptr, kBestScoreAt, {}});
     const float rx = card.x + pad + 4, rr = card.r() - pad - 4;
     const float labelSize = pixel ? pane::kBody : 16.0f / 3, valueSize = pixel ? pane::kBody : 7.0f;
     for (const Row& row : rows) {
@@ -138,13 +151,18 @@ void StageClearScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::roundFill(r, {card.x + pad, y + dy, W - 2 * pad, rowH - 2}, kit::rSmall, kit::withAlpha(L.bg, 0.45f));
             kit::textMid(r, row.label, rx, y + dy, rowH - 2, labelSize, L.textSoft, kit::Align::Left, kit::Weight::Bold);
             float vx = rr;
-            if (row.isNew) {  // "NEW!" in yellow (0xFFFFFF00 in 7.8 [C]): a badge, as "New best!"
-                const char* nb = "NEW BEST!";
+            if (const char* nb = row.badge) {  // "NEW!" in yellow (0xFFFFFF00 in 7.8 [C]): a badge, as "New best!"
                 const float bw = kit::textW(nb, 11.0f / 3, kit::Weight::Heavy) + 8;
                 kit::badge(r, {vx - bw, y + dy + (rowH - 2 - 9) / 2, bw, 9}, nb, kit::argb(0xFFD800), L.inkDark);
                 vx -= bw + 5;
             }
             kit::textMid(r, row.value, vx, y + dy, rowH - 2, valueSize, L.text, kit::Align::Right, kit::Weight::Heavy);
+            if (!row.who.empty()) {  // who ran it and when, small, where there is room
+                const float from = rx + kit::textW(row.label, labelSize, kit::Weight::Bold) + 8;
+                const float width = vx - kit::textW(row.value, valueSize, kit::Weight::Heavy) - 8 - from;
+                if (kit::textW(row.who, labelSize * 0.85f, kit::Weight::Bold) <= width)
+                    kit::textMid(r, row.who, from, y + dy, rowH - 2, labelSize * 0.85f, L.textDim, kit::Align::Left, kit::Weight::Bold);
+            }
         }
         y += rowH;
     }

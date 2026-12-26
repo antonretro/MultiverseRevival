@@ -339,7 +339,7 @@ void LevelViewer::updateCarry() {
     for (Enemy& e : enemies_) {  // a held shell knocks out an enemy it touches and breaks too [guess: SMW rule]
         if (&e == &s || e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
         if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.solidHalfWidth() && e.y() > s.y() - s.solidHeight() && e.y() - e.height() < s.y()) {
-            if (s.frozen()) playSE("FrozenBlockBreak");
+            if (s.frozen()) iceBreaks(s.x(), s.y() - s.solidHeight() * 0.5f);
             e.knockAway(s.x());
             s.knockAway(e.x());
             heldEnemy_ = -1;

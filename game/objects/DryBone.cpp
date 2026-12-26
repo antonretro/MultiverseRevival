@@ -21,6 +21,7 @@ bool DryBone::stomp() {
 void DryBone::knockAway(float fromX) {
     if (state_ == State::KnockedAway || state_ == State::Gone) return;
     state_ = State::KnockedAway;
+    scatter_ = true;
     vy_ = -3.0f;
     vx_ = (x_ >= fromX) ? 1.0f : -1.0f;
 }

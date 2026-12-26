@@ -144,8 +144,9 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     if (batch3 && can(hit::Rule::FishBone))
         for (FishBone& fb : b3_.fishBones)
             if (!fb.gone() && feetTouch(fb.x(), fb.y())) {
-                spawnDeathGhost(3034, "Swim", 0x7c, fb.x(), fb.y(), !(fb.charging() && player_.x() > fb.x()), fromX);
-                fb.knockOut();
+                fb.knockOut();  // only its bones fly (takeScatter; picture -1 in FUN_00490020 [C])
+                playSE("Kicked");
+                awardKill(100);
                 ++n;
             }
     if (batch3 && can(hit::Rule::Bobomb))
@@ -183,7 +184,7 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     if (hazards) knockOut(b1_.podoboos, hit::Rule::Podoboo, always, feetBox(Podoboo::kHalfWidth, Podoboo::kHeight),
              [&](const Podoboo& o) { spawnDeathGhost(3007, "Idle", o.frame(), o.x(), o.y(), true, fromX); });
     knockOut(b3_.boulders, hit::Rule::Boulder, [](const BoulderEnemy& o) { return !o.gone(); }, feetBox(8.0f, 16.0f),
-             [&](const BoulderEnemy& o) { spawnDeathGhost(3075, "Idle", 0xb5, o.x(), o.y(), false, fromX); });
+             [&](const BoulderEnemy& o) { spawnDeathGhost(3075, "Idle", 214, o.x(), o.y(), false, fromX); });
     if (hazards) knockOut(rotoDiscs_, hit::Rule::RotoDisc, always, feetBox(8.0f, 16.0f),
              [&](const RotoDisc& o) { spawnDeathGhost(3064, "Idle", o.frame(tick_), o.x(), o.y(), false, fromX); });
     // Ball 'n' Chain (FUN_0049abd0 case 0x4a; its rule takes 0x10 only, FUN_0049b440) [C]: the ball is knocked away (base
@@ -207,21 +208,19 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     if (can(hit::Rule::Stretch))
         for (StretchEnemy& o : b3_.stretches)
             if (o.emerged() && touch(o.x(), o.y(), 8.0f, 16.0f)) {
-                spawnDeathGhost(3044, "Idle", 172, o.x(), o.y(), player_.x() > o.x(), fromX);
+                spawnDeathGhost(3044, "Idle", 172, o.x(), o.y(), !o.faceLeft(), fromX);
                 o.knockOut();
                 ++n;
             }
     // Banzai Bill (FUN_0049c240 -> FUN_00479500, the Bullet Bill handler, passes 0x4a to the base) [C]: hammer and Giant only.
-    // Its picture is the Bullet Bill frame drawn 4x (drawBatch3), so the ghost falls at 4x too.
     knockOut(b3_.banzaiBills, hit::Rule::BanzaiBill, [](const BanzaiBill& o) { return !o.stomped(); },
              feetBox(BanzaiBill::kHalfWidth, BanzaiBill::kHeight), [&](const BanzaiBill& o) {
-                 spawnDeathGhost(3019, "Idle", 85, o.x(), o.y(), true, fromX);
-                 b3_.deathGhosts.back().scale = 4.0f;
+                 spawnDeathGhost(3069, "Idle", 198, o.x(), o.y(), true, fromX);
                  cc_.defeat(3069);  // "Defeat N enemies": the scan counts banzaiBills, and an erased one only shrinks the list
              });
     knockOut(b3_.rugbyBalls, hit::Rule::RugbyBall, [](const RugbyBallEnemy& o) { return !o.gone(); }, feetBox(6.0f, 8.0f),
              [&](const RugbyBallEnemy& o) {
-                 spawnDeathGhost(3076, "PassinBall", 20, o.x(), o.y(), false, fromX);
+                 spawnDeathGhost(3076, "PassinBall", 215, o.x(), o.y(), false, fromX);
                  auto& g = b3_.deathGhosts.back();
                  g.vy = -5.0f;
                  g.vx = o.x() > fromX ? 0.5f : -0.5f;

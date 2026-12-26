@@ -5,7 +5,6 @@
 namespace mvr {
 
 static constexpr int T = 16;
-static constexpr float kWalkSpeed = 0.5f;       // confirmed
 static constexpr float kShellSpeed = 3.3f;      // confirmed
 static constexpr float kBulletSpeed = 1.5f;     // confirmed
 static constexpr float kKnockUp = -3.0f;        // confirmed
@@ -183,13 +182,25 @@ const char* Enemy::sheetKey(int type) {
         case 3043: return "E_Galoomba";
         case 3002: return "E_Koopa";
         case 3004: return "E_RedKoopa";
+        case 3062: return "E_BlueKoopa";    // ours: numbers the original names and never draws (tools/packs/rom_creatures.py)
+        case 3063: return "E_YellowKoopa";
         case 3017: return "E_BuzzyBeetle";
         case 3018: return "E_Spiny";
-        // Aggressive Piranha 3051: Demo 2.1 factory case 0xbeb runs the plain plant's ctor, which sets the type word to 0xbbb
-        // (3003) [C], so it draws from the plain plant's sheet. Jumping Piranha 3084: no E_JumpingPiranhaPlant sheet exists in
-        // any data folder; the plain plant's sheet (same anchor as 3003) [I]. Before, both fell to the 8-bit Enemy.sprite frames
-        // 45 / 46 in every E_ style.
-        case 3003: case 3051: case 3084: return "E_PiranhaPlant";
+        // The rest of Demo 2.1's own table (type number -> sheet name, read beside 0xbd1 -> E_DryBone) [C]. A style without one of
+        // these uses spareSheetKey().
+        case 3003: return "E_PiranhaPlant";
+        case 3051: return "E_AggressivePiranhaPlant";
+        case 3084: return "E_JumpingPiranhaPlant";
+        case 3060: return "E_Goombrat";
+        case 3074: return "E_Goombud";
+        case 3069: return "E_BanzaiBill";
+        case 3080: return "E_Pokey";
+        case 3083: return "E_Rex";
+        case 3085: return "E_Eerie";
+        case 3077: return "E_HeavyBoomerangBros";
+        case 3078: return "E_HeavyFireBros";
+        case 3079: return "E_HeavyIceBros";
+        case kRedBill: return "E_RedBulletBill";
         case 3026: return "E_FirePiranhaPlant";
         case 3020: return "E_Muncher";
         case 3019: return "E_BulletBill";
@@ -201,12 +212,13 @@ const char* Enemy::sheetKey(int type) {
         case 3008: return "E_Bowser";
         case 3082: return "E_DryBowser";
         case 3010: return "E_Blooper";
-        case 3011: case 3012: return "E_CheepCheep";
+        case 3011: return "E_CheepCheep";
+        case 3012: case 3014: return "E_RedCheepCheep";
         case 3015: return "E_HammerBros";
         case 3016: return "E_Lakitu";
         case 3021: return "E_ChainChomp";
         case 3022: return "E_Bobomb";
-        case 3023: case 3077: case 3078: case 3079: return "E_SledgeBros";
+        case 3023: return "E_SledgeBros";
         case 3024: return "E_Thwomp";
         case 3025: return "E_DryBone";  // Demo 2.1 table: 0xbd1 -> L"E_DryBone" [C]; the style files are E_DryBone.sprite
         case 3029: return "E_BoomerangBros";
@@ -226,6 +238,15 @@ const char* Enemy::sheetKey(int type) {
     }
 }
 
+const char* Enemy::spareSheetKey(int type) {
+    switch (type) {
+        case 3051: case 3084: return "E_PiranhaPlant";
+        case 3012: case 3014: return "E_CheepCheep";
+        case 3077: case 3078: case 3079: return "E_SledgeBros";
+        default: return nullptr;
+    }
+}
+
 bool Enemy::stomp(float marioX) {
     if (!stompable()) return false;
     magnetHeld_ = false;  // a stomp ends HeldByMagnet (2.1: the stomp sets a new state), wings-only stomps too
@@ -235,7 +256,7 @@ bool Enemy::stomp(float marioX) {
                 propeller_ = false;
                 winged_ = false;
                 vy_ = 0;
-                vx_ = faceLeft_ ? -kWalkSpeed : kWalkSpeed;
+                vx_ = faceLeft_ ? -walkSpeed() : walkSpeed();
                 hopFace_ = 0;
                 return true;
             }
@@ -284,7 +305,7 @@ void Enemy::iceThawToward(bool right, bool turnNow) {
         return;
     }
     float speed = std::fabs(turnNow ? vx_ : thawVx_);
-    if (speed == 0 && state_ == State::Walk) speed = kWalkSpeed;
+    if (speed == 0 && state_ == State::Walk) speed = walkSpeed();
     thawVx_ = right ? speed : -speed;
     if (turnNow) {
         vx_ = thawVx_;
@@ -385,7 +406,7 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
     if (kickGrace_ > 0) --kickGrace_;
     if (galoomba() && state_ == State::Shell && shellAge_ >= kGaloombaStunTicks) {  // the stun is over: up and walking again
         state_ = State::Walk;
-        vx_ = faceLeft_ ? -kWalkSpeed : kWalkSpeed;
+        vx_ = faceLeft_ ? -walkSpeed() : walkSpeed();
     }
 
     if (state_ == State::Squashed) {
@@ -462,7 +483,7 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
     }
     if (tossed_ && (onGround_ || state_ != State::Walk)) {  // landed after a throw (Enemy.h toss)
         tossed_ = false;
-        if (state_ == State::Walk) vx_ = faceLeft_ ? -kWalkSpeed : kWalkSpeed;
+        if (state_ == State::Walk) vx_ = faceLeft_ ? -walkSpeed() : walkSpeed();
     }
     if (state_ == State::Walk) {
         if (sinceTurn_ < 1000) ++sinceTurn_;
@@ -507,7 +528,7 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
     }
     if (winged_ && state_ == State::Walk && onGround_) {  // Paragoomba / Parakoopa / winged Buzzy, Spiny: a hop on each landing [C]
         if (hopFace_ != 0) {  // the big hop's facing, set at this landing (state 4 entry: vx +-0.5 from the facing flag) [C]
-            vx_ = static_cast<float>(hopFace_) * kWalkSpeed;
+            vx_ = static_cast<float>(hopFace_) * walkSpeed();
             faceLeft_ = hopFace_ < 0;
             hopFace_ = 0;
         }

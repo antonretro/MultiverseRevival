@@ -30,12 +30,35 @@ namespace mvr {
 //   Pop       5008 / 0x1390  ctor @0x0054f070, frame vf223 @0x0054f110, end vf32 @0x0054f150 (v5.22)
 //     frame = Effect.sprite 0x1c + {0,0,1,1,2,2,3,3}[age] (DAT_008776a4), 0x1f from age 8; at age 8 it ends (state 0x76).
 //     Demo 2.1 spawns one per enemy the goal clears away (FUN_005ca270, every goal state's entry) [C].
-enum class FxKind { Dust, Twinkle, Hit, FireBoom, Moon3Up, Pop };
+// The second batch is Demo 2.1's own small effects (classes Effect<Name>; numbers and frames [C], Effect.sprite):
+//   AirBubble 5006      frame 0x13, rises 0 or 1 px a tick at random, gone when it leaves the water
+//   SpinSplash 5045     the air spin's sparkle, 26 ticks, frames 0x6b.. two ticks each
+//   EggShell 5007       four pieces (variant 0-3), frame 0x14 + variant, + 4 after age 16
+//   Bones 5014          Dry Bones 0-2 (0x2b..), Fish Bone 3-5 (0x3d..): vy += 0.125 below 4
+//   ChainBits 5029      the Chain Chomp's chain, frame 0x43
+//   FireDust 5040       the lava ball's sparks, 14 ticks, 0x60 + (age % 10) / 2, then 100
+//   FireSplash 5041     the lava ball leaving / entering lava, 70 ticks, 0x65 + a frame table, grows for 8 ticks
+//   MagicRing 5036      Magikoopa's shot, 10 ticks, 0x4b + age / 2, twice the size
+//   MagicFlash 5038     Magikoopa vanishing / appearing, 25 ticks, 0x55-0x57 with 0x58-0x5a over it
+//   MegaRing 5068, MegaStar 5067  growing with the Mega Mushroom: 80 and 60 ticks
+//   IceDebris 5057-5059 a frozen block breaking: three pieces (0x85-0x87) thrown up, each turning at its own speed
+//   Paralyze 5028       two sparks beside something stunned, 24 ticks, 0x37 / 0x38 in turn, the left one mirrored
+//   Leaf 5046-5047      what the wind carries: constant speed, 0x78 / 0x79 with an empty picture between them as it tumbles, faster in a
+//                       strong wind, once or twice the size; gone 128 px off the screen
+enum class FxKind {
+    Dust, Twinkle, Hit, FireBoom, Moon3Up, Pop,
+    AirBubble, SpinSplash, EggShell, Bones, ChainBits, FireDust, FireSplash, MagicRing, MagicFlash, MegaRing, MegaStar, IceDebris, Paralyze, Leaf
+};
 
 struct Effect {
     FxKind kind = FxKind::Dust;
     float x = 0, y = 0;  // centre, world px
     int age = 0;         // negative = waiting
+    float vx = 0, vy = 0;   // px per tick (the second batch)
+    float size = 1;         // leaves: 1 or 2
+    float turn = 0;         // degrees per tick (ice pieces)
+    int variant = 0;        // which piece of a broken thing
+    bool classic = false;   // the Classic pack's falling eggshell; other styles' shells slow down and shrink [C]
 
     static int life(FxKind k) {
         switch (k) {
@@ -45,12 +68,71 @@ struct Effect {
             case FxKind::FireBoom: return 7;
             case FxKind::Moon3Up: return 48;
             case FxKind::Pop: return 9;  // ages 0..8; ends at age 8 [C], the last frame 0x1f shows one tick [I]
+            case FxKind::AirBubble:
+            case FxKind::EggShell:
+            case FxKind::Bones:
+            case FxKind::IceDebris:
+            case FxKind::Leaf:
+            case FxKind::ChainBits: return 600;  // gone off the stage or out of the water long before (LevelViewer::updateEffects)
+            case FxKind::SpinSplash: return 26;
+            case FxKind::FireDust: return 14;
+            case FxKind::FireSplash: return 70;
+            case FxKind::MagicRing: return 10;
+            case FxKind::MagicFlash: return 25;
+            case FxKind::MegaRing: return 80;
+            case FxKind::MegaStar: return 60;
+            case FxKind::Paralyze: return 24;
         }
         return 0;
     }
+    // Pieces that fall until they are off the stage.
+    bool falls() const { return kind == FxKind::EggShell || kind == FxKind::Bones || kind == FxKind::ChainBits || kind == FxKind::IceDebris; }
     float rise() const { return kind == FxKind::Moon3Up && age > 0 ? age * 0.5f : 0.0f; }  // px above the spawn point
-    void tick() { ++age; }
-    bool done() const { return age >= life(kind); }
+    void tick() {
+        ++age;
+        if (age <= 0) return;
+        switch (kind) {
+            case FxKind::AirBubble:
+            case FxKind::MagicFlash: {  // up 0 or 1 px at random [C]; the roll is our own, so a replay stays the same
+                uint32_t h = static_cast<uint32_t>(age) * 2654435761u ^ static_cast<uint32_t>(static_cast<int>(x)) * 40503u;
+                h ^= h >> 15;
+                vy = (h & 1u) != 0 ? -1.0f : 0.0f;
+                break;
+            }
+            case FxKind::EggShell:
+                if (classic) vy += 0.25f;
+                else { vx *= 0.95f; vy *= 0.85f; }
+                break;
+            case FxKind::Bones:
+                if (vy < 4.0f) vy += 0.125f;
+                break;
+            case FxKind::ChainBits:
+                if (vy < 0) vy += 0.1f;
+                else if (vy < 3.0f) vy += 0.2f;
+                else vx *= 0.95f;
+                break;
+            case FxKind::IceDebris:  // FUN_004cb6f0 [C]
+                if (vy < 0) vy += 0.125f;
+                else if (vy < 5.0f) vy += 0.1f;
+                else vx *= 0.95f;
+                break;
+            case FxKind::MegaStar:
+                vx *= 0.975f;
+                vy += 0.04f;
+                break;
+            default: break;
+        }
+        x += vx;
+        y += vy;
+    }
+    bool done() const { return age >= life(kind) || (kind == FxKind::EggShell && !classic && age >= 24); }
+    // Degrees: bones turn as they fly outside the Classic pack [C: 12 x vx x age].
+    float angle() const { return kind == FxKind::IceDebris ? turn * static_cast<float>(std::max(0, age)) : kind == FxKind::Bones && !classic ? vx * 12.0f * static_cast<float>(age) : 0.0f; }
+    // The picture drawn over the first one (Magikoopa's flash: a ring over the lines), or -1.
+    int overFrame() const {
+        if (kind != FxKind::MagicFlash || !visible()) return -1;
+        return age < 8 ? 0x58 : age < 16 ? 0x59 : 0x5a;
+    }
     bool visible() const { return age >= 0 && !done(); }
     // Effect.sprite frame, or -1 when not shown.
     int frame() const {
@@ -64,12 +146,41 @@ struct Effect {
             case FxKind::FireBoom: return 0x0f + std::min(age / 2, 2);
             case FxKind::Moon3Up: return 151;
             case FxKind::Pop: return age < 8 ? 0x1c + age / 2 : 0x1f;
+            case FxKind::AirBubble: return 0x13;
+            case FxKind::SpinSplash: return 0x6b + age / 2;
+            case FxKind::EggShell: return 0x14 + variant + (age > 16 ? 4 : 0);
+            case FxKind::Bones: return variant < 3 ? 0x2b + variant : 0x3a + variant;
+            case FxKind::ChainBits: return 0x43;
+            case FxKind::FireDust: return age > 10 ? 100 : 0x60 + (age % 10) / 2;
+            case FxKind::FireSplash: {  // the table at 00be6510 [C]
+                if (age < 8) return 0x65;
+                if (age < 24) return 0x66;
+                if (age < 36) return 0x67;
+                if (age < 52) return 0x68 + ((age - 36) / 4) % 2;
+                return 0x68 + ((age - 52) / 2) % 2;
+            }
+            case FxKind::MagicRing: return 0x4b + age / 2;
+            case FxKind::MagicFlash: return age < 8 ? 0x55 : age < 16 ? 0x56 : 0x57;
+            case FxKind::MegaRing: return age > 60 && (age & 1) != 0 ? -1 : 0x95 + (age % 4) / 2;
+            case FxKind::IceDebris: return 0x85 + variant;
+            case FxKind::Paralyze: return 0x37 + (age & 1);
+            case FxKind::Leaf: {  // FUN_004cb370 [C]
+                const float speed = std::fabs(vx);
+                const int step = (speed >= 12.0f ? age : speed >= 6.0f ? age / 2 : age / 4) % 4;
+                return step == 0 ? 0x78 : step == 2 ? 0x79 : -1;
+            }
+            case FxKind::MegaStar: return age < 50 ? 0x90 + age / 10 : 0x94;
         }
         return -1;
     }
     float scale() const {
         if (kind == FxKind::Dust && age >= 0 && age < 8) return static_cast<float>(age) / 16.0f + 0.5f;
         if (kind == FxKind::Hit && age > 7) return std::max(0.0f, 1.0f - static_cast<float>(age - 7) * 0.1f);
+        if (kind == FxKind::EggShell && age > 20) return std::max(0.0f, 1.0f - static_cast<float>(age - 20) * 0.2f);
+        if (kind == FxKind::FireSplash && age >= 0 && age < 8) return static_cast<float>(age) * 0.0625f + 0.5f;
+        if (kind == FxKind::MagicRing) return 2.0f;
+        if (kind == FxKind::Leaf) return size;
+        if (kind == FxKind::MegaRing && age >= 0) return 1.0f + static_cast<float>(age % 20) * 0.05f;
         return 1.0f;
     }
     // A scale snapped so a srcPx-wide (or tall) frame draws a whole number of source pixels, at least 1 (pixel styles; ours).
@@ -81,7 +192,7 @@ struct Effect {
         if (kind == FxKind::Dust && age > 8) return std::max(0, 255 - (age - 8) * 0x10);
         return 255;
     }
-    bool flipX() const { return kind == FxKind::Hit && age / 2 == 1; }
+    bool flipX() const { return (kind == FxKind::Hit && age / 2 == 1) || (kind == FxKind::Paralyze && variant == 1); }
 };
 
 // The costume flying off when costume Mario is hit (ours, Anthony: "the costume does a parabola off of the screen, spins a

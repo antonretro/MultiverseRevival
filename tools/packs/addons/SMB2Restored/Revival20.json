@@ -1,0 +1,75 @@
+{
+ "GameThemeDefinitions": {
+  "BgColorDefinition": [],
+  "BgLayerDefinition": [
+   {
+    "AutoScrollH": 0.0,
+    "AutoScrollV": 0.0,
+    "FixedTo": 0,
+    "Name": "InsideLog",
+    "ScrollRatio": 0.33,
+    "ScrollRatioY": 0.33,
+    "UseSameScrollRatioForXY": false
+   },
+   {
+    "AutoScrollH": 0.0,
+    "AutoScrollV": 0.0,
+    "FixedTo": 0,
+    "Name": "Warehouse",
+    "ScrollRatio": 0.33,
+    "ScrollRatioY": 0.33,
+    "UseSameScrollRatioForXY": false
+   }
+  ],
+  "ThemeDefinition": [
+   {
+    "BGM": "Underground",
+    "Background": "Underground",
+    "BgColor": "Underground",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "Inside Log",
+    "DisplayOrder": 39,
+    "EffectSprite": "",
+    "EnemySprite": "Underground",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "Underground",
+    "HudSprite": "",
+    "ItemSprite": "",
+    "Layers": "InsideLog",
+    "LiquidSprite": "",
+    "MapObjectSprite": "Underground",
+    "NPCSprite": "",
+    "Name": "InsideLog",
+    "PipeSprite": "",
+    "TileSprite": "InsideLog",
+    "VehicleSprite": ""
+   },
+   {
+    "BGM": "Underground",
+    "Background": "Underground",
+    "BgColor": "Underground",
+    "BulletSprite": "",
+    "CrateSprite": "",
+    "DisplayName": "",
+    "DisplayOrder": 40,
+    "EffectSprite": "",
+    "EnemySprite": "Underground",
+    "Environment": 0,
+    "FixBumpyGroundContactPoints": true,
+    "HelmetSprite": "Underground",
+    "HudSprite": "",
+    "ItemSprite": "GhostHouse",
+    "Layers": "Warehouse",
+    "LiquidSprite": "",
+    "MapObjectSprite": "Underground",
+    "NPCSprite": "",
+    "Name": "Warehouse",
+    "PipeSprite": "",
+    "TileSprite": "Warehouse",
+    "VehicleSprite": ""
+   }
+  ]
+ }
+}

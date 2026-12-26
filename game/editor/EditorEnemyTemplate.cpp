@@ -1312,7 +1312,14 @@ void Editor::syncCustomPalette() {
     static std::set<std::string> names;  // the entries' name / tpl pointers (never freed: palette copies hold them)
     const auto intern = [&](const std::string& n) { return names.insert(n).first->c_str(); };
     std::vector<std::string> want = ids;
-    for (const auto& [stem, entry] : library_) want.push_back("lib:" + stem);
+    std::vector<std::string> shelf, own;
+    for (const auto& [stem, entry] : library_) {
+        want.push_back("lib:" + stem);
+        if (stem[0] == '&') shelf.push_back(stem.substr(1));
+        if (stem[0] == '@') own.push_back(stem.substr(1));
+    }
+    news_.meet("c", shelf);
+    news_.meet("c@" + viewer_.styleName(), own);
     for (PaletteTab& tab : paletteTabsMutable()) {
         bool home = false;
         for (const PalettePanel& p : tab.panels)

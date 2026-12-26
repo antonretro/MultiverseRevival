@@ -405,6 +405,8 @@ void LevelViewer::updateBatch2() {
     for (ChainChomp& c : b.chomps) {
         if (c.gone() || c.x() < camL - 6 * T || c.x() > camR + 6 * T) continue;
         c.tick(collide, stageGravity_, px, py - ph * 0.5f);
+        if (c.takeChainBreak())  // one piece a link, straight where the link was [C]
+            for (int i = 0; i < ChainChomp::kLinks; ++i) spawnPiece(FxKind::ChainBits, c.links()[i].x, c.links()[i].y, 0, 0);
         if (c.dying() || !alive) continue;
         fireballHit(c.x(), c.y(), c.halfWidth(), c.height());  // fireballs just burst on it (vf181 lists no fire source)
         // A kicked shell: Demo 2.1 hurt table FUN_0047c570 (ChainChomp vtable 0xbbee04 slot 254) [C] takes source 0xd only
@@ -626,7 +628,7 @@ bool LevelViewer::updateCustomBlocks() {
 
 void LevelViewer::drawPixelArt(int cx, int cy, DrawPass pass) {
     Batch2State& b = b2_;
-    if (b.arts.empty()) return;
+    if (b.arts.empty() || (hiddenKinds() & HidePixelArt)) return;
     const float right = static_cast<float>(cx + screenLayout().worldW + 2), bottom = static_cast<float>(cy + screenLayout().worldH + 2);
     for (const PixelArt& a : b.arts) {
         if (passFor(a.layer(), a.front() ? DrawPass::Front : DrawPass::Back) != pass || !a.visible()) continue;

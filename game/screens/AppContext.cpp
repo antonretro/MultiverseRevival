@@ -1586,10 +1586,13 @@ void AppContext::openStageClear() {
     const int64_t ms = static_cast<int64_t>(stageFrames) * 1000 / 60;  // the game runs 60 ticks a second
     StageRecords::Result rec;
     if (!file.empty()) {
-        rec = stageRecords.add(StageRecords::keyFor(file), ms, viewer.score());
+        char day[16] = "";
+        const std::time_t now = std::time(nullptr);
+        if (const std::tm* t = std::localtime(&now)) std::strftime(day, sizeof day, "%Y-%m-%d", t);
+        rec = stageRecords.add(StageRecords::keyFor(file), ms, viewer.score(), character::displayName(viewer.character()), day);
         if (!stageRecords.save()) SDL_Log("Could not save the stage records");
     } else {
-        rec.best = {ms, viewer.score()};  // a new, unsaved level: shown, not kept
+        rec.best = {ms, viewer.score(), {}};  // a new, unsaved level: shown, not kept
     }
     // The level's own name, never the downloaded file's "[online id]" (displayNameFor via worldTitle; Anthony, Beta 6).
     const std::string title = viewer.worldTitle();

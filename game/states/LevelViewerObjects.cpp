@@ -34,7 +34,7 @@ bool LevelViewer::isV78Object(const std::string& group, int type) {
     if (group == "Enemy") return type == 3054 || type == 3056 || type == 3064 || type == 3048 || type == 3027;
     if (group == "EventObject")
         return type == 6045 || type == 6034 || type == 6046 || type == 6050 || type == 6043 || type == 6009 ||
-               type == 6016 || type == 6056;
+               type == 6016 || type == 6056 || type == 6055 || type == 6058;
     return false;
 }
 
@@ -64,6 +64,11 @@ void LevelViewer::spawnV78Objects() {
     warpTexts_.clear();
     warpFlags_.clear();
     boundaryWarps_.clear();
+    environmentSwitches_.clear();
+    teleporters_.clear();
+    environmentNow_.reset();
+    teleportRule_.reset();
+    cardGame_.close();
     warpCooldown_ = 0;
     boomerangs_.clear();
     skulls_.clear();
@@ -164,6 +169,19 @@ void LevelViewer::spawnV78Objects() {
                         warpTexts_.back().shiny = true;
                         warpTexts_.back().shinyColor = static_cast<unsigned>(static_cast<long long>(sh->get<double>()));
                     }
+                    break;
+                }
+                case 6055:
+                case 6058: {
+                    StageArea a;
+                    a.x = x;
+                    a.y = y;
+                    a.widthTiles = std::max(1, static_cast<int>(num(o, "Width", type == 6055 ? 10 : 2)));
+                    a.heightTiles = std::max(1, static_cast<int>(num(o, "Height", type == 6055 ? 15 : 2)));
+                    if (type == 6055)
+                        environmentSwitches_.push_back({a, static_cast<int>(num(o, "Environment", 0)), flag(o, "KeepEnvironment", false)});
+                    else
+                        teleporters_.push_back({a, static_cast<int>(num(o, "Index", 0)), static_cast<int>(num(o, "TargetIndex", 0))});
                     break;
                 }
                 case 6016:
@@ -468,6 +486,7 @@ void LevelViewer::updateV78Objects() {
     updateBlockTiles();  // Donut 64, Flip 152, Death 136, Spike 66 (LevelViewerBlockTiles.cpp)
     updateOnOff();   // On/Off switch busy timer and 6062 button (LevelViewerOnOff.cpp)
     updateWarpZones();  // 6009 text show/blink/fall, 6016 flag spawn, 6056 boundary warp
+    updateStageAreas();  // 6055 Environment Switcher, 6058 Teleporter
 }
 
 // 6009 text / 6016 flag / 6056 boundary warp. Text pages and the camera page are 256 px, like the original
@@ -518,6 +537,55 @@ void LevelViewer::updateWarpZones() {
             return;
         }
     }
+}
+
+// 6055 Environment Switcher and 6058 Teleporter (ours, StageAreas.h).
+void LevelViewer::updateStageAreas() {
+    if (!playing_ || dyingTicks_ > 0) return;
+    const float px = player_.x(), py = player_.y(), ph = player_.height();
+    environmentNow_.tick(environmentSwitches_, px, py - ph * 0.5f);
+    if (teleporters_.empty()) return;
+    // A soft shimmer shows where a teleporter is: the original's own sparkle.
+    if (stageTick_ % 14 == 0)
+        for (const Teleporter& t : teleporters_) {
+            if (t.right() < camX_ - 16 || t.left() > camX_ + screenLayout().worldW + 16) continue;
+            const int n = static_cast<int>(stageTick_ / 14);
+            const float fx = static_cast<float>((n * 5) % 8 + 0.5f) / 8.0f, fy = static_cast<float>((n * 3) % 5 + 0.5f) / 5.0f;
+            spawnPiece(FxKind::MegaStar, t.left() + (t.right() - t.left()) * fx, t.top() + (t.y - t.top()) * fy + 8.0f, 0, -0.35f);
+        }
+    const Teleporter* to = teleportRule_.tick(teleporters_, px - player_.halfWidth(), py - ph, px + player_.halfWidth(), py);
+    if (!to) return;
+    dustPuff(px, py - ph * 0.5f, 4);
+    player_.spawn(to->x, to->y);
+    prevPX_ = player_.x();
+    prevPY_ = player_.y();
+    followCamera(true);
+    dustPuff(to->x, to->y - ph * 0.5f, 4);
+    playSE("PipeEnter");
+}
+
+// The editor's marks: half day, half night; and two rings with a way between them. The original has no picture for either.
+void LevelViewer::drawAreaIcon(SDL_Renderer* r, int type, int x, int y) {
+    const auto box = [&](int bx, int by, int w, int h, uint32_t c) {
+        SDL_SetRenderDrawColor(r, (c >> 16) & 255, (c >> 8) & 255, c & 255, 255);
+        const SDL_Rect rc{x + bx, y + by, w, h};
+        SDL_RenderFillRect(r, &rc);
+    };
+    if (type == 6055) {
+        box(1, 1, 7, 14, 0x58B0F8); box(8, 1, 7, 14, 0x182048);
+        box(5, 5, 3, 6, 0xF8D038); box(4, 6, 1, 4, 0xF8D038);
+        box(8, 5, 3, 6, 0xE8E8F8); box(11, 6, 1, 4, 0xE8E8F8);
+        box(3, 3, 1, 1, 0xF8D038); box(3, 12, 1, 1, 0xF8D038); box(2, 8, 1, 1, 0xF8D038);
+        box(12, 3, 1, 1, 0xFFFFFF); box(13, 11, 1, 1, 0xFFFFFF); box(10, 13, 1, 1, 0xFFFFFF);
+        return;
+    }
+    box(1, 1, 14, 14, 0x382070);
+    const auto ring = [&](int rx, int ry, uint32_t c) {
+        box(rx + 1, ry, 4, 1, c); box(rx + 1, ry + 5, 4, 1, c); box(rx, ry + 1, 1, 4, c); box(rx + 5, ry + 1, 1, 4, c);
+    };
+    ring(2, 8, 0x58E8F8);
+    ring(8, 2, 0xF8A0F8);
+    box(7, 8, 1, 1, 0xFFFFFF); box(8, 7, 1, 1, 0xFFFFFF);
 }
 
 // Text objects use the fixed-pitch Font grid (8 px a character, spaces included), not the proportional FontPP of the
@@ -599,6 +667,15 @@ void LevelViewer::drawWarpZoneMarkers(int cx, int cy) {
         SDL_Rect r{static_cast<int>(f.x) - 8 - cx, static_cast<int>(f.y) - 16 - cy, 16, 16};
         SDL_RenderDrawRect(renderer_, &r);
     }
+    SDL_SetRenderDrawColor(renderer_, 120, 220, 255, 255);
+    const auto area = [&](const StageArea& a, int type) {
+        const SDL_Rect r{static_cast<int>(a.left()) - cx, static_cast<int>(a.top()) - cy, a.widthTiles * T, a.heightTiles * T};
+        SDL_SetRenderDrawColor(renderer_, 120, 220, 255, 255);
+        SDL_RenderDrawRect(renderer_, &r);
+        drawAreaIcon(renderer_, type, static_cast<int>(a.x) - T / 2 - cx, static_cast<int>(a.y) - T - cy);
+    };
+    for (const EnvironmentSwitch& s : environmentSwitches_) area(s, 6055);
+    for (const Teleporter& t : teleporters_) area(t, 6058);
     SDL_SetRenderDrawColor(renderer_, 120, 220, 255, 255);
     for (const BoundaryWarp& b : boundaryWarps_) {
         const int w = b.widthTiles * T, h = b.heightTiles * T;

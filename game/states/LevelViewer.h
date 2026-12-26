@@ -46,6 +46,8 @@
 #include "game/states/NoteState.h"
 #include "game/objects/Snow.h"
 #include "game/objects/SpeechPoint.h"
+#include "game/objects/PictureMatch.h"
+#include "game/objects/StageAreas.h"
 #include "game/objects/WarpZone.h"
 #include "game/player/HealthPoint.h"
 #include "game/player/Costume.h"
@@ -509,6 +511,18 @@ public:
     void setDataDirs(std::vector<std::string> dirs);
     // Editor "Hide from screen": skip drawing tiles / objects.
     void setHidden(bool tiles, bool objects) { hideTiles_ = tiles; hideObjects_ = objects; }
+    // One kind of object at a time (2.0), only while editing: a play test always shows them.
+    enum HideKind : int { HidePlatforms = 1, HideRivers = 2, HidePixelArt = 4 };
+    static int hideKindOf(int type) {
+        switch (type) {
+            case 1013: case 1019: case 1021: return HidePlatforms;  // Island, Mushroom Island, Semi Solid
+            case 1014: return HideRivers;
+            case 6040: case 6044: case 6063: return HidePixelArt;   // Pixel Art, Animated Pixel Art, Pixel Art Wall
+            default: return 0;
+        }
+    }
+    void setHiddenKinds(int kinds) { hiddenKinds_ = kinds; }
+    int hiddenKinds() const { return playing_ ? 0 : hiddenKinds_; }
     std::string currentFile() const;     // path of the open level ("" for a new, unsaved one)
     void setCurrentFile(size_t index);   // the open level now is this list entry (after "Save as")
     TextureCache* textures() { return textures_.get(); }
@@ -726,6 +740,9 @@ public:
     const std::vector<RainDrop>& rainDrops() const { return b3_.weather.drops; }  // tests: the falling drops / splashes
     size_t bigCoinFxCount() const { return bigCoinFx_.size(); }                   // tests: 10 / 30 / 50 Coin effects alive
     size_t scoreFxCount() const { return scoreFx_.size(); }                       // tests: score signs alive
+    const PictureMatch& cardGame() const { return cardGame_; }
+    int environmentForTests() const { return environment(); }
+    static void drawAreaIcon(SDL_Renderer* r, int type, int x, int y);  // the editor's 16 x 16 mark of 6055 / 6058
     static int darknessAlpha(int env, size_t lights, uint64_t tick);  // the black layer's alpha of Environment 1 / 2 / 6 (tests/spawn_test.cpp)
     // Mario skipped this frame by a blink: the after-hit blink ((invincible / 2) % 2) or GameStateLoseHP's (drawn when
     // t % 4 < 2 [C]). Never while a dialogue / message box is open (Beta 6: the talk froze him on an "off" frame).
@@ -963,6 +980,7 @@ private:
     nlohmann::json themeDefs_;  // the style's GameThemeDefinitions
     std::string newName_;       // set while a new, unsaved level is open
     bool hideTiles_ = false, hideObjects_ = false;
+    int hiddenKinds_ = 0;
     bool styleBlocksVanish_ = false, vanishOption_ = true;  // ours: style flag "MvrBlocksVanish" (SM64: a hit ! box breaks away, no used block) and GameConfig "SpentBlocksVanish" (off: a grey used block)
     std::array<bool, 9> sceneLayers_ = {true,true,true,true,true,true,true,true,true};
     // stageLayer: the stage-wide liquid (BgLiquidBase) draws its body animated; a body tile of the tile layers does not.
@@ -1049,7 +1067,8 @@ private:
     // overGround: a pipe piece the ground is not drawn over (the pipe's "IsFront" box, or a pipe buried whole in terrain);
     // obj: the pipe object it belongs to (index in the MapObject list), -1 for other pieces.
     struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
-                      bool overGround = false; int obj = -1; int layer = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
+                      bool overGround = false; int obj = -1; int layer = 0; int kind = 0; };  // kind: HideKind
+                       // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
     std::set<std::tuple<int, int, int>> pipeObjCells_;  // (tx, ty, obj) of pipeTiles_, rebuilt with them (row 170 passesThrough)
     std::vector<PipeTile> pipeRoots_;  // vertical pipe bodies one cell into the ground (drawPipeRoots), made in buildStructures
@@ -1190,6 +1209,17 @@ private:
     void spawnEffect(FxKind kind, float x, float y, int delay = 0);  // LevelViewerEffects.cpp
     void dustPuff(float x, float y, int n);
     void updateEffects();
+    // The second batch (Effects.h): one moving piece, and the ready-made groups. Defined in LevelViewerEffects.cpp.
+    void spawnPiece(FxKind kind, float x, float y, float vx, float vy, int variant = 0);
+    void updateWindLeaves();  // what a Wind on the screen carries
+    uint32_t leafRng_ = 6038u;
+    void iceBreaks(float x, float y);  // "FrozenBlockBreak" and the three pieces
+    void paralyzeSparks(float x, float y, float halfWidth, float height);
+    void scatterBones(float x, float y, bool faceRight, bool fish);
+    void scatterEggshell(float x, float y);
+    void updateAirBubbles();                      // Mario's breath: one every 70 ticks under water
+    void updateMegaSparkle();                     // rings and stars while the Mega Mushroom makes him grow
+    bool lavaAt(float x, float y) const;          // a placed lava tile or the stage's own lava
     void drawEffects(int cx, int cy);
     void resetBlockTiles();
     void updateBlockTiles();  // donut / flip timers, Death Block and Spike Block contact
@@ -1633,6 +1663,7 @@ private:
     std::vector<ThrownHammer> marioHammers_;
     int tailTicks_ = 0;    // Raccoon / Tanooki tail attack window
     int dashTicks_ = 0;    // Penguin slide / Blue Shell dash
+    static constexpr int kMegaTicks = 900;
     int giantTicks_ = 0;   // Mega Mushroom time left
     int clockTicks_ = 0;   // Clock item: enemies stand still
     void updateFormAbilities(bool runPressed);
@@ -1713,6 +1744,17 @@ private:
     std::vector<BoundaryWarp> boundaryWarps_;
     int warpCooldown_ = 0;
     void updateWarpZones();
+    // 6055 Environment Switcher, 6058 Teleporter (StageAreas.h).
+    std::vector<EnvironmentSwitch> environmentSwitches_;
+    std::vector<Teleporter> teleporters_;
+    EnvironmentNow environmentNow_;
+    TeleportRule teleportRule_;
+    void updateStageAreas();
+    PictureMatch cardGame_;        // a character's card game: the stage waits (LevelViewerCardGame.cpp)
+    void startCardGame(float x);
+    void tickCardGame();
+    void drawCardGame();
+    int environment() const { return environmentNow_.value(level_.raw.value("Environment", 0)); }
     void drawWarpZoneText(int cx, int cy, bool front);
     void drawWarpZoneMarkers(int cx, int cy);  // editor-only flag / boundary markers
     SDL_Texture* sheetTexture(const std::string& prefix, const SpriteSheet* sheet);

@@ -876,8 +876,8 @@ void LevelViewer::setupLevel() {
 bool enemyKind(int type, Enemy::Kind& kind) {
     switch (type) {
         case 3001: case 3043: kind = Enemy::Kind::Goomba; return true;      // Goomba, Galoomba
-        case 3002: case 3009: kind = Enemy::Kind::GreenKoopa; return true;  // Turtle
-        case 3004: case 3005: kind = Enemy::Kind::RedKoopa; return true;    // RedTurtle
+        case 3002: case 3009: case 3063: kind = Enemy::Kind::GreenKoopa; return true;  // Turtle; the yellow Koopa
+        case 3004: case 3005: case 3062: kind = Enemy::Kind::RedKoopa; return true;    // RedTurtle; the blue Koopa turns at edges too
         case 3017: kind = Enemy::Kind::Buzzy; return true;                  // BuzzyBeetle
         case 3049: kind = Enemy::Kind::SpikeTop; return true; // Revival roadmap addition
         case 3018: kind = Enemy::Kind::Spiny; return true;                  // Spiny
@@ -3022,7 +3022,7 @@ void LevelViewer::buildStructures() {
         } else if (type == 1018 || type == 1020 || type == 1026 || type == 1023 || type == 1024 || type == 1025 || type == 1014) {  // Bill Blaster stack, Wall, Water: tile cells (LevelViewerBatch2.cpp)
             for (const MapCell& mc : batch2Cells(o)) {
                 // Water is background scenery: behind the tile layer, so ground tiles win. Blaster / Wall stay in front.
-                if (type == 1023 || type == 1024 || type == 1025 || type == 1014 || type == 1020 || type == 1026) backTiles_.push_back({mc.tx, mc.ty, mc.tile, 0});
+                if (type == 1023 || type == 1024 || type == 1025 || type == 1014 || type == 1020 || type == 1026) { backTiles_.push_back({mc.tx, mc.ty, mc.tile, 0}); backTiles_.back().kind = hideKindOf(type); }
                 else pipeTiles_.push_back({mc.tx, mc.ty, mc.tile, 0});
                 if (mc.solid) solidify(mc.tx, mc.ty);
             }
@@ -3169,7 +3169,7 @@ void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass, int priority
     SDL_Texture* tiles = textures_->get(theme_.tileImage);
     if (!tiles) return;
     for (const PipeTile& pt : backTiles_) {
-        if (pt.priority != priority || passFor(pt.layer, DrawPass::Back) != pass) continue;
+        if (pt.priority != priority || passFor(pt.layer, DrawPass::Back) != pass || (pt.kind & hiddenKinds())) continue;
         if (pt.tileId == 82 || pt.tileId == 83 || pt.tileId == 85 || pt.tileId == 98 || pt.tileId == 99 || pt.tileId == 101) continue;
         int art = pt.priority == kSolidDrawPriority ? platformDrawArt(pt.tileId, pt.tx, pt.ty, pt.order) : pt.tileId;
         if (art < 0) {  // Solid 1027 with no art at all in the sheet: a stand-in square (never invisible)
@@ -3257,7 +3257,7 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
     const int vx0 = cx / T - 1, vy0 = cy / T - 1;
     const int vx1 = (cx + screenLayout().worldW) / T + 2, vy1 = (cy + screenLayout().worldH) / T + 2;
     for (const auto& t : backTiles_)
-        if (t.tx >= vx0 && t.tx < vx1 && t.ty >= vy0 && t.ty < vy1 && liquid(t.tileId)) cells[{t.tx,t.ty}] = t.tileId;
+        if (t.tx >= vx0 && t.tx < vx1 && t.ty >= vy0 && t.ty < vy1 && liquid(t.tileId) && !(t.kind & hiddenKinds())) cells[{t.tx,t.ty}] = t.tileId;
     for (int y = std::max(0,cy / T - 1); y < std::min(level_.heightTiles,(cy + screenLayout().worldH) / T + 2); ++y)
         for (int x = std::max(0,cx / T - 1); x < std::min(level_.widthTiles,(cx + screenLayout().worldW) / T + 2); ++x) {
             const int id = level_.tileAt(x,y); if (liquid(id)) { cells[{x,y}] = id; fromTiles.insert({x,y}); }
@@ -3808,7 +3808,7 @@ void LevelViewer::drawObjects(int cx, int cy) {
         if (o.group == "MapObject" && (o.type == 1003 || o.type == 1001 || o.type == 1006 || o.type == 1008 || o.type == 1009 || o.type == 1010 || o.type == 1011 || o.type == 1022)) continue;  // start, pipes, pipe exits, checkpoints, camera stop, message block
         if (o.group == "EventObject" && (o.type == 6001 || o.type == 6002)) continue;  // flagpole + goal point drawn separately
         if (o.group == "EventObject" &&
-            (o.type == 6009 || o.type == 6016 || o.type == 6056)) continue;  // warp zone text / flag / boundary warp (drawWarpZone*)
+            (o.type == 6009 || o.type == 6016 || o.type == 6056 || o.type == 6055 || o.type == 6058)) continue;  // warp zone text / flag / boundary warp (drawWarpZone*)
         if (isDoorObject(o.group, o.type)) continue;  // doors / P-switches draw themselves (drawDoors)
         if (o.group == "Item") continue;  // items sit inside blocks (Index), revealed when hit
         if (Enemy::Kind k; o.group == "Enemy" && enemyKind(o.type, k)) continue;  // live enemies draw themselves
@@ -5107,7 +5107,7 @@ void LevelViewer::updateEnemies() {
         if (e.takeIceBreak()) {
             e.knockAway(e.x() - static_cast<float>(e.iceBreakDir()));  // on, the way it flew (vx is 0 by now)
             score_ += 200;
-            playSE("FrozenBlockBreak");
+            iceBreaks(e.x(), e.y() - e.height() * 0.5f);
         }
     }
     // Walkers that meet another enemy ahead turn around, whatever list the other one is in (Enemy.h turnsOnEnemies;
@@ -5123,7 +5123,7 @@ void LevelViewer::updateEnemies() {
                 e.knockAway(s.x());
                 s.knockAway(e.x());
                 score_ += 400;
-                playSE("FrozenBlockBreak");
+                iceBreaks(s.x(), s.y() - s.height() * 0.5f);
                 break;
             }
         }
@@ -5220,7 +5220,7 @@ void LevelViewer::updateEnemies() {
             // Run at the side: carried like a shell (FrozenIce carry states 0x47 / 0x94 [C]); without the Carry card Run
             // breaks it as before (ours).
             if (e.canPickUpIce() && !holding() && carryCooldown_ == 0 && canCarry()) { pickUp(idx); continue; }
-            if (input_.run && !e.iceThrown()) { e.knockAway(px); score_ += 200; playSE("FrozenBlockBreak"); continue; }
+            if (input_.run && !e.iceThrown()) { e.knockAway(px); score_ += 200; iceBreaks(e.x(), e.y() - e.height() * 0.5f); continue; }
             // Pushed out at the nearer side, never into a solid tile (the box grows by 16 when an enemy freezes next to him):
             // that side blocked -> the other side; both blocked -> he stays put.
             const auto bodyFree = [&](float x) {
@@ -5362,7 +5362,11 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         const SpriteSheet* useSheet = sheet;
         SDL_Texture* useTex = tex;
         int fi = -1;
-        if (const ESheet* es = enemySheet(e.type())) {
+        const ESheet* es = enemySheet(e.type());
+        // The red Bullet Bill: "IdleRed" in the style's own sheet, or the style's E_RedBulletBill.
+        if (es && e.homing() && !es->sheet.animation("IdleRed"))
+            if (const ESheet* red = enemySheet(Enemy::kRedBill)) es = red;
+        if (es) {
             bool animated = true;
             const SpriteAnimation* a = es->sheet.animation(e.animation(animated));
             if (e.homing() && !a) a = es->sheet.animation("Idle");  // no red Bullet Bill in this sheet
@@ -5605,12 +5609,13 @@ const LevelViewer::ESheet* LevelViewer::styleWingSheet() {
 }
 
 const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
-    if (enemySpriteVersion_ != 2) return nullptr;
-    const char* key = Enemy::sheetKey(type);
-    if (!key) return nullptr;
+    if (enemySpriteVersion_ != 2 && !Enemy::ownSheetOnly(type)) return nullptr;
+    if (!Enemy::sheetKey(type)) return nullptr;
     auto it = enemySheets_.find(type);
     if (it == enemySheets_.end()) {
         ESheet es;
+        for (const char* key : {Enemy::sheetKey(type), Enemy::spareSheetKey(type)}) {  // its own sheet, else the spare one
+        if (!key || !es.sheet.frames.empty()) continue;
         for (const std::string& dir : styleSpriteDirs_) {
             if (!vfs::exists(fs::path(dir) / (std::string(key) + ".sprite"))) continue;
             try {
@@ -5651,6 +5656,7 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
                     if (!es.sheet.frames.empty()) break;
                 }
             }
+        }
         }
         it = enemySheets_.emplace(type, std::move(es)).first;
     }
@@ -5813,7 +5819,7 @@ LevelViewer::EnvLook LevelViewer::environmentLook(uint32_t sky) const {
             if (r.darkSky) p = std::max(p, r.level * 10);
         if (p > 0) out.sky = envBlend(0x303030, sky, p);
     }
-    const int env = playing_ ? level_.raw.value("Environment", 0) : 0;
+    const int env = playing_ ? environment() : 0;
     const int flashPct = static_cast<int>(static_cast<float>(std::min(stormFlash_, 60)) / 60.0f * 100.0f);
     if (env == 3 || env == 5) {
         uint32_t s = envBlend(out.sky, 0x3a3a3a, flashPct);  // dark grey, the level's own sky when the flash is at its strongest
@@ -5914,7 +5920,7 @@ int LevelViewer::rainIntensity() const {
 // The lightning of Environment 3 / 5: FUN_00583ef0 strikes when its counter is over 30 and rand() % 100 == 4 (timer = 70). The counter's reset
 // and the timer's decay (one per tick) are not traced [guess].
 void LevelViewer::tickEnvironment() {
-    const int env = level_.raw.value("Environment", 0);
+    const int env = environment();
     if (env != 3 && env != 5) { stormFlash_ = 0; return; }
     if (stormFlash_ > 0) --stormFlash_;
     ++stormSince_;
@@ -6023,6 +6029,7 @@ void LevelViewer::tick() {
             else tickDialogue();
             return;
         }
+        if (cardGame_.on() && dyingTicks_ == 0) { tickCardGame(); return; }  // its presses count, so a replay keeps these ticks
         ++stageTick_;
         if (dyingTicks_ > 0) {
             // Death: pause, pop up, fall off the screen, then restart the level. Status: inferred timing.
@@ -6328,6 +6335,7 @@ void LevelViewer::tick() {
             ++airSpinsUsed_;
             airSpinTicks_ = Player::kAirSpinTicks;  // the AirSpin frames show while state 0x11 lasts (18 ticks [C])
             player_.startAirSpin();                  // vy -0.5, then the state-0x11 float (Player.h)
+            spawnPiece(FxKind::SpinSplash, player_.x(), player_.y() + 4.0f, 0, 0);  // effect 0x13b5 at y + 4 [C]
             playSE("JumpSpinOnce");                  // state 0x11 entry sound (FUN_005d2b50 case 0x11 [C]); was "JumpSpin"
         }
         if (player_.onGround() && !wasOnGround) landedTick_ = static_cast<int>(tick_);  // the jump chain's window starts here
@@ -7093,6 +7101,7 @@ void LevelViewer::render(double alpha) {
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
     drawInputDisplay(cx, cy);  // Options > Show inputs: above the darkness, like the original's HUD-layer pad
     if (showHitboxes()) drawHitboxes(cx, cy);
+    drawCardGame();
     flushLevelMessage();  // NPC / Message Block / princess box: above every layer and sprite
 }
 

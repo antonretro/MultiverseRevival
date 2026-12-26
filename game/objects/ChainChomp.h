@@ -51,6 +51,8 @@ public:
     // #70 (Anthony): a ground pound on the stake frees the chomp (Mario Maker way; Demo 2.1 has no such message): the chain is gone, it hops free.
     bool freeFromStake() { if (!chained_ || state_ == State::Dying || state_ == State::Gone) return false; chained_ = false; state_ = State::Hop; age_ = 0; return true; }
     bool dying() const { return state_ == State::Dying; }
+    // True once after the hit that finishes it: its chain falls apart, one piece a link (FUN_0047bdb0 [C]).
+    bool takeChainBreak() { const bool s = dying() && !chainBroken_; chainBroken_ = chainBroken_ || s; return s; }
     bool gone() const { return state_ == State::Gone; }
     bool harmful() const { return state_ != State::Dying && state_ != State::Gone; }
     bool powerUp() const { return powerUp_; }
@@ -84,6 +86,7 @@ private:
     float x_, y_, stakeX_, stakeY_, vx_ = 0, vy_ = 0, levelBottom_ = 4096;
     bool chained_, powerUp_, winged_ = false, onGround_ = false, falling_ = false, stakeSettled_ = false;
     State state_ = State::Hop;
+    bool chainBroken_ = false;
     int age_ = 0, facing_ = -1;
     unsigned seed_;
     Link links_[kLinks];

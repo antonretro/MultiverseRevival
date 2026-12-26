@@ -2697,6 +2697,19 @@ static void kindLockChecks(Editor& ed, LevelViewer& viewer) {
     ed.commandForTests("lockwater");
     CHECK(at(72, 72) && !at(392, 72) && at(232, 90), "Lock rivers: only the river cannot be picked");
     ed.commandForTests("lockwater");
+    ed.commandForTests("hidesemi");
+    CHECK(ed.commandOnForTests("hidesemi") && viewer.hiddenKinds() == LevelViewer::HidePlatforms && !at(72, 72) && at(392, 72) && at(232, 90),
+          "Hide platforms: only the platform goes, and it cannot be picked");
+    ed.commandForTests("hidesemi");
+    ed.commandForTests("hidepixel");
+    CHECK(at(72, 72) && !at(232, 90) && at(312, 90), "Hide pixel art");
+    ed.commandForTests("hidepixel");
+    ed.commandForTests("hidewater");
+    CHECK(!at(392, 72) && at(72, 72), "Hide rivers");
+    ed.commandForTests("hidewater");
+    CHECK(viewer.hiddenKinds() == 0 && at(392, 72), "...and all back");
+    ed.commandForTests("lockwater");
+    ed.commandForTests("lockwater");
     CHECK(at(72, 72) && at(392, 72) && at(232, 90) && at(312, 90), "Lock by kind: unlocked again");
     viewer.levelData()["MapObject"] = mapWas;
     viewer.levelData()["EventObject"] = evWas;

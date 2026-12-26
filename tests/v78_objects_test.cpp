@@ -12,6 +12,7 @@
 #include "game/objects/RotoDisc.h"
 #include "game/objects/Snow.h"
 #include "game/objects/SpeechPoint.h"
+#include "game/objects/StageAreas.h"
 #include "game/objects/WarpZone.h"
 #include "game/player/HealthPoint.h"
 #include "game/states/StyleRules.h"
@@ -311,6 +312,43 @@ static void warpZone() {
     BoundaryWarp b;
     CHECK(b.widthTiles == 16 && b.heightTiles == 1 && b.direction == 0 && !b.used,
           "Boundary Warp defaults: 16 x 1 tiles, direction 0");
+
+    // 6055 Environment Switcher: only inside, or kept until the next one.
+    EnvironmentSwitch cave, storm;
+    cave.x = 80; cave.y = 160; cave.widthTiles = 4; cave.heightTiles = 10; cave.environment = 1;
+    storm = cave; storm.x = 400; storm.environment = 3; storm.keep = true;
+    EnvironmentNow now;
+    const std::vector<EnvironmentSwitch> switches{cave, storm};
+    now.tick(switches, 10, 100);
+    CHECK(now.value(2) == 2, "outside a switcher the stage's own lighting counts");
+    now.tick(switches, 80, 100);
+    CHECK(now.value(0) == 1, "inside a switcher its lighting counts");
+    now.tick(switches, 200, 100);
+    CHECK(now.value(0) == 0, "leaving it brings the stage's lighting back");
+    now.tick(switches, 400, 100);
+    now.tick(switches, 600, 100);
+    CHECK(now.value(0) == 3, "a switcher that keeps its lighting still counts after leaving");
+    now.tick(switches, 80, 100);
+    CHECK(now.value(0) == 1, "another switcher wins inside its area");
+    now.reset();
+    CHECK(now.value(0) == 0, "a new try starts with the stage's lighting");
+
+    // 6058 Teleporter: one trip per touch.
+    Teleporter p1, p2;
+    p1.x = 100; p1.y = 160; p1.index = 0; p1.targetIndex = 1;
+    p2.x = 500; p2.y = 96; p2.index = 1; p2.targetIndex = 0;
+    const std::vector<Teleporter> ports{p1, p2};
+    TeleportRule rule;
+    CHECK(!rule.tick(ports, 40, 130, 54, 160), "beside a teleporter nothing happens");
+    const Teleporter* to = rule.tick(ports, 80, 130, 94, 160);
+    CHECK(to && to->index == 1, "touching a teleporter leads to the one with its target number");
+    CHECK(!rule.tick(ports, 493, 66, 507, 96), "arriving in one does not send Mario straight back");
+    CHECK(!rule.tick(ports, 600, 66, 614, 96), "stepping out");
+    to = rule.tick(ports, 493, 66, 507, 96);
+    CHECK(to && to->index == 0, "and in again: the way back works");
+    p1.targetIndex = 9;
+    TeleportRule lost;
+    CHECK(!lost.tick({p1, p2}, 80, 130, 94, 160), "a target number nobody has leads nowhere");
 }
 
 int main() {

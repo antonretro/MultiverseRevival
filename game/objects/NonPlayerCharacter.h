@@ -194,13 +194,14 @@ public:
     }
     void setAfterAction(int a) { afterAction_ = a >= 0 && a <= 6 ? static_cast<After>(a) : After::Stay; }
     After afterAction() const { return afterAction_; }
-    bool hasAfterEvent() const { return giftId() != 0 || afterAction_ != After::Stay; }
+    bool hasAfterEvent() const { return giftId() != 0 || afterAction_ != After::Stay || cardGame_; }
+    void setCardGame(bool on) { cardGame_ = on; }  // "MVRCardGame": it offers the card game after talking (PictureMatch.h, ours)
     bool spent() const { return afterClock_ >= 0; }   // it talked and gave / left: not talked to again
     bool leaving() const { return leave_ != After::Stay; }
     int afterClock() const { return afterClock_; }
     int leaveTicks() const { return leaveTicks_; }
     // What the viewer has to do this tick.
-    struct AfterOut { bool gift = false, poof = false, explode = false, ceiling = false; };
+    struct AfterOut { bool cardGame = false, gift = false, poof = false, explode = false, ceiling = false; };
     // One tick of the after-talk clock and the way out. c(tx, ty): the tiles; top / bottom: the screen's edges (world y).
     template <class Collide>
     AfterOut tickAfter(const Collide& c, float top, float bottom) {
@@ -208,6 +209,7 @@ public:
         if (afterClock_ < 0 || gone_) return out;
         ++afterClock_;
         if (afterClock_ == kGiftTick && giftId() != 0) out.gift = true;
+        if (afterClock_ == kGiftTick && cardGame_) out.cardGame = true;
         if (afterClock_ == kActionTick && afterAction_ != After::Stay) {
             leave_ = afterAction_;
             leaveTicks_ = 0;
@@ -380,6 +382,7 @@ private:
     float shrinkScale() const {  // FUN_004ef260: 1 - tick / 120 [C]
         return leave_ == After::Shrink ? std::max(0.0f, 1.0f - static_cast<float>(leaveTicks_) / kLeaveTicks) : 1.0f;
     }
+    bool cardGame_ = false;
     After afterAction_ = After::Stay, leave_ = After::Stay;  // ActionAfterEvent; the way out it is on
     int afterClock_ = -1, leaveTicks_ = 0;
     float leaveVx_ = 0.0f;

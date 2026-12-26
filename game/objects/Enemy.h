@@ -66,7 +66,7 @@ public:
     }
     static bool supportsPropeller(int id) {
         switch (id) {
-            case 3001: case 3043: case 3002: case 3009: case 3004: case 3005: case 3017: case 3018: return true;
+            case 3001: case 3043: case 3002: case 3009: case 3004: case 3005: case 3017: case 3018: case 3062: case 3063: return true;
             default: return false;
         }
     }
@@ -169,7 +169,7 @@ public:
     // cannot hurt Mario, and the bubble puts it at its centre every tick. Released (bubble popped early) it drops and walks
     // on (state 0x29: vx 0, falls. The Demo 2.1 state-0x29 entry is not decoded yet, so these are v7.8 EnemyObjectBase
     // numbers [C v7.8, I for Demo]; to be replaced by Demo 2.1's once traced. That it walks on after is I).
-    void setBubbled(bool b) { bubbled_ = b; if (b) { vx_ = vy_ = 0; } else { vx_ = faceLeft_ ? -0.5f : 0.5f; onGround_ = false; } }
+    void setBubbled(bool b) { bubbled_ = b; if (b) { vx_ = vy_ = 0; } else { vx_ = faceLeft_ ? -walkSpeed() : walkSpeed(); onGround_ = false; } }
     bool bubbled() const { return bubbled_; }
     void bubbleAt(float x, float feetY) { x_ = x; y_ = feetY; }
     // Standing on solid ground this tick, and a note-block bounce (vy < 0 = up) [I: NoteBlock.h].
@@ -362,7 +362,12 @@ public:
     void setWalkHeight(float h) { walkH_ = h; }
 
     // The placed type id (3001 Goomba, 3043 Galoomba, 3020 Muncher, 3026 Fire Piranha, ...): picks frames within a Kind.
-    void setType(int type) { type_ = type; }
+    void setType(int type) {
+        type_ = type;
+        if (ownSheetOnly(type) && state_ == State::Walk && vx_ != 0) vx_ = vx_ < 0 ? -walkSpeed() : walkSpeed();
+    }
+    // Super Mario World's blue (3062) and yellow (3063) Koopas walk half as fast again: its table says 12 against 8 sixteenths [C ROM].
+    float walkSpeed() const { return ownSheetOnly(type_) ? 0.75f : 0.5f; }
     int type() const { return type_; }
     // Frame index in Enemy.sprite. Same numbers for EnemySpriteVersion 1 and 2 (the version doesn't remap them).
     int frame(uint64_t tick) const;
@@ -371,6 +376,11 @@ public:
     const char* animation(bool& animated) const;
     // E_<Name> sheet key for a type id (Demo 2.1 custom-skin table FUN_0042c6d0, confirmed), or nullptr.
     static const char* sheetKey(int type);
+    // The blue and yellow Koopas are only ever drawn from their own file, also in a style that keeps its enemies on one sheet (SMW).
+    static bool ownSheetOnly(int type) { return type == 3062 || type == 3063; }
+    // The sheet used when a style has no sheetKey() one of its own (the heavy brothers' Sledge Bro, the red fish's plain one), or null.
+    static const char* spareSheetKey(int type);
+    static constexpr int kRedBill = -3019;  // sheetKey() of a homing Bullet Bill: some styles ship E_RedBulletBill (8.3.2)
     int surfaceDirection() const { return crawler_.direction; }
     bool flipX() const;
     // Galoomba (3043): a stomp does not squash it. It lies stunned upside down (drawn flipped, the Goomba walk frames) for

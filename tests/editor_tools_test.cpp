@@ -19,9 +19,11 @@
 #include "engine/assets/Theme.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
+#include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
+#include "game/editor/NewThings.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/editor/StageTools.h"
 #include "game/levels/LevelLibrary.h"
@@ -536,6 +538,67 @@ static void themeSettingsTest(SDL_Renderer* r, const std::vector<std::string>& d
     CHECK(v.bgmMethodForTests() == 2, "and plays on in a hard one");
 }
 
+// The NEW tag: what an update added, until it is pointed at.
+static void newTagTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    const fs::path dir = fs::temp_directory_path() / "mvr_editor_new", file = dir / ".new_things.json";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    {
+        NewThings fresh, updating, later;
+        fresh.load(dir / "fresh.json", false);
+        fresh.meet("s", {"SMB", "SMB2Restored"});
+        CHECK(!fresh.anyNew("s:"), "a new player sees no tags");
+        updating.load(dir / "old.json", true);
+        updating.meet("s", {"SMB", "SMB2Restored"});
+        CHECK(updating.isNew("s:SMB2Restored") && !updating.isNew("s:SMB"), "from a version without tags: what 2.0 added is new");
+        updating.seen("s:SMB2Restored");
+        later.load(dir / "old.json", true);
+        later.meet("s", {"SMB", "SMB2Restored"});
+        CHECK(!later.anyNew("s:"), "seen once, the tag stays away");
+        later.meet("s", {"SMB", "SMB2Restored", "Next"});
+        CHECK(later.isNew("s:Next") && !later.isNew("s:SMB"), "a later update needs no list");
+    }
+    const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
+    TextureCache tex(r);
+    tex.setSearchPaths({spriteDir});
+    UiSkin skin = UiSkin::load(tex, spriteDir);
+    LevelViewer v(r, dirs);
+    { Editor first(r, v, skin, dir.string()); CHECK(!first.newForTests("o:3001"), "nothing is new the first time"); }
+    json j = json::parse(std::ifstream(file));
+    json kept = json::array();
+    for (const json& k : j["Known"]["o"])
+        if (k != "3001" && k != "3085") kept.push_back(k);
+    j["Known"]["o"] = kept;
+    j["Known"]["s"] = {"SMB", "SMB3"};
+    j["Known"]["a:SMB"] = {"Overworld", "Underground"};
+    std::ofstream(file) << j.dump();
+    Editor ed(r, v, skin, dir.string());
+    ed.setBackgroundPreviews(false);
+    v.newLevel("new", false);
+    CHECK(ed.newForTests("o:3001") && ed.newForTests("o:3085") && !ed.newForTests("o:3002"), "two objects came with the update");
+    ed.inventoryForTests("goomba");
+    {   // the window opens over half a second
+        SDL_Texture* t = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 1280, 720);
+        SDL_SetRenderTarget(r, t);
+        for (int i = 0; i < 30; ++i) { anim::tick(0.02f); ed.renderUi(); }
+        SDL_SetRenderTarget(r, nullptr);
+        SDL_DestroyTexture(t);
+    }
+    shoot(r, v, &ed, "new_inventory.png");
+    CHECK(ed.newForTests("o:3001"), "drawing it does not take the tag away");
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 1280, 720);
+    SDL_SetRenderTarget(r, target);
+    CHECK(ed.pointAtForTests(3001), "the Goomba's tile is there");
+    ed.renderUi();
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    CHECK(!ed.newForTests("o:3001") && ed.newForTests("o:3085"), "pointing at a tile takes its tag away, and only its own");
+    ed.inventoryForTests("");
+    ed.toggleInventory();
+    ed.themePickerForTests();
+    shoot(r, v, &ed, "new_styles.png");
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     std::string levels;
@@ -551,7 +614,7 @@ int main(int argc, char** argv) {
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("editor tools test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
-    if (levels.empty()) { toolsTest(r, dirs); exitsTest(r, dirs); tagsAndPicturesTest(r, dirs); themeSettingsTest(r, dirs); }
+    if (levels.empty()) { toolsTest(r, dirs); exitsTest(r, dirs); tagsAndPicturesTest(r, dirs); themeSettingsTest(r, dirs); newTagTest(r, dirs); }
     else shippedLevels(levels);
     kit::shutdown();
     SDL_DestroyRenderer(r);

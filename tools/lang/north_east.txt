@@ -215,3 +215,4 @@ Zoom|Suum|Zoomaus|Nagyítás|Powiększenie|Масштаб|Zum|Масштаб
 Zoom 100%|Suum 100%|Zoomaus 100 %|Nagyítás 100%|Powiększenie 100%|Масштаб 100%|Zum 100%|Масштаб 100%
 Zoom in|Suumi sisse|Lähennä|Nagyítás|Powiększ|Приблизить|Uvećaj|Наблизити
 Zoom out|Suumi välja|Loitonna|Kicsinyítés|Pomniejsz|Отдалить|Umanji|Віддалити
+NEW|UUS|UUSI|ÚJ|NOWE|НОВОЕ|NOVO|НОВЕ

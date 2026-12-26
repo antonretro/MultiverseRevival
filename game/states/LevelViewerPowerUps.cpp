@@ -97,7 +97,7 @@ void LevelViewer::setForm(powerup::Form f) {
     player_.setWeird(f == powerup::Form::Weird);  // high jump, floaty gravity ([guess] numbers in Player.h)
     player_.setGiant(giant);
     fitBoxToSprites();
-    giantTicks_ = giant ? 900 : 0;  // Mega Mushroom: 15 s (ours)
+    giantTicks_ = giant ? kMegaTicks : 0;  // Mega Mushroom: 15 s (ours)
     if (!giant) tailTicks_ = dashTicks_ = 0;
 }
 
@@ -197,6 +197,7 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
     if (tailTicks_ > 0) --tailTicks_;
     if (dashTicks_ > 0) --dashTicks_;
     if (clockTicks_ > 0) --clockTicks_;
+    updateMegaSparkle();
     if (giantTicks_ > 0 && --giantTicks_ == 0 && form_ == powerup::Form::Giant) {  // Mega wears off (ours)
         // #65b: shrink back with the NSMB flash between the giant and the big body + the power-down sound (the world holds
         // for the shape change, like any size change) [guess, verify vs 2.1]

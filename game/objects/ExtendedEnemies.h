@@ -133,6 +133,7 @@ public:
     }
     int moveType() const { return moveType_; }
     bool facingRight() const { return right_; }
+    int frame() const { return 238 + static_cast<int>((tick_ % 16) / 8); }  // FUN_004ae910 [C]
 
     float x() const { return x_; }
     float y() const { return y_; }
@@ -528,6 +529,9 @@ public:
     void bumpDefeat() { gone_ = true; }  // like its stomp [I]
     bool teleporting() const { return teleporting_; }
     int castCounter() const { return counter_; }
+    bool faceLeft() const { return faceLeft_; }  // set as he appears and again where he teleports to [C]
+    // The ticks its flash effect starts on (0x13ae at state ticks 50 and 70) [C].
+    bool flashing() const { return teleporting_ && (stateTimer_ == kTeleportEffect || stateTimer_ == kTeleportEffect2); }
     const std::vector<EnemyShot>& blasts() const { return blasts_; }
     std::vector<EnemyShot>& blasts() { return blasts_; }
     int frame() const {
@@ -549,6 +553,7 @@ public:
         for (EnemyShot& b : blasts_) b.tick();
         blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(), [](const EnemyShot& b) { return !b.alive; }), blasts_.end());
         if (gone_) return;
+        if (tick_ == 0) faceLeft_ = marioX < x_;
         ++tick_;
         ++stateTimer_;
         if (teleporting_) {
@@ -596,10 +601,11 @@ private:
     }
 
     void fire(float marioX, float marioY) {
-        const float dx = marioX - x_, dy = marioY - y_;
+        const float wand = x_ + (faceLeft_ ? -16.0f : 16.0f);  // from the wand's tip [C]
+        const float dx = marioX - wand, dy = marioY - y_;
         const float d = std::max(1.0f, std::hypot(dx, dy));
         EnemyShot b;
-        b.x = x_;
+        b.x = wand;
         b.y = y_ - 8.0f;
         b.vx = dx / d * kBlastSpeed;
         b.vy = dy / d * kBlastSpeed;
@@ -610,6 +616,7 @@ private:
     // [guess] offset: at least 48 px from Mario [confirmed], on a random side. The decomp's tile search is not ported.
     void relocate(float marioX) {
         x_ = marioX + ((roll() & 1) ? 64.0f : -64.0f);
+        faceLeft_ = marioX < x_;
     }
 
     float x_ = 0, y_ = 0;
@@ -617,7 +624,7 @@ private:
     uint32_t rng_ = 1;
     int counter_ = 0;
     int stateTimer_ = 0;
-    bool teleporting_ = false, vanished_ = false, gone_ = false;
+    bool teleporting_ = false, vanished_ = false, gone_ = false, faceLeft_ = true;
     std::vector<EnemyShot> blasts_;
 };
 
@@ -653,6 +660,13 @@ public:
     bool aimed() const { return charging_ && windup_ >= kWindupTicks; }
     bool gone() const { return gone_; }
     void knockOut() { gone_ = true; }  // a kicked shell (2.1 canBeHit(5) FUN_0048fff0 refuses only kind 2 [C])
+    // The art looks right: mirrored while it swims left, and turned at Mario from the wind-up on (FUN_0048f210 [C]).
+    bool faceLeft() const { return charging_ ? aimX_ < 0 : vx_ < 0; }
+    double angle() const {
+        if (!charging_ || (aimX_ == 0 && aimY_ == 0)) return 0;
+        const double s = aimX_ < 0 ? -1 : 1;
+        return std::atan2(s * aimY_, s * aimX_) * 180.0 / 3.14159265358979;
+    }
     int frame() const {
         if (charging_) return 126 + ((timer_ % 8) >= 4 ? 1 : 0);
         return 124 + ((timer_ % 16) >= 8 ? 1 : 0);
@@ -666,11 +680,15 @@ public:
             if (std::hypot(marioX - x_, marioY - y_) <= kTriggerRadius * (winged_ ? 2.0f : 1.0f)) {
                 charging_ = true;
                 windup_ = 0;
+                aimX_ = marioX - x_;
+                aimY_ = marioY - y_;
             }
             x_ += vx_;  // wander; the 500-tick turn flips vx_
             return;
         }
         if (windup_ < kWindupTicks) {
+            aimX_ = marioX - x_;
+            aimY_ = marioY - y_;
             if (++windup_ == kWindupTicks) {
                 const float dx = marioX - x_, dy = marioY - y_;
                 const float d = std::max(1.0f, std::hypot(dx, dy));
@@ -692,8 +710,12 @@ public:
         if (stompBounce || aimed()) gone_ = true;
         return true;
     }
+    // True once when it breaks (touched, stomped, or run into a wall): the viewer throws its bones (FUN_0048fb10 [C]).
+    bool takeScatter() { const bool s = gone_ && !scattered_; scattered_ = scattered_ || gone_; return s; }
 
 private:
+    bool scattered_ = false;
+    float aimX_ = 0, aimY_ = 0;
     float x_ = 0;
     float y_ = 0;
     float vx_ = kWanderSpeed;
@@ -743,6 +765,7 @@ public:
     float y() const { return y_; }
     void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     Phase phase() const { return phase_; }
+    bool faceLeft() const { return faceLeft_; }
     bool emerged() const { return phase_ == Phase::PopUp || phase_ == Phase::Walk || phase_ == Phase::Sink; }
     bool gone() const { return phase_ == Phase::Gone; }
     // Sprite frame, or -1 while hidden [C vfunction223]: 172 walk, 173..176 pop-up / sink, 122 once stomped.
@@ -1290,6 +1313,7 @@ public:
     float x() const { return x_; }
     float y() const { return y_; }
     int segments() const { return segments_; }
+    float vx() const { return vx_; }
     bool defeated() const { return segments_ <= 0; }
 
     void hitSegment() { if (segments_ > 0) --segments_; }
@@ -1381,6 +1405,11 @@ struct VariantEnemy {
     float boxHeight() const { return 16.0f * scale(); }
     void remove() { gone_ = true; stomped_ = 0; }  // eaten (Yoshi's tongue), kicked away: a gone enemy keeps no stun
     bool isPiranha() const { return type == 3051 || type == 3084; }
+    // A plant's Enemy.sprite picture [C]: Aggressive 45 / 46 like the plain one; Jumping 240..243, twice as fast on its way up.
+    int plantFrame(uint64_t tick) const {
+        if (type != 3084) return 45 + static_cast<int>((tick / 8) & 1);
+        return 240 + static_cast<int>(leaping_ && upSpeed_ > 0 ? (tick % 16) / 4 : (tick % 32) / 8);
+    }
     bool gone() const { return gone_; }
     bool faceLeft() const { return faceLeft_; }
     // Goombrat / Goombud walk into another enemy ahead: turn (Demo 2.1 shared walk state FUN_00465290 calls slot 0x498 ->

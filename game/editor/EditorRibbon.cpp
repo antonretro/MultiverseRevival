@@ -104,6 +104,7 @@ const char* tipFor(const std::string& key) {
         {"Length", "How long it is, in tiles."},
         {"Direction", "Which way it faces or moves."},
         {"ItemAfterEvent", "What it hands to Mario after talking. It then talks only once."},
+        {"MVRCardGame", "Match three pictures to win 2, 3 or 5 lives. Once per try."},
         {"ActionAfterEvent", "What it does after talking. It then talks only once."},
         {"VoiceType", "-1: the normal talk sound. 0 and up: every letter is a note, so the text plays a melody."},
         {"VoiceOctave", "Makes the talking melody higher or lower."},
@@ -187,7 +188,8 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"Zoom", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%")}});
         out.push_back({"Show", {small("grid", "Grid"), small("boundary", "Boundary"), small("trail", "Test trail"),
                                 small("inputs", "Test inputs")}});
-        out.push_back({"Hide", {small("hidetiles", "Hide Tiles"), small("hideitems", "Hide Items"), small("hideobj", "Hide Objects")}});
+        out.push_back({"Hide", {small("hidetiles", "Hide Tiles"), small("hideitems", "Hide Items"), small("hideobj", "Hide Objects"),
+                                small("hidesemi", "Hide Platforms"), small("hidepixel", "Hide Pixel Art"), small("hidewater", "Hide Rivers")}});
         out.push_back({"Lock", {small("locktiles", "Lock Tiles"), small("lockitems", "Lock Items"), small("lockobj", "Lock Objects"),
                                 small("locksemi", "Lock Platforms"), small("lockpixel", "Lock Pixel Art"), small("lockwater", "Lock Rivers")}});
         // Beta 6.5 #1: the editor's size as a percentage (5% a click; Preferences has the Small / Medium / Large presets)
@@ -656,6 +658,9 @@ void Editor::drawRibbonBar() {
             kit::roundFill(r_, r, kit::rSmall, on ? kit::mix(K().bg, K().accent, 0.22f) : hover ? K().hover : kit::withAlpha(K().bg, 0.6f));
             if (on) kit::roundFrame(r_, r, kit::rSmall, 0.8f, K().accent);
             drawEntryIconAt(e, r.x + (r.w - 16) / 2, r.y + (r.h - 16) / 2, 16);
+            newTag(newKey(e), r, hover);
+            for (const PaletteEntry& v : vs)  // a new kind further down this tile's list
+                if (v.type != e.type && news_.isNew(newKey(v))) { newTag(newKey(v), r, false); break; }
             if (iconMissing(e)) {  // shown only with View > Show unavailable: greyed, with a badge
                 kit::roundFill(r_, r, kit::rSmall, kit::withAlpha(K().bg, 0.6f));
                 kit::textMid(r_, "n/a", r.cx(), r.y, r.h, 4.5f, K().textDim, kit::Align::Center, kit::Weight::Bold);
@@ -683,6 +688,7 @@ void Editor::drawRibbonBar() {
             if (hover) kit::roundFill(r_, F(row), kit::rSmall, K().hover);
             if (cur) kit::fill(r_, {static_cast<float>(row.x), row.y + 2.0f, 1.2f, row.h - 4.0f}, K().accent);
             drawEntryIconAt(dropVariants[i], row.x + 3.0f, row.y + 1.0f, 10);
+            newTag(newKey(dropVariants[i]), {row.x + row.w - 16.0f, row.y + 4.0f, 14, 6}, hover);
             kit::textMid(r_, std::string(dropVariants[i].name) + statusNote(dropVariants[i].type), row.x + 16.0f, row.y, row.h, kSmall,
                          placeable(dropVariants[i].type) ? K().text : K().textDim);
         }

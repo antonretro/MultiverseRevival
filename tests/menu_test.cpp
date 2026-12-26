@@ -629,10 +629,15 @@ int main(int, char**) {
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::left));
         CHECK(o.config.volumeSE == 90 && o.config.volumeBGM == 90, "Left on Sound effects changes only S.E");
-        // Music when paused (Beta 6): Lower (default) / Off / Keep playing, a choice row under the volumes.
+        // 2.0: Alternative music and "Music plays on (hard levels)", two switches under the volumes.
+        o.update(press(&UiInput::down));
+        CHECK(o.focusItem() == OptionsScreen::kAltMusic, "Sound: Alternative music follows the volumes");
+        o.update(press(&UiInput::down));
+        CHECK(o.focusItem() == OptionsScreen::kKeepMusic, "Sound: then the music that plays on in hard levels");
+        // Music when paused (Beta 6): Lower (default) / Off / Keep playing, a choice row under them.
         o.update(press(&UiInput::down));
         CHECK(o.focusItem() == OptionsScreen::kPauseMusic && OptionsScreen::kind(OptionsScreen::kPauseMusic) == OptionsScreen::Kind::Choice,
-              "Sound: Music when paused follows the volumes, a choice row");
+              "Sound: Music when paused follows the music switches, a choice row");
         CHECK(o.config.pauseMusic == GameConfig::PauseMusicLower && o.valueText(OptionsScreen::kPauseMusic) == "Lower",
               "Music when paused defaults to Lower");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.pauseMusic == GameConfig::PauseMusicOff,
@@ -1616,6 +1621,26 @@ int main(int, char**) {
                 CHECK(r1.newTime && r1.newScore && !r2.newTime && !r2.newScore && r2.best.timeMs == 384980 && r3.newTime && r3.newScore &&
                           r3.best.score == 60000 && formatClearTime(384980) == "06:24.98" && formatClearTime(3723450) == "1:02:03.45",
                       "stage records: best time / best score, NEW only on a record; times read mm:ss.cc");
+                {  // the three best times: order, place, who and when, never a fourth, and kept in the file
+                    const std::filesystem::path f = std::filesystem::temp_directory_path() / "mvr_top3_test.json";
+                    std::error_code ec;
+                    std::filesystem::remove(f, ec);
+                    StageRecords t3;
+                    t3.load(f.string());
+                    CHECK(t3.add("a", 5000, 10, "Mario", "2026-12-24").place == 1 && t3.add("a", 7000, 10, "Luigi", "2026-12-25").place == 2 &&
+                              t3.add("a", 6000, 10, "Peach", "2026-12-26").place == 2 && t3.add("a", 9000, 10).place == 0,
+                          "top 3 times: each clear gets its place; a slower fourth gets none");
+                    const StageRecords::Result r4 = t3.add("a", 6000, 10, "Blue Toad", "2026-12-26");
+                    CHECK(r4.place == 3 && r4.best.top.size() == 3 && r4.best.top[1].hero == "Peach" && r4.best.top[2].hero == "Blue Toad" && !r4.newTime,
+                          "top 3 times: a tie stays behind the older one");
+                    StageRecords again;
+                    CHECK(t3.save(), "top 3 times: saved");
+                    again.load(f.string());
+                    const StageRecords::Result r5 = again.add("a", 99000, 0);
+                    CHECK(r5.best.top.size() == 3 && r5.best.top[0].ms == 5000 && r5.best.top[1].hero == "Peach" && r5.best.top[1].date == "2026-12-26",
+                          "top 3 times: loaded back with hero and day");
+                    std::filesystem::remove(f, ec);
+                }
                 StageClearScreen sc;
                 sc.open("1-1 Blast From The Past (Mario Multiverse Edition)", 384980, 57970, r1, "Back to title", true);
                 UiInput conf, right, back;

@@ -108,18 +108,22 @@ TheLBcats are being rebuilt from the video. Method, tools and rules: tools/showc
 
 - Editor batch tools: done on 2026-12-26 (`game/editor/StageTools.cpp`, Stage > Stage tools; test `mvr_editor_tools_tests`). The names are
   the original's [C]; what each does exactly is ours, because MarioMapEditor.exe was never decompiled.
-- Editor: level tags, theme and character definition windows, clone a theme.
-- Editor locks: done on 2026-12-26 (platforms, pixel art, rivers). Hiding them one by one: the scene layers cover most of it.
-- Level options: done on 2026-12-26 (rows for sky stage, entrance, can go down, ground pattern, starting HP).
-- Play: launcher fire count and homing options, note voice and octave options, Peach's own physics, alternative music,
-  exact numbers for enemies marked `[guess]` in our code.
+- Done on 2026-12-26: level tags and comment, new-level defaults, pictures window, style settings window, locks and hide switches one by one,
+  level options, Peach's physics, alternative music, enemy numbers / pictures / facing, effects, top 3 times, 7 languages, NEW tag
+  (`game/editor/NewThings.h`), unused areas (`tools/packs/restored_areas.py`), unfinished enemies (`tools/packs/rom_creatures.py`).
+- Teleporter 6058 and Environment Switcher 6055: done on 2026-12-26 (`game/objects/StageAreas.h`, our own rules).
+- Card game (`game/objects/PictureMatch.h`, `LevelViewerCardGame.cpp`): 8.3.2 has only its screen, picture and two sounds, no game inside; the
+  rules are SMB3's Spade Panel. Offered by a character (`MVRCardGame`).
+- Wind leaves (`updateWindLeaves`, FUN_004f1ef0 / FUN_004cb370 [C]).
+- Left out: Track 6049 and Custom Object 6051 are names only (no class in any decompile, 0 uses in the 537 old levels). No official art: Cooligan, Thunder Flower, Mini / Wide
+  mushroom, Item Block helmet, NyleLuigi big.
 
-In the game program (from `hidden_content.md`; checked against the code on 2026-12-26):
-- Already in Revival: Snow, Cloud Item, both leaping Cheep Cheeps, River, Enemy Generator, Pumpkin and Santa hats, Spike
-  Top, Angry Sun, Goombud.
-- Still open: NyleLuigi as a character (only small art exists), the mini-game (one picture, no rules), Track, Teleporter,
-  Environment Switcher, Custom Object, Thunder Flower, Mini and Wide mushroom, Cooligan, Sumo Bro, Spike, Blue and Yellow
-  Koopa. Most are only a name in the editor: they need our own code, and real sprites before they ship.
+Before the style packs are built (never in git, all from Anthony's own files):
+
+    python tools/packs/rom_creatures.py --smb3 <smb3.nes> --smw <smw.sfc> "<play>/Data/v7.25/Resources/GameThemes"
+    python tools/packs/restored_areas.py install "<play>/Data/.../GameThemes"
+    python tools/showcase/kit/library.py <stages> data/ours        # the Creatures shelf; MarioCore packs it from the play copy's Ours
+
 - `FEATURE_ATLAS.md` (2026-12-14) lists the partly done editor features. Recheck each row before starting it.
 
 ## Order

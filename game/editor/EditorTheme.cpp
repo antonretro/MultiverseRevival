@@ -356,6 +356,9 @@ void Editor::openThemeMenu() {
                         : community ? FanStyles : BuiltInStyles;
         themeGroups_[group].push_back(st);
     }
+    std::vector<std::string> all;
+    for (const auto& g : themeGroups_) all.insert(all.end(), g.begin(), g.end());
+    news_.meet("s", all);
     // Beta 7 (review item a): what the server offers and this copy lacks, under the installed styles (kit look only).
     themeMissing_ = modern() && missingList_ ? missingList_() : std::vector<MissingStyle>{};
     missingSel_ = -1;
@@ -1662,6 +1665,9 @@ void Editor::drawThemeKit() {
         const kit::FRect pic{row.x + 4, y + (row.h - iconH) / 2, iconW, iconH};
         picture(styleIcon(st), pic, st);
         kit::roundFrame(r_, pic, 1, 0.5f, kit::withAlpha(K.border, 0.8f));
+        if (const auto known = styleThemes_.find(st); known != styleThemes_.end()) news_.meet("a:" + st, known->second);
+        if (news_.isNew("s:" + st)) newTag("s:" + st, pic, hot || f);
+        else if (news_.anyNew("a:" + st + "/")) kit::dot(r_, pic.x + pic.w - 1, pic.y + 1, 1.8f);  // a new area in this style
         const kit::Argb on = f && !themeGrid_ ? K.accentText : K.text;
         const kit::Argb dim = f && !themeGrid_ ? kit::withAlpha(K.accentText, 0.8f) : K.textDim;
         const float tx = pic.x + iconW + 5;
@@ -1752,6 +1758,7 @@ void Editor::drawThemeKit() {
                     if (themeList_) {  // row: picture, name, style, Current
                         const kit::FRect pic{card.x + 3, card.y + (card.h - l.picH) / 2, l.picW, l.picH};
                         picture(previewFor(style, th), pic, style);
+                        newTag("a:" + style + "/" + th, pic, hot || f);
                         const float tx = pic.x + pic.w + 6;
                         const float textRoom = card.x + card.w - tx - (current ? kit::textW("Current", kTiny, kit::Weight::Bold) + 16 : 4);
                         const std::string title = kit::fit(name, kTxt, textRoom, kit::Weight::Bold);
@@ -1771,6 +1778,8 @@ void Editor::drawThemeKit() {
                         const float px = card.x + (card.w - l.picW) / 2.0f;
                         const kit::FRect pic{px, card.y + 3.0f, l.picW, l.picH};
                         picture(previewFor(style, th), pic, style);
+                        if (!current) newTag("a:" + style + "/" + th, pic, hot || f);
+                        else news_.seen("a:" + style + "/" + th);
                         if (current) {
                             kit::roundFrame(r_, pic, 1, 1, K.accent, 0.5f);
                             const float bw = kit::textW("Current", kTiny, kit::Weight::Bold) + 6;

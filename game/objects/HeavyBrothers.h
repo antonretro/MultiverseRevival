@@ -64,6 +64,16 @@ public:
         return true;
     }
     int stompsLeft() const { return stompsLeft_; }
+    int type() const { return kind == Kind::Fire ? 3078 : kind == Kind::Ice ? 3079 : 3077; }
+    const char* holdAnimation() const { return kind == Kind::Fire ? "ThrowFire" : "AimWeapon"; }
+    // Enemy.sprite pictures (FUN_004a48f0, 004a4be0, 004a4ef0) [C]: Boomerang 216 / 217, weapon in hand 218 / 219; Fire 220 / 221,
+    // throwing 222; Ice 223 / 224, 225 / 226.
+    int frame(uint64_t tick) const {
+        const int step = static_cast<int>((tick % 16) / 8);
+        const bool hold = body.holding();
+        if (kind == Kind::Fire) return hold ? 222 : 220 + step;
+        return (kind == Kind::Ice ? 223 : 216) + (hold ? 2 : 0) + step;
+    }
 
     Kind kind;
     SledgeBrothers body;

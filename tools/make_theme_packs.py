@@ -205,6 +205,8 @@ def plan_groups(play, base_styles, stages=False):
                 if os.path.isfile(os.path.join(play, f))]
     if exists('Ours/WorldMap/Art'):
         nin_ours.append('Ours/WorldMap/Art')
+    if exists('Ours/Resources/EnemyLibrary'):  # the editor's Creatures shelf (2.0)
+        nin_ours.append('Ours/Resources/EnemyLibrary')
     groups.append(Group('MarioCore', 'core', FULL_NAMES['MarioCore'], shared + smb + nin_ours, ['SMB'], ['neoarc']))
 
     styles_dir = os.path.join(play, 'Data', 'Styles')

@@ -55,6 +55,7 @@ void LevelViewer::updateFinal() {
         if (e.tick()) {  // hatch: FUN_0048c4d0(x, y, 0x1f41, 0) makes Vehicle 8001, a green Yoshi, where the egg is [C]
             ++fin_.eggsHatched;
             playSE("YoshiEggBreak");  // FUN_00506290 [C]
+            scatterEggshell(e.x(), e.y());
             b3_.yoshis.emplace_back(e.x(), e.y(), YoshiVehicle::Color::Green);
         }
     fin_.eggs.erase(std::remove_if(fin_.eggs.begin(), fin_.eggs.end(), [](const YoshiEgg& e) { return e.hatched(); }), fin_.eggs.end());
@@ -64,10 +65,10 @@ void LevelViewer::updateFinal() {
 
     for (FrozenIce& ice : fin_.ices) {
         if (ice.gone()) continue;
-        if (ice.tick()) { playSE("FrozenBlockBreak"); continue; }
+        if (ice.tick()) { iceBreaks(ice.x(), ice.y() - 16.0f); continue; }
         if (!ice.touches(ml, mt, mr, mb)) continue;
         const FrozenIce::Touch t = ice.touch(giantTicks_ > 0);
-        if (t == FrozenIce::Touch::Shatter) { playSE("FrozenBlockBreak"); ++fin_.iceBreaks; }
+        if (t == FrozenIce::Touch::Shatter) { iceBreaks(ice.x(), ice.y() - 16.0f); ++fin_.iceBreaks; }
         else if (t == FrozenIce::Touch::Freeze && starTicks_ <= 0 && invincibleTicks_ <= 0) frozenTicks_ = 120;
     }
     for (LoopResetter& r : fin_.resetters) {

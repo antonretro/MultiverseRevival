@@ -406,6 +406,7 @@ std::vector<Editor::DockHit> Editor::panelHits(dock::Panel p, UiRect rc) const {
             chips({{"Platforms", "locksemi"}, {"Pixel art", "lockpixel"}, {"Rivers", "lockwater"}});
             label("HIDE");
             chips({{"Tiles", "hidetiles"}, {"Items", "hideitems"}, {"Objects", "hideobj"}});
+            chips({{"Platforms", "hidesemi"}, {"Pixel art", "hidepixel"}, {"Rivers", "hidewater"}});
             label("VIEW");
             chips({{"Grid", "grid"}, {"Boundary", "boundary"}, {"Trail", "trail"}});
             break;
@@ -1533,16 +1534,17 @@ void Editor::drawPanelBody(dock::Panel p, UiRect rc) {
             kit::roundFill(r_, F(h.rc), kit::rCard, on ? kit::mix(K().bg, K().accent, 0.15f) : hover ? K().hover : K().bg);
             kit::roundFrame(r_, F(h.rc), kit::rCard, on ? 1.0f : 0.5f, on ? K().accent : K().border);
             drawEntryIconAt(e, h.rc.x + 3.0f, h.rc.y + 3.0f, 16);
+            newTag(newKey(e), F(h.rc), hover);
             continue;
         }
         if (c.rfind("cat:", 0) == 0 || c.rfind("stage", 0) == 0 || c == "locktiles" || c == "lockitems" || c == "lockobj" ||
-            c == "locksemi" || c == "lockpixel" || c == "lockwater" ||
+            c == "locksemi" || c == "lockpixel" || c == "lockwater" || c == "hidesemi" || c == "hidepixel" || c == "hidewater" ||
             c == "hidetiles" || c == "hideitems" || c == "hideobj" || c == "grid" || c == "boundary" || c == "trail") {
             const bool on = c.rfind("cat:", 0) == 0 ? std::stoi(c.substr(4)) == std::max(3, tab_) : commandOn(c);
             std::string text;
             if (c.rfind("cat:", 0) == 0) text = tabLabel(paletteTabs()[static_cast<size_t>(std::stoi(c.substr(4)) - 3)].name);
             else if (c.rfind("stage", 0) == 0) text = c == "stage0" ? "Main" : "Sub " + c.substr(5);
-            else if (c == "locksemi" || c == "lockpixel" || c == "lockwater") text = c == "locksemi" ? "Platforms" : c == "lockpixel" ? "Pixel art" : "Rivers";
+            else if (c.size() > 4 && (c.substr(4) == "semi" || c.substr(4) == "pixel" || c.substr(4) == "water")) text = c.substr(4) == "semi" ? "Platforms" : c.substr(4) == "pixel" ? "Pixel art" : "Rivers";
             else if (c.rfind("lock", 0) == 0 || c.rfind("hide", 0) == 0) text = c.substr(4) == "obj" ? "Objects" : c.substr(4) == "tiles" ? "Tiles" : "Items";
             else text = c == "grid" ? "Grid" : c == "boundary" ? "Boundary" : "Trail";
             kit::roundFill(r_, F(h.rc), h.rc.h / 2.0f, on ? K().accent : hover ? K().hover : K().panelAlt);

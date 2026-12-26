@@ -85,7 +85,36 @@ neoarc's showcase video of February 2025 shows eight stages whose files are gone
   - Build a bonus room: select a pipe first and it leads there and back.
   - Copy a stage to a new sub-stage, remove all ground, clear a stage, delete a sub-stage.
 - New level options: sky stage, entrance type, camera can go down, ground pattern and starting HP.
-- New locks: platforms, pixel art and rivers.
+- New locks and hide switches: platforms, pixel art and rivers, one at a time.
+- **NEW tag:** everything an update adds (enemies, styles, areas, creatures) says NEW until you point at it, pick it or reach it with a
+  controller. New players see no tags.
+- Level tags, a comment for the level, and your own starting style, theme and ability cards for new levels.
+- A pictures window: favourites, and an easy way to pick the frames of an animation.
+- A window for a style's settings (colours, music, power-ups, copy a theme), for your own copies of a style.
+
+### Enemies that were never finished
+Mario Multiverse has numbers and names for these, but no pictures and no code. Now they work, with the real art of the game they come from.
+- **Super Mario World:** Blue Koopa, Yellow Koopa, Mechakoopa (stomp it and it lies stunned), Sumo Bro (lightning that turns into fire).
+- **Super Mario Bros. 3:** Spike and its spiked ball, Fire Snake, Baby Blooper.
+- A style only shows the ones it has art for, like every other object.
+
+### New objects for level makers (Events tab)
+The original only had their names, so how they work is our own idea.
+- **Card game:** a character can offer it after talking. Stop three rows; a matching picture wins extra lives.
+- **Teleporter:** touch it and you come out at the one with the matching number. Works both ways.
+- **Environment Switcher:** an area with its own light and weather, for example a dark cave in the middle of a sunny level.
+- BGM Areas can now be sized in the editor.
+
+### Looks, sounds and movement, closer to the original
+- More than 20 small effects are back: splashes, bubbles, lava sparks, breaking ice, stun sparks and more.
+- Many enemies use the original's exact pictures and speeds, and look the right way: Heavy Bros, Magikoopa, Fish Bone, Eerie, Pokey,
+  Banzai Bill, Rocky Wrench, Jumping Piranha Plant, red Cheep Cheeps.
+- Wind carries leaves, more of them the stronger it blows. It was invisible before.
+- Peach has her own physics. Helmets wobble while you run.
+- The stage intro plays its sounds. Alternative music, and music that plays on when you retry a hard level (Options > Sound).
+- The three best times of a stage after you finish it.
+- 7 more languages: Estonian, Finnish, Hungarian, Polish, Russian, Serbian and Ukrainian.
+- Areas the makers drew but never switched on: Super Mario Bros. 2 Inside Log and Warehouse, Odyssey Overworld Night and Seaside Kingdom.
 
 ### In the browser version (already live)
 - The phone controls no longer select the arrow text, and the D-pad does diagonals.
@@ -101,38 +130,19 @@ All of them now work, and the editor has a row with a hint for each. They are li
 simpler than the original: a talking character's voice plays the right melody, but always with our talk sound, not with the
 instrument the level picked.
 
-### 2. Editor tools
-- Level tags, and writing the creator's comment.
-- Windows to edit a theme and a character, and a button to copy a theme.
-- Pixel art favourites, and an easy way to pick the frames of an animation.
-- Hiding platforms, pixel art and rivers one at a time (we hide them by layer).
-- Starting defaults for new levels (style, theme, ability cards).
-
-### 3. Sounds and music
-- 5 sounds the original plays and we don't: 3 in its animated stage intro (we show a simpler one), the running steps in a
-  many-player screen, and the "ready to fly" loop. About 20 more are in its files,
-  but we found no place in its code that plays them.
-- Alternative music, and the option that keeps the music going when you retry a hard level.
-
-### 4. How things move
-- Peach's own physics. She moves like Mario now.
-- 202 notes in our code mark a number as a guess, mostly for the extra enemies, custom enemies, Yoshi and bosses. The exact
-  numbers have to be read from the original.
-- The helmet wobble while running (the rule is found, its timing isn't).
-- Our test shows normal jumps about 4 pixels higher than the original's. To be confirmed.
-
-### 5. Small effects and screens
-- About 20 small effects: splashes, leaves, bubbles, the Mega Mario ring, debris.
-- Better times list after a level: the top 3 with comments. We show your own best.
-- 7 more languages: Estonian, Finnish, Hungarian, Polish, Russian, Serbian and Ukrainian.
+### 2. Editor tools, 3. sounds, 4. movement, 5. effects: done (2026-12-26)
+They are listed above. What is left of them:
+- One small effect: pipe debris. And the lava ball with wings.
+- The "ready to fly" loop: not added on purpose, it plays all the time.
+- Some numbers in our code are still a guess, mostly for Yoshi, bosses and custom enemies.
+- Normal jumps are about 4 pixels higher than the original's (confirmed). Changing it could break levels made in 1.0, so it is still open.
 
 ### 6. Unfinished in 8.3.2 too
-These are only names or a few pictures there, so we would build them ourselves with real sprites.
-- **Objects:** Track, Teleporter, Environment Switcher, Custom Object, Thunder Flower, Mini and Wide Mushroom, Item Block helmet.
-- **Enemies:** Cooligan, Sumo Bro, Spike, Blue and Yellow Koopa, Mecha Koopa, Fire Snake, Red Bullet Bill, Baby Blooper.
-- **Other:** a card mini-game (one picture), Nyle Luigi (small size only), Sonic moves.
-- **Unused backgrounds:** Super Mario Bros. 2 Inside Log and Warehouse, Odyssey Overworld Night and Seaside Kingdom, NSMB Retro
-  Volcano Cave and Graya.
+- **No official picture exists, so we leave them out:** Cooligan, Thunder Flower, Mini and Wide Mushroom, Item Block helmet, Nyle Luigi
+  (only his small size is drawn).
+- **Only a name:** Track and Custom Object. Nothing was ever built behind them and none of the old levels use them. Our custom enemies,
+  blocks and items already cover Custom Object.
+- **Unused backgrounds left out:** NSMB Retro Volcano Cave (no blocks were drawn for it) and Graya (the same as Gray).
 
 ### Left out on purpose
 - The original camera: we keep ours.

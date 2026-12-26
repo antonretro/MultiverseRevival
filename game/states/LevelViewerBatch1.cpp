@@ -293,7 +293,19 @@ void LevelViewer::updateBatch1() {
             if (boxesOverlap(ml, mt, mr, mb, ball.x - 4, ball.y - FireBar::kBallSize, ball.x + 4, ball.y) && hazard()) return;
     }
     for (Podoboo& p : b.podoboos) {
+        const bool wasInLava = lavaAt(p.x(), p.y());
         p.tick(stageH, stageTick_);
+        // Sparks behind it (FUN_0046f370 [C]: one every int(3 - speed / 2) + 1 ticks, within 8 px) and the splash as it goes
+        // through the lava's surface (FUN_00564970 [C]; the Classic pack has none).
+        if (!classic && p.vy() != 0 && p.y() <= stageH + 16) {
+            const int every = static_cast<int>(3.0f - std::fabs(p.vy()) * 0.5f) + 1;
+            if (every > 0 && stageTick_ % static_cast<uint64_t>(every) == 0) {
+                const uint32_t h = static_cast<uint32_t>(stageTick_) * 2654435761u ^ static_cast<uint32_t>(static_cast<int>(p.x())) * 40503u;
+                const float jx = static_cast<float>(h >> 8 & 15) - 8.0f, jy = static_cast<float>(h >> 16 & 15) - 8.0f;
+                spawnPiece(FxKind::FireDust, std::trunc(p.x() + jx), std::trunc(p.y() - Podoboo::kHeight * 0.5f + jy - p.vy()), 0, 0);
+            }
+            if (lavaAt(p.x(), p.y()) != wasInLava) spawnPiece(FxKind::FireSplash, std::trunc(p.x()), std::trunc(p.y()), 0, 0);
+        }
         if (alive && p.y() <= stageH + 16 &&
             boxesOverlap(ml, mt, mr, mb, p.x() - Podoboo::kHalfWidth, p.y() - Podoboo::kHeight, p.x() + Podoboo::kHalfWidth, p.y()) && hazard())
             return;
@@ -307,6 +319,7 @@ void LevelViewer::updateBatch1() {
     }
 
     for (DryBone& d : b.dryBones) {
+        if (d.takeScatter()) { scatterBones(d.x(), d.y(), d.facesRight(), false); playSE("BreakBlock"); }
         if (d.state() == DryBone::State::Gone || d.x() < nearL || d.x() > nearR) continue;
         d.tick(collide, stageGravity_);
         if (!alive || d.state() == DryBone::State::KnockedAway || d.state() == DryBone::State::Gone) continue;
@@ -738,7 +751,7 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     // frames in 2.1's first frames have flip x, 48 falling = x + y, 8 rising = x only [I]).
     for (const Podoboo& p : band(b.podoboos, ObjBand::Low)) { const auto lerpHere = lerpScope(b.podoboos, p); sprite("Enemy", p.frame(), p.x(), p.y(), true, p.flipped()); }
     for (const DryBone& d : band(b.dryBones, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.dryBones, d);
-        if (d.state() == DryBone::State::Gone) continue;
+        if (d.state() == DryBone::State::Gone || d.state() == DryBone::State::KnockedAway) continue;  // only its bones fly (picture -1 [C])
         // E_DryBone sheet (EnemySpriteVersion 2): Demo 2.1 FUN_004838a0 [C] plays "Walk" (looped) while walking, "Stomped"
         // once as it falls apart and holds it as the pile, and "Falter" in the last 10 ticks before it stands up again;
         // the stand-up (our Rebuild) plays "Falter" once [I: which flag picks Falter there]. Before, Dry Bones always drew
@@ -819,10 +832,10 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     }
     for (const HeavyBrothers& hb : band(b.heavyBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.heavyBros, hb);
         if (hb.body.gone()) continue;
-        // The Heavy Bros are the Sledge Bro body (Enemy.cpp sheetKey: 3077 / 3078 / 3079 -> E_SledgeBros): same picks (GH-15).
+        // Each heavy brother has a sheet and pictures of its own [C] (they were all drawn as the Sledge Bro).
         const SledgeBrothers& sb = hb.body;
-        if (!broAnim(3077, "AimWeapon", sb.knockedAway(), sb.knockAge(), sb.holding(), sb.throwCounter(), true, sb.x(), sb.y(), sb.facing() < 0))
-            sprite("Enemy", hb.body.frame(tick_), hb.body.x(), hb.body.y(), hb.body.facing() < 0, hb.body.knockedAway());
+        if (!broAnim(hb.type(), hb.holdAnimation(), sb.knockedAway(), sb.knockAge(), sb.holding(), sb.throwCounter(), true, sb.x(), sb.y(), sb.facing() < 0))
+            sprite("Enemy", hb.frame(tick_), hb.body.x(), hb.body.y(), hb.body.facing() < 0, hb.body.knockedAway());
     }
     // GH-15: Blooper / Cheep Cheep / Lakitu in an E_ style draw their E_ sheet, named animation as 7.8 picks it [C]:
     // Bloober.c:372-395 "Swim" while it pushes up (our pulse, Enemy frame 60), else "Idle"; CheepCheep.c:494-505 "Idle";
@@ -838,8 +851,9 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     }
     for (const CheepCheep& cc : band(b.cheepCheeps, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.cheepCheeps, cc);
         if (cc.gone()) continue;
-        const bool drawn = cc.knockedAway() ? enemyAnim(3011, "Die", cc.x(), cc.y(), cc.facing() < 0, true, cc.knockAge())
-                                            : enemyAnim(3011, "Idle", cc.x(), cc.y(), cc.facing() < 0);
+        const int fish = cc.type() == 3012 || cc.type() == 3014 ? 3012 : 3011;  // the red ones: E_RedCheepCheep [C]
+        const bool drawn = cc.knockedAway() ? enemyAnim(fish, "Die", cc.x(), cc.y(), cc.facing() < 0, true, cc.knockAge())
+                                            : enemyAnim(fish, "Idle", cc.x(), cc.y(), cc.facing() < 0);
         if (!drawn) sprite("Enemy", cc.frame(tick_), cc.x(), cc.y(), cc.facing() < 0, cc.knockedAway());
     }
     for (const Lakitu& lk : band(b.lakitus, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.lakitus, lk);

@@ -179,7 +179,7 @@ enum class Bump { No, Yes, NotWhileCarried, Own };
 // Ids not listed are items / gizmos (Rule::Never) or classes with no Demo 2.1 counterpart (Revival-only: see the doc).
 constexpr Rule ruleForType(int id) {
     switch (id) {
-        case 3002: case 3004: case 3005: case 3009: case 3018: case 3070: case 3071: case 3073: return Rule::KoopaFamily;
+        case 3002: case 3004: case 3005: case 3009: case 3062: case 3063: case 3018: case 3070: case 3071: case 3073: return Rule::KoopaFamily;
         case 3003: case 3020: case 3026: case 3051: case 3084: return Rule::Piranha;
         case 3007: return Rule::Podoboo;
         case 3008: return Rule::Bowser;
