@@ -106,6 +106,19 @@ void LevelViewer::spawnV78Objects() {
                     ballNChains_.emplace_back(x, y, static_cast<int>(num(o, "Length", 3)), static_cast<float>(num(o, "Speed", 1.0)),
                                               static_cast<float>(num(o, "InitialAngle", 45)),
                                               static_cast<BallNChain::MoveMode>(std::clamp(mode, 0, 2)));
+                    if (textures_ && themeSettings_.rawValue("UseChainSpriteSizeForBallNChainGap", false)) {
+                        // the picture the chain is drawn with: E_BallNChain "Chain", else Enemy.sprite 0xb6
+                        const ESheet* es = enemySheet(3056);
+                        const SpriteAnimation* a = es ? es->sheet.animation("Chain") : nullptr;
+                        const SpriteSheet* sheet = nullptr;
+                        SDL_Texture* tex = nullptr;
+                        if (a && !a->frames.empty() && a->frames[0] >= 0 && a->frames[0] < static_cast<int>(es->sheet.frames.size())) {
+                            const auto& f = es->sheet.frames[static_cast<size_t>(a->frames[0])];
+                            ballNChains_.back().setLinkPicture(f.w, f.h);
+                        } else if (sheetWithFrame("Enemy", 0xb6, sheet, tex)) {
+                            ballNChains_.back().setLinkPicture(sheet->frames[0xb6].w, sheet->frames[0xb6].h);
+                        }
+                    }
                     break;
                 }
                 case 3064:

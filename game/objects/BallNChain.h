@@ -33,6 +33,11 @@ public:
     float ballY() const { return points_.front().y; }
     const std::vector<Point>& points() const { return points_; }  // [0] ball … [Length-1] pivot
     int length() const { return length_; }
+    // ThemeSettings "UseChainSpriteSizeForBallNChainGap" (2.1 CalcPoints FUN_0049b700, theme +0x18b [C]): the links sit one
+    // chain picture apart instead of 16 px, gap = (width + height) / 2, and as many as fit: Length * 16 / gap. The ball is the
+    // first of those points, so it moves with them. A picture with no size changes nothing.
+    void setLinkPicture(int width, int height);
+    int gap() const { return gap_; }
     // Ball hitbox (left, top, right, bottom).
     void hitbox(float& l, float& t, float& r, float& b) const;
 
@@ -42,7 +47,8 @@ private:
     static float wrap(float a);
 
     float pivotX_, pivotY_;
-    int length_;
+    int length_;    // the level's Length, then the number of points (setLinkPicture)
+    int gap_ = 16;  // px between two points
     float speed_, angle_, angVel_ = 0;
     MoveMode mode_;
     std::vector<Point> points_;

@@ -47,7 +47,8 @@ Rules for adding them:
   drawn. Only three sheets were looked at closely (Mario Altern, SMA4, SMB2); no fault seen there.
 - 15 areas have a plain backdrop (Underground, Underwater, Ghost House and similar). They look deliberate; compare SMO `Beach`
   and SMB Special `Castle` with the original game. SML2 `Space` and `StarMaze` draw the same picture.
-- The Lost Levels logs "Texture not found: E_Goomba" in every area, yet the Goomba draws. Find out why.
+- The Lost Levels logs "Texture not found: E_Goomba": the theme only has a Goomba sheet for Overworld Night, so the shared one
+  draws everywhere else. Harmless.
 - The 10 new themes are in Anthony's play copy (`Data/Styles`), and each opened there with all his styles present. The four
   updates are not applied yet: compare their areas and settings with ours first.
 - Not tested yet: real levels, every object and power-up per theme, music, the editor's style picker, 3DS, Wii U, Android,
@@ -59,8 +60,34 @@ In the new themes (background art that no area uses): SMA4 `BowserWorld`, `Insid
 SMW `Athletic2`, `DarkForest`, `ForestTop`, `SnowLand`; SMB2 `InsideLog`, `Warehouse`; SMO `OverworldNight`,
 `SeasideKingdom`; NSMB Retro `VolcanoCave`, `Graya`. Look at each picture first; a usable one becomes a real area.
 
-Theme settings Revival does not read yet: `LuigiDoesFlutterJump`, `GradationLightInDarkStage`, `BoomBoomSpriteShouldFlip`,
-`DisableHelmetWobble`, `WarningForPlayer`, `UseChainSpriteSizeForBallNChainGap`, `VehicleSpriteVersion`.
+Done on 2026-12-26 (test copy `C:\mvr_sweep\r2data`): SMW `DarkForest`, `ForestTop`, `SnowLand`, `AthleticAlt` (its picture is
+`Athletic2`) and `UnderwaterNight` (ours; their update drops it); SMA4 `BowserWorld`, `OverworldNight`, `InsidePyramid`, each with
+the theme's own unused ground tiles. They live in `ThemeAddOns/Revival20.json`; the makers' theme files are untouched. SMA4
+`InsideAirship` stays out: its picture has a stray mark and the theme has a finished airship room. To do: SMB2, SMO, NSMB Retro.
+
+## Newer sprites
+
+Anthony, 2026-12-26: a better or newer version of a sprite comes over too. Every same-named file was compared.
+- NSMB DS, NSMBUNext, NSMBW: all pictures are the same; only the description differs.
+- SMWVanilla: 31 newer files and 42 new ones. Dry Bowser, ice blocks and ice chunks, faces on hearts and clouds, RotoDisc
+  colours, more block faces in Snow Night, right sky colours in Ghost Yard, Castle Outside and Sky Land.
+- The shared sprites match Demo 2.1. The one that differs, `Sprite/Etc.png`, is their "Restored Mod" logo: ours stays.
+
+## Theme settings
+
+- Done: `GradationLightInDarkStage` (soft light edge), `BoomBoomSpriteShouldFlip`, `WarningForPlayer` (1 not finished, 2 can
+  hurt the eyes; the editor says both, a player is told about 2 only; no reader was found in the original game).
+- To do: `UseChainSpriteSizeForBallNChainGap` (FUN_0049b700), `DisableHelmetWobble` (FUN_0061c450; what sets the wobble is
+  not found yet).
+- No theme needs them: `LuigiDoesFlutterJump` (never used), `VehicleSpriteVersion` (always 2).
+
+## What Demo 2.1 / 8.3.2 has and Revival lacks (rechecked in the code, 2026-12-26)
+
+- Editor: batch tools on the right-click menu, lock and hide for liquids, semisolids and pixel art, level tags, theme and
+  character definition windows, clone a theme.
+- Level options: entrance type, random seed.
+- Play: launcher fire count and homing options, note voice and octave options, Peach's own physics, alternative music,
+  exact numbers for enemies marked `[guess]` in our code.
 
 In the game program (from `hidden_content.md`; checked against the code on 2026-12-26):
 - Already in Revival: Snow, Cloud Item, both leaping Cheep Cheeps, River, Enemy Generator, Pumpkin and Santa hats, Spike
@@ -73,7 +100,7 @@ In the game program (from `hidden_content.md`; checked against the code on 2026-
 ## Order
 
 1. Themes in as test packs; fix what the all-areas test finds; proof pictures.
-2. The seven theme settings above.
+2. The two theme settings still to do, then the list of what Revival lacks.
 3. Unused areas.
 4. Unfinished objects, one at a time, each with real sprites, a test and a picture.
 5. Release work on PC, Android, 3DS, Wii U and the browser; ask before publishing.

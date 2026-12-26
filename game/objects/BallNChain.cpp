@@ -5,11 +5,17 @@
 namespace mvr {
 
 static constexpr float kDeg = 3.14159265358979f / 180.0f;
-static constexpr float kLinkGap = 16.0f;  // DAT_008ca4b8 (confirmed)
 
 BallNChain::BallNChain(float pivotX, float pivotY, int length, float speed, float initialAngle, MoveMode mode)
     : pivotX_(pivotX), pivotY_(pivotY), length_(std::max(2, length)), speed_(std::clamp(speed, -30.0f, 30.0f)),
       angle_(std::clamp(initialAngle, -360.0f, 360.0f)), mode_(mode) {
+    calcPoints();
+}
+
+void BallNChain::setLinkPicture(int width, int height) {
+    if (width <= 0 || height <= 0) return;
+    gap_ = std::max(1, (width + height) / 2);
+    length_ = std::max(1, length_ * 16 / gap_);
     calcPoints();
 }
 
@@ -22,8 +28,9 @@ float BallNChain::wrap(float a) {
 void BallNChain::calcPoints() {
     points_.resize(static_cast<size_t>(length_));
     const float c = std::cos(angle_ * kDeg), s = std::sin(angle_ * kDeg);
+    const float gap = static_cast<float>(gap_);  // 16 (DAT_008ca4b8, confirmed) unless the style uses its chain picture's size
     for (int i = 0; i < length_; ++i)
-        points_[static_cast<size_t>(length_ - 1 - i)] = {pivotX_ + c * kLinkGap * i, pivotY_ + s * kLinkGap * i};
+        points_[static_cast<size_t>(length_ - 1 - i)] = {pivotX_ + c * gap * i, pivotY_ + s * gap * i};
 }
 
 // Pendulum swing (FUN_004945a0). 90 = straight down. Bounds Wide 0..180, Narrow 45..135 (confirmed from the

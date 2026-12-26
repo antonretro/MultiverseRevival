@@ -41,6 +41,7 @@
 #include "game/objects/PixelArt.h"
 #include "game/objects/Vehicles.h"
 #include "game/objects/Wiggler.h"
+#include "game/objects/BallNChain.h"
 #include "game/render/LightMask.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/StageCamera.h"
@@ -3088,6 +3089,13 @@ static void autoScrollAndLight() {
         CHECK(ok && layers[0].inset == 16.0f && layers[1].inset == 8.0f && layers[2].inset == 0.0f,
               "Dark cave: the soft light edge is two 8 px rings at 80 and 160, never darker than the cave");
     }
+    // UseChainSpriteSizeForBallNChainGap: links one picture apart, as many as fit in Length * 16.
+    BallNChain plain(100, 100, 5, 0, 0), tight(100, 100, 5, 0, 0), none(100, 100, 5, 0, 0);
+    tight.setLinkPicture(12, 14);
+    none.setLinkPicture(0, 14);
+    CHECK(plain.gap() == 16 && plain.length() == 5 && nearf(plain.ballX(), 164), "BallNChain: 16 px links by default");
+    CHECK(tight.gap() == 13 && tight.length() == 6 && nearf(tight.ballX(), 165), "BallNChain: a 12x14 link gives six points 13 px apart");
+    CHECK(none.gap() == 16 && none.length() == 5, "BallNChain: a picture with no size changes nothing");
 }
 
 // B5 batch 2: Safe Block star dust (F1), Light Brightness (F11), Generator items (F4), Magic Orb (F24).
