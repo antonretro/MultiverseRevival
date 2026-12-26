@@ -174,8 +174,8 @@ int main(int argc, char** argv) {
         CreditsScreen credits;
         credits.open();
         shot("credits", [&] { backdrop(); skin.dim(r, W, H); credits.draw(r, skin); });
-        for (int page = 1; page <= 12; ++page) {  // the whole roll, a screen at a time
-            credits.wheel(-4);
+        for (int page = 1; page <= 16; ++page) {  // the whole roll, a screen at a time
+            credits.wheel(-8);
             for (int i = 0; i < 40; ++i) credits.update({});
             shot(("credits_" + std::to_string(page)).c_str(), [&] { backdrop(); skin.dim(r, W, H); credits.draw(r, skin); });
         }
