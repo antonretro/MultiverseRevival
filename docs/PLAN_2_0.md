@@ -81,6 +81,9 @@ Anthony, 2026-12-26: a better or newer version of a sprite comes over too. Every
   colours, more block faces in Snow Night, right sky colours in Ghost Yard, Castle Outside and Sky Land.
 - Dry Bowser: Revival drew him as normal Bowser in every style, though each style's sheets hold his own art. He now has his
   own body, flame, thrown bones and three-piece burst (FUN_004731e0, FUN_00472c50).
+- His sheet was still Bowser's until 88551891 (seen in the pictures, not by the tests). In Super Mario World his three pieces
+  are drawn in Effect's picture, but frames 152-154 look at an empty spot, in 8.3.2 too: `ThemeAddOns/Sprite/Effect.json` puts
+  them right. NSMB U and Wii have no pieces of their own and use the shared 8-bit ones.
 - The shared sprites match Demo 2.1. The one that differs, `Sprite/Etc.png`, is their "Restored Mod" logo: ours stays.
 
 ## Theme settings
