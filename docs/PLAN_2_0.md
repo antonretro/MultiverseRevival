@@ -95,8 +95,8 @@ Anthony, 2026-12-26: a better or newer version of a sprite comes over too. Every
 
 ## What Demo 2.1 / 8.3.2 has and Revival lacks (rechecked in the code, 2026-12-26)
 
-- Editor: batch tools on the right-click menu, lock and hide for liquids, semisolids and pixel art, level tags, theme and
-  character definition windows, clone a theme.
+- Editor: batch tools on the right-click menu, level tags, theme and character definition windows, clone a theme.
+- Editor locks: done on 2026-12-26 (platforms, pixel art, rivers). Hiding them one by one: the scene layers cover most of it.
 - Level options: done on 2026-12-26 (rows for sky stage, entrance, can go down, ground pattern, starting HP).
 - Play: launcher fire count and homing options, note voice and octave options, Peach's own physics, alternative music,
   exact numbers for enemies marked `[guess]` in our code.
