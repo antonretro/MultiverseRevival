@@ -32,19 +32,28 @@ def heal(A,cells,bad=(),reach=6):
                     if best is None or e<best[0]:best=(e,t.copy())
             if best:break
         A[y*16:y*16+16,x*16:x*16+16]=best[1];left.discard((x,y))
+def ledges(A,semi,healed):
+    """a ledge that something stood in front of goes on: healed ledge cells copy the nearest seen one of their row"""
+    for x,y in set(semi)&set(healed):
+        L=[(abs(q-x),q) for q,r in semi if r==y and (q,r) not in healed]
+        if L and min(L)[0]<9:q=min(L)[1];A[y*16:y*16+16,x*16:x*16+16]=A[y*16:y*16+16,q*16:q*16+16]
 def rects(*L):return {(x,y) for x0,y0,x1,y1 in L for x in range(x0,x1+1) for y in range(y0,y1+1)}
 def pic(n,p):
     q=np.clip(np.asarray(p,float)+.5,0,255).astype(np.uint8);q=np.dstack([q,np.full(q.shape[:2],255,np.uint8)]) if q.shape[2]==3 else q.copy();q[q[...,3]<128]=0
     return dict(ID=n,Width=q.shape[1],Height=q.shape[0],DataType='ZippedBase64',Data=base64.b64encode(zlib.compress(q[::-1].tobytes(),9)).decode())
 class Area:
     def __init__(s,A,solid,semi=(),theme='Video',name=None,env=0,dy=0,pages=None,vpages=None,**kw):
-        """dy: rows of plain wall/air above the picture so that the stage is a whole number of 16-row pages"""
+        """dy=1: one row more below the picture (the game's camera never shows the lowest one), so that the stage is whole 16-row pages"""
+        s.deep=A.shape[0]//16-1 if dy==1 and A.shape[0]//16%16==15 else None
+        if s.deep is not None:A=np.concatenate([A,A[-16:]]);solid=set(solid)|{(x,y+1) for x,y in solid if y==s.deep};dy=0
         s.A,s.solid,s.semi,s.dy,s.name,s.theme,s.env,s.kw=A,set(solid),set(semi),dy,name,theme,env,kw;s.h=A.shape[0]//16+dy;s.w=A.shape[1]//16;s.it=[];s.en=[];s.ev=[];s.mo=[];s.tiles={};s.tex={};s.tpl={};s.pages=pages or -(-s.w//16);s.v=vpages or -(-s.h//16)
         assert s.h%16==0,s.h
     def art(s,n,p):s.tex[n]=p;return n
     def item(s,t,*cells):s.it+=[dict(Type=t,Index=(y+s.dy)*s.pages*16+x) for x,y in cells]
     def tile(s,t,*cells):
-        for c in cells:s.tiles[c]=t
+        for x,y in cells:
+            s.tiles[x,y]=t
+            if y==s.deep:s.tiles[x,y+1]={83:99,85:101}.get(t,t)
     def obj(s,t,x,y,**k):s.ev.append(dict(Type=t,X=float(x),Y=float(y+s.dy*16),**k))
     def mapobj(s,t,x,y,**k):s.mo.append(dict(Type=t,X=int(x),Y=int(y+s.dy),**k))
     def kind(s,n,frames,delay=8,**k):
@@ -55,6 +64,7 @@ class Area:
     def enemy(s,n,x,y,**k):s.en.append(dict(Type=3068,TemplateID=n,X=float(x),Y=float(y+s.dy*16),**k) if isinstance(n,str) else dict(Type=n,X=float(x),Y=float(y+s.dy*16),**k))
     def scenery(s,cw=160,ch=128,alpha=None):
         H,W=s.A.shape[:2]
+        if alpha is not None and len(alpha)<H:alpha=np.concatenate([alpha,alpha[-16:]])
         for y in range(0,H,ch):
             for x in range(0,W,cw):
                 p=s.A[y:y+ch,x:x+cw]
@@ -68,11 +78,11 @@ class Area:
         for (x,y) in s.semi:t[y+d,x]=SEMI
         for (x,y),k in s.tiles.items():t[y+d,x]=k
         s.t=t;j=dict(Version="Neoarc's Mario Map v2.4",GameTheme='SMW',Theme=s.theme,MaxPage=s.pages,MaxVerticalPage=s.v,RandomSeed=47,TileData=base64.b64encode(zlib.compress(t.astype('<u2').tobytes(),9)).decode(),
-            Item=s.it or None,Enemy=s.en or None,EventObject=s.ev or None,MapObject=s.mo or None,Vehicle=None,Helmet=None,SubStage=None,Environment=s.env,InitialShape=-1,AbilityFlag=0x2b3,CanGoBack=True,
+            Item=s.it or None,Enemy=s.en or None,EventObject=[dict(e) for e in s.ev] or None,MapObject=s.mo or None,Vehicle=None,Helmet=None,SubStage=None,Environment=s.env,InitialShape=-1,AbilityFlag=0x2b3,CanGoBack=True,
             Design=dict(Camera=dict(X=0.0,Y=float(max(0,(H-15)*16))),PlayBot=dict(X=float(start[0]),Y=float(start[1]+d*16))),**s.kw)
         if s.name:j['Name']=s.name
         return j
-def write(title,creator,areas,starts,time=500):
+def write(title,creator,areas,starts,time=500,out=None):
     J=[a.json(s) for a,s in zip(areas,starts)];tex={};tpl={}
     for a in areas:
         pre='' if a.name is None else a.name+'_';ren={}
@@ -83,11 +93,17 @@ def write(title,creator,areas,starts,time=500):
         for n,t in a.tpl.items():
             if n not in tpl:t=dict(t);t['PixelArtID']=','.join(ren.get(q,q) for q in t['PixelArtID'].split(','));tpl[n]=t
     m=J[0];m.update(Title=title,Creator=creator,NextStageName='',Time=time,Texture=[pic(n,p) for n,p in tex.items()],CustomEnemyTemplate=list(tpl.values()) or None,SubStage=J[1:] or None)
-    f=OUT+'levels/'+title.replace(':','')+'.sfmb_map';open(f,'wb').write(b"Neoarc's bJson v0.1|"+msgpack.packb(m));print(title,'|',len(J),'areas',sum(len(j['EventObject'] or []) for j in J),'objects',sum(len(j['Enemy'] or []) for j in J),'enemies',len(tex),'pictures',os.path.getsize(f)//1024,'KB');return f
+    f=out or OUT+'levels/'+title.replace(':','')+'.sfmb_map';open(f,'wb').write(b"Neoarc's bJson v0.1|"+msgpack.packb(m));print(title,'|',len(J),'areas',sum(len(j['EventObject'] or []) for j in J),'objects',sum(len(j['Enemy'] or []) for j in J),'enemies',len(tex),'pictures',os.path.getsize(f)//1024,'KB');return f
+def pinkpipes(ids=(11,12,13,14,15,27,28,29,30,31,46,47)):
+    """the style's green pipe tiles in the video's pink"""
+    T=np.asarray(Image.open(SM+'Sprite/TileOverworld.png').convert('RGBA')).astype(float);o={}
+    for i in ids:t=T[i//16*16:i//16*16+16,i%16*16:i%16*16+16].copy();lo=t[...,:3].min(2);s=t[...,:3].max(2)-lo;t[...,:3]=lo[...,None]+s[...,None]*np.array([.93,.12,.42]);o[i]=t
+    return o
 def theme(name,bg,sheet='TileOverworld',env=0,layer=None,ratio=.5,tiles={}):
     """add-on theme whose ground is see-through; everything else in the sheet stays the style's own"""
     T=np.asarray(Image.open(SM+f'Sprite/{sheet}.png').convert('RGBA')).copy()
     for i in(SOLID,SEMI):T[i//16*16:i//16*16+16,i%16*16:i%16*16+16]=0
+    T[SEMI//16*16+15,SEMI%16*16+8]=(60,40,30,40)              # one barely visible dot: the game swaps an empty one-way tile for its default ledge
     for i,p in tiles.items():T[i//16*16:i//16*16+16,i%16*16:i%16*16+16]=np.clip(np.dstack([p[...,:3],p[...,3] if p.shape[2]==4 else np.full((16,16),255.)]),0,255).astype(np.uint8)
     th={k:'' for k in('BGM','BulletSprite','DisplayName','EffectSprite','EnemySprite','HelmetSprite','HudSprite','ItemSprite','LiquidSprite','MapObjectSprite','NPCSprite','PipeSprite','TileSprite','VehicleSprite','CrateSprite')}
     th.update(Name=name,Background='',BgColor=name,DisplayName=name+' (video)',DisplayOrder=41,Environment=env,FixBumpyGroundContactPoints=True,Layers=name if layer is not None else '')

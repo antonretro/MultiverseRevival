@@ -110,6 +110,60 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
     CHECK(lv["CustomEnemyTemplate"].size() == 1 && lv["CustomEnemyTemplate"][0].value("Maker", std::string()) == "AzureOtter" &&
               lv["Texture"].size() == 1 && lv["Enemy"].size() == 2 && lv["Enemy"][1].value("TemplateID", std::string()) == "Spiker",
           "the level gets one copy of the template and its art, with the maker's name");
+    {   // "Creatures": the ones that come with the game (Resources/EnemyLibrary of a data folder), the same in every style.
+        const fs::path data = dir / "shelf_data", shelf = data / "Resources" / "EnemyLibrary";
+        fs::create_directories(shelf);
+        std::ofstream(shelf / "index.json") << R"({"Enemies":["Lava Test"]})";
+        std::ofstream(shelf / "Lava Test.json")
+            << R"({"Maker":"Someone","Templates":[{"ID":"LavaOn","TransformID":"LavaOff"},{"ID":"LavaOff","TransformID":"LavaOn"}],"Texture":[]})";
+        std::vector<std::string> more = dirs;
+        more.push_back(data.string());
+        LevelViewer v2(r, more);
+        Editor ed2(r, v2, skin, dir.string());
+        ed2.setBackgroundPreviews(false);
+        for (const char* style : {"SMB", "SMB3", "SMW"}) {
+            v2.newLevel("shelf", false);
+            v2.levelData()["GameTheme"] = style;
+            v2.applySettings();
+            CHECK(ed2.armCustom("lib:&Lava Test"), "a creature of the shared shelf is there in every style");
+            CHECK(ed2.placeForTests(100, 200), "...and places");
+            CHECK(v2.levelData()["CustomEnemyTemplate"].size() == 2, "...with the one it turns into");
+        }
+    }
+    if (const char* out = std::getenv("MVR_SHELF_SHOT")) {  // proof pictures: the real shelf's creatures in other styles
+        for (const char* style : {"SMB3", "SMW"}) {
+            LevelViewer v3(r, dirs);
+            Editor ed3(r, v3, skin, dir.string());
+            ed3.setBackgroundPreviews(false);
+            v3.newLevel("shelf", false);
+            v3.levelData()["GameTheme"] = style;
+            v3.applySettings();
+            int x = 40;
+            for (const char* name : {"Dinosaur", "Bony Goomba", "Candle Guy", "Glass Pokey Head", "Electric Face", "Bee", "Hive Barrel", "Spike Ball", "Ice Flame"}) {
+                CHECK(ed3.armCustom(std::string("lib:&") + name), name);
+                CHECK(ed3.placeForTests(x, 120), name);
+                x += 34;
+            }
+            v3.objectsChanged();
+            SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 1280, 720);
+            SDL_SetRenderTarget(r, target);
+            screenLayout().update(1280, 720);
+            ed3.showCustomPaletteForTests(0);
+            for (int i = 0; i < 90; ++i) ed3.tick();  // the placing puffs are gone by then
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+            ed3.renderWorld(1.0);
+            SDL_RenderSetScale(r, screenLayout().uiScale, screenLayout().uiScale);
+            ed3.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, 1280, 720, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+            IMG_SavePNG(shot, (std::string(out) + "_" + style + ".png").c_str());
+            SDL_FreeSurface(shot);
+            SDL_SetRenderTarget(r, nullptr);
+            SDL_DestroyTexture(target);
+        }
+    }
     nlohmann::json mix = {{"ID", "Mine"}, {"PixelArtID", "Mine1"}};
     enemytpl::copySection(mix, {{"ID", "Other"}, {"PixelArtID", "Theirs"}}, "Appearance");
     CHECK(mix.value("ID", std::string()) == "Mine" && mix.value("PixelArtID", std::string()) == "Theirs", "copying a section keeps the ID");

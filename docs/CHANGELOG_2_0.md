@@ -56,10 +56,13 @@ Nothing is replaced.
 neoarc's showcase video of February 2025 shows eight stages whose files are gone. With the makers' OK we rebuild them from the video.
 - **Cinnamon Timbers** by TheLBcats: done. It lines up with the video, and it can be finished from start to goal.
 - **Prehistoric Panic** by TheLBcats: done. Its dinosaurs, hatching eggs, swaying plants and butterflies are back, and it can be finished.
-- Honeycomb Hustle & Buzzle, Futuristic Frenzy and Caliente Cavern (TheLBcats), Emerging Emergency, A Pane in the
-  Glass and The Pit of 100 (SanS1m0n): to do.
+- **Futuristic Frenzy, Caliente Cavern, Honeycomb Hustle & Buzzle** (TheLBcats), **Emerging Emergency, A Pane in the Glass** and
+  **The Pit of 100** (SanS1m0n): playable best interpretations. The look and layout come from the video. The endings are ours,
+  because the video never shows them. What is a guess is listed in `tools/showcase/README.md`.
 
 ### In the editor
+- **Creatures shelf:** 31 custom enemies from the rebuilt stages (dinosaurs, glass pokeys, lava columns, bees, laser beams and more).
+  They sit next to "My library" in the enemy tab, and you can place them in any level and any style.
 - New level options: sky stage, entrance type, camera can go down, ground pattern and starting HP.
 - New locks: platforms, pixel art and rivers.
 

@@ -1318,7 +1318,7 @@ void Editor::syncCustomPalette() {
         for (const PalettePanel& p : tab.panels)
             for (const PaletteButton& b : p.buttons) home = home || (!b.variants.empty() && b.variants[0].type == 3068 && !*b.variants[0].tpl);
         if (!home) continue;
-        const auto ours = [](const PalettePanel& p) { return std::string(p.name) == "Custom" || std::string(p.name) == "My library" || std::string(p.name) == "Style enemies"; };
+        const auto ours = [](const PalettePanel& p) { return std::string(p.name) == "Custom" || std::string(p.name) == "My library" || std::string(p.name) == "Style enemies" || std::string(p.name) == "Creatures"; };
         std::vector<std::string> shown;
         for (const PalettePanel& p : tab.panels)
             if (ours(p))
@@ -1330,10 +1330,13 @@ void Editor::syncCustomPalette() {
             for (const std::string& id : ids) panel.buttons.push_back({{{3068, intern(id), 161, intern(id)}}});
             tab.panels.push_back(std::move(panel));
         }
-        for (const bool own : {true, false}) {  // the open style's own enemies ("@"), then the player's
-            PalettePanel panel{own ? "Style enemies" : "My library", {}};
-            for (const auto& [stem, entry] : library_)
-                if ((stem[0] == '@') == own) panel.buttons.push_back({{{3068, intern(own ? stem.substr(1) : stem), 161, intern("lib:" + stem)}}});
+        // The open style's own enemies ("@"), the ones that come with the game for every style ("&"), then the player's.
+        for (const auto& [mark, name] : {std::pair{'@', "Style enemies"}, std::pair{'&', "Creatures"}, std::pair{' ', "My library"}}) {
+            PalettePanel panel{name, {}};
+            for (const auto& [stem, entry] : library_) {
+                const char kind = stem[0] == '@' || stem[0] == '&' ? stem[0] : ' ';
+                if (kind == mark) panel.buttons.push_back({{{3068, intern(kind == ' ' ? stem : stem.substr(1)), 161, intern("lib:" + stem)}}});
+            }
             if (!panel.buttons.empty()) tab.panels.push_back(std::move(panel));
         }
         break;
@@ -1357,12 +1360,11 @@ void Editor::loadLibrary() {
     libraryFrom_ = viewer_.styleSpriteDirs();
     // Its index.json names them, with one small picture of all the icons ({"Icons": sheet, "Size": px, "Enemies": [names]}), so opening the
     // editor reads two small files; each enemy ("File") is read when it is first placed.
-    for (const std::string& dir : libraryFrom_) {
-        const std::filesystem::path folder = std::filesystem::path(dir).parent_path() / "EnemyLibrary";
+    const auto readShelf = [&](const std::filesystem::path& folder, const char* mark) {
         std::string text;
-        if (!vfs::readText(folder / "index.json", text)) continue;
+        if (!vfs::readText(folder / "index.json", text)) return;
         const json index = json::parse(text, nullptr, false);
-        if (!index.is_object() || !index.contains("Enemies") || !index["Enemies"].is_array()) continue;
+        if (!index.is_object() || !index.contains("Enemies") || !index["Enemies"].is_array()) return;
         const std::string sheet = index.contains("Icons") && index["Icons"].is_string() ? index["Icons"].get<std::string>() : std::string();
         const int size = std::clamp(index.contains("Size") && index["Size"].is_number_integer() ? index["Size"].get<int>() : 64, 8, 512);
         int k = 0;
@@ -1370,9 +1372,12 @@ void Editor::loadLibrary() {
             const std::string name = n.is_string() ? n.get<std::string>() : std::string();
             const int at = k++;
             if (name.empty() || name.find_first_of("/\\:") != std::string::npos) continue;
-            library_.try_emplace("@" + name, json{{"File", (folder / (name + ".json")).generic_string()}, {"Sheet", sheet}, {"Size", size}, {"At", at}});
+            library_.try_emplace(mark + name, json{{"File", (folder / (name + ".json")).generic_string()}, {"Sheet", sheet}, {"Size", size}, {"At", at}});
         }
-    }
+    };
+    for (const std::string& dir : libraryFrom_) readShelf(std::filesystem::path(dir).parent_path() / "EnemyLibrary", "@");
+    // "Creatures": Resources/EnemyLibrary of any data folder, the same in every style (the ones of the rebuilt showcase stages).
+    for (const std::string& dir : viewer_.dataDirs()) readShelf(std::filesystem::path(dir) / "Resources" / "EnemyLibrary", "&");
     std::error_code ec;
     for (const auto& f : std::filesystem::directory_iterator(libraryDir(), ec)) {
         if (f.path().extension() != ".json") continue;
