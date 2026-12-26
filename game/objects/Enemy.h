@@ -103,6 +103,15 @@ public:
     bool held() const { return held_; }
     // Tests: a shelled enemy becomes a resting shell that may be carried at once.
     void testMakeShell() { if (hasShell()) { state_ = State::Shell; vx_ = 0; shellAge_ = kCarryAfterStomp; active_ = true; } }
+    // "IsEmptyShell" (3002 / 3004 / 3017 / 3018; Demo 2.1 flag +0x151) [C]: the level starts it as a resting shell (state 0x38,
+    // FUN_004696a0 / FUN_00468470) that nobody ever comes out of; it is kicked and carried like any other. Its resting picture is
+    // the hollow shell: the first spin frame (Koopa 9 / 17, Buzzy 37, Spiny 23), "EmptyShellSpin" in the E_ sheets.
+    void setEmptyShell() {
+        emptyShell_ = true;
+        if (!hasShell()) { emptyShell_ = false; return; }
+        state_ = State::Shell; vx_ = 0; shellAge_ = kCarryAfterStomp;
+    }
+    bool emptyShell() const { return emptyShell_; }
     // Held: the viewer puts it at (x, feetY) every tick; it does not move or fall by itself.
     void hold(float x, float feetY) { held_ = true; thrown_ = false; state_ = State::Shell; x_ = x; y_ = feetY; vx_ = vy_ = 0; onGround_ = false; }
     // Release (GameObjectBase::vfunction46 messages [C]): 0x37 kick = slides at 3.3 with vy -2.0; 0x6b kick up = vy -8.0,
@@ -141,6 +150,20 @@ public:
     void activate(float marioX = -1e9f);
     // Fired from a Bill Blaster: awake at once and moving at vx (Bullet Bill 2.0 straight; others walk off at their pace).
     void launch(float vx) { active_ = true; vx_ = vx; }
+    // Thrown or shot out in the open (state 0x51: Lakitu, a launcher): it keeps vx until it lands, then walks on at its own pace.
+    void toss(float vx, float vy, bool left) {
+        active_ = true; vx_ = vx; vy_ = vy; faceLeft_ = left; onGround_ = false; tossed_ = kind_ != Kind::BulletBill;
+    }
+    bool tossed() const { return tossed_; }
+    // "IsHomingMode" (3019, Demo 2.1 flag +0x160, FUN_004797f0) [C]: the red Bullet Bill turns at most 1.5 degrees a tick toward
+    // Mario and flies 1.5 px a tick the way it points. It starts level, to the side it was going. Frame 199, "IdleRed" (E_ sheets).
+    static constexpr float kHomingSpeed = 1.5f, kHomingTurn = 1.5f;
+    static constexpr int kHomingFrame = 199;
+    void setHoming(bool on) { homing_ = on && kind_ == Kind::BulletBill; heading_ = vx_ < 0 ? 180.0f : 0.0f; }
+    bool homing() const { return homing_; }
+    float heading() const { return heading_; }  // degrees, 0 = right, 90 = down
+    // How far the picture is turned; it stays the right way up (mirrored when it points left, flipX).
+    double homingAngle() const { return !homing_ || state_ != State::Walk ? 0.0 : faceLeft_ ? heading_ - 180.0 : heading_; }
     void remove() { state_ = State::Gone; }
     // Caught in a Bubble Flower bubble (Demo 2.1 Bubble, enemy state 0x8d [C]; LevelViewerBubbles.cpp): it stops moving,
     // cannot hurt Mario, and the bubble puts it at its centre every tick. Released (bubble popped early) it drops and walks
@@ -421,7 +444,9 @@ private:
     bool groundAhead(const CollisionFn& c) const;
     bool slopeSurface(const CollisionFn& c, float& surface) const;  // slope top under the feet centre, near the feet (ours)
     bool onSlope(const CollisionFn& c) const;
-    bool hasShell() const { return kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa || kind_ == Kind::Buzzy || galoomba(); }
+    bool hasShell() const { return kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa || kind_ == Kind::Buzzy || galoomba() || (kind_ == Kind::Spiny && emptyShell_); }
+    bool emptyShell_ = false, tossed_ = false, homing_ = false;
+    float heading_ = 0.0f;  // homing Bullet Bill
 
     SpikeTopCrawler crawler_;
     Kind kind_;

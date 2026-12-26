@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <cstdlib>
 #include <string>
 
 namespace mvr {
@@ -9,6 +10,8 @@ namespace mvr {
 //   show      once the end of the text's 256 px page reaches the right edge of the camera
 //   action 1  blink: hidden for the first 24 of every 48 ticks (age % 0x30 < 0x18)
 //   action 2  fall: y -= 0.5 per tick after it is shown (speed inferred; the decomp reads a float constant)
+//   shiny     ShinyColor (Demo 2.1 FUN_004dd600) [C]: a glint of that colour runs along the text: a letter at x is mixed toward it
+//             by sin(2 pi p / 208), p = x - 4 * age, while that is above 0 and |p mod 416| >= 208
 //   draw      world font (FontPP), Color | 0xFF000000, optional 1 px shadow, Scale (default 1)
 struct WarpZoneText {
     float x = 0, y = 0;
@@ -19,6 +22,21 @@ struct WarpZoneText {
     float scale = 1.0f;
     int age = 0;
     bool shown = false;
+    bool shiny = false;
+    unsigned shinyColor = 0xFFFFFFFFu;
+
+    // The colour of the letter at world x (0xAARRGGBB).
+    unsigned colorAt(float worldX) const {
+        if (!shiny) return color;
+        const int p = static_cast<int>(worldX) - age * 4;
+        if (std::abs(p % 416) < 208) return color;
+        const double k = std::sin(2.0 * 3.14159265358979 * p / 208.0);
+        if (k <= 0.0) return color;
+        unsigned out = 0xFF000000u;
+        for (int s = 0; s <= 16; s += 8)
+            out |= (static_cast<unsigned>(((color >> s) & 0xff) * (1.0 - k) + ((shinyColor >> s) & 0xff) * k) & 0xffu) << s;
+        return out;
+    }
 
     WarpZoneText() = default;
     WarpZoneText(float x, float y, std::string text, bool front, bool shadow, int action, unsigned color, float scale)

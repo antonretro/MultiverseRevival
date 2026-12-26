@@ -958,6 +958,8 @@ void LevelViewer::spawnAllObjects() {
                     };
                     enemies_.back().setWinged(key("Winged", 0) != 0);
                     enemies_.back().setPropeller(key("MVRPropeller", 0) != 0);
+                    if (key("IsEmptyShell", 0) != 0) enemies_.back().setEmptyShell();
+                    if (key("IsHomingMode", 0) != 0) enemies_.back().setHoming(true);
                     enemies_.back().setBig(key("PowerUp", 0) != 0);  // bug #75: the big (2x) enemy (Enemy.h setBig)
                     enemies_.back().setFlight(static_cast<int>(key("MoveDistance", Enemy::kDefaultMoveDistance)),
                                               static_cast<int>(key("FlyMode", 0)));
@@ -5315,7 +5317,11 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         int fi = -1;
         if (const ESheet* es = enemySheet(e.type())) {
             bool animated = true;
-            if (const SpriteAnimation* a = es->sheet.animation(e.animation(animated)); a && !a->frames.empty()) {
+            const SpriteAnimation* a = es->sheet.animation(e.animation(animated));
+            if (e.homing() && !a) a = es->sheet.animation("Idle");  // no red Bullet Bill in this sheet
+            if (e.emptyShell() && e.isShell())
+                if (const SpriteAnimation* hollow = es->sheet.animation("EmptyShellSpin"); hollow && !hollow->frames.empty()) a = hollow;
+            if (a && !a->frames.empty()) {
                 // Loop: first + (timer % (count*delay)) / delay (FUN_005a5c30). Default delay when the sheet has none: 6,
                 // placed by eye (the callers' own defaults are not all traced).
                 const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6;
@@ -5346,7 +5352,7 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         // Piranha Direction 1 / 2 / 3 (FUN_0046da80 [C]): the upright picture, laid out on its upright box (frame ox / oy and
         // the placed flips as above), turned 90 / 180 / -90 around the box's middle, which is the turned box's middle (Enemy.h
         // box()). A real turn, so the ceiling plant is not a mirror image.
-        const double angle = e.piranhaAngle();
+        double angle = e.piranhaAngle();
         if (angle != 0.0) {
             const float half = Enemy::kSidePiranhaReach * 0.5f;  // the upright box's middle, above its feet
             const float mx = e.x(), my = e.y() - e.height() * 0.5f;
@@ -5358,6 +5364,7 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
             left = mx + dx * c - dy * s - f.w * 0.5f;
             top = my + dx * s + dy * c - f.h * 0.5f;
         }
+        if (e.homing()) angle = e.homingAngle();  // turned about its own middle
         // Melting ice (last 60 ticks): the block and the enemy shake by rand%200/100 - 1 px (FUN_004f3fc0 [C]; a hash of the
         // tick instead of rand() so a redraw does not change it [I]).
         const size_t idx = static_cast<size_t>(&e - enemies_.data());

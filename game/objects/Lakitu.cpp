@@ -5,7 +5,7 @@
 namespace mvr {
 
 Lakitu::Lakitu(float x, float y)
-    : x_(x), y_(y), targetY_(y) {}
+    : x_(x), y_(y), targetY_(y), rng_(static_cast<uint32_t>(static_cast<int>(x) * 73856093 ^ static_cast<int>(y) * 19349663) | 1u) {}
 
 void Lakitu::knockAway(float fromX) {
     if (knocked_) return;
@@ -21,7 +21,7 @@ int Lakitu::frame(uint64_t tick) const {
     return 69;
 }
 
-Lakitu::Output Lakitu::tick(float stageGravity, float marioX) {
+Lakitu::Output Lakitu::tick(float stageGravity, float marioX, int alreadyOut) {
     Output out;
     if (gone_) return out;
     if (knocked_) {
@@ -53,11 +53,22 @@ Lakitu::Output Lakitu::tick(float stageGravity, float marioX) {
     ++timer_;
     y_ = targetY_ + std::sin(timer_ * 0.05f) * 4.0f;
 
-    // Throw cycle (every ~180 ticks)
-    ++throwTimer_;
-    if (throwTimer_ == 16) {
-        out.dropSpiny = true;
-    } else if (throwTimer_ >= 180) {
+    // The throw (Lakitu.h). A fixed generator, so replays stay identical (the original uses rand()).
+    const int id = throwId();
+    if (id < 0) return out;
+    if (throwTimer_ == 0) {
+        rng_ = rng_ * 1664525u + 1013904223u;
+        if ((rng_ >> 16) % kStartChance == 0) throwTimer_ = 1;
+        return out;
+    }
+    if (++throwTimer_ == kThrowTick) {
+        if (alreadyOut < (id == 2023 ? kMaxCoins : kMaxOut)) {
+            out.throwId = id;
+            out.throwVy = id == 3018 ? -2.0f : -3.0f;
+        } else {
+            throwTimer_ = 1;
+        }
+    } else if (throwTimer_ >= kThrowEnd) {
         throwTimer_ = 0;
     }
     return out;

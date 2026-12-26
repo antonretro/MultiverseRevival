@@ -69,12 +69,17 @@ private:
 struct BossBridgeAxe {
     float x, y;
     bool used = false;
-    int frame(unsigned long long tick) const {
+    // AxeVersion (Demo 2.1 FUN_004db0d0 / FUN_004db230) [C]: 0 = the small axe in the Classic pack, else the big one; 1 big; 2 small.
+    // The big one is frames 66, 67, 68, 67 on the same clock and 46 px tall.
+    int version = 0;
+    static constexpr int kSmallFrame = 28, kBigFrame = 66;
+    bool big(bool classic) const { return version == 1 || (version != 2 && !classic); }
+    int frame(unsigned long long tick, bool big = false) const {
         const int t = static_cast<int>(tick % 48);
-        return t < 24 ? 28 : t < 32 ? 29 : t < 40 ? 30 : 29;
+        return (big ? kBigFrame : kSmallFrame) + (t < 24 ? 0 : t < 32 ? 1 : t < 40 ? 2 : 1);
     }
-    bool touches(float l, float t, float r, float b) const {
-        return l <= x + 8 && x - 8 <= r && t <= y && y - 16 <= b;
+    bool touches(float l, float t, float r, float b, bool big = false) const {
+        return l <= x + 8 && x - 8 <= r && t <= y && y - (big ? 46 : 16) <= b;
     }
 };
 

@@ -26,6 +26,7 @@ void Enemy::activate(float marioX) {
     if (active_) return;
     active_ = true;
     if (kind_ == Kind::BulletBill && marioX > -1e8f) vx_ = (marioX > x_) ? kBulletSpeed : -kBulletSpeed;
+    if (homing_) heading_ = vx_ < 0 ? 180.0f : 0.0f;
     if (vx_ != 0) faceLeft_ = vx_ < 0;
 }
 
@@ -128,14 +129,16 @@ int Enemy::frame(uint64_t tick) const {
             return state_ == State::Squashed ? 2 : (t >> 4) & 1;           // 0,1 walk; 2 flat
         case Kind::GreenKoopa:
             if (state_ == State::Walk) return 5 + step8;                   // 5,6
-            return state_ == State::ShellSliding ? 9 + spin : 7;           // 7 shell; 9-12 kicked
+            return state_ == State::ShellSliding ? 9 + spin : emptyShell_ ? 9 : 7;           // 7 shell; 9-12 kicked
         case Kind::RedKoopa:
             if (state_ == State::Walk) return 13 + step8;                  // 13,14
-            return state_ == State::ShellSliding ? 17 + spin : 15;         // 15 shell; 17-20 kicked
+            return state_ == State::ShellSliding ? 17 + spin : emptyShell_ ? 17 : 15;         // 15 shell; 17-20 kicked
         case Kind::Buzzy:
             if (state_ == State::Walk) return 34 + step8;                  // 34,35
             return state_ == State::ShellSliding ? 37 + spin : 37;         // 37 shell; 37-40 kicked
         case Kind::Spiny:
+            if (isShell()) return state_ == State::ShellSliding ? 23 + spin : 23;  // an empty Spiny shell, FUN_00477cf0 [C]
+            if (tossed_) return 32 + (t % 12) / 6;                         // curled up while thrown (state 0x51) [C]
             return 21 + step8;                                             // 21,22
         case Kind::Piranha:
             if (type_ == 3020) return 51 + step8;                          // Muncher 51,52
@@ -146,7 +149,7 @@ int Enemy::frame(uint64_t tick) const {
             }
             return 45 + step8;                                             // 45,46
         case Kind::BulletBill:
-            return 85;
+            return homing_ ? kHomingFrame : 85;
     }
     return 0;
 }
@@ -161,12 +164,15 @@ const char* Enemy::animation(bool& animated) const {
             if (state_ == State::Walk) return "Walk";
             animated = state_ == State::ShellSliding;  // resting shell: the animation's first frame only
             return "ShellSpin";
-        case Kind::Spiny: return "Walk";
+        case Kind::Spiny:
+            if (!isShell()) return "Walk";
+            animated = state_ == State::ShellSliding;
+            return "ShellSpin";
         case Kind::Piranha:
             if (type_ != 3026) return "Idle";
             animated = !(plant_.phase == PlantCycle::Phase::Stand && plant_.t >= 60 && plant_.t < 120);  // holds still to spit [C ticks]
             return lookDown_ ? "LookDown" : "LookUp";
-        case Kind::BulletBill: return "Idle";
+        case Kind::BulletBill: return homing_ ? "IdleRed" : "Idle";
     }
     return "Walk";
 }
@@ -424,6 +430,22 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
         }
         return;
     }
+    if (homing_ && state_ == State::Walk) {  // FUN_004797f0 [C] (Enemy.h setHoming)
+        if (marioX > -1e8f) {
+            float diff = std::atan2(marioY - y_, marioX - x_) * 57.29578f - heading_;
+            while (diff > 180.0f) diff -= 360.0f;
+            while (diff <= -180.0f) diff += 360.0f;
+            heading_ += std::clamp(diff, -kHomingTurn, kHomingTurn);
+        }
+        while (heading_ > 180.0f) heading_ -= 360.0f;   // kept in -180..180; atan2 and the picture both take that
+        while (heading_ <= -180.0f) heading_ += 360.0f;
+        vx_ = std::cos(heading_ * 0.01745329f) * kHomingSpeed;
+        vy_ = std::sin(heading_ * 0.01745329f) * kHomingSpeed;
+        if (std::fabs(vx_) > 0.01f) faceLeft_ = vx_ < 0;
+        x_ += vx_;
+        y_ += vy_;
+        return;
+    }
     if (kind_ == Kind::BulletBill && state_ == State::Walk) {  // straight flight, no gravity
         x_ += vx_;
         if (x_ < -64 || x_ > 1e6f) state_ = State::Gone;
@@ -437,6 +459,10 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
             spikeCountdown_ = 80;
         }
         ++age_;
+    }
+    if (tossed_ && (onGround_ || state_ != State::Walk)) {  // landed after a throw (Enemy.h toss)
+        tossed_ = false;
+        if (state_ == State::Walk) vx_ = faceLeft_ ? -kWalkSpeed : kWalkSpeed;
     }
     if (state_ == State::Walk) {
         if (sinceTurn_ < 1000) ++sinceTurn_;

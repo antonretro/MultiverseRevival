@@ -10,12 +10,16 @@ namespace mvr {
 // Box: 48 x 48 like the handler, bottom-centre anchor [I]. Not drawn in play.
 class LoopFlag {
 public:
-    LoopFlag(float x, float y) : x_(x), y_(y) {}
+    LoopFlag(float x, float y, int gateIndex = 0) : x_(x), y_(y), gate_(gateIndex) {}
+    int gateIndex() const { return gate_; }
     // The handler this flag belongs to (RequiredCorrectWayCount != 0), -1 if none.
     int findHandler(const std::vector<LoopHandler>& hs) const {
+        // Demo 2.1 (FUN_004e2a70) pairs GateIndex with the handler's Index; a level whose numbers match nothing keeps the old rule.
+        bool numbered = false;
+        for (const LoopHandler& h : hs) numbered = numbered || (h.index() == gate_ && h.required() != 0 && h.x() >= x_);
         int best = -1;
         for (size_t i = 0; i < hs.size(); ++i) {
-            if (hs[i].x() < x_ || hs[i].required() == 0) continue;
+            if (hs[i].x() < x_ || hs[i].required() == 0 || (numbered && hs[i].index() != gate_)) continue;
             if (best < 0 || hs[i].x() < hs[static_cast<size_t>(best)].x()) best = static_cast<int>(i);
         }
         return best;
@@ -33,6 +37,7 @@ public:
 
 private:
     float x_, y_;
+    int gate_ = 0;
     int cooldown_ = 0;
 };
 

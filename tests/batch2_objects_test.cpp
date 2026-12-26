@@ -166,6 +166,27 @@ static void blaster() {
     BillBlaster endless(120, 208, 3, 13, 10, 100, -1, 1);
     for (int i = 0; i < 600; ++i) shots += endless.tick(true, false, 99, 500).fired;
     CHECK(shots == 3, "MaxCount -1: no limit");
+    {
+        const auto fired = [](int maxFire, bool better) {
+            BillBlaster l(120, 208, 3, 13, 1, 100, -1, 1);
+            l.setOptions(better, maxFire);
+            int n = 0;
+            for (int i = 0; i < 24 * 20; ++i) n += l.tick(true, false, 0, 500).fired;
+            return n;
+        };
+        CHECK(fired(4, false) == 4 && fired(0, false) == 0, "MaxFireCount: stops after that many shots");
+        CHECK(fired(-1, false) == 20 && fired(-2, false) == 20, "MaxFireCount -1 and -2: never stops");
+        BillBlaster red(120, 208, 3, 13, 1, 100, 5, 1), gun(120, 208, 3, 7, 1, 100, 5, 1);
+        CHECK(std::string(red.fireSound()) == "Cannon" && gun.shotSpeed() == 3.0f, "A plain launcher: Cannon, 3.0");
+        red.setOptions(true, -1);
+        gun.setOptions(true, -1);
+        CHECK(std::string(red.fireSound()) == "CannonHoming" && std::string(gun.fireSound()) == "CannonFast" && gun.shotSpeed() == 4.0f, "BetterProjectile: homing Bills, the rest at 4.0");
+        CHECK(BillBlaster::tileId(0, true) == 112 && BillBlaster::tileId(1, true) == 128 && BillBlaster::tileId(2, true) == 144, "BetterProjectile: the red tiles");
+        BossBridgeAxe a{100, 100}, small{100, 100, false, 2}, tall{100, 100, false, 1};
+        CHECK(a.big(false) && !a.big(true) && !small.big(false) && tall.big(true), "AxeVersion: 0 by pack, 1 big, 2 small");
+        CHECK(small.frame(0, false) == 28 && tall.frame(24, true) == 67 && tall.frame(32, true) == 68, "Axe pictures 28.. and 66..");
+        CHECK(!small.touches(95, 60, 105, 80, false) && tall.touches(95, 60, 105, 80, true), "The big axe is 46 px tall");
+    }
     BillBlaster right(120, 208, 3, 13, 1, 100, 5, 1);
     BillBlaster::Shot s;
     for (int i = 0; i < 30 && !s.fired; ++i) s = right.tick(true, false, 0, 500);

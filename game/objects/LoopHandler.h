@@ -11,8 +11,8 @@ namespace mvr {
 // touch step vf32 @ 0x00599aa0, editor draw vf42 @ 0x00599bf0; LoopFlag (0x177f = 6015) ctor @ 0x0059b2b0, find handler
 // vf49 @ 0x0059b370, touch step vf32 @ 0x0059b4b0, FUN_00599e10 adds a flag to a handler's list; the page cut is stage
 // FUN_0049bb70 (v5.22). Status: confirmed unless marked.
-//   properties   NextPage (default -1 = the handler does nothing), RequiredCorrectWayCount (default 0); the "Index" some
-//                handlers carry is not read                                                                          (confirmed)
+//   properties   NextPage (default -1 = the handler does nothing), RequiredCorrectWayCount (default 0); Index: the
+//                Loop Flags with that GateIndex belong to it                                                         (Demo 2.1)
 //   box          48 x 48, anchored bottom-centre                                                                      (size confirmed, anchor [I])
 //   touch        when Mario's box overlaps it and its 36-tick cooldown is 0:                                          (confirmed)
 //                  needs >= 1 and it holds >= needs flags   -> he passes, cooldown 36
@@ -23,7 +23,8 @@ namespace mvr {
 //                is (identical when the maze repeats)                                                     (cut confirmed, the move is ours)
 class LoopHandler {
 public:
-    LoopHandler(float x, float y, int nextPage, int required) : x_(x), y_(y), nextPage_(nextPage), required_(required) {}
+    LoopHandler(float x, float y, int nextPage, int required, int index = 0) : x_(x), y_(y), nextPage_(nextPage), required_(required), index_(index) {}
+    int index() const { return index_; }
 
     // One tick. touching: Mario overlaps the box. Returns true on the tick the level loops.
     bool tick(bool touching) {
@@ -59,7 +60,7 @@ public:
 
 private:
     float x_, y_;
-    int nextPage_, required_;
+    int nextPage_, required_, index_ = 0;
     int cooldown_ = 0;
     std::vector<int> flags_;
 };

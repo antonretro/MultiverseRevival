@@ -1497,6 +1497,11 @@ private:
     void drawCratePieces(int cx, int cy);
     // A defeated enemy (bump from below, stomped Goombud kicked...) is knocked up, flips upside down and falls off the screen
     // with the kick sound and points, instead of vanishing on the spot (Beta 6 rows 56 / 73).
+    // Something thrown or shot out in the open (Lakitu's ThrowType, a launcher's FireType): an item, a walker, a Bob-omb; id as in the
+    // level files. countOut: how many of it are in the stage. false: an id the game cannot make.
+    bool spawnThrown(int id, float x, float y, float vx, float vy, bool left);
+    int countOut(int id) const;
+    void checkpointBonus(int bonus);  // BonusType (CheckPointFlag.h)
     void spawnDeathGhost(int type, const char* anim, int frame, float x, float feetY, bool faceLeft, float fromX);
     void tickDeathGhosts();
     void drawDeathGhosts(int cx, int cy);
@@ -1740,7 +1745,8 @@ private:
     void drawPixelArt(int cx, int cy, DrawPass pass);
     void drawGizmoArt(int cx, int cy, DrawPass pass);  // 6044 Animated Pixel Art and 6063 Pixel Art Wall pictures
     bool drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy);  // 3068 picture (current frame, flip, rolling); false when it has none (placeholder drawn)
-    bool drawPixelArtById(const std::string& id, float x, float y, int cx, int cy, bool flipH = false);  // 6052 NPC (PixelArt): bottom-center at x,y
+    bool drawPixelArtById(const std::string& id, float x, float y, int cx, int cy, bool flipH = false,
+                          double angle = 0.0, float scaleX = 1.0f, float scaleY = 1.0f);  // 6052 NPC (PixelArt): bottom-center at x,y
     void updateCustomEnemies();                                       // 3068 (LevelViewerCustomEnemy.cpp): Mario, projectiles, weapons, sounds
     void drawCustomEnemyExtras(const CustomEnemy& ce, int cx, int cy);  // wings (stand-in) and the HP bar
     // Batch 3 objects (game/states/LevelViewerBatch3.cpp): Enemy Generator, Loop Handler, Loop Flag (Grinder V1 is the V2 saw).

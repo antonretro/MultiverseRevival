@@ -6,7 +6,7 @@ namespace mvr {
 // 6018 Checkpoint (EventObject 0x1782, class CheckPointFlag; the palette / map object 1008 places it).
 // Original: CheckPointFlag (v5.22 class name). ctor @ 0x0059f770, size vf232 @ 0x0059f9e0, frame vf223 @ 0x0059fa70,
 // touch vf32 @ 0x0059fb30. Status: confirmed unless marked.
-//   property     Direction (0, 1, 2 = which flag animation; the editor also has BonusType)                    (confirmed; BonusType not read)
+//   property     Direction (0, 1, 2 = which flag animation; BonusType below)                                  (confirmed)
 //   touch box    32 x 32 on the placed point (y = bottom); in the Classic pack 32 x 256 (a tall trigger
 //                line)                                                                                         (confirmed; "Classic = Game+0x60 == 0" inferred)
 //   touching     once: the object's timer restarts, Mario's respawn point becomes this object (vf27c of the
@@ -16,7 +16,12 @@ namespace mvr {
 //                ours: the 36 / 42 runs step half as often (kWaveSlow); the touched run follows the character (below)
 class CheckPointFlag {
 public:
-    CheckPointFlag(float x, float y, int direction = 0) : x_(x), y_(y), dir_(direction) {}
+    CheckPointFlag(float x, float y, int direction = 0, int bonus = 0) : x_(x), y_(y), dir_(direction), bonus_(bonus) {}
+
+    // BonusType (Demo 2.1 FUN_005e3500 case 0x1782, on the first touch) [C]: a Mushroom's effect when he is small, one HP, all HP
+    // (stages with HP), a Star's effect.
+    enum Bonus { NoBonus = 0, Mushroom = 1, OneHp = 2, FullHp = 3, Star = 4 };
+    int bonus() const { return bonus_; }
 
     float x() const { return x_; }
     float y() const { return y_; }
@@ -64,6 +69,7 @@ public:
 private:
     float x_, y_;
     int dir_;
+    int bonus_ = 0;
     bool touched_ = false;
     int flipTicks_ = 0;
     int touchedBase_ = kTouchedMario;

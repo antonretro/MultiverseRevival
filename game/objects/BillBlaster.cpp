@@ -25,8 +25,9 @@ BillBlaster::Shot BillBlaster::tick(bool inRange, bool blockedAhead, int existin
     const int period = (interval_ < 1 ? 1 : interval_) * 24;
     if (age_ % period == 23 && static_cast<int>(rand() % 100) <= chance_ && inRange && !blockedAhead) {
         const int id = fireId(fireType_);
-        if (id > 0 && (maxCount_ == -1 || existing < maxCount_)) {
+        if (id > 0 && fireLeft_ != 0 && (maxCount_ == -1 || existing < maxCount_)) {
             s.fired = true;
+            if (fireLeft_ > 0) --fireLeft_;
             s.id = id;
             s.x = x_;
             s.y = muzzleY();

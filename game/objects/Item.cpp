@@ -36,6 +36,18 @@ Item Item::placed(Kind kind, int tx, int ty, int type, bool still) {
     return it;
 }
 
+Item Item::gift(Kind kind, float x, float feetY, int type, float vx, float vy) {
+    Item it = placed(kind, static_cast<int>(std::floor(x / T)), static_cast<int>(std::floor((feetY - 1.0f) / T)), type);
+    it.x_ = it.startX_ = x;
+    it.y_ = it.startY_ = feetY;
+    it.placed_ = kind == Kind::Coin;  // a coin has to stay a pickup; the rest are not the level's own (spawnLooseItems)
+    it.gift_ = it.handedOut_ = true;
+    it.walkVx_ = vx < 0.0f ? -it.vx_ : it.vx_;
+    it.vx_ = vx;
+    it.vy_ = vy;
+    return it;
+}
+
 int Item::frame(uint64_t tick) const {
     // Frames placed by eye from Item.sprite (85 frames).
     switch (kind_) {
@@ -90,6 +102,21 @@ void Item::tick(const CollisionFn& c, float stageGravity, const std::vector<Soli
         if (c(static_cast<int>(std::floor(x_ / 16.0f)), static_cast<int>(std::floor((y_ - 1.0f) / 16.0f))) == TileCollision::Solid ||
             y_ > levelBottom_ + 64.0f)
             state_ = State::Gone;
+        return;
+    }
+
+    if (gift_) {  // flying out of whoever gave it (Item.h gift)
+        ++giftTicks_;
+        const bool down = vy_ >= 0.0f;
+        vy_ = down ? std::min(vy_ + stageGravity, 4.0f) : vy_ + stageGravity * 0.5f;
+        if (vx_ != 0.0f) moveX(c);
+        moveY(c);
+        if (down && (onGround_ || vy_ < 0.0f || giftTicks_ > 0x2b)) {  // vy < 0: a Star has bounced off the ground already
+            gift_ = false;
+            vx_ = walkVx_;
+            if (kind_ == Kind::Coin) falling_ = true;  // keeps falling until it lands
+        }
+        if (y_ > levelBottom_ + 64.0f) state_ = State::Gone;
         return;
     }
 

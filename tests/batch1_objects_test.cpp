@@ -402,9 +402,25 @@ static void lakituAndCloud() {
     int spinies = 0;
     for (int i = 0; i < 600; ++i) {
         auto out = lk.tick(0.33f, 200);
-        if (out.dropSpiny) ++spinies;
+        if (out.throwId == 3018) { ++spinies; CHECK(out.throwVy == -2.0f, "Lakitu: a Spiny leaves upward at 2"); }
     }
     CHECK(spinies >= 2, "Lakitu drops spinies");
+    {
+        const auto thrown = [](int type, int out) {
+            Lakitu l(100, 50);
+            l.setThrowType(type);
+            int n = 0;
+            for (int i = 0; i < 600; ++i) {
+                const auto o = l.tick(0.33f, 200, out);
+                if (o.throwId != 0) n += o.throwId == Lakitu::throwId(type) ? 1 : 1000;
+            }
+            return n;
+        };
+        CHECK(thrown(0, 0) == 0 && thrown(13, 0) == 0, "Lakitu ThrowType 0 / 13: throws nothing");
+        CHECK(Lakitu::throwId(1) == 2002 && Lakitu::throwId(10) == 3009 && Lakitu::throwId(15) == 3047 && Lakitu::throwId(16) == -1, "Lakitu ThrowType table");
+        CHECK(thrown(1, 2) >= 2 && thrown(1, 2) < 1000 && thrown(1, 3) == 0, "Lakitu: throws a Mushroom while fewer than 3 are out");
+        CHECK(thrown(6, 19) >= 2 && thrown(6, 20) == 0, "Lakitu: up to 20 coins");
+    }
     LakituCloud c(100, 100);
     CHECK(c.frame(0) == 0, "Rideable cloud uses the empty Vehicle frame");
     c.tick(true, 1.5f, -1.0f);
@@ -419,6 +435,7 @@ static void checkpointVineSigns() {
     static_assert(CheckPointFlag::kWaveSlow == 2, "the tests below assume the half-speed wave");
     CHECK(f.frame(0) == 36 && f.frame(7) == 36 && f.frame(8) == 37 && f.frame(16) == 38 && f.frame(24) == 36,
           "Direction 0: 36 + (w % 12) / 4, w = t / 2 (8 ticks a frame, ours: the original's 4 looked too fast)");
+    CHECK(CheckPointFlag(0, 0).bonus() == 0 && CheckPointFlag(0, 0, 0, 4).bonus() == CheckPointFlag::Star, "Checkpoint BonusType");
     CHECK(CheckPointFlag(0, 0, 1).frame(4) == 40 && CheckPointFlag(0, 0, 2).frame(10) == 43, "Direction 1: 39 + t % 3 (original pace); 2: 42 + (w & 15) / 4");
     {
         CheckPointFlag g(0, 0);

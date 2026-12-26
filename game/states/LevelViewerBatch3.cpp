@@ -245,7 +245,17 @@ void LevelViewer::tickDialogue() {
     const dlgpace::Page page{&dlgPageText_, &dlgPageFlags_, dlgPageChars_, dlgPages_};
     const bool instant = dlg_.effect == static_cast<int>(TextEffect::Instant);
     const dlgpace::Step s = dlgTw_.tick(voice, kind, page, press, held, instant, classicDialogue_);
-    if (s.blip) {
+    // VoiceType / VoiceOctave (6032; FUN_006321e0 -> FUN_0060be00) [C]: every letter sounds as a note, letter code % 48 semitones,
+    // plus whole octaves; space , . and line ends are silent. The original plays it on MIDI instrument VoiceType; we have no
+    // instruments, so the talk sound itself is tuned to that melody (ours).
+    const NonPlayerCharacter* voiced = nullptr;
+    for (const NonPlayerCharacter& n : b3_.npcs)
+        if (n.isTalking() && n.voiceType() >= 0) voiced = &n;
+    if (voiced) {
+        if (s.typed >= 0 && s.typed < static_cast<int>(dlgPageText_.size()))
+            if (const int pct = NonPlayerCharacter::voicePitch(dlgPageText_[static_cast<size_t>(s.typed)], voiced->voiceOctave()); pct > 0)
+                playSEPitched("Text", pct);
+    } else if (s.blip) {
         if (classicDialogue_) playSE("Text");
         else playSEPitched("Text", voice.pitchPct);
     }
@@ -462,6 +472,7 @@ void LevelViewer::spawnBatch3() {
                 case 3031:  // properties: Demo 2.1 FUN_0049e7a0 (PowerUp, Winged, SubType, BallMaxCount, BallFrequency) [C]
                     b3_.chucks.emplace_back(x, y, num(o, "SubType", 0), num(o, "Winged", 0) != 0, num(o, "PowerUp", 0) != 0,
                                             num(o, "BallMaxCount", 3), num(o, "BallFrequency", 2));
+                    b3_.chucks.back().setBallAliveTime(num(o, "BallAliveTime", 10));
                     break;
                 case 3076: b3_.rugbyBalls.emplace_back(x, y); break;
                 case 3075: b3_.boulders.emplace_back(x, y, static_cast<int>(num(o, "InitialDirection", 0))); break;
@@ -571,10 +582,10 @@ void LevelViewer::spawnBatch3() {
                     break;
                 }
                 case 6014:
-                    b3_.handlers.emplace_back(x, y, num(o, "NextPage", -1), num(o, "RequiredCorrectWayCount", 0));
+                    b3_.handlers.emplace_back(x, y, num(o, "NextPage", -1), num(o, "RequiredCorrectWayCount", 0), num(o, "Index", 0));
                     break;
                 case 6015:
-                    b3_.flags.emplace_back(x, y);
+                    b3_.flags.emplace_back(x, y, num(o, "GateIndex", 0));
                     break;
                 case 6028:
                     b3_.goalBoxes.emplace_back(x, y);
@@ -589,6 +600,7 @@ void LevelViewer::spawnBatch3() {
                 case 6024:  // an absent Chance is 30 (v5.22 Cannon ctor: offset 0x18 = 0x1e [C]; 109 shipped cannons leave it out)
                     b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 30), num(o, "FireType", 1),
                                              o.value("Ignited", false));
+                    b3_.cannons.back().setFaster(num(o, "FasterProjectile", 0) != 0);
                     break;
                 case 6033:
                     b3_.burners.emplace_back(x, y, num(o, "Direction", BurnerHazard::kDefaultDirection), 180, num(o, "Action", 0), num(o, "Bullet", 0));
@@ -637,6 +649,8 @@ void LevelViewer::spawnBatch3() {
                     if (auto f = o.find("ProportionalPitch"); f != o.end() && f->is_boolean()) to.proportional = f->get<bool>();
                     if (auto f = o.find("WordWrap"); f != o.end() && f->is_boolean()) to.wordWrap = f->get<bool>();
                     b3_.npcs.back().setTextOptions(to);
+                    b3_.npcs.back().setAfterAction(num(o, "ActionAfterEvent", 0));
+                    b3_.npcs.back().setVoice(num(o, "VoiceType", -1), num(o, "VoiceOctave", 0));
                     b3_.npcs.back().setFacing(npcFacingOf(o));  // MVRFacing, else the old MVRFacePlayer, else LookAt (NonPlayerCharacter.h)
                     if (type == 6052) {  // idle and talk picture lists, PixelArtDelay (NonPlayerCharacter.h)
                         NonPlayerCharacter& n = b3_.npcs.back();
@@ -1038,6 +1052,59 @@ void LevelViewer::tickCratePieces() {
     const float left = camX_ - 32.0f, right = camX_ + screenLayout().worldW + 32.0f;
     ps.erase(std::remove_if(ps.begin(), ps.end(), [&](const auto& p) { return p.y > bottom || p.x < left || p.x > right || p.age > 600; }),
              ps.end());
+}
+
+int LevelViewer::countOut(int id) const {
+    int n = 0;
+    if (id == 3022 || id == 3047) {
+        for (const auto& b : b3_.bobombs) n += b.state() != Bobomb::State::Dead ? 1 : 0;
+    } else if (id >= 2000 && id < 3000) {
+        for (const Item& i : items_) n += i.type() == id && !i.isStageItem() && i.state() != Item::State::Gone ? 1 : 0;
+    } else {
+        for (const Enemy& e : enemies_) n += e.type() == id && e.state() != Enemy::State::Gone ? 1 : 0;
+    }
+    return n;
+}
+
+bool LevelViewer::spawnThrown(int id, float x, float y, float vx, float vy, bool left) {
+    const float bottom = static_cast<float>(level_.heightTiles * T);
+    if (id == 3022 || id == 3047) {
+        b3_.bobombs.emplace_back(x, y, id == 3047, left);
+        return true;
+    }
+    if (id >= 2000 && id < 3000) {
+        items_.push_back(Item::gift(itemKindFor(id), x, y, id, vx, vy));
+        items_.back().setLevelBottom(bottom);
+        return true;
+    }
+    Enemy::Kind kind;
+    if (!enemyKind(id, kind)) return false;
+    enemies_.emplace_back(kind, x, y);
+    Enemy& e = enemies_.back();
+    e.setType(id);
+    e.setLevelBottom(bottom);
+    if (id == 3009) e.setWinged(true);
+    e.toss(vx, vy, left);
+    return true;
+}
+
+// BonusType on a checkpoint's first touch (CheckPointFlag.h) [C].
+void LevelViewer::checkpointBonus(int bonus) {
+    switch (bonus) {
+        case CheckPointFlag::Mushroom:
+            if (player_.big() || hasForm()) break;
+            playSE("PowerUp");
+            beginShapeChange(true, form_);
+            break;
+        case CheckPointFlag::OneHp:
+            if (hp_.enabled) { hp_.heart(); playSE("HPGet"); }
+            break;
+        case CheckPointFlag::FullHp:
+            if (hp_.enabled) { hp_.hp = hp_.max; playSE("HPGet"); }
+            break;
+        case CheckPointFlag::Star: invincibleTicks_ = starTicks_ = contact::kStarTicks; break;
+        default: break;
+    }
 }
 
 // The base knocked-away reaction (Demo 2.1 FUN_005ab5e0: vy = -3.0, pushed away from the source) for the Batch 3 enemies, whose own
@@ -1893,7 +1960,7 @@ void LevelViewer::updateBatch3() {
         c.cullBalls(stageW, stageH);
         // A placed ball wakes in the object window every enemy wakes in (updateEnemies, FUN_00588d40).
         if (c.tick(c.x() > camL - 128.0f && c.x() < camR + 32.0f && c.y() > camT - 256.0f && c.y() < camB + 128.0f)) {
-            playSE("Cannon");
+            playSE(c.faster() ? "CannonFast" : "Cannon");  // [I]: the launcher's own pair of sounds (BillBlaster.h) [C]
             if (const int shot = c.pendingShot()) {  // FireType 2 / 3 / 4: an item or a Bob-omb instead of a ball (Cannon.h)
                 c.clearPending();
                 const float dirX = Cannon::sideOf(c.direction());
@@ -2376,8 +2443,8 @@ void LevelViewer::updateBatch3() {
         const ChargingChuck::Throw th =
             cc.tick(solidCheck, stageH, px, py, static_cast<int>(b3_.rugbyBalls.size()), static_cast<int>(b3_.boulders.size()));
         const float dir = cc.faceLeft() ? -1.0f : 1.0f;
-        if (th == ChargingChuck::Throw::Football) b3_.rugbyBalls.emplace_back(cc.x() + dir * 14.0f, cc.y() - 12.0f, dir * 2.5f);
-        else if (th == ChargingChuck::Throw::Rock) b3_.boulders.push_back(BoulderEnemy::thrown(cc.x() + dir * 14.0f, cc.y() - 2.0f, dir * 1.5f));
+        if (th == ChargingChuck::Throw::Football) b3_.rugbyBalls.emplace_back(cc.x() + dir * 14.0f, cc.y() - 12.0f, dir * 2.5f, cc.ballLife());
+        else if (th == ChargingChuck::Throw::Rock) b3_.boulders.push_back(BoulderEnemy::thrown(cc.x() + dir * 14.0f, cc.y() - 2.0f, dir * 1.5f, cc.ballLife()));
         if (cc.takeRunSound()) playSE("ChargingChuckRun");
         if (cc.takeClapSound()) playSE("ChargingChuckClap");
     }
@@ -2584,6 +2651,39 @@ void LevelViewer::updateBatch3() {
         auto npcCollide = [this](int tx, int ty) { return collisionAt(tx, ty); };
         const float npcBottom = static_cast<float>(level_.heightTiles * T);  // fell into a pit: gone (not drawn / talked to)
         for (NonPlayerCharacter& n : b3_.npcs) n.tickFall(npcCollide, stageGravity_, npcBoxes, npcBottom);
+    }
+    // After a talk: the gift and the way out (NonPlayerCharacter::tickAfter). New items go in once the loop is done.
+    {
+        auto npcTiles = [this](int tx, int ty) { return collisionAt(tx, ty); };
+        const std::vector<NonPlayerCharacter>::size_type count = b3_.npcs.size();
+        for (size_t i = 0; i < count; ++i) {
+            NonPlayerCharacter& n = b3_.npcs[i];
+            const NonPlayerCharacter::AfterOut out = n.tickAfter(npcTiles, camT, camB);
+            const float nx = n.x(), ny = n.y();
+            if (out.gift) {
+                const int id = n.giftId();
+                items_.push_back(Item::gift(itemKindFor(id), nx, ny, id));
+                items_.back().setLevelBottom(stageH);
+                playSE("ItemPop");
+            }
+            if (out.poof) { dustPuff(nx, ny - 8.0f, 4); playSE("PowerUpSmoke"); }
+            if (out.ceiling) spawnEffect(FxKind::Hit, nx, ny - NonPlayerCharacter::kLeaveHeight);
+            if (out.explode) {  // blocks within a tile, then everyone in its box grown by 16 px [C]; NPC box 16 x 24 [I]
+                const int tx = static_cast<int>(std::floor(nx / T)), ty = static_cast<int>(std::floor((ny - 1.0f) / T));
+                for (int yy = ty - 1; yy <= ty + 1; ++yy)
+                    for (int xx = tx - 1; xx <= tx + 1; ++xx)
+                        if (xx >= 0 && yy >= 0 && xx < level_.widthTiles && yy < level_.heightTiles)
+                            if (const int id = level_.tileAt(xx, yy); id == 1 || id == 2 || id == 3) hitBlock(xx, yy, true);
+                const float l = nx - 24.0f, t = ny - 40.0f, r = nx + 24.0f, b = ny + 16.0f;
+                attackCrates(l, t, r, b, 0xc);
+                attackEnemies(l, t, r, b, hit::Explosion, nx);
+                spawnEffect(FxKind::FireBoom, nx, ny - 8.0f);
+                dustPuff(nx, ny - 8.0f, 4);
+                b3_.quakeTimer = std::max(b3_.quakeTimer, 24);
+                playSE("Cannon");
+                if (px + player_.halfWidth() > l && px - player_.halfWidth() < r && py > t && py - ph < b) hurtPlayer();
+            }
+        }
     }
     if (const int who = startNearestTalk(b3_.npcs, px, py, talkHeld_, pressToTalk_); who >= 0) {
         const NonPlayerCharacter& npc = b3_.npcs[static_cast<size_t>(who)];
@@ -2819,18 +2919,22 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const SpriteFrame* hf = partFrame(headAnim, 0x89);
         const SpriteFrame* bf = partFrame(bodyAnim, 0x88);
         // Anchor (the frame's offset point) that puts the picture's middle at `mid`.
+        // FasterProjectile: the red cannon, "HeadRed" / "BodyRed" in an E_ sheet, else Enemy frames 201 / 200 [C]. A sheet without them
+        // keeps its own cannon.
+        const bool redArt = ces ? has("HeadRed") && has("BodyRed") : partFrame("", Cannon::kRedHead) && partFrame("", Cannon::kRedBody);
         auto anchorFor = [](const SpriteFrame* f, float mid) { return f ? mid + f->oy - f->h * 0.5f : mid; };
         for (const Cannon& c : band(b3_.cannons, ObjBand::Low)) {
             if (!c.ballOnly()) {
                 const int d = c.direction();
                 const bool hang = Cannon::hangs(d);
-                enemyFrame(6024, headAnim, 0x89, c.x(), anchorFor(hf, c.y() - (hang ? 7.0f : 9.0f)), false, Cannon::headDegrees(d));
+                const bool red = c.faster() && redArt;
+                enemyFrame(6024, red ? "HeadRed" : headAnim, red ? Cannon::kRedHead : 0x89, c.x(), anchorFor(hf, c.y() - (hang ? 7.0f : 9.0f)), false, Cannon::headDegrees(d));
                 if (hang) {
                     // Upside down = turned 180 and mirrored left-right; its middle mirrored around Y - 8.
                     const float standMid = bf ? c.y() - bf->oy + bf->h * 0.5f : c.y() - 6.0f;
-                    enemyFrame(6024, bodyAnim, 0x88, c.x(), anchorFor(bf, 2.0f * (c.y() - 8.0f) - standMid), true, 180.0);
+                    enemyFrame(6024, red ? "BodyRed" : bodyAnim, red ? Cannon::kRedBody : 0x88, c.x(), anchorFor(bf, 2.0f * (c.y() - 8.0f) - standMid), true, 180.0);
                 } else {
-                    enemyFrame(6024, bodyAnim, 0x88, c.x(), c.y(), false, 0.0);
+                    enemyFrame(6024, red ? "BodyRed" : bodyAnim, red ? Cannon::kRedBody : 0x88, c.x(), c.y(), false, 0.0);
                 }
             }
             for (const CannonBall& ball : c.balls()) {
@@ -3233,13 +3337,20 @@ void LevelViewer::drawBatch3(int cx, int cy) {
 
     // NPCs (6032, 6052) & Message Blocks (1022).
     for (const NonPlayerCharacter& npc : band(b3_.npcs, ObjBand::Low)) { const auto lerpHere = lerpScope(b3_.npcs, npc);
-        if (npc.gone()) continue;  // fell into a pit (NonPlayerCharacter::tickFall)
+        if (!npc.drawnNow()) continue;  // fell into a pit (NonPlayerCharacter::tickFall), left after its talk, or a blink's off tick
+        const float nsx = npc.drawScaleX(), nsy = npc.drawScaleY();
+        const double nAngle = npc.drawAngle();
+        if (nsx <= 0.0f || nsy <= 0.0f) continue;
         const SpriteSheet* s = nullptr;
         SDL_Texture* t = nullptr;
-        const int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);
+        int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);
+        if (npc.givingPicture()) {  // handing its gift over: the fifth picture of its row [C]
+            const int give = std::clamp(npc.npcType(), 0, 10) * 5 + 4;
+            if (const SpriteSheet* own = objectSheet("NPC"); own && give < static_cast<int>(own->frames.size()) && own->frames[static_cast<size_t>(give)].w > 1) fi = give;
+        }
         const bool flip = npc.flipped(player_.x());  // Facing Auto / When talking / Off; signs never flip (NonPlayerCharacter.h)
         // A 6052 draws its talk / idle picture; a talk list with no such pictures falls back to the idle one (NonPlayerCharacter.h).
-        const bool drawnArt = npc.isPixelArt() && (drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_)), npc.x(), npc.y(), cx, cy, flip) ||
+        const bool drawnArt = npc.isPixelArt() && (drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_)), npc.x(), npc.y(), cx, cy, flip, nAngle, nsx, nsy) ||
                                                    (npc.isTalking() && drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_), true), npc.x(), npc.y(), cx, cy, flip)));
         SDL_Texture* portrait = nullptr;  // the frame drawn, for the dialogue box's portrait (Beta 6 #29)
         SDL_Rect portraitSrc{0, 0, 0, 0};
@@ -3247,7 +3358,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (!drawnArt) {
             int drawn = -1;
             // hdOnly: NSMBU / Wonder have no NPC sheet: the sibling NSMBWii one before the shared 8-bit Toad (Beta 6).
-            if (sheetWithFrame("NPC", fi, s, t, true)) { drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, flip); drawn = fi; }
+            if (sheetWithFrame("NPC", fi, s, t, true)) { drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, flip, nAngle, nsx, nsy); drawn = fi; }
             else if (sheetWithFrame("MapObject", 3, s, t)) { drawFrame(s, t, 3, npc.x(), npc.y(), cx, cy); drawn = 3; }
             if (drawn >= 0 && s && t && drawn < static_cast<int>(s->frames.size())) {
                 const SpriteFrame& f = s->frames[static_cast<size_t>(drawn)];
@@ -3271,7 +3382,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const int npcIdx = static_cast<int>(&npc - b3_.npcs.data());
         const bool promptWanted = dyingTicks_ == 0 && !dlg_.on && npc.inRange() && npc.waitsForPress(pressToTalk_);
         const bool promptShown = talkSmooth_.id == npcIdx && (talkSmooth_.want || talkSmooth_.a > 0.0f);
-        if (playing_ && !npc.isTalking() && !npc.message().empty() && !promptWanted && !promptShown) {
+        if (playing_ && !npc.isTalking() && !npc.spent() && !npc.message().empty() && !promptWanted && !promptShown) {
             const int hint = npc.trigger() == NonPlayerCharacter::Trigger::UpButton ? 0x2b : 0x2a;
             const SpriteSheet* etc = objectSheet("Etc");
             SDL_Texture* etcTex = etc ? textures_->get(etc->image) : nullptr;

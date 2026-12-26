@@ -32,6 +32,14 @@ public:
         int dir = 1;         // -1 left, 1 right
         int id = 3019;
     };
+    // "BetterProjectile" (Demo 2.1 +0x150, FUN_004e1840) [C]: the red launcher: a homing Bullet Bill, anything else at 4.0; tiles
+    // 112 / 128 / 144; sound "CannonHoming" / "CannonFast". "MaxFireCount" (+0x148, end of FUN_004e0f20) [C]: one less per
+    // shot, 0 = it has stopped; -1 (default) never counts, and a value under -1 never reaches 0 either.
+    void setOptions(bool better, int maxFire) { better_ = better; fireLeft_ = maxFire; }
+    bool better() const { return better_; }
+    int fireLeft() const { return fireLeft_; }
+    const char* fireSound() const { return !better_ ? "Cannon" : id() == 3019 ? "CannonHoming" : "CannonFast"; }
+    float shotSpeed() const { return better_ ? kBetterSpeed : kOtherSpeed; }
 
     BillBlaster(float centreX, float bottomY, int length = 3, int fireType = 13, int interval = 10, int chance = 100,
                 int maxCount = 5, unsigned seed = 1018);
@@ -62,9 +70,9 @@ public:
     int maxCount() const { return maxCount_; }
     int age() const { return age_; }
     // Tiles: the sheet id of tile i from the top.
-    static int tileId(int i) { return i == 0 ? 119 : i == 1 ? 135 : 151; }
+    static int tileId(int i, bool better = false) { return (i == 0 ? 119 : i == 1 ? 135 : 151) - (better ? 7 : 0); }
     float muzzleY() const { return top() + 14.0f; }
-    static constexpr float kBillSpeed = 2.0f, kOtherSpeed = 3.0f;
+    static constexpr float kBillSpeed = 2.0f, kOtherSpeed = 3.0f, kBetterSpeed = 4.0f;
 
 private:
     unsigned rand();
@@ -73,6 +81,8 @@ private:
     bool onGround_ = false, fallen_ = false;
     int length_, fireType_, interval_, chance_, maxCount_, age_ = 0;
     unsigned seed_;
+    bool better_ = false;
+    int fireLeft_ = -1;
 };
 
 }  // namespace mvr

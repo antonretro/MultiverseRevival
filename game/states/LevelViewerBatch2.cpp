@@ -122,7 +122,7 @@ void LevelViewer::spawnBatch2() {
                     for (int i = 0; i < br.length(); ++i) setStructureSolid(br.tileX() + i, br.tileY(), true);
                     break;
                 }
-                case 6006: b.axes.push_back({x, y}); break;
+                case 6006: b.axes.push_back({x, y, false, static_cast<int>(num(o, "AxeVersion", 0))}); break;
                 case 6007: {
                     Princess p{x, y};
                     p.isReal = flag(o, "IsReal", true);
@@ -167,6 +167,9 @@ void LevelViewer::spawnBatch2() {
                 const int len = blasterLength(x, y, o.value("Height", 2), tileAt);
                 b.blasters.emplace_back(x * T + T / 2.0f, static_cast<float>((y + len) * T), len, o.value("FireType", 13), o.value("Interval", 10),
                                         o.value("Chance", 100), o.value("MaxCount", 5), seed++);
+                const auto flagOf = [&](const char* k) { const auto it = o.find(k); return it != o.end() && (it->is_boolean() ? it->get<bool>() : it->is_number() && it->get<double>() != 0); };
+                const auto mf = o.find("MaxFireCount");
+                b.blasters.back().setOptions(flagOf("BetterProjectile"), mf != o.end() && mf->is_number() ? static_cast<int>(mf->get<double>()) : -1);
             } else if (type == 1023) {
                 std::vector<MapCell> unused;
                 b.water.push_back(waterCells(x, y, tileAt, unused));
@@ -265,7 +268,7 @@ void LevelViewer::updateBatch2() {
 
     // Axe -> cut the nearest bridge (GameStateCutBridge).
     for (BossBridgeAxe& axe : b.axes) {
-        if (axe.used || !alive || !axe.touches(fl, ft, fr, mb)) continue;
+        if (axe.used || !alive || !axe.touches(fl, ft, fr, mb, axe.big(player_.classicPack()))) continue;
         if (!goalAllowed()) continue;  // a clear condition not met (ours): the axe stays, a buzzer and its words
         axe.used = true;
         b.seq = Batch2State::Seq::Cut;
@@ -351,22 +354,12 @@ void LevelViewer::updateBatch2() {
         const int aheadTx = static_cast<int>(std::floor((bb.x() + dir * T) / T)), muzzleTy = static_cast<int>(std::floor(bb.muzzleY() / T));
         const TileCollision ahead = collisionAt(aheadTx, muzzleTy);  // FUN_0048ed90 != 0: any solid class blocks
         const bool blocked = ahead != TileCollision::None && ahead != TileCollision::Hidden;
-        int existing = 0;
-        for (const Enemy& e : enemies_)
-            if (e.type() == bb.id() && e.state() != Enemy::State::Gone) ++existing;
+        const int existing = countOut(bb.id());
         const BillBlaster::Shot s = bb.tick(inRange, blocked, existing, px);
         if (!s.fired) continue;
-        Enemy::Kind kind = Enemy::Kind::Goomba;
-        static const int kKinds[][2] = {{3001, 0}, {3002, 1}, {3009, 1}, {3004, 2}, {3017, 3}, {3018, 4}, {3019, 6}};
-        bool known = false;
-        for (const auto& k : kKinds)
-            if (k[0] == s.id) { kind = static_cast<Enemy::Kind>(k[1]); known = true; }
-        if (!known) continue;  // items and the other enemies of the FireType table are not rebuilt yet
-        enemies_.emplace_back(kind, s.x, s.y);
-        enemies_.back().setType(s.id);
-        enemies_.back().setLevelBottom(stageH);
-        enemies_.back().launch(s.id == 3019 ? s.dir * BillBlaster::kBillSpeed : s.dir * 0.5f);
-        playSE("Cannon");  // BillBlaster::vf50 (confirmed name)
+        if (!spawnThrown(s.id, s.x, s.y, s.dir * (s.id == 3019 ? BillBlaster::kBillSpeed : bb.shotSpeed()), 0.0f, s.dir < 0)) continue;
+        if (s.id == 3019 && bb.better()) enemies_.back().setHoming(true);
+        playSE(bb.fireSound());  // [C]
     }
     for (Enemy& e : enemies_)  // shots that left the stage
         if (e.kind() == Enemy::Kind::BulletBill && (e.x() < -64 || e.x() > levelW + 64)) e.remove();
@@ -767,7 +760,7 @@ bool LevelViewer::drawCustomIcon(const std::string& templateId, SDL_Rect box) {
     return true;
 }
 
-bool LevelViewer::drawPixelArtById(const std::string& id, float x, float y, int cx, int cy, bool flipH) {
+bool LevelViewer::drawPixelArtById(const std::string& id, float x, float y, int cx, int cy, bool flipH, double angle, float scaleX, float scaleY) {
     if (id.empty()) return false;
     Batch2State& b = b2_;
     const size_t idx = b.imageIndex(id);
@@ -775,11 +768,11 @@ bool LevelViewer::drawPixelArtById(const std::string& id, float x, float y, int 
     SDL_Texture* tex = artTexture(renderer_, b, idx);
     if (!tex) return false;
     const PixelArtImage& im = b.images[idx];
-    const float w = static_cast<float>(im.width), h = static_cast<float>(im.height);
+    const float w = im.width * scaleX, h = im.height * scaleY;
     const WorldDst dst = worldDst(x - w * 0.5f, y - h, w, h, cx, cy);
     if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) return true;
     SDL_Rect src{0, 0, im.width, im.height};
-    drawTextureEx(renderer_, tex, &src, dst, 0.0, flipH ? SDL_FLIP_HORIZONTAL : 0);
+    drawTextureEx(renderer_, tex, &src, dst, angle, flipH ? SDL_FLIP_HORIZONTAL : 0);
     return true;
 }
 
@@ -827,7 +820,8 @@ void LevelViewer::drawBatch2(int cx, int cy) {
         for (const BillBlaster& bb : band(b.blasters, ObjBand::Low)) {
             if (bb.fallen()) continue;
             for (int i = 0; i < bb.length(); ++i) {
-                const int tid = BillBlaster::tileId(i);
+                int tid = BillBlaster::tileId(i, bb.better());
+                if (bb.better() && !spriteHasPixels(tiles, (tid % 16) * T, (tid / 16) * T, T, T)) tid = BillBlaster::tileId(i);  // no red one here
                 SDL_Rect src{(tid % 16) * T, (tid / 16) * T, T, T};
                 const WorldDst dst = worldDst(bb.left(), bb.top() + i * T, static_cast<float>(T), static_cast<float>(T), cx, cy);
                 if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
@@ -843,7 +837,18 @@ void LevelViewer::drawBatch2(int cx, int cy) {
         for (const BossBridge::Piece& p : br.pieces()) sprite("MapObject", p.frame, p.x, p.y);
     }
     for (const BossBridgeAxe& a : band(b.axes, ObjBand::Low))
-        if (!a.used) sprite("MapObject", a.frame(tick_), a.x, a.y);
+        if (!a.used) {
+            // The big axe only from the style's own sheet (a style without one keeps its small axe).
+            bool big = a.big(player_.classicPack());
+            if (big) {
+                const SpriteSheet* own = objectSheet("MapObject");
+                SDL_Texture* ownTex = own ? themedTexture("MapObject", own) : nullptr;
+                const size_t bigAt = static_cast<size_t>(BossBridgeAxe::kBigFrame);
+                big = ownTex && own->frames.size() > bigAt + 2 &&
+                      spriteHasPixels(ownTex, own->frames[bigAt].x, own->frames[bigAt].y, own->frames[bigAt].w, own->frames[bigAt].h);
+            }
+            sprite("MapObject", a.frame(tick_, big), a.x, a.y);
+        }
     for (const Princess& p : band(b.princesses, ObjBand::Low)) { const auto lerpHere = lerpScope(b.princesses, p); sprite("MapObject", p.frame(), p.x, p.y, p.facesLeft(player_.x())); }
     for (const Spring& s : band(b.springs, ObjBand::Low)) { const auto lerpHere = lerpScope(b.springs, s); sprite("MapObject", s.frame(), s.x(), s.y()); }
     // Goal Posts: three priorities, drawn by render through drawGoalPosts.

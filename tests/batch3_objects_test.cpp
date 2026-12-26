@@ -1419,6 +1419,86 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(v.batch3().skewers.size() == 2 && v.batch3().skewers[0].direction() == 0 && v.batch3().skewers[1].direction() == 2,
               "Skewer: no Direction key = 0 (Down), Direction 2 = Up");
 
+        // The level options real 8.3.2 levels use (2.0).
+        const auto still = [](int, int) { return TileCollision::None; };
+        {
+            CHECK(NonPlayerCharacter::giftId(2) == 2002 && NonPlayerCharacter::giftId(14) == 2041 && NonPlayerCharacter::giftId(15) == 0, "NPC gift table");
+            CHECK(NonPlayerCharacter::voicePitch(' ', 0) == 0 && NonPlayerCharacter::voicePitch('n', 0) == 100 && NonPlayerCharacter::voicePitch('n', 1) == 200 &&
+                      NonPlayerCharacter::voicePitch('p', 0) > NonPlayerCharacter::voicePitch('o', 0), "NPC voice: letters are notes, spaces silent, an octave doubles");
+            const auto talkOut = [&](const char* name, int gift, int action) {  // talk, close the box, then 200 ticks
+                v.newLevel(name);
+                put(v, "EventObject", {{"Type", 6032}, {"X", 200.0}, {"Y", 208.0}, {"NpcType", 1}, {"Message", "Hi"}, {"ItemAfterEvent", gift}, {"ActionAfterEvent", action}});
+                v.startPlaytest(220, 208);
+                for (int i = 0; i < 400 && !(v.batch3().npcs[0].spent()); ++i) {
+                    SDL_Event e{};
+                    e.type = i & 1 ? SDL_KEYUP : SDL_KEYDOWN;
+                    e.key.keysym.sym = SDLK_z;
+                    v.handleEvent(e);
+                    v.tick();
+                }
+                SDL_Event up{};
+                up.type = SDL_KEYUP;
+                up.key.keysym.sym = SDLK_z;
+                v.handleEvent(up);
+                return v.batch3().npcs[0].spent();
+            };
+            CHECK(talkOut("b3gift", 2, 2), "NPC with a gift: the talk ends in its after-talk clock");
+            const size_t before2 = v.items().size();
+            for (int i = 0; i < 6; ++i) v.tick();
+            CHECK(v.items().size() == before2 + 1 && v.items().back().type() == 2002 && !v.batch3().npcs[0].gone(), "NPC gift: a Mushroom comes out 4 ticks later");
+            for (int i = 0; i < 20; ++i) v.tick();
+            CHECK(v.batch3().npcs[0].drawScaleX() < 1.0f && v.batch3().npcs[0].drawScaleX() > 0.5f, "NPC ActionAfterEvent 2: shrinks");
+            for (int i = 0; i < 260 && !v.batch3().npcs[0].gone(); ++i) v.tick();  // the Mushroom may make Mario grow meanwhile
+            CHECK(v.batch3().npcs[0].gone(), "...and is gone after 2 seconds");
+            CHECK(talkOut("b3poof", 0, 4), "NPC ActionAfterEvent 4 starts");
+            for (int i = 0; i < 10; ++i) v.tick();
+            CHECK(v.batch3().npcs[0].gone(), "NPC ActionAfterEvent 4: gone in a puff at once");
+            CHECK(talkOut("b3rocket", 0, 6), "NPC ActionAfterEvent 6 starts");
+            for (int i = 0; i < 20; ++i) v.tick();
+            CHECK(v.batch3().npcs[0].y() < 160.0f, "NPC ActionAfterEvent 6: shoots up");
+        }
+        {
+            v.newLevel("b3shell");
+            put(v, "Enemy", {{"Type", 3002}, {"X", 120.0}, {"Y", 208.0}, {"IsEmptyShell", true}});
+            v.startPlaytest(60, 208);
+            for (int i = 0; i < 700; ++i) v.tick();
+            CHECK(!v.enemies().empty() && v.enemies()[0].emptyShell() && v.enemies()[0].isShell() && nearf(v.enemies()[0].x(), 120.0f), "IsEmptyShell: a resting shell nobody comes out of");
+            Enemy h(Enemy::Kind::BulletBill, 100, 100);
+            h.setType(3019);
+            h.launch(2.0f);
+            h.setHoming(true);
+            CHECK(h.homing() && nearf(h.heading(), 0.0f), "IsHomingMode: starts level");
+            Enemy g(Enemy::Kind::Goomba, 0, 0);
+            g.setHoming(true);
+            CHECK(!g.homing(), "IsHomingMode: Bullet Bills only");
+            Item it = Item::gift(Item::Kind::Coin, 100, 100, 2001);
+            CHECK(it.isGift() && !it.isStageItem(), "A handed-out item is not one of the level's own");
+        }
+        {
+            v.newLevel("b3cannon");
+            put(v, "EventObject", {{"Type", 6024}, {"X", 200.0}, {"Y", 208.0}, {"FasterProjectile", true}});
+            put(v, "Enemy", {{"Type", 3031}, {"X", 300.0}, {"Y", 208.0}, {"BallAliveTime", 50}});
+            put(v, "Enemy", {{"Type", 3031}, {"X", 340.0}, {"Y", 208.0}});
+            v.startPlaytest(60, 208);
+            CHECK(v.batch3().cannons.size() == 1 && v.batch3().cannons[0].faster(), "FasterProjectile: read");
+            CHECK(v.batch3().chucks.size() == 2 && v.batch3().chucks[0].ballLife() == 3000 && v.batch3().chucks[1].ballLife() == 600, "BallAliveTime: seconds, 10 by default");
+            RugbyBallEnemy longBall(100, 208, 0.0f, 3000);
+            for (int i = 0; i < 700; ++i) longBall.tick(still, nullptr, 0.0f, 4000.0f);
+            CHECK(!longBall.gone(), "BallAliveTime 50: still there after 700 ticks");
+        }
+        {
+            std::vector<LoopHandler> hs{LoopHandler(500, 0, 0, 1, 0), LoopHandler(800, 0, 0, 1, 1)};
+            CHECK(LoopFlag(400, 0, 1).findHandler(hs) == 1 && LoopFlag(400, 0, 0).findHandler(hs) == 0, "Loop: a flag belongs to the handler with its number");
+            put(v, "EventObject", {{"Type", 6009}, {"X", 100.0}, {"Y", 60.0}, {"Text", "HI"}, {"ShinyColor", 65280}});
+            WarpZoneText t;
+            t.color = 0xFFFFFFFFu;
+            t.shiny = true;
+            t.shinyColor = 65280u;
+            bool glint = false, plain = false;
+            for (int x = 0; x < 416; x += 8) (t.colorAt(static_cast<float>(x)) == t.color ? plain : glint) = true;
+            CHECK(glint && plain, "ShinyColor: a glint covers part of the text");
+        }
+
         // Grinder V1 hurts.
         v.newLevel("b3grind");
         put(v, "Enemy", {{"Type", 3027}, {"X", 200.0}, {"Y", 208.0}});
@@ -2810,7 +2890,7 @@ static void chuckGroup() {
         for (int i = 0; i < 400; ++i) { run(pl, 1); low = std::max(low, pl.y()); if (i > 100) top = std::min(top, pl.y()); }
         CHECK(nearf(low, 208.0f) && top < 204.0f && pl.x() > 120.0f && !pl.gone(), "Rugby Ball: a placed one falls, hops along the floor toward Mario and stays");
     }
-    run(rb, RugbyBallEnemy::kLifetime);
+    run(rb, 600);
     CHECK(rb.gone() && !rb.checkMario(98.0f, 208.0f, 12, 16, false, s, h), "Rugby Ball: gone after its lifetime, no contact");
 
     // Boulder: rolls left, hurts on any touch, a stomp does nothing [guess].
@@ -2830,7 +2910,7 @@ static void chuckGroup() {
     CHECK(nearf(bl.x(), 98.5f), "Boulder: a thrown one keeps its speed");
     CHECK(bl.checkMario(98.5f, 196.0f, 12, 16, true, s, h) && h && !s, "Boulder: a falling stomp hurts, never stomped");
     CHECK(bl.checkMario(98.5f, 208.0f, 12, 16, false, s, h) && h, "Boulder: side touch hurts");
-    run(bl, BoulderEnemy::kLifetime);
+    run(bl, 600);
     CHECK(bl.gone() && !bl.checkMario(98.5f, 208.0f, 12, 16, false, s, h), "Boulder: gone after its lifetime, no contact");
 
     // Pokey: 4 segments (16 px each, feet at the ground); a side touch hurts; a falling stomp on the top removes one segment.

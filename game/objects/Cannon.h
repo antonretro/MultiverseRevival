@@ -94,6 +94,11 @@ public:
         return c;
     }
     bool ballOnly() const { return ballOnly_; }
+    // "FasterProjectile" [C]: the red cannon: shots at 2.5 instead of 1.5; Enemy frames 200 / 201 (E_ sheets "BodyRed" / "HeadRed").
+    void setFaster(bool on) { faster_ = on; }
+    bool faster() const { return faster_; }
+    static constexpr float kShotSpeed = 1.5f, kFasterSpeed = 2.5f;
+    static constexpr int kRedBody = 200, kRedHead = 201;
     int chance() const { return chance_; }
     int fireType() const { return fireType_; }
     // The enemy / item id FireType stands for (DAT_0090bb38), 0 = nothing; 3047 is reported as 3047 (the viewer ignites it).
@@ -161,7 +166,7 @@ public:
 
     void fire() {
         // Launch velocity from the 8 directions (screen y down): 0=L, 1=UL, 2=U, 3=UR, 4=R, 5=DR, 6=D, 7=DL (Demo 2.1 [T]).
-        constexpr float kSpeed = 1.5f;
+        const float kSpeed = faster_ ? kFasterSpeed : kShotSpeed;
         constexpr float kDeg2Rad = 3.14159265f / 180.0f;
         const float rad = flightDegrees(dir_) * kDeg2Rad;
         const float vx = std::cos(rad) * kSpeed;
@@ -176,7 +181,7 @@ private:
     int dir_ = 4;
     int interval_ = 72;
     int chance_ = 100, fireType_ = 0;
-    bool ignited_ = false, ballOnly_ = false, awake_ = false;
+    bool ignited_ = false, ballOnly_ = false, awake_ = false, faster_ = false;
     int age_ = 0, pending_ = 0;
     uint32_t rng_ = 1;
     std::vector<CannonBall> balls_;

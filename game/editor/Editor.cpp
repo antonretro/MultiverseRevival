@@ -158,6 +158,10 @@ json fieldDefault(const std::string& key, int type = 0) {
     if (key == "Direction") return type == 3045 ? 0 : 1;  // a Skewer without the key is Direction 0 (Down) [C] Demo 2.1 data
     if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
+    if (key == "ThrowType") return 12;  // Lakitu: Spinies
+    if (key == "BallAliveTime") return 10;
+    if (key == "VoiceType" || key == "MaxFireCount") return -1;
+    if (key == "NextPage") return -1;
     if (key == "RespawnTime") return Lift::kDefaultRespawnSeconds;  // falling lifts' on-screen timer (ours, Lift.h)
     if (key == "InitialHP") return 3;  // LevelViewer: hp_.setup
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
@@ -1920,6 +1924,30 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         }
         if ((type == 6032 || type == 6052) && npcType != NonPlayerCharacter::kNpcSignBoard)
             add({"MVRFacing", "Facing", Field::Enum, {"Auto", "When talking", "Off"}});
+        if (type == 6032 || type == 6052) {  // the original's own rows (NonPlayerCharacter.h) [C]; with either one it talks only once
+            add({"ItemAfterEvent", "Gift after talking", Field::Enum,
+                 {"None", "Coin", "Mushroom", "1-Up", "Fire Flower", "Star", "Blue Shell", "Super Leaf", "Key Coin", "Door Key",
+                  "Weird Mushroom", "Propeller Mushroom", "Clock", "Heart", "Heart Container"}});
+            add({"ActionAfterEvent", "After talking", Field::Enum,
+                 {"Stays", "Blinks away", "Shrinks away", "Explodes", "Puff of smoke", "Falls off", "Rocket jump"}});
+            add({"VoiceType", "Voice (-1 = normal)", Field::Int, {}, {}, 1, -1, 127});
+            add({"VoiceOctave", "Voice octave", Field::Int, {}, {}, 1, -3, 3});
+        }
+    } else if (type == 6018) {
+        add({"BonusType", "Checkpoint gives", Field::Enum, {"Nothing", "Mushroom", "1 HP", "Full HP", "Star"}});
+    } else if (type == 6006) {
+        add({"AxeVersion", "Axe", Field::Enum, {"Auto", "Big", "Small"}});
+    } else if (type == 6024) {
+        add({"FasterProjectile", "Faster (red)", Field::Bool});
+    } else if (type == 1018) {
+        add({"BetterProjectile", "Better shots (red)", Field::Bool});
+        add({"MaxFireCount", "Shots (-1 = no end)", Field::Int, {}, {}, 1, -1, 999});
+    } else if (type == 6015) {
+        add({"GateIndex", "Belongs to loop no.", Field::Int, {}, {}, 1, 0, 99});
+    } else if (type == 6014) {
+        add({"Index", "Loop no.", Field::Int, {}, {}, 1, 0, 99});
+        add({"NextPage", "Back to page", Field::Int, {}, {}, 1, -1, 99});
+        add({"RequiredCorrectWayCount", "Right-way flags needed", Field::Int, {}, {}, 1, 0, 99});
     } else if (type >= 3000 && type < 4000) {
         add({"MVRFrozen", "Start frozen (Revival)", Field::Bool});
         add({"MVRFreezeTicks", "Freeze ticks (Revival)", Field::Int, {}, {}, 60, 60, 3600});
@@ -1927,7 +1955,14 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         if (Enemy::supportsPropeller(type)) add({"MVRPropeller", "Propeller", Field::Bool});
         add({"PowerUp", "", Field::Bool});
         add({"Direction", "", Field::Int, {}, {}, 1, 0, 3});
-        if (type == 3002 || type == 3004 || type == 3017 || type == 3018) add({"IsEmptyShell", "", Field::Bool});
+        if (type == 3002 || type == 3004 || type == 3017 || type == 3018) add({"IsEmptyShell", "Empty shell", Field::Bool});
+        if (type == 3019) add({"IsHomingMode", "Homing (red)", Field::Bool});
+        if (type == 3031) add({"BallAliveTime", "Ball lasts (seconds)", Field::Int, {}, {}, 1, 3, 60});
+        if (type == 3016)
+            add({"ThrowType", "Throws", Field::Enum,
+                 {"Nothing", "Mushroom", "1-Up", "Fire Flower", "Star", "Mega Mushroom", "Coins", "Goomba", "Koopa", "Red Koopa",
+                  "Winged Koopa", "Buzzy Beetle", "Spiny", "Bob-omb", "Lit Bob-omb"},
+                 {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15}});
     } else if (type == 6023) {
         add({"PairIndex", "", Field::Int, {}, {}, 1, 0, 99});
         add({"Locked", "", Field::Bool});

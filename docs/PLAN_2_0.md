@@ -99,10 +99,12 @@ Anthony, 2026-12-26: a better or newer version of a sprite comes over too. Every
 ## What Demo 2.1 / 8.3.2 has and Revival lacks (rechecked in the code, 2026-12-26)
 
 Full recheck on 2026-12-26: `CHANGELOG_2_0.md` has the complete list in order of importance (coverage_21.py: 1124 of 1307, 86.0%).
-First are the keys real levels set and our play code never reads: ActionAfterEvent (6032 / 6052, 10 levels), BonusType (6018, 7),
-IsEmptyShell (3002 / 3004 / 3017 / 3018, 6), ThrowType (3016, 5), FasterProjectile (6024, 2), VoiceType + VoiceOctave (6032, 2),
-ShinyColor (6009, 2), and MaxFireCount + BetterProjectile (1018), IsHomingMode (3019), BallAliveTime (3031), AxeVersion (6006),
-GateIndex (6015), one level each.
+The keys real levels set and our play code ignored are done (2026-12-26): ActionAfterEvent, ItemAfterEvent, VoiceType, VoiceOctave,
+BonusType, IsEmptyShell, ThrowType, FasterProjectile, ShinyColor, MaxFireCount, BetterProjectile, IsHomingMode, BallAliveTime,
+AxeVersion, GateIndex. Open: VoiceType's instrument (the original plays MIDI from Resources/Soundfont; ours tunes the talk sound).
+
+Stages from neoarc's showcase video of 2025-02-03 (Anthony, 2026-12-26: neoarc and the makers said yes): eight stages by SanS1m0n and
+TheLBcats are being rebuilt from the video. Method, tools and rules: tools/showcase/README.md.
 
 - Editor batch tools, as named in MarioMapEditor.exe's right-click menu [C, string table at 0x96b0a2]: Insert empty page at
   current position, Create Balanced Lift, Create PiranhaPlant on all pipes, Change all Mushrooms to Mushroom/Flowers, Clear

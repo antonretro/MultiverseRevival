@@ -164,7 +164,101 @@ public:
     void finishTalk() {
         talking_ = false;
         talkedOnce_ = true;
+        if (afterClock_ < 0 && hasAfterEvent()) afterClock_ = 0;
     }
+
+    // After the talk (Demo 2.1 FUN_004ed0e0's clock +0x19c, 0 when the box closes) [C]: at 4 the gift comes out (ItemAfterEvent),
+    // at 8 the ActionAfterEvent starts. In the original every NPC talks once only; ours stays talkable when it has neither a gift
+    // nor an action, so a plain character can be read again.
+    enum class After { Stay = 0, Blink = 1, Shrink = 2, Explode = 3, Poof = 4, Dead = 5, Rocket = 6 };
+    static constexpr int kGiftTick = 4, kActionTick = 8, kGiftPictureTicks = 0x48, kLeaveTicks = 120;
+    static constexpr float kLeaveTurn = 14.0f;  // degrees a tick while it falls off
+    // ItemAfterEvent -> item id (table at 0x00c081c8) [C]; 0 = none.
+    static int giftId(int itemAfter) {
+        static constexpr int kGifts[15] = {0,    2001, 2002, 2003, 2004, 2005, 2021, 2022,
+                                           2024, 2025, 2026, 2027, 2028, 2040, 2041};
+        return itemAfter > 0 && itemAfter < 15 ? kGifts[itemAfter] : 0;
+    }
+    int giftId() const { return giftId(itemAfter_); }
+    // VoiceType (-1 = the plain talk sound, else a MIDI instrument 0..127) and VoiceOctave (-3..3) [C].
+    void setVoice(int type, int octave) { voiceType_ = type < 0 ? -1 : std::min(type, 127); voiceOctave_ = std::clamp(octave, -3, 3); }
+    int voiceType() const { return voiceType_; }
+    int voiceOctave() const { return voiceOctave_; }
+    // The talk sound's pitch in percent for a letter, 0 = silent. Semitone = letter code % 48 [C]; the middle of the small letters
+    // (14) is the sound as recorded [ours].
+    static int voicePitch(char letter, int octave) {
+        const int c = static_cast<unsigned char>(letter);
+        if (c == 0 || c == 10 || c == 0x20 || c == 0x2c || c == 0x2e) return 0;
+        const double pct = 100.0 * std::pow(2.0, (c % 48 - 14 + 12 * octave) / 12.0);
+        return static_cast<int>(std::lround(std::clamp(pct, 20.0, 500.0)));
+    }
+    void setAfterAction(int a) { afterAction_ = a >= 0 && a <= 6 ? static_cast<After>(a) : After::Stay; }
+    After afterAction() const { return afterAction_; }
+    bool hasAfterEvent() const { return giftId() != 0 || afterAction_ != After::Stay; }
+    bool spent() const { return afterClock_ >= 0; }   // it talked and gave / left: not talked to again
+    bool leaving() const { return leave_ != After::Stay; }
+    int afterClock() const { return afterClock_; }
+    int leaveTicks() const { return leaveTicks_; }
+    // What the viewer has to do this tick.
+    struct AfterOut { bool gift = false, poof = false, explode = false, ceiling = false; };
+    // One tick of the after-talk clock and the way out. c(tx, ty): the tiles; top / bottom: the screen's edges (world y).
+    template <class Collide>
+    AfterOut tickAfter(const Collide& c, float top, float bottom) {
+        AfterOut out;
+        if (afterClock_ < 0 || gone_) return out;
+        ++afterClock_;
+        if (afterClock_ == kGiftTick && giftId() != 0) out.gift = true;
+        if (afterClock_ == kActionTick && afterAction_ != After::Stay) {
+            leave_ = afterAction_;
+            leaveTicks_ = 0;
+            if (leave_ == After::Poof) { out.poof = true; gone_ = true; return out; }
+            if (leave_ == After::Explode) out.explode = true;
+            if (leave_ == After::Dead) { leaveVx_ = 1.0f; vy_ = -3.0f; }
+            if (leave_ == After::Rocket) vy_ = -7.0f;
+            return out;
+        }
+        if (leave_ == After::Stay) return out;
+        ++leaveTicks_;
+        switch (leave_) {
+            case After::Blink:
+            case After::Shrink: if (leaveTicks_ >= kLeaveTicks) gone_ = true; break;
+            case After::Explode: if (leaveTicks_ >= 4) gone_ = true; break;
+            case After::Dead:
+                if (leaveTicks_ == 2 || leaveTicks_ == 7 || leaveTicks_ == 11 || leaveTicks_ == 15 || leaveTicks_ == 19 || leaveTicks_ == 23)
+                    vy_ += 1.0f;
+                x_ += leaveVx_;
+                y_ += vy_;
+                if (y_ > bottom + 64.0f) gone_ = true;
+                break;
+            case After::Rocket: {
+                y_ += vy_;
+                const int tx = static_cast<int>(std::floor(x_ / 16.0f)), ty = static_cast<int>(std::floor((y_ - kLeaveHeight) / 16.0f));
+                if (c(tx, ty) == TileCollision::Solid) {  // hits a ceiling: squashed for a tick, then knocked off
+                    y_ = (ty + 1) * 16.0f + kLeaveHeight;
+                    out.ceiling = true;
+                    leave_ = After::Dead;
+                    leaveTicks_ = 0;
+                    leaveVx_ = 1.0f;
+                    vy_ = -3.0f;
+                    squashed_ = true;
+                    return out;
+                }
+                if (y_ < top - 16.0f) gone_ = true;
+                break;
+            }
+            default: break;
+        }
+        squashed_ = false;
+        return out;
+    }
+    static constexpr float kLeaveHeight = 24.0f;  // [I] where its head meets a ceiling
+    // How it is drawn on the way out: hidden on a blink's off ticks, scaled, turned.
+    bool drawnNow() const { return !gone_ && !(leave_ == After::Blink && (leaveTicks_ & 3) < 2) && leave_ != After::Explode; }
+    float drawScaleX() const { return squashed_ ? 1.25f : shrinkScale(); }
+    float drawScaleY() const { return squashed_ ? 0.75f : shrinkScale(); }
+    double drawAngle() const { return leave_ == After::Dead && !squashed_ ? leaveTicks_ * static_cast<double>(kLeaveTurn) : 0.0; }
+    // The hand-over picture (sheet frame NpcType * 5 + 4) from the end of the talk until tick 0x48.
+    bool givingPicture() const { return giftId() != 0 && afterClock_ >= 0 && afterClock_ < kGiftPictureTicks; }
 
     // Talk range (v7.8 NonPlayerCharacter vf38 @ 0x00448310 [C]; Demo 2.1's NPC range function is not located): Mario's feet
     // point (centre x, bottom y) less than 24 px above / below the NPC's (DAT_008ca554 = 24.0) and less than 32 px to the
@@ -172,7 +266,7 @@ public:
     // centre 16 px away), not only when the boxes overlap. By the author's Trigger, also with press-to-talk on.
     static constexpr float kTalkRangeY = 24.0f, kTalkRangeTouch = 32.0f, kTalkRangeUp = 24.0f;
     bool inTalkRange(float mx, float my) const {
-        if (gone_) return false;  // fell out of the stage (tickFall)
+        if (gone_ || spent()) return false;  // fell out of the stage (tickFall), or done talking (tickAfter)
         const float side = trigger_ == Trigger::Touch ? kTalkRangeTouch : kTalkRangeUp;
         return std::fabs(y_ - my) < kTalkRangeY && std::fabs(x_ - mx) < side;
     }
@@ -241,7 +335,7 @@ public:
     // to again (LevelViewer removes it).
     template <class Collide>
     void tickFall(const Collide& c, float gravity, const std::vector<SolidBox>* boxes, float levelBottom = 1.0e9f) {
-        if (gone_) return;
+        if (gone_ || leave_ == After::Dead || leave_ == After::Rocket) return;
         if (y_ > levelBottom + 64.0f) {
             gone_ = true;
             vy_ = 0.0f;
@@ -283,6 +377,15 @@ public:
     bool waitsForPress(bool pressToTalk) const { return pressToTalk || trigger_ == Trigger::UpButton; }
 
 private:
+    float shrinkScale() const {  // FUN_004ef260: 1 - tick / 120 [C]
+        return leave_ == After::Shrink ? std::max(0.0f, 1.0f - static_cast<float>(leaveTicks_) / kLeaveTicks) : 1.0f;
+    }
+    After afterAction_ = After::Stay, leave_ = After::Stay;  // ActionAfterEvent; the way out it is on
+    int afterClock_ = -1, leaveTicks_ = 0;
+    float leaveVx_ = 0.0f;
+    bool squashed_ = false;
+    int voiceType_ = -1, voiceOctave_ = 0;
+
     float x_ = 0;
     float y_ = 0;
     int npcType_ = 0;

@@ -96,6 +96,7 @@ void LevelViewer::spawnBatch1() {
                 case 3016:
                     b1_.lakitus.emplace_back(x, y);
                     b1_.lakitus.back().setLevelBottom(bottom);
+                    b1_.lakitus.back().setThrowType(static_cast<int>(num(o, "ThrowType", Lakitu::kDefaultThrow)));
                     break;
                 case 3061: {  // Angry Sun (game/objects/AngrySun.h): the parity notes' keys, units [guess]
                     AngrySun::Config c;
@@ -139,7 +140,7 @@ void LevelViewer::spawnBatch1() {
             const float x = static_cast<float>(num(o, "X", 0)), y = static_cast<float>(num(o, "Y", 0));
             switch (type) {
                 case 6018:
-                    b1_.flags.emplace_back(x, y, static_cast<int>(num(o, "Direction", 0)));
+                    b1_.flags.emplace_back(x, y, static_cast<int>(num(o, "Direction", 0)), static_cast<int>(num(o, "BonusType", 0)));
                     if (x == spawnX_ && y == spawnY_) b1_.flags.back().activate();
                     break;
                 case 6019: b1_.vines.emplace_back(x, y, static_cast<int>(num(o, "Length", 3))); break;
@@ -272,6 +273,7 @@ void LevelViewer::updateBatch1() {
             spawnX_ = f.x();
             spawnY_ = f.y();
             f.touch();
+            checkpointBonus(f.bonus());
             // The touched flag's colours follow who touched it (Demo 2.1 FUN_004e6ca0 switch on the toucher's type; confirmed):
             // Luigi 7002 / 7006 -> 158, Toad 7003 -> 162, Peach 7004 -> 188, a costume 7800.. -> 166, else 42. Yellow Toad
             // (ours, not in the Demo) takes the yellow 166 run.
@@ -580,12 +582,8 @@ void LevelViewer::updateBatch1() {
     // 3016 Lakitu
     for (Lakitu& lk : b.lakitus) {
         if (lk.gone() || lk.x() < nearL || lk.x() > nearR) continue;
-        const Lakitu::Output out = lk.tick(stageGravity_, px);
-        if (out.dropSpiny) {
-            enemies_.emplace_back(Enemy::Kind::Spiny, lk.x(), lk.y() + 8.0f);
-            enemies_.back().setType(3018);
-            enemies_.back().launch(0.0f);
-        }
+        const Lakitu::Output out = lk.tick(stageGravity_, px, lk.knockedAway() ? 0 : countOut(lk.throwId()));
+        if (out.throwId > 0) spawnThrown(out.throwId, lk.x(), lk.y() - 8.0f, 0.0f, out.throwVy, px < lk.x());
         if (out.dropCloud) {
             b.clouds.emplace_back(out.cloudX, out.cloudY);
         }

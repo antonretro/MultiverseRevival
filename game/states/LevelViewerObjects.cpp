@@ -160,6 +160,10 @@ void LevelViewer::spawnV78Objects() {
                     warpTexts_.emplace_back(x, y, unescapeLevelText(str(o, "Text")), flag(o, "IsFront", false), flag(o, "Shadow", false),
                                             static_cast<int>(num(o, "ActionType", 0)), static_cast<unsigned>(color),
                                             static_cast<float>(num(o, "Scale", 1.0)));
+                    if (const auto sh = o.find("ShinyColor"); sh != o.end() && sh->is_number()) {
+                        warpTexts_.back().shiny = true;
+                        warpTexts_.back().shinyColor = static_cast<unsigned>(static_cast<long long>(sh->get<double>()));
+                    }
                     break;
                 }
                 case 6016:
@@ -547,13 +551,26 @@ void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
         const double dx = smooth ? ex + subX / sc : std::round(sxf) / sc;
         const double dy = smooth ? ey + subY / sc : std::round(syf) / sc;
         BitmapFont::setSubpixel(dx - ix, dy - iy);
+        // A shining text (ShinyColor) is drawn letter by letter on the font's 8 px grid; a plain one in one go.
+        const auto drawText = [&] {
+            if (!t.shiny) { warpTextFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow); return; }
+            const int lineH = std::max(1, warpTextFont_.textHeight("A"));
+            int col = 0, row = 0;
+            for (const char ch : t.text) {
+                if (ch == '\n') { col = 0; ++row; continue; }
+                if (ch != ' ')
+                    warpTextFont_.draw(renderer_, *textures_, std::string(1, ch), ix + col * 8, iy + row * lineH,
+                                       t.colorAt(t.x - 8.0f + col * 8.0f * t.scale) | 0xFF000000u, BitmapFont::Align::Left, t.shadow);
+                ++col;
+            }
+        };
         if (std::fabs(t.scale - 1.0f) < 0.001f) {
-            warpTextFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
+            drawText();
         } else {
             float sx = 1, sy = 1;
             SDL_RenderGetScale(renderer_, &sx, &sy);
             SDL_RenderSetScale(renderer_, sx * t.scale, sy * t.scale);
-            warpTextFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
+            drawText();
             SDL_RenderSetScale(renderer_, sx, sy);
         }
         BitmapFont::setSubpixel(0.0, 0.0);

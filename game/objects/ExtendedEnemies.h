@@ -977,6 +977,9 @@ public:
     ChargingChuck(float x, float y, int subType = 0, bool winged = false, bool powerUp = false, int ballMax = 3, int ballFreq = 2)
         : x_(x), y_(y), subType_(subType), winged_(winged), powerUp_(powerUp),
           ballMax_(std::clamp(ballMax, 1, 10)), ballFreq_(std::clamp(ballFreq, 1, 10)) {}
+    // BallAliveTime (3..60 seconds, default 10) [C]: how long a ball he kicked or dug up stays, in ticks.
+    void setBallAliveTime(int seconds) { ballLife_ = std::clamp(seconds, 3, 60) * 60; }
+    int ballLife() const { return ballLife_; }
 
     float x() const { return x_; }
     float y() const { return y_; }
@@ -1132,7 +1135,7 @@ private:
     float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0;
     int subType_ = 0;
     bool winged_ = false, powerUp_ = false;
-    int ballMax_ = 3, ballFreq_ = 2;
+    int ballMax_ = 3, ballFreq_ = 2, ballLife_ = 600;
     State state_ = State::Idle;
     int timer_ = 0;
     bool faceLeft_ = true;  // [C] factory byte +0xf0 = 1
@@ -1150,17 +1153,17 @@ private:
 //   a placed ball drifts at 0.25 px a tick (event 4, FUN_004a3cc0; DAT_00c325b8) and hops: standing (FUN_004a40b0) or landing
 //   (FUN_004a4300) it leaps at -4.0 + rand(150) / 100. Every other landing (a coin flip) gives it a new speed the same way,
 //   0.125 + rand(62) / 100. In the air: 0.5 x stage gravity, at most 4.0 (FUN_004a4150). A wall turns it (slot 0x11c).
-//   A placed ball never times out (+0x14c = -1); a thrown one's lifetime is [guess].
+//   A placed ball never times out (+0x14c = -1); a thrown one lasts the thrower's BallAliveTime.
 class RugbyBallEnemy {
 public:
-    static constexpr int kLifetime = 240;  // [guess] ticks before a thrown one rolls away
     static constexpr float kDrift = 0.25f, kGravity = 0.5f;
     RugbyBallEnemy(float x, float y) : x_(x), y_(y), vx_(-kDrift), placed_(true) { seed(); }
-    RugbyBallEnemy(float x, float y, float vx) : x_(x), y_(y), vx_(vx) { seed(); }
+    // lifetime: a kicked one's BallAliveTime * 60 ticks (FUN_004a3b50 [C]), then it is gone.
+    RugbyBallEnemy(float x, float y, float vx, int lifetime = 600) : x_(x), y_(y), vx_(vx), life_(lifetime) { seed(); }
     float x() const { return x_; }
     float y() const { return y_; }
     float vx() const { return vx_; }
-    bool gone() const { return feet_.gone || (!placed_ && age_ >= kLifetime); }
+    bool gone() const { return feet_.gone || (!placed_ && age_ >= life_); }
     bool awake() const { return awake_ || !placed_; }
     void wake(float marioX) { if (!awake()) vx_ = marioX < x_ ? -kDrift : kDrift; awake_ = true; }
     template <typename CollisionFn>
@@ -1195,7 +1198,7 @@ private:
     float x_ = 0, y_ = 0, vx_ = 0;
     FallingFeet feet_;
     uint32_t rng_ = 1;
-    int age_ = 0;
+    int age_ = 0, life_ = 600;
     bool placed_ = false, awake_ = false;
 };
 
@@ -1204,17 +1207,17 @@ private:
 //   key "InitialDirection": 0 rolls at 0.25 px a tick the way it faces (event 4, FUN_004a26f0; DAT_00c325b8), 1 left and 2 right
 //   at 0.5 (FUN_004a2690). It follows the floor (FUN_004a2b30) and falls by 0.75 x stage gravity, at most 5.0 (FUN_004a2c00);
 //   it bounces up as fast as it came down when that was over 0.2 (FUN_004a2e60, DAT_00c325b0). A wall turns it (slot 0x11c).
-//   A placed one never times out (+0x14c = -1); a thrown one's lifetime is [guess].
+//   A placed one never times out (+0x14c = -1); a thrown one lasts the thrower's BallAliveTime.
 //   Not done: PowerUp (moves at twice its speed through blocks, FUN_004a2fa0), being kicked (event 0x47, FUN_004a28c0).
 class BoulderEnemy {
 public:
-    static constexpr int kLifetime = 480;  // [guess] ticks before a thrown one rolls away
     static constexpr float kRoll = 0.25f, kRollDirected = 0.5f, kGravity = 0.75f, kFallMax = 5.0f, kBounceFrom = 0.2f;
     BoulderEnemy(float x, float y, int initialDirection = 0) : x_(x), y_(y), placed_(true), directed_(initialDirection == 1 || initialDirection == 2) {
         vx_ = initialDirection == 1 ? -kRollDirected : initialDirection == 2 ? kRollDirected : -kRoll;
     }
-    static BoulderEnemy thrown(float x, float y, float vx) {
+    static BoulderEnemy thrown(float x, float y, float vx, int lifetime = 600) {  // BallAliveTime * 60 ticks (FUN_004a2590 [C])
         BoulderEnemy b(x, y);
+        b.life_ = lifetime;
         b.placed_ = false;
         b.vx_ = vx;
         return b;
@@ -1222,7 +1225,7 @@ public:
     float x() const { return x_; }
     float y() const { return y_; }
     float vx() const { return vx_; }
-    bool gone() const { return feet_.gone || (!placed_ && age_ >= kLifetime); }
+    bool gone() const { return feet_.gone || (!placed_ && age_ >= life_); }
     bool awake() const { return awake_ || !placed_; }
     void wake(float marioX) { if (!awake() && !directed_) vx_ = marioX < x_ ? -kRoll : kRoll; awake_ = true; }
     template <typename CollisionFn>
@@ -1252,7 +1255,7 @@ private:
     float x_ = 0, y_ = 0, vx_ = 0;
     FallingFeet feet_;
     double spin_ = 0;
-    int age_ = 0;
+    int age_ = 0, life_ = 600;
     bool placed_ = false, directed_ = false, awake_ = false;
 };
 

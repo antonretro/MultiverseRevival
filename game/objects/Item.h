@@ -50,6 +50,13 @@ public:
     // cell's bottom; a placed coin stays where it is and is picked up by touch. [I]: the editor shows these and the
     // original's levels use them (loose coins), the spawn code itself was not located in the decomp.
     static Item placed(Kind kind, int tx, int ty, int type, bool still = false);
+    // Handed out in the open (an NPC's ItemAfterEvent): item state 0x29 (entry @005b7340, tick FUN_005b7470, Demo 2.1) [C]: vx 0,
+    // vy -4.0, half the stage gravity while it rises and all of it while it falls (at most 4 a tick); on the ground, or after 44
+    // ticks while falling, it goes on as usual (a mushroom walks off, a flower stands). feetY: its feet. A coin lands and
+    // waits to be picked up [I: which coin class the spawner makes is not read].
+    static Item gift(Kind kind, float x, float feetY, int type, float vx = 0.0f, float vy = -4.0f);  // vx / vy: thrown (Lakitu, a launcher)
+    bool isGift() const { return gift_; }
+    bool isStageItem() const { return !handedOut_; }  // placed or out of a block, not from gift()
     bool isPlaced() const { return placed_; }
 
     // boxes: solid boxes off the tile grid (crates, TileCollision.h SolidBox): a moving item lands on them and bounces off
@@ -152,6 +159,10 @@ private:
     int type_ = 0;
     State state_ = State::Emerging;
     bool falling_ = false;  // shakeLoose()
+    bool gift_ = false;     // gift(): still flying out
+    bool handedOut_ = false;
+    int giftTicks_ = 0;
+    float walkVx_ = 0.0f;   // the walk it takes up after gift()
     float x_, y_, vx_ = 1.0f, vy_ = 0, startY_, startX_;
     float levelBottom_ = 4096.0f - 64.0f;  // setLevelBottom; the default keeps the old 4096 cut-off
     int timer_ = 0;

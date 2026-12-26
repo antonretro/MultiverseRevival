@@ -40,6 +40,13 @@ Nothing is replaced.
 - A style that can hurt the eyes says so before you play. The editor also says when a style isn't finished.
 - The credits list the Restored theme makers, with a link to their project.
 - A theme can now correct one wrong sprite position without changing the maker's own files.
+- Characters can hand you an item after talking, then blink away, shrink, explode, vanish in smoke, fall off or rocket up.
+- A character's text can play a melody: every letter is a note.
+- Checkpoints can give a Mushroom, health or a Star the first time you touch them.
+- Lakitu can throw 14 different things: mushrooms, coins, Goombas, Bob-ombs and more.
+- Empty Koopa, Buzzy Beetle and Spiny shells that nobody climbs out of.
+- Red cannons (faster) and red launchers (homing Bullet Bills, faster shots), a shot limit, and red homing Bullet Bills.
+- Chargin' Chuck's balls last as long as the level says. The big axe. Shining Warp Zone text. Loops with their own flags.
 
 ### In the editor
 - New level options: sky stage, entrance type, camera can go down, ground pattern and starting HP.
@@ -54,23 +61,10 @@ Nothing is replaced.
 tiles. In total, 1,124 of the 1,307 things a script can count are in (86%). It counts names, not how well each one works. Many
 of the other 183 are developer tools, settings for neoarc's old server, or small sounds and effects.
 
-### 1. First: options real levels use
-These are saved in shipped levels, but our game ignores them.
-
-| What | Levels |
-|---|---:|
-| What a character does after talking (vanish, rocket jump, give an item...) | 10 |
-| Checkpoint bonus: what a checkpoint gives you | 7 |
-| Empty shells: a shell with no Koopa, Buzzy Beetle or Spiny in it | 6 |
-| What Lakitu throws | 5 |
-| Cannon: faster shots | 2 |
-| Character voices: the instrument and pitch | 2 |
-| Text colour glow | 2 |
-| Launcher fire count and better shots | 1 |
-| Homing Bullet Bill | 1 |
-| How long Chargin' Chuck's balls last | 1 |
-| The second axe look | 1 |
-| Loop gate number | 1 |
+### 1. Options real levels use: done (2026-12-26)
+All of them now work, and the editor has a row with a hint for each. They are listed under "In the game" above. One part is
+simpler than the original: a talking character's voice plays the right melody, but always with our talk sound, not with the
+instrument the level picked.
 
 ### 2. Editor tools
 - Right-click tools: insert an empty page, make a balanced lift, piranha plants on all pipes, mushrooms to mushroom/flowers,
