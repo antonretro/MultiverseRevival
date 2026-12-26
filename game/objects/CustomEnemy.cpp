@@ -142,10 +142,13 @@ CustomEnemySpec resolveFrom(const json* obj, const json* tpl) {
     s.jumpSpeed = clampf(num(get("JumpSpeed"), CustomEnemySpec::kDefaultJumpSpeed), 0.0, 12.0);
     s.flyStyle = static_cast<FlyStyle>(option(get("FlyStyle"), kFlyStyleNames, 0));
     s.flyAngle = static_cast<float>(num(get("FlyAngle"), 0.0));
-    s.flySpeed = clampf(num(get("FlySpeed"), 1.0), 0.0, 16.0);
-    s.flyDistance = clampf(num(get("FlyDistance"), 0.0), 0.0, 4096.0);
-    s.flyWaveFrequency = clampf(num(get("FlyWaveFrequency"), 0.75), 0.0, 20.0);
-    s.flyWaveAmount = clampf(num(get("FlyWaveAmount"), 16.0), 0.0, 256.0);
+    s.oldFlight = (!s.pictureIds.empty() && s.pictureIds[0].rfind("W_", 0) == 0) || s.pictureId.rfind("W_", 0) == 0;
+    using D = CustomEnemySpec;
+    s.flySpeed = clampf(num(get("FlySpeed"), s.oldFlight ? 1.0 : D::kDefaultFlySpeed), 0.0, 16.0);
+    s.flyDistance = clampf(num(get("FlyDistance"), s.oldFlight ? 0.0 : D::kDefaultFlyDistance), 0.0, 4096.0);
+    s.flyWaveFrequency = clampf(num(get("FlyWaveFrequency"), s.oldFlight ? 0.75 : D::kDefaultWaveFrequency), -1024.0, 1024.0);
+    s.flyWaveAmount = clampf(num(get("FlyWaveAmount"), s.oldFlight ? 16.0 : D::kDefaultWaveAmount), -1024.0, 1024.0);
+    if (s.oldFlight && !get("AIUpdateFrequency")) s.aiUpdateFrequency = 5;
     s.swimStyle = option(get("SwimStyle"), kSwimStyleNames, 0);
     s.weapon = static_cast<Weapon>(option(get("Weapon"), kWeaponNames, 0));
     s.weaponInterval = std::max(0, static_cast<int>(num(get("WeaponInterval"), 0)));
@@ -349,6 +352,37 @@ void CustomEnemy::walkX(const SolidFn& solid, float mx) {
     }
 }
 
+// Straight, Wave and Patrol as Demo 2.1 does them [C]: the entry FUN_004b1790 case 0x58 sets the first speed and the facing, the
+// tick FUN_004b2e90 steers. FlyAngle 0 = left, 90 = up. Nothing here looks at walls.
+void CustomEnemy::flyAsOriginal() {
+    const float freq = spec_.flyWaveFrequency, deg = kPi / 180.0f;
+    float angle = spec_.flyAngle;
+    if (spec_.flyStyle == FlyStyle::Wave && freq != 0.0f) angle += std::sin(waveT_ / freq) * spec_.flyWaveAmount;
+    float vx = -std::cos(angle * deg) * spec_.flySpeed, vy = -std::sin(angle * deg) * spec_.flySpeed;
+    if (waveT_ == 0.0f && spec_.ableToFlip && std::fabs(vx) > 0.001f) faceLeft_ = vx < 0.0f;
+    waveT_ += 1.0f;
+    if (spec_.flyStyle == FlyStyle::Patrol) {
+        // r = how far out it is (0 start .. 1 end): slow near both ends, full speed between.
+        const float dx = x_ - originX_, dy = y_ - originY_;
+        const float r = std::sqrt(dx * dx + dy * dy) / (spec_.flyDistance > 0.0f ? spec_.flyDistance : 0.0001f);
+        float k = 1.0f;
+        if (patrolOut_) {
+            if (r < 0.1f) k = std::max(r, 0.01f) * 10.0f;
+            else if (r >= 0.99f) { patrolOut_ = false; k = -0.1f; }
+            else if (r > 0.9f) k = (1.0f - r) * 10.0f;
+        } else {
+            if (r > 0.9f) k = -std::max(1.0f - r + 0.01f, 0.01f) * 10.0f;
+            else if (r <= 0.01f) { patrolOut_ = true; k = 0.1f; }
+            else k = r < 0.1f ? -r * 10.0f : -1.0f;
+        }
+        vx *= k;
+        vy *= k;
+        if (spec_.ableToFlip && std::fabs(vx) > 0.001f) faceLeft_ = vx < 0.0f;
+    }
+    x_ += vx;
+    y_ += vy;
+}
+
 void CustomEnemy::moveAlong(bool patrol) {
     const float rad = spec_.flyAngle * kPi / 180.0f;
     const float dx = std::cos(rad) * spec_.flySpeed * flyDir_;
@@ -366,6 +400,10 @@ void CustomEnemy::moveAlong(bool patrol) {
 }
 
 void CustomEnemy::fly(const SolidFn& solid, float mx, float my) {
+    if (!spec_.oldFlight && (spec_.flyStyle == FlyStyle::Straight || spec_.flyStyle == FlyStyle::Wave || spec_.flyStyle == FlyStyle::Patrol)) {
+        flyAsOriginal();
+        return;
+    }
     const bool marioKnown = std::fabs(mx) < 1.0e8f;
     const float spd = spec_.flySpeed;
     const bool decide = ++aiTimer_ >= spec_.aiUpdateFrequency;
@@ -558,6 +596,7 @@ void CustomEnemy::applyTransform(const CustomEnemySpec& next) {
     flyDir_ = 1.0f;
     flyTravel_ = 0.0f;
     waveT_ = 0.0f;
+    patrolOut_ = true;
     jumpTimer_ = weaponTimer_ = aiTimer_ = patrolPause_ = transformHold_ = 0;
     svx_ = svy_ = 0.0f;
     heading_ = faceLeft_ ? 180.0f : 0.0f;

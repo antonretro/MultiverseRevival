@@ -6803,6 +6803,9 @@ void LevelViewer::render(double alpha) {
                 if (id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101) continue;
                 if (id == 3 && playing_) continue;  // hidden blocks are invisible in play
                 int art = id;
+                // Marimba Block: row 16 of a newer sheet (8.3.2's NSMB DS, MarioAltern: 256x272 and up) holds four colours of four
+                // pictures each. Column x shows colour x % 4 (neoarc's 2025 showcase, five runs of blocks at different columns) [I].
+                if (id == 256 && textures_->tileHasArt(theme_.tileImage, 256 + (tx & 3) * 4)) art = 256 + (tx & 3) * 4;
                 if (tileCollision(static_cast<uint16_t>(id)) == TileCollision::SemiSolid && (art = semiArtTile(id)) < 0) continue;
                 SDL_Rect src{(art % perRow) * T, (art / perRow) * T, T, T};
                 SDL_Rect dst{tx * T - cx, ty * T - cy + bumpOffset(tx, ty), T, T};

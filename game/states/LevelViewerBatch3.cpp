@@ -1188,7 +1188,7 @@ void LevelViewer::drawDeathGhosts(int cx, int cy) {
 
 void LevelViewer::drawCratePieces(int cx, int cy) {
     if (b3_.cratePieces.empty()) return;
-    SDL_Texture* ct = textures_ ? textures_->get("Crate") : nullptr;
+    SDL_Texture* ct = textures_ ? themedTexture("Crate", nullptr) : nullptr;  // Crate<theme>.png, else Crate.png
     if (!ct) return;
     for (const auto& p : b3_.cratePieces) {
         const SDL_Rect src{(p.frame % 16) * 16, (p.frame / 16) * 16, 16, 16};
@@ -3475,7 +3475,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                     heldEnemies.swap(enemies_);
                 }
             }
-            SDL_Texture* ct = textures_ ? textures_->get("Crate") : nullptr;
+            SDL_Texture* ct = textures_ ? themedTexture("Crate", nullptr) : nullptr;  // Crate<theme>.png, else Crate.png
             if (ct) {
                 const int kind = std::clamp(gz.crateKind, 0, 4);
                 const int base = kind <= 2 ? kind * 4 : (kind == 3 ? 0x30 : 0x60) + 4 * std::clamp(gz.crateDamage, 0, 2);

@@ -74,7 +74,12 @@ struct CustomEnemySpec {
     // [C] 16: Demo 2.1's 3068 property list (_global.c l.6454, default 0x10) and the PixelArtAttachable ctor FUN_005af700 ([2] =
     // 0x10). The 8 every shipped level stores is a saved value, not the default: online levels that save none animate at 16.
     static constexpr int kDefaultPixelArtDelay = 16;
-    static constexpr int kDefaultAIUpdate = 5;        // [guess] ticks between chase decisions (shipped values are 2..8)
+    static constexpr int kDefaultAIUpdate = 1;        // [C] ctor FUN_004b01b0 (+0x15c), read as frame % n in FUN_004b2e90
+    // [C] the same ctor: +0x1e0 1.5, +0x1e4 10, +0x1e8 30, +0x1f4 104. A level stores only what differs from these.
+    static constexpr float kDefaultFlySpeed = 1.5f;
+    static constexpr float kDefaultWaveFrequency = 10.0f;
+    static constexpr float kDefaultWaveAmount = 30.0f;
+    static constexpr float kDefaultFlyDistance = 104.0f;
 
     bool found = false;               // true when the object or its template gave any picture or data; false = placeholder walker
     std::string templateId;           // the TemplateID the object named ("" for none)
@@ -105,11 +110,15 @@ struct CustomEnemySpec {
     JumpStyle jumpStyle = JumpStyle::None;
     float jumpSpeed = kDefaultJumpSpeed;
     FlyStyle flyStyle = FlyStyle::None;
-    float flyAngle = 0.0f;            // degrees, 0 = right, 90 = up [guess: counter-clockwise]
-    float flySpeed = 1.0f;            // [guess] default
-    float flyDistance = 0.0f;         // px out and back; 0 = never turns back [guess]
-    float flyWaveFrequency = 0.75f;   // [guess] cycles a second (about the Eerie's 0.08 rad a tick)
-    float flyWaveAmount = 16.0f;      // [guess] px (the Eerie's amplitude)
+    float flyAngle = 0.0f;            // degrees, 0 = left, 90 = up, 180 = right, 270 = down [C] FUN_004b1790 / FUN_004b2e90
+    float flySpeed = kDefaultFlySpeed;
+    float flyDistance = kDefaultFlyDistance;  // Patrol only [C]: how far from its start it turns back
+    // Wave [C] (FUN_004b2e90 case 2): it always moves at FlySpeed, along FlyAngle + sin(tick / frequency) * amount degrees.
+    float flyWaveFrequency = kDefaultWaveFrequency;
+    float flyWaveAmount = kDefaultWaveAmount;
+    // OURS: the Wonder library's enemies (pictures "W_...") were made for our first flight rules (0 = right, Straight comes back
+    // after FlyDistance, Wave = px up and down, the old defaults) and keep them, also in levels that already hold a copy.
+    bool oldFlight = false;
     int swimStyle = 0;                // read only: the water rules for custom enemies are not built [guess]
     Weapon weapon = Weapon::None;
     int weaponInterval = 0;           // seconds between attempts; 0 = every half second [guess]
@@ -291,6 +300,7 @@ private:
     bool groundAhead(const SolidFn& solid, int dir) const;
     void walkX(const SolidFn& solid, float mx);
     void fly(const SolidFn& solid, float mx, float my);
+    void flyAsOriginal();
     void moveAlong(bool patrol);
     void jumpLogic();
     void weaponLogic(float mx, float my);
@@ -321,6 +331,7 @@ private:
     int age_ = 0, animTick_ = 0;
     mutable std::string heldPicture_;  // the picture it froze on (shown until it thaws)
     int throwTimer_ = 0, weaponTimer_ = 0, jumpTimer_ = 0, aiTimer_ = 0, patrolPause_ = 0, transformHold_ = 0;
+    bool patrolOut_ = true;  // Patrol: on its way out (the original's +0x204)
     float flyDir_ = 1.0f, flyTravel_ = 0, waveT_ = 0, heading_ = 180.0f, rotation_ = 0, svx_ = 0, svy_ = 0;
     float lastMarioY_ = 0;
     bool marioOnGround_ = true, marioWasGround_ = true, copyJump_ = false;

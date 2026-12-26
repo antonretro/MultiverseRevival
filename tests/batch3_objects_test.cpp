@@ -2541,23 +2541,38 @@ static void customEnemy() {
     CHECK(peak < 190.0f && peak > 170.0f, "Custom Enemy: a Goomba-style hop rises about 30 px (JumpSpeed 3.0, gravity 0.15)");
     CHECK(jumpSound, "Custom Enemy: a jump asks for a sound");
 
-    // Flying: Straight goes out along FlyAngle and returns after FlyDistance.
-    CustomEnemy fl(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 1}, {"FlyAngle", 0}, {"FlySpeed", 1.0}, {"FlyDistance", 20}}, nullptr));
-    for (int i = 0; i < 20; ++i) fl.tick(floorOnly, 400.0f);
-    CHECK(nearf(fl.x(), 120.0f) && nearf(fl.y(), 100.0f), "Custom Enemy: Straight flyer reaches FlyDistance along the angle (no gravity)");
-    for (int i = 0; i < 20; ++i) fl.tick(floorOnly, 400.0f);
-    CHECK(nearf(fl.x(), 100.0f), "Custom Enemy: Straight flyer comes back after FlyDistance");
-    CustomEnemy up(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 1}, {"FlyAngle", 90}, {"FlySpeed", 2.0}}, nullptr));
+    // Flying as Demo 2.1 does it [C] (FUN_004b1790 / FUN_004b2e90): FlyAngle 0 = left, 90 = up, 180 = right, 270 = down.
+    auto flyer = [&](json k) { k["Type"] = 3068; k["Behavior"] = 3; return CustomEnemy(100.0f, 100.0f, resolveCustomEnemy(k, nullptr)); };
+    CustomEnemy fl = flyer({{"FlyStyle", 1}, {"FlyDistance", 20}});
+    for (int i = 0; i < 40; ++i) fl.tick(floorOnly, 400.0f);
+    CHECK(nearf(fl.x(), 40.0f) && nearf(fl.y(), 100.0f) && fl.faceLeft(), "Custom Enemy: Straight without an angle flies left at 1.5 and never turns back");
+    CustomEnemy up = flyer({{"FlyStyle", 1}, {"FlyAngle", 90}, {"FlySpeed", 2.0}});
     for (int i = 0; i < 10; ++i) up.tick(floorOnly, 400.0f);
-    CHECK(nearf(up.y(), 80.0f, 0.05f) && nearf(up.x(), 100.0f, 0.05f), "Custom Enemy: FlyAngle 90 flies up [guess convention], no turn without FlyDistance");
-    CustomEnemy wv(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 2}, {"FlySpeed", 1.0}, {"FlyWaveAmount", 10}, {"FlyWaveFrequency", 1.0}}, nullptr));
-    float lo = 1e9f, hi = -1e9f;
-    for (int i = 0; i < 120; ++i) {
-        wv.tick([](int, int) { return false; }, 400.0f);
-        lo = std::min(lo, wv.y());
-        hi = std::max(hi, wv.y());
+    CHECK(nearf(up.y(), 80.0f, 0.05f) && nearf(up.x(), 100.0f, 0.05f), "Custom Enemy: FlyAngle 90 flies up");
+    CustomEnemy wv = flyer({{"FlyStyle", 2}, {"FlySpeed", 1.0}, {"FlyAngle", 270}, {"FlyWaveAmount", 60}, {"FlyWaveFrequency", 20}});
+    float lo = 1e9f, hi = -1e9f, down = 1e9f;
+    for (int i = 0; i < 252; ++i) {  // two swings of 2 * pi * 20 ticks
+        const float y0 = wv.y();
+        wv.tick([](int, int) { return false; }, 1000.0f);
+        lo = std::min(lo, wv.x());
+        hi = std::max(hi, wv.x());
+        down = std::min(down, wv.y() - y0);
     }
-    CHECK(hi - lo > 15.0f && hi - lo <= 20.5f, "Custom Enemy: Wave flyer swings by FlyWaveAmount");
+    CHECK(hi - lo > 25.0f && hi - lo < 45.0f && nearf(wv.x(), 100.0f, 1.0f) && down > 0.45f, "Custom Enemy: Wave swings its direction by FlyWaveAmount degrees (270 = a falling leaf)");
+    CustomEnemy pt = flyer({{"FlyStyle", 7}, {"FlyAngle", 180}});
+    float far = 0.0f;
+    int turned = 0;
+    for (int i = 0; i < 400; ++i) {
+        const float x0 = pt.x();
+        pt.tick(floorOnly, 400.0f);
+        far = std::max(far, pt.x());
+        if (pt.x() < x0) turned = turned ? turned : i;
+    }
+    CHECK(far > 202.0f && far < 205.0f && turned > 80, "Custom Enemy: Patrol slows down and turns 104 px out without a FlyDistance");
+    // The Wonder library's enemies (pictures "W_...") keep the flight they were made with: 180 = left, a wave of px.
+    CustomEnemy wo = flyer({{"FlyStyle", 1}, {"FlyAngle", 180}, {"FlySpeed", 1.0}, {"PixelArtID", "W_Condrop_0"}});
+    for (int i = 0; i < 20; ++i) wo.tick(floorOnly, 400.0f);
+    CHECK(nearf(wo.x(), 80.0f), "Custom Enemy: ours: a Wonder library flyer still goes left at 180");
     CustomEnemy cs(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 3}, {"FlySpeed", 0.75}, {"AIUpdateFrequency", 3}}, nullptr));
     for (int i = 0; i < 200; ++i) cs.tick(floorOnly, 400.0f, 300.0f, 100.0f);
     CHECK(cs.x() > 140.0f && cs.vx() <= 0.76f, "Custom Enemy: Chase (Smooth)(Horz) flier speeds up toward Mario, capped at FlySpeed");
@@ -2753,7 +2768,7 @@ static void customEnemy() {
 
     // A thrown one that flies straight sticks to a wall when Mario can stand on it, harmless, then goes; else it breaks there.
     auto wallAt5 = [](int tx, int ty) { return tx <= 4 || ty >= 13; };
-    json beak = {{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 1}, {"FlyAngle", 180}, {"FlySpeed", 2.0}, {"CanPlayerStandOn", true}};
+    json beak = {{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 1}, {"FlyAngle", 0}, {"FlySpeed", 2.0}, {"CanPlayerStandOn", true}};
     CustomEnemy stuck(120.0f, 160.0f, resolveCustomEnemy(beak, nullptr));
     stuck.setShot();
     stuck.setFaceLeft(true);

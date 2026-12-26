@@ -131,10 +131,10 @@ std::vector<FieldDef> buildDefs() {
     f.push_back(mk(B, "JumpSpeed", "Jump speed", Kind::Float, 0.5, 0, 12, S::kDefaultJumpSpeed));
     f.push_back(en(B, "FlyStyle", "Fly style", labels(kFlyStyleNames)));
     f.push_back(mk(B, "FlyAngle", "Fly angle", Kind::Float, 5, -360, 360, 0.0));
-    f.push_back(mk(B, "FlySpeed", "Fly speed", Kind::Float, 0.1, 0, 16, 1.0));
-    f.push_back(mk(B, "FlyDistance", "Fly distance", Kind::Float, 8, 0, 4096, 0.0));
-    f.push_back(mk(B, "FlyWaveAmount", "Wave size", Kind::Float, 1, 0, 256, 16.0));
-    f.push_back(mk(B, "FlyWaveFrequency", "Wave speed", Kind::Float, 0.05, 0, 20, 0.75));
+    f.push_back(mk(B, "FlySpeed", "Fly speed", Kind::Float, 0.1, 0, 16, S::kDefaultFlySpeed));
+    f.push_back(mk(B, "FlyDistance", "Fly distance", Kind::Float, 8, 0, 4096, S::kDefaultFlyDistance));
+    f.push_back(mk(B, "FlyWaveAmount", "Wave size", Kind::Float, 1, -1024, 1024, S::kDefaultWaveAmount));
+    f.push_back(mk(B, "FlyWaveFrequency", "Wave length", Kind::Float, 1, -1024, 1024, S::kDefaultWaveFrequency));
     f.push_back(en(B, "RollingStyle", "Rolling style", labels(kRollingStyleNames)));
     f.push_back(mk(B, "RollingSpeed", "Rolling speed", Kind::Float, 0.1, 0, 16, 0.0));
     f.push_back(en(B, "SwimStyle", "Swim style", labels(kSwimStyleNames)));

@@ -111,7 +111,7 @@ void LevelViewer::updateCustomEnemies() {
                 CustomEnemySpec spec = resolveCustomTemplate(*tpl);
                 spec.shotId.clear();  // what is thrown throws nothing itself: a template that names itself would fill the level
                 spec.weapon = Weapon::None;
-                spec.flyAngle = f.dir < 0 ? 180.0f : 0.0f;
+                spec.flyAngle = (f.dir < 0) == spec.oldFlight ? 180.0f : 0.0f;  // 0 = left in the original, right in the Wonder library
                 thrown.emplace_back(f.x, f.y + spec.height * 0.5f, std::move(spec), b3_.customTemplates);
                 thrown.back().setFaceLeft(f.dir < 0);
                 thrown.back().setShot();

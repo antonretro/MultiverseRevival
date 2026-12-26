@@ -47,6 +47,16 @@ Nothing is replaced.
 - Empty Koopa, Buzzy Beetle and Spiny shells that nobody climbs out of.
 - Red cannons (faster) and red launchers (homing Bullet Bills, faster shots), a shot limit, and red homing Bullet Bills.
 - Chargin' Chuck's balls last as long as the level says. The big axe. Shining Warp Zone text. Loops with their own flags.
+- Custom enemies that fly now fly exactly like in Demo 2.1: straight, in waves, or back and forth with a soft turn. Some levels
+  with flying custom enemies will look different, because in 1.0 some flew the wrong way.
+- Note blocks show all four colours in areas that have them.
+- An area can have its own crates (Cinnamon Timbers has its own pumpkins).
+
+### Lost stages, rebuilt
+neoarc's showcase video of February 2025 shows eight stages whose files are gone. With the makers' OK we rebuild them from the video.
+- **Cinnamon Timbers** by TheLBcats: done. It lines up with the video, and it can be finished from start to goal.
+- Prehistoric Panic, Honeycomb Hustle & Buzzle, Futuristic Frenzy and Caliente Cavern (TheLBcats), Emerging Emergency, A Pane in the
+  Glass and The Pit of 100 (SanS1m0n): to do.
 
 ### In the editor
 - New level options: sky stage, entrance type, camera can go down, ground pattern and starting HP.

@@ -1422,6 +1422,12 @@ target_link_libraries(mvr_levelbot_probe PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_levelbot_probe PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Finds a key sequence that finishes a level, headless (rebuilt showcase stages): build/mvr_route_search <level> <data folders> [--seconds N]
+add_executable(mvr_route_search tests/route_search.cpp)
+target_link_libraries(mvr_route_search PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_route_search PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Beta 6 sweep: Chuck / projectile art in every style + kicked shell vs every enemy type (2.1 canBeHit(5)):
 # build/mvr_chuck_sweep <data folder>...
 add_executable(mvr_chuck_sweep tests/chuck_sweep_test.cpp)
