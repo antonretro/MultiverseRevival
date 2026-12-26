@@ -8,6 +8,7 @@ semi=W((12,5,15,5),(16,21,19,21),(4,33,11,33),(8,37,15,37),(20,41,23,41),(8,49,1
 donut=W((8,21,11,21),(6,25,9,25),(8,29,11,29),(12,53,15,53),(2,65,5,65),(4,73,7,73),(18,81,21,81));flip=W((2,21,5,21),(2,37,3,37),(20,73,23,73));red=W((10,5,11,5),(16,5,17,5),(20,21,23,21),(20,29,23,29),(5,9,5,12));blue=W((20,13,20,13),(20,14,23,14),(15,25,15,28))
 coin=W((9,12,10,12),(13,8,14,8),(17,20,18,20),(21,12,21,12),(23,12,23,12),(22,13,22,13),(9,32,10,32),(9,40,10,40),(5,48,5,48),(9,52,10,52),(13,72,14,72),(17,76,18,76),(21,64,22,64),(3,68,4,68),(13,56,14,56),(21,48,22,48));key=W((3,11,3,11),(22,27,22,27),(9,35,9,35))
 hives=[(10,14.2),(14,10.2),(14,18.2),(22,44.1),(22,50.1),(10,54.1),(9.9,62.3),(13.9,58.2),(21.9,66.2)]
+STEPS=[(21,47.1),(12,16.2),(12,12.2),(12.6,7.6)]                                # ours: a bounce here is 4 tiles, in the video's build it was 6
 big=W((21,9,23,12),(21,77,23,79))
 def put(d,q):A[(d[1]+UP)*16:(d[1]+UP)*16+16,d[0]*16:d[0]*16+16]=A[(q[1]+UP)*16:(q[1]+UP)*16+16,q[0]*16:q[0]*16+16]
 def build():
@@ -41,7 +42,7 @@ def build():
     H=dict(AbleToFlip=False,CanBeEaten=False,OnHitFireBall=3,OnHitIceBall=2,OnHitBoomerang=3,OnHitShell=3,OnHitObject=3)
     hv=hive(140,165,191);a.kind('HiveBarrel',[hv],Behavior=0,HitBoxWidth=28,HitBoxHeight=37,OnStomp=2,OnHitSpinJump=2,CanHurtPlayer=False,HP=9999,**H)
     b=[grab(20,330,104,366,132)[:,::-1],grab(170,168,95,204,123)[:,::-1]];a.kind('Bee',b,delay=4,Behavior=3,FlyStyle=7,FlyAngle=0.0,FlySpeed=0.9,FlyDistance=56.0,HitBoxWidth=14,HitBoxHeight=11,OnStomp=5)
-    for x,y in hives:a.enemy('HiveBarrel',x*16,(y+UP)*16+18)
+    for x,y in hives+STEPS:a.enemy('HiveBarrel',x*16,(y+UP)*16+18)
     for x,y in((21,71.5),(21,75.5),(10.5,74.5),(18,64),(10,34.5),(9.5,51),(20,47),(7,58),(20,17),(5,24),(9,11),(8,16),(13,23),(18,35)):a.enemy('Bee',x*16,(y+UP)*16+8)
     c=dict(Color=1);a.mapobj(1001,1,79+UP,Direction=5,Length=2,**c);a.mapobj(1001,14,45+UP,Direction=2,Length=2,PipeType=2,ExitIndex=2,**c);a.mapobj(1001,17,34+UP,Direction=4,Length=2,UseAsExitIndex=2,**c)
     a.obj(6023,22*16,41*16+UP*16,PairIndex=1,Locked=True,StageName='');a.obj(6023,21*16+8,(13+UP)*16,PairIndex=1,StageName='')

@@ -58,7 +58,8 @@ are ours, because the video cuts away before the end.
 - **Futuristic Frenzy:** what is behind the HUD, and the exact on and off times of the beams.
 - **Caliente Cavern:** the way out of the cave. The lava columns' rhythm is measured, but where the HUD hid a column it is a guess.
 - **Emerging Emergency:** the door that joins the two halves, and the small ice pieces, which are one size.
-- **Honeycomb Hustle & Buzzle:** the top room with the goal and the two steps up to it, where the locked door leads, and that hives bounce Mario.
+- **Honeycomb Hustle & Buzzle:** the top room with the goal and the two steps up to it, where the locked door leads, and four extra hives
+  (one in the right shaft, three on the last climb): the video's player bounces 6 tiles off a hive, in our game it is 4.
 - **A Pane in the Glass:** the glass block that shatters is made of five breakable blocks; pokeys stand still; the checkpoint is ours.
 - **The Pit of 100:** only the rooms the video shows. In the original every beaten enemy counts and the last one gives the key; here the key
   comes from the room's red coins. The way back up is an ordinary door. The last room stands far right in the main area, because a level
