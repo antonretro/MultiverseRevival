@@ -41,6 +41,18 @@ Rules for adding them:
 - **Before publishing: the Restored Team's OK** (Vini, Nintendp, Keira S., Elpepe, Gonza). Building and testing do not wait.
 - Art stays out of git. It ships as packs like the others.
 
+## Test results (2026-12-26)
+
+- All 379 areas of the 10 new themes and SMWVanilla opened in the 1.0.1 program (sample stage, 60 ticks): exit 0, picture
+  drawn. Only three sheets were looked at closely (Mario Altern, SMA4, SMB2); no fault seen there.
+- 15 areas have a plain backdrop (Underground, Underwater, Ghost House and similar). They look deliberate; compare SMO `Beach`
+  and SMB Special `Castle` with the original game. SML2 `Space` and `StarMaze` draw the same picture.
+- The Lost Levels logs "Texture not found: E_Goomba" in every area, yet the Goomba draws. Find out why.
+- The 10 new themes are in Anthony's play copy (`Data/Styles`), and each opened there with all his styles present. The four
+  updates are not applied yet: compare their areas and settings with ours first.
+- Not tested yet: real levels, every object and power-up per theme, music, the editor's style picker, 3DS, Wii U, Android,
+  browser.
+
 ## Unfinished and unused things
 
 In the new themes (background art that no area uses): SMA4 `BowserWorld`, `InsideAirship`, `InsidePyramid`, `Night`;
