@@ -99,6 +99,9 @@ struct Batch3State {
     // A defeated Batch 3 enemy flying off (LevelViewer::spawnDeathGhost): knocked up (vy -3), upside down, falling off the screen.
     struct DeathGhost { int type; const char* anim; int frame; float x, y, vx, vy; bool flip; int age; float scale = 1.0f; };
     std::vector<DeathGhost> deathGhosts;
+    // A beaten Dry Bowser's three pieces, EffectDryBowserBones 0x13ce: Effect.sprite 0x98 body, 0x99 head, 0x9a bone [C].
+    struct DryBone { int kind; float x, y, vx, vy; bool flip; };
+    std::vector<DryBone> dryBones;
     WeatherEffect weather;
 
     // Interactive Tile States
@@ -176,6 +179,7 @@ struct Batch3State {
         crateOut.clear();
         cratePieces.clear();
         deathGhosts.clear();
+        dryBones.clear();
         weather = WeatherEffect{};
         donutBlocks.clear();
         flipBlocks.clear();

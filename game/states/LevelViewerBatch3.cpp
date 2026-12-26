@@ -1049,7 +1049,27 @@ void LevelViewer::spawnDeathGhost(int type, const char* anim, int frame, float x
     awardKill(100);
 }
 
+// Demo 2.1 FUN_00472c50 (his state 0x4a) [C]: the body at (-2, -2) with vx -0.7 and vy -2.23, the head at (4, -16) and the bone at
+// (1, 0) with vx 0.2 and vy -2.0, x mirrored by his facing; "BreakBlock", and he is no longer drawn.
+void LevelViewer::burstDryBowser(Bowser& boss) {
+    const float dir = boss.facing() < 0 ? -1.0f : 1.0f;
+    const bool left = boss.facing() < 0;
+    b3_.dryBones.push_back({0, boss.x() - 2 * dir, boss.y() - 2, -0.7f * dir, -2.23f, left});
+    b3_.dryBones.push_back({1, boss.x() + 4 * dir, boss.y() - 16, 0.2f * dir, -2.0f, left});
+    b3_.dryBones.push_back({2, boss.x() + dir, boss.y(), 0.2f * dir, -2.0f, left});
+    playSE("BreakBlock");
+    boss.vanish();
+}
+
 void LevelViewer::tickDeathGhosts() {
+    auto& bones = b3_.dryBones;
+    for (auto& d : bones) {
+        d.x += d.vx;
+        d.y += d.vy;
+        if (d.vy < 4.0f) d.vy += 0.125f;  // FUN_004c8290 [C]
+    }
+    const float below = camY_ + screenLayout().worldH + 48.0f;
+    bones.erase(std::remove_if(bones.begin(), bones.end(), [&](const auto& d) { return d.y > below; }), bones.end());
     auto& gs = b3_.deathGhosts;
     for (auto& g : gs) {
         ++g.age;
@@ -1062,6 +1082,11 @@ void LevelViewer::tickDeathGhosts() {
 }
 
 void LevelViewer::drawDeathGhosts(int cx, int cy) {
+    for (const auto& d : b3_.dryBones) {
+        const SpriteSheet* fx = nullptr;
+        SDL_Texture* fxTex = nullptr;
+        if (sheetWithFrame("Effect", 0x98 + d.kind, fx, fxTex)) drawFrame(fx, fxTex, 0x98 + d.kind, d.x, d.y, cx, cy, d.flip, 0.0);
+    }
     for (const auto& g : b3_.deathGhosts) {
         if (g.type != 3036) {
             drawEnemyTypeFrame(g.type, g.anim, g.frame, g.x, g.y, g.flip, cx, cy, 180.0, g.scale);
@@ -1998,12 +2023,17 @@ void LevelViewer::updateBatch3() {
         }
         const auto bossCollide = [this](int tx, int ty) { return collisionAt(tx, ty); };
         for (Bowser& db : b3_.dryBowsers) {
+            if (db.dying()) { burstDryBowser(db); continue; }
             const Bowser::Output out = db.tick(bossCollide, stageGravity_, px);
             if (out.fire) {
                 b3_.dryFlames.emplace_back(db.fireX(), db.fireY(), db.facing(), db.nextFireTarget());
+                b3_.dryFlames.back().dry = true;
                 playSE("BowserFire");
             }
-            if (out.hammer) b1_.hammers.emplace_back(db.handX(), db.handY(), db.facing());
+            if (out.hammer) {
+                b1_.hammers.emplace_back(db.handX(), db.handY(), db.facing());
+                b1_.hammers.back().bone = true;
+            }
             if (db.dying() || db.gone()) continue;
             // Dry Bowser refuses fireballs: canBeHit FUN_00473160 says no to kinds 2 and 0xc [C]; the fireball bounces off.
             if (fireballHit(db.x(), db.y(), db.halfWidth(), db.height())) {
@@ -2931,7 +2961,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
     for (const Bowser& db : band(b3_.dryBowsers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.dryBowsers, db);
         if (db.gone() || (db.flash() > 0 && (db.flash() & 2))) continue;
-        enemyFrame(3082, "", db.frame(), db.x(), db.y(), db.facing() < 0, db.flipY() ? 180.0 : 0.0);  // Bowser's frames [guess]
+        if (db.dying()) continue;  // the next tick turns him into his pieces
+        // The style's E_DryBowser "Idle" / "AimFire", else his own Enemy.sprite frames (2.1 FUN_004731e0 [C]). He was drawn as Bowser.
+        enemyFrame(3082, db.breathing() ? "AimFire" : "Idle", db.dryFrame(), db.x(), db.y(), db.facing() < 0);
     }
     for (const BowserFire& f : band(b3_.dryFlames, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.dryFlames, f);
         const SpriteSheet* fx = nullptr;

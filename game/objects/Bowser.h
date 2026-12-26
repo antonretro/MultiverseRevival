@@ -23,7 +23,8 @@ public:
     float x() const { return x_; }
     float y() const { return y_; }  // bottom of the 24 x 8 box
     int dir() const { return dir_; }
-    int frame() const { return 4 + ((age_ & 3) >> 1); }
+    bool dry = false;  // Dry Bowser's flame: Bullet.sprite 0x26 + (age % 4) / 2 (DryBowserFire vf 0x4fc, FUN_00451a30, 2.1 [C])
+    int frame() const { return (dry ? 0x26 : 4) + ((age_ & 3) >> 1); }
     static constexpr float kSpeed = 2.0f, kHalfWidth = 12.0f, kHeight = 8.0f;
 
 private:
@@ -107,6 +108,9 @@ public:
     bool holdingHammer() const { return holdingHammer_; }
     // Frame in Enemy.sprite for the current look.
     int frame() const;
+    // Dry Bowser (3082) in Enemy.sprite: 0xe5 + (age / 16) % 2, breathing fire 0xe7 + the same (2.1 FUN_004731e0 [C]).
+    int dryFrame() const { return (state_ == State::Breath ? 0xe7 : 0xe5) + ((age_ / 16) & 1); }
+    void vanish() { state_ = State::Gone; }  // Dry Bowser falls apart at once (LevelViewer::burstDryBowser)
     bool flipY() const { return state_ == State::Dying && realType_ == 8; }
     int age() const { return age_; }          // ticks alive (the style's E_Bowser Idle / AimFire loop runs on it)
     int deadAge() const { return deadAge_; }  // ticks since the last hit (the E_Bowser Die / DieXxx animation plays once)

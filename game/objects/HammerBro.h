@@ -22,7 +22,8 @@ public:
     bool alive() const { return alive_; }
     float x() const { return x_; }
     float y() const { return y_; }  // centre (the 8 x 16 frames are centred)
-    int frame() const { return 6 + static_cast<int>((age_ & 15) >> 2); }
+    bool bone = false;  // Dry Bowser's: a hammer in all but looks (DryBowserBone, a ThrowingHammer; Bullet.sprite 0x28, FUN_00452fe0 [C])
+    int frame() const { return bone ? 0x28 : 6 + static_cast<int>((age_ & 15) >> 2); }
     static constexpr float kHalfWidth = 4.0f, kHalfHeight = 8.0f;
 
 private:

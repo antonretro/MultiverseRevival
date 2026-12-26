@@ -42,6 +42,7 @@
 #include "game/objects/Vehicles.h"
 #include "game/objects/Wiggler.h"
 #include "game/objects/BallNChain.h"
+#include "game/objects/HammerBro.h"
 #include "game/render/LightMask.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/StageCamera.h"
@@ -3096,6 +3097,18 @@ static void autoScrollAndLight() {
     CHECK(plain.gap() == 16 && plain.length() == 5 && nearf(plain.ballX(), 164), "BallNChain: 16 px links by default");
     CHECK(tight.gap() == 13 && tight.length() == 6 && nearf(tight.ballX(), 165), "BallNChain: a 12x14 link gives six points 13 px apart");
     CHECK(none.gap() == 16 && none.length() == 5, "BallNChain: a picture with no size changes nothing");
+    // Dry Bowser draws his own frames, not Bowser's (2.1 FUN_004731e0, FUN_00451a30, FUN_00452fe0).
+    Bowser dry(100, 100, true, true, false, 8, true, 3082u);
+    CHECK(dry.dryFrame() == 0xe5 && dry.frame() == 0x68, "Dry Bowser: his own walking frame");
+    BowserFire flame(0, 0, 1, 0), dryFlame(0, 0, 1, 0);
+    dryFlame.dry = true;
+    ThrownHammer hammer(0, 0, 1), bone(0, 0, 1);
+    bone.bone = true;
+    CHECK(flame.frame() == 4 && dryFlame.frame() == 0x26, "Dry Bowser: his flame has its own picture");
+    CHECK(hammer.frame() == 6 && bone.frame() == 0x28, "Dry Bowser: he throws bones");
+    CHECK(dry.hurt(Bowser::kHp) && dry.dying(), "Dry Bowser: beaten");
+    dry.vanish();
+    CHECK(dry.gone(), "Dry Bowser: gone once he has fallen apart");
 }
 
 // B5 batch 2: Safe Block star dust (F1), Light Brightness (F11), Generator items (F4), Magic Orb (F24).

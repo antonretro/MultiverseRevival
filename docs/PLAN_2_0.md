@@ -71,14 +71,16 @@ Anthony, 2026-12-26: a better or newer version of a sprite comes over too. Every
 - NSMB DS, NSMBUNext, NSMBW: all pictures are the same; only the description differs.
 - SMWVanilla: 31 newer files and 42 new ones. Dry Bowser, ice blocks and ice chunks, faces on hearts and clouds, RotoDisc
   colours, more block faces in Snow Night, right sky colours in Ghost Yard, Castle Outside and Sky Land.
+- Dry Bowser: Revival drew him as normal Bowser in every style, though each style's sheets hold his own art. He now has his
+  own body, flame, thrown bones and three-piece burst (FUN_004731e0, FUN_00472c50).
 - The shared sprites match Demo 2.1. The one that differs, `Sprite/Etc.png`, is their "Restored Mod" logo: ours stays.
 
 ## Theme settings
 
 - Done: `GradationLightInDarkStage` (soft light edge), `BoomBoomSpriteShouldFlip`, `WarningForPlayer` (1 not finished, 2 can
   hurt the eyes; the editor says both, a player is told about 2 only; no reader was found in the original game).
-- To do: `UseChainSpriteSizeForBallNChainGap` (FUN_0049b700), `DisableHelmetWobble` (FUN_0061c450; what sets the wobble is
-  not found yet).
+- Done: `UseChainSpriteSizeForBallNChainGap` (FUN_0049b700).
+- To do: `DisableHelmetWobble` (FUN_0061c450; what sets the wobble is not found yet).
 - No theme needs them: `LuigiDoesFlutterJump` (never used), `VehicleSpriteVersion` (always 2).
 
 ## What Demo 2.1 / 8.3.2 has and Revival lacks (rechecked in the code, 2026-12-26)

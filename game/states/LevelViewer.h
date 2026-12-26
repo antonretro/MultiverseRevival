@@ -1500,6 +1500,7 @@ private:
     void spawnDeathGhost(int type, const char* anim, int frame, float x, float feetY, bool faceLeft, float fromX);
     void tickDeathGhosts();
     void drawDeathGhosts(int cx, int cy);
+    void burstDryBowser(Bowser& boss);  // beaten: he falls apart into three pieces (b3_.dryBones)
     void poundCrates(float l, float t, float r, float b);  // message 0x48 (ground pound) to the crates in this box
     // byShell: a sliding shell's side hit (breaks bricks at any Mario size). hitterType: the map type of what hit it (picks a
     // Music Block's instrument, N-5; 7001 = the player, and the default where the caller does not know).
