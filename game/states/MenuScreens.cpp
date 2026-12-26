@@ -1557,14 +1557,14 @@ StageIntroCard::Action StageIntroCard::update(const UiInput& in) {
             selecting_ = false;
             sincePick_ = 0;
             chosen_ = character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(selected_)])];
-            sound_ = "MenuTak";  // the confirm click [guess]
+            sound_ = "SceneCut";  // Demo 2.1's stage intro sounds: StageIntroTitle, SceneCut, StageIntroCurtainOpen [C]
         }
     } else if (sincePick_ >= 0 && sincePick_ < kAfterPickFrames) {
         ++sincePick_;
     }
     pendingStep_ = 0;
     pendingPick_ = false;
-    if (frame_ < kHoldFrames) ++frame_;
+    if (frame_ < kHoldFrames && ++frame_ == kTitleSoundFrame) sound_ = "StageIntroTitle";
     // A card clicking into place makes a small click (ours; the motion is abilities::cardInsertAnim).
     for (const CardPos& c : cardLayout(abilities_, kW, kH))
         if (frame_ - kCardStart - c.wait == abilities::kSnapTick) sound_ = "MenuTak";  // the confirm click [guess]

@@ -29,6 +29,7 @@ struct PhysicalProperties {
     float maxAccelOnAir = 0.08f;            //                                                  (confirmed)
     float goBackOnAirFactor = 1.0f;         //                                                  (confirmed)
     float goBackOnAirFactorFree = 1.25f;    //                                                  (confirmed)
+    bool midAirFloat = false;               // Peach: hold Jump near the top of a jump to float (8.3.2 "useMidAirFloat")
 
     // Character overrides from v5.22 / v7.8 / Demo 2.1 decomps (docs/parity_beta5.md section 1, all confirmed):
     //   Luigi: decelWalk 0.025 (3x slide), accelSkid 0.15, jumpSpeed -4.5 (~16 px higher jump).
@@ -46,6 +47,15 @@ struct PhysicalProperties {
             p.maxRunSpeedInvincible = 3.75f;
             p.accelSkid = 0.25f;
             p.jumpSpeed = toadSameJumpAsMario ? -4.0f : -3.5f;
+        } else if (name == "Peach") {
+            // Demo 2.1 gives her Mario's numbers; these are 8.3.2's PeachCharacterDefine (Mario.exe 005c0dad..005c0dd7 [C]).
+            p.accelWalk = 0.04f;
+            p.accelRun = 0.07f;
+            p.maxWalkSpeed = 1.4f;
+            p.maxRunSpeedNonClassic = 3.0f;
+            p.maxRunSpeedInvincible = 3.3f;
+            p.jumpSpeed = -3.9f;
+            p.midAirFloat = true;
         }
         return p;
     }

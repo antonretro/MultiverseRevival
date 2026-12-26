@@ -25,6 +25,7 @@ struct LevelCodeInfo {
     std::string title, creator, style, theme;
     int pagesW = 0, pagesH = 0;  // size in 16x16-tile pages
     int subStages = 0;
+    std::string comment;         // the maker's comment, one of the fixed ones (LevelTags.h)
 };
 
 struct DecodedLevelCode {

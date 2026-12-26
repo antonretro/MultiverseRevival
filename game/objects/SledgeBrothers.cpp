@@ -74,7 +74,7 @@ SledgeBrothers::Output SledgeBrothers::tick(const CollisionFn& c, float stageGra
 
     // Throw cycle: 1..15 hold, 16 release, 48 idle again
     if (throwCounter_ == 0) {
-        if (onGround_ && (rng_() % kThrowChance) == 0) throwCounter_ = 1;
+        if (onGround_ && (rng_() % static_cast<unsigned>(throwChance_)) == 0) throwCounter_ = 1;
     } else {
         ++throwCounter_;
         if (throwCounter_ == 16) out.throwHammer = true;

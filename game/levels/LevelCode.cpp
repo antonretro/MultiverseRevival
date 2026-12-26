@@ -1,4 +1,5 @@
 #include "game/levels/LevelCode.h"
+#include "game/levels/LevelTags.h"
 #include <miniz.h>
 #include <algorithm>
 #include <cctype>
@@ -134,6 +135,7 @@ bool unpackTiles(json& level, int depth = 0) {
 
 LevelCodeInfo infoOf(const Level& lv, const json& j) {
     LevelCodeInfo i;
+    i.comment = leveltags::comment(j);
     i.title = lv.title;
     i.creator = j.value("Creator", std::string());
     if (!j.contains("Creator") || !j["Creator"].is_string()) i.creator = lv.creator;

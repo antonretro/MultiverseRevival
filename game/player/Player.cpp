@@ -20,7 +20,8 @@ void Player::spawn(float feetX, float feetY) {
     skidState_ = jumpState_ = swimming_ = false;
     holdTicks_ = airTicks_ = swimTicks_ = 0;
     spinTicks_ = 0;
-    airSpinT_ = cannonT_ = -1;
+    airSpinT_ = cannonT_ = floatT_ = -1;
+    floatUsed_ = false;
     weirdJump_ = weirdTop_ = false;  // a new stage / respawn starts out of the Weird jump state
     headHit_ = false;  // a bump from the same tick as a pipe / door / death must not hit blocks of the next stage
     headCount_ = 0;
@@ -51,6 +52,8 @@ void Player::bounce(bool jumpHeld) {
     weirdJump_ = weird_ && jumpHeld;
     swimming_ = false;
     onGround_ = false;
+    floatT_ = -1;
+    floatUsed_ = false;
     airSpinT_ = cannonT_ = -1;  // a stomp bounce ends the air spin (another state)
 }
 
@@ -62,6 +65,8 @@ void Player::push(float vx, float vy) {
     jumpState_ = false;
     weirdJump_ = false;  // a spring / launcher / spin-jump push is its own state, never the Weird jump (review)
     onGround_ = false;
+    floatT_ = -1;
+    floatUsed_ = false;
     airSpinT_ = cannonT_ = -1;  // a spring / launcher push ends the air spin
 }
 
@@ -287,7 +292,8 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     if (kick) {
         vx_ = -wall * kWallKickSpeed;
         vy_ = props_.jumpSpeed;
-        airSpinT_ = cannonT_ = -1;
+        airSpinT_ = cannonT_ = floatT_ = -1;
+        floatUsed_ = false;
         holdTicks_ = props_.jumpHoldTicks;
         jumpState_ = true;
         airTicks_ = 0;
@@ -378,7 +384,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
         weirdJump_ = false;  // the swim state ends the Weird jump: leaving the water is a fall, not a float (review)
         swimControl(in);
     } else {
-        airControl(in, false);
+        if (floatT_ < 0) airControl(in, false);  // the float state steers by itself (below)
         // Cloud / Bubble extra jump (ours): a jump press in the air spends one and restarts the jump state.
         if (jumpPressed && extraJumps_ > 0) {
             vy_ = props_.jumpSpeed;
@@ -447,12 +453,34 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
         swimming_ = false;
         extraJumps_ = extraJumpsMax_;  // cloud / bubble jumps refill on landing
         spinTicks_ = 0;
-        airSpinT_ = cannonT_ = -1;
+        airSpinT_ = cannonT_ = floatT_ = -1;
+        floatUsed_ = false;
         return;
     }
     skidState_ = false;
     ++airTicks_;
+    if (swimming_ || water) floatT_ = -1;
     if (swimming_) airSpinT_ = cannonT_ = -1;
+    // Peach's float (Player.h). Not from the Weird jump, the air spin or a cannon: those states never ask for it [C].
+    if (props_.midAirFloat && !floatUsed_ && floatT_ < 0 && !swimming_ && !water && !weirdJump_ && airSpinT_ < 0 && cannonT_ < 0 &&
+        in.jump && vy_ >= kPeachFloatStart) {
+        floatT_ = 0;
+        floatUsed_ = true;
+    }
+    if (floatT_ >= 0) {
+        jumpState_ = false;
+        holdTicks_ = 0;
+        if (in.left != in.right) {
+            facing_ = in.left ? -1 : 1;
+            if (vx_ * facing_ < kPeachFloatMax) vx_ += kPeachFloatAccel * facing_;
+        }
+        if (in.jump && floatT_ < kPeachFloatTicks) {
+            vy_ = (vy_ + std::sin(floatT_ * kPeachFloatWave) * kPeachFloatHalf) * kPeachFloatHalf;
+            ++floatT_;
+            return;
+        }
+        floatT_ = -1;
+    }
     if (airSpinT_ >= 0) {
         // Air spin (state 0x11, Demo 2.1 FUN_005dc9b0 [C]): no gravity for the first 13 ticks (the -0.5 from the entry
         // holds), then gravity x0.25 (cap 4); at tick 18 the fall state. No button is read: holding Spin changes nothing.

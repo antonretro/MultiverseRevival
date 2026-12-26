@@ -3363,7 +3363,17 @@ void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
                 y += 10;
             }
             if (lv->mtime > 0 && y + 9 <= bottom)
-                kit::textMid(r, (lv->source == LevelSource::Game ? "Made " : "Saved ") + formatDate(lv->mtime), in.x, y, 9, kBody, L.textDim);
+                kit::textMid(r, (lv->source == LevelSource::Game ? "Made " : "Saved ") + formatDate(lv->mtime), in.x, y, 9, kBody, L.textDim), y += 11;
+            if (!lv->comment.empty() && y + 10 <= bottom) {
+                kit::fill(r, {in.x, y + 1, 1.5f, 9}, L.accent);
+                kit::textMid(r, kit::fit(lv->comment, kSmall, in.w - 6), in.x + 4, y, 11, kSmall, L.textSoft);
+                y += 13;
+            }
+            if (!lv->tags.empty() && y + 10 <= bottom) {
+                std::vector<std::pair<std::string, kit::Argb>> cs2;
+                for (const std::string& t : lv->tags) cs2.push_back({t, 0});
+                chips(cs2);
+            }
         }
     }
 }

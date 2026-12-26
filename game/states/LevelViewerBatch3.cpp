@@ -467,7 +467,7 @@ void LevelViewer::spawnBatch3() {
                 case 3035: b3_.montyMoles.emplace_back(x, y, num(o, "Winged", 0) != 0); break;  // Winged: the hopping mole [C]
                 case 3036: b3_.rockyWrenches.emplace_back(x, y); break;
                 case 3041: b3_.magikoopas.emplace_back(x, y); break;
-                case 3034: b3_.fishBones.emplace_back(x, y); break;
+                case 3034: b3_.fishBones.emplace_back(x, y, num(o, "Winged", 0) != 0); break;
                 case 3083: b3_.rexes.emplace_back(x, y, true, num(o, "IsSquished", 0) != 0); break;
                 case 3031:  // properties: Demo 2.1 FUN_0049e7a0 (PowerUp, Winged, SubType, BallMaxCount, BallFrequency) [C]
                     b3_.chucks.emplace_back(x, y, num(o, "SubType", 0), num(o, "Winged", 0) != 0, num(o, "PowerUp", 0) != 0,
@@ -1476,10 +1476,9 @@ bool LevelViewer::yoshiAbsorbHit() {
     return true;
 }
 
-// Goomba's Shoe (8004) and Clown Car (8003). Mounting by landing on them from above, Run + Down dismounts, and one hit breaks
-// them. Every rule here is [guess] (the 2019 riding code is not recovered; docs/object_index.md "B7 wearables").
-// Mount: Mario lands on the shoe or car. Shoe: hops every GoombaShoe::kHopInterval ticks on the ground. Car: Left/Right
-// steer, Jump rises, no Jump sinks slowly, and Mario sits in it.
+// Goomba's Shoe (8004) and Clown Car (8003). Mounting by landing on them from above, Run + Down dismounts [guess]; a hit knocks
+// the rider off and leaves them standing (Demo 2.1 [C]). Shoe: small hops while walking. Car: Left / Right steer, Up (or Jump)
+// rises, Down sinks faster, and Mario sits in it.
 void LevelViewer::updateVehicles() {
     const bool runEdge = input_.run && !b3_.vehPrevRun;
     const bool downEdge = input_.down && !b3_.vehPrevDown;
@@ -1527,9 +1526,8 @@ void LevelViewer::updateVehicles() {
                 player_.push(0.0f, GoombaShoe::kPowerLeapVy);  // PowerUp shoe: Down leaps straight up (state 0xe; no SE there) [C numbers]
             } else if (const float fv = gs.flutter(player_.vy(), player_.onGround(), input_.jump); fv != player_.vy()) {
                 player_.push(player_.vx(), fv);  // Winged shoe: Jump held slows the fall (state 0x46) [C numbers]
-            } else if (gs.hopDue(player_.onGround())) {
-                player_.push(player_.vx(), -4.5f);  // the shoe hops with Mario [guess]
-                playSE("Kicked");
+            } else if (gs.hopDue(player_.onGround(), input_.left != input_.right)) {
+                player_.push(player_.vx(), GoombaShoe::kHopVy);  // the shoe hops with Mario; no sound there [C]
             }
         }
     }
@@ -1554,9 +1552,10 @@ void LevelViewer::updateVehicles() {
             b3_.clownRider = -1;
         } else {
             const int dx = (input_.right ? 1 : 0) - (input_.left ? 1 : 0);
-            const int dy = input_.jump ? -1 : 0;
-            const float carX = cc.x();
-            cc.tickFlight(dx, dy);
+            const int dy = input_.jump || input_.up ? -1 : input_.down ? 1 : 0;  // Jump rises too (ours)
+            const float carX = cc.x(), carY = cc.y();
+            cc.tickFlight(dx, dy, stageGravity_);
+            if (cc.collide([this](int tx, int ty) { return collisionAt(tx, ty); }, carX, carY)) playSE("HitBlock");
             if (flagX_ >= 0 && !flagCanJumpOver_)  // the invisible walls over the flagpole stop the car too
                 cc.setPosition(goalseq::poleWallX(carX, cc.x(), cc.y(), player_.halfWidth(), flagX_, flagBaseY_ - goalseq::kPoleHeight), cc.y());
             player_.shift(cc.x() - px, cc.y() - py);  // Mario sits in the car, feet at its feet
@@ -1586,18 +1585,20 @@ bool LevelViewer::wearingSpinyHelmet() const {
            b3_.helmets[b3_.helmetWorn].spikesOverhead();
 }
 
-// hurtPlayer hook (after yoshiAbsorbHit): one hit is taken by the car, else the shoe, else the helmet. Mario keeps his
+// hurtPlayer hook (after yoshiAbsorbHit): one hit is taken by the car, else the shoe (both stay), else the helmet. Mario keeps his
 // power-up and is invincible for a moment [guess]. Returns true when the hit was absorbed.
 bool LevelViewer::wearableAbsorbHit() {
     if (b3_.clownRider >= 0 && b3_.clownRider < static_cast<int>(b3_.clownCars.size())) {
-        b3_.clownCars[b3_.clownRider].breakOff();
+        b3_.clownCars[b3_.clownRider].dismount();
+        player_.push(player_.vx(), -2.0f);  // as getting out [guess]
         b3_.clownRider = -1;
         invincibleTicks_ = 90;
         playSE("Kicked");
         return true;
     }
     if (b3_.shoeRider >= 0 && b3_.shoeRider < static_cast<int>(b3_.shoes.size())) {
-        b3_.shoes[b3_.shoeRider].breakOff();
+        b3_.shoes[b3_.shoeRider].dismount();
+        player_.push(player_.vx(), -4.5f);  // as getting out [guess]
         b3_.shoeRider = -1;
         invincibleTicks_ = 90;
         playSE("Kicked");
@@ -2037,6 +2038,7 @@ void LevelViewer::updateBatch3() {
             // His throws go in the shared enemy projectile lists (moved, drawn and hurting Mario in LevelViewerBatch1.cpp).
             // 0xfa1 is the FireBall class, the same bouncing fireball a Fire Bro throws [C]; the decomp aims it at Mario's
             // height (one of 4 rows at random), here only toward his side [I]. "ThrowFireball" [C].
+            if (bj.takeSpinSound()) playSE("BoomerangSpin");
             const int toMario = px < bj.x() ? -1 : 1;
             if (bj.takeFireball()) {
                 b1_.fireBalls.emplace_back(bj.x() + toMario * 8.0f, bj.y() - BowserJr::kHeight * 0.6f, toMario);
@@ -2052,7 +2054,7 @@ void LevelViewer::updateBatch3() {
                 if (stomp) {
                     const bool counted = bj.stomp();
                     player_.bounce(input_.jump);
-                    if (counted) playSE(bj.defeated() ? "Kicked" : "Stomp");
+                    if (counted) playSE(bj.defeated() ? "Kicked" : "Stomp");  // then he hops into his shell and spins after Mario
                     if (counted && bj.defeated()) score_ += 5000;
                 } else {
                     hurtPlayer();
@@ -2067,6 +2069,11 @@ void LevelViewer::updateBatch3() {
             const float prevX = bm.x();
             bm.tick(px, stageGravity_, stageH);
             bm.collide(bossGround, stageGravity_, prevX, stageH);  // he floated at his placed height before
+            if (bm.takeBurst()) {  // the last stomp: he stays flat for 160 ticks, then he is beaten with a bang (_global.c l.101917 [C])
+                score_ += BoomBoom::kKillPoints;
+                playSE("Cannon");
+                b3_.quakeTimer = std::max(b3_.quakeTimer, 24);
+            }
             if (bm.defeated() || bm.gone()) continue;
             // A fireball: his damage call takes 8 of 75 (FUN_00491550 / FUN_005acda0) [C]; "HitBlock" while he lives.
             if (fireballHit(bm.x(), bm.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight)) {
@@ -2080,8 +2087,8 @@ void LevelViewer::updateBatch3() {
                     const bool counted = bm.stomp();
                     player_.bounce(input_.jump);
                     if (counted) {
-                        score_ += bm.defeated() ? 2000 : 100;  // decomp points (confirmed)
-                        playSE(bm.defeated() ? "Kicked" : "Pressed");
+                        score_ += BoomBoom::kStompPoints;
+                        playSE("Pressed");
                     }
                 } else {
                     hurtPlayer();  // side touch, or the spiked shell
@@ -2312,6 +2319,7 @@ void LevelViewer::updateBatch3() {
     updateYoshi();
     updateVehicles();
     updateHelmets();
+    rollHelmetTilt();
 
     tickDeathGhosts();
 
@@ -2409,6 +2417,8 @@ void LevelViewer::updateBatch3() {
     }
     for (RockyWrench& rw : b3_.rockyWrenches) {
         rw.tick(px);  // no throw sound: the lookup finds none in the Rocky Wrench code
+        for (EnemyShot& w : rw.wrenches())  // gone off the view, not after a time [C]
+            if (w.x < camL - 16.0f || w.x > camR + 16.0f) w.alive = false;
         bool stomp = false, hurt = false;
         if (rw.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
             if (stomp) {
@@ -2425,6 +2435,12 @@ void LevelViewer::updateBatch3() {
     }
     for (Magikoopa& mk : b3_.magikoopas) {
         mk.tick(px, py);
+        for (EnemyShot& b : mk.blasts()) {  // a solid tile stops it ("HitBlock"), and it is gone outside the level [C]
+            if (!b.alive) continue;
+            const int tx = static_cast<int>(std::floor(b.x / T)), ty = static_cast<int>(std::floor(b.y / T));
+            if (b.x < 0 || b.x >= stageW || b.y < 0 || b.y >= stageH) b.alive = false;
+            else if (collisionAt(tx, ty) == TileCollision::Solid) { b.alive = false; playSE("HitBlock"); }
+        }
         bool stomp = false, hurt = false;
         if (mk.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
             if (stomp) {
@@ -3044,11 +3060,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // Blinks while hurt (placed by eye, as Bowser 3008); a defeated boss falls flipped until he leaves the level.
     for (const BowserJr& bj : band(b3_.bowserJrs, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.bowserJrs, bj);
         if (bj.gone() || (bj.flash() > 0 && (bj.flash() & 2))) continue;
-        const bool spin = bj.state() == BowserJr::State::ShellSpin;
-        const int fi = spin ? (0x70 + static_cast<int>((tick_ / 4) % 4)) : (0x6c + static_cast<int>((tick_ / 8) & 1));
-        // Faces Mario: his art faces right (Enemy.sprite 0x6c / 0x6d, like every enemy: Enemy::flipX), so it is mirrored when
+        // Demo 2.1's frame pick FUN_00486460 [C]: Enemy.sprite 0x73.. (0x6c.. was the Boomerang Bro!), E_BowserJunior "Idle" /
+        // "AimFire" / "ShellSpin".
+        // Faces Mario: his art faces right (like every enemy: Enemy::flipX), so it is mirrored when
         // Mario is on his LEFT. It was mirrored when Mario was on his right: he always looked away (Anthony, "facing opposite ways").
-        enemyFrame(3032, spin ? "Shell" : "Walk", fi, bj.x(), bj.y(), player_.x() < bj.x(), bj.flipY() ? 180.0 : 0.0);
+        enemyFrame(3032, bj.anim(), bj.frame(), bj.x(), bj.y(), player_.x() < bj.x(), bj.flipY() ? 180.0 : 0.0);
     }
     for (const BoomBoom& bm : band(b3_.boomBooms, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.boomBooms, bm);
         if (bm.gone() || (bm.flash() > 0 && (bm.flash() & 2))) continue;
@@ -3056,8 +3072,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // with the shared Enemy.sprite (EnemySpriteVersion 1, e.g. SMB) walk 0x9c + (age % 32) / 8, shell 0x9a, stomped
         // 0xa0 + (age % 8) / 4. (It drew Goomba frames 0xa9.. and a Dry Bones frame 0xb1 before.)
         const bool shell = bm.spiked();
-        const char* anim = bm.defeated() ? "Stomped" : shell ? "Crouch" : "Walk";
-        const int fi = bm.defeated() ? 0xa0 + static_cast<int>((tick_ % 8) / 4) : shell ? 0x9a : 0x9c + static_cast<int>((tick_ % 32) / 8);
+        const bool flat = bm.defeated() || bm.stomped();
+        const char* anim = flat ? "Stomped" : shell ? "Crouch" : "Walk";
+        const int fi = flat ? 0xa0 + static_cast<int>((tick_ % 8) / 4) : shell ? 0x9a : 0x9c + static_cast<int>((tick_ % 32) / 8);
         // He is mirrored only when the style says "BoomBoomSpriteShouldFlip" (draw FUN_004905f0, theme +0x189 [C]); a style without
         // the key (our own ones) keeps turning to Mario.
         const bool turn = themeSettings_.rawValue("BoomBoomSpriteShouldFlip", true) && player_.x() > bm.x();
@@ -3306,13 +3323,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
     // Shoe / Clown Car / helmets: 0x45 = 69, over Mario (FUN_0059e880 [C]).
     for (const GoombaShoe& gs : band(b3_.shoes, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.shoes, gs);
-        if (gs.broken()) continue;
         const SpriteSheet* s = vehSheet;
         SDL_Texture* t = vehTex;
         if (sheetWithFrame("Vehicle", 0x20, s, t)) drawFrame(s, t, 0x20, gs.x(), gs.y(), cx, cy);
     }
     for (const ClownCar& cc : band(b3_.clownCars, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.clownCars, cc);
-        if (cc.broken()) continue;
         const SpriteSheet* s = vehSheet;
         SDL_Texture* t = vehTex;
         const int fi = 0x19 + static_cast<int>((tick_ / 6) % 4);
@@ -3580,7 +3595,17 @@ void LevelViewer::drawWornHelmet(int cx, int cy) {
                    (player_.facing() < 0 ? 2 : 0);
     const SpriteSheet* s = nullptr;
     SDL_Texture* t = nullptr;
-    if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, helmetAtX_, helmetAtY_, cx, cy);
+    if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, helmetAtX_, helmetAtY_, cx, cy, false, helmetTilt_);
+}
+
+// The worn helmet shakes while Mario walks on the ground: a new random tilt of -n .. n-1 degrees, n = (int)(speed * 3), upright in
+// the air or standing (Demo 2.1 FUN_005d21b0, DAT_00c3275c = 3.0; drawn by FUN_0061c450, not while ducking) [C]. How often the
+// original rolls it was not found: once a tick here [I]. ThemeSettings "DisableHelmetWobble" turns it off.
+void LevelViewer::rollHelmetTilt() {
+    helmetTilt_ = 0;
+    if (b3_.helmetWorn < 0 || helmetWobbleOff_ || reduceMotion_ || !player_.onGround() || player_.crouching()) return;
+    const int n = static_cast<int>(std::fabs(player_.vx()) * 3.0f);
+    if (n > 0) helmetTilt_ = static_cast<int>(helmetRng_() % static_cast<unsigned>(n * 2)) - n;
 }
 
 // 9004 has no dedicated frames in the supplied helmet sheets. Use the same compact rotor

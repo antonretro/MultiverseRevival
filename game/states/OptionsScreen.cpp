@@ -93,6 +93,8 @@ const std::vector<RowDef>& rowDefs() {
         {O::kUiTheme, O::kTabVideo, "LOOK"},
         {O::kBGM, O::kTabAudio, "VOLUME"},
         {O::kSE, O::kTabAudio, "VOLUME"},
+        {O::kAltMusic, O::kTabAudio, "MUSIC"},
+        {O::kKeepMusic, O::kTabAudio, "MUSIC"},
         {O::kPauseMusic, O::kTabAudio, "PAUSE"},
         {O::kControls, O::kTabControls, "INPUT"},
         {O::kAlwaysRun, O::kTabControls, "INPUT"},  // N-25: a TV remote has no Run button
@@ -172,6 +174,8 @@ OptionsScreen::OptionsScreen() {
     labels_[kView] = "View";
     labels_[kViewZoom] = "Zoom";
     labels_[kSkipIntro] = "Skip stage intro";
+    labels_[kAltMusic] = "Alternative music";
+    labels_[kKeepMusic] = "Music plays on (hard levels)";
     labels_[kHdTextures] = "HD textures";
     labels_[kReduceMotion] = "Reduce motion";
     labels_[kHelper] = "Helper tips (Bloq)";
@@ -303,6 +307,8 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kFullscreen: return c.fullscreen ? "On" : "Off";
 #endif
     case kSkipIntro: return c.skipStageIntro ? "On" : "Off";
+    case kAltMusic: return c.altMusic ? "On" : "Off";
+    case kKeepMusic: return c.keepMusicHard ? "On" : "Off";
     case kAlwaysRun: return c.runsAlways() ? "On" : "Off";
     case kHdTextures: return c.hdTextures ? "On" : "Off";
     case kReduceMotion: return c.reduceMotion ? "On" : "Off";
@@ -511,6 +517,8 @@ void OptionsScreen::resetItem(int item) {
     case kFullscreen: config.fullscreen = d.fullscreen; break;
 #endif
     case kSkipIntro: config.skipStageIntro = d.skipStageIntro; break;
+    case kAltMusic: config.altMusic = d.altMusic; break;
+    case kKeepMusic: config.keepMusicHard = d.keepMusicHard; break;
     case kAlwaysRun: if (!alwaysRunLocked) config.alwaysRun = d.alwaysRun; break;  // back to automatic (-1); N-28 lock
     case kHdTextures: config.hdTextures = d.hdTextures; break;
     case kReduceMotion: config.reduceMotion = d.reduceMotion; break;
@@ -598,6 +606,8 @@ std::string OptionsScreen::description(int item) const {
     case kHdTextures: return "Uses sharper @2x pictures where a style has them.";
     case kPanWarps: return "Off: after a door, pipe or warp the view is at the new spot at once. On: the view slides over from where you were.";
     case kShowHitboxes: return "Draws the collision boxes of Mario, enemies, items and objects, the blocks a head bump would hit and a flash on the block that was hit." + std::string(PadPrompts::active ? "" : " F3 toggles it in a stage.");
+    case kAltMusic: return "Plays a style's second version of a song when it has one, from the next level on.";
+    case kKeepMusic: return "The music keeps going when you try a hard level again: after 3 lost lives, or a level tagged Extreme hell.";
     case kReduceMotion: return "No sliding, bouncing or sweeps: changes fade instead. Sounds stay.";
     case kRealtimeTimer: return "Shows how long you have been playing the stage, in the bottom-left corner (Demo 2.1 \"Show realtime timer\").";
     case kShake: return "How hard the screen shakes for a POW block, a ground pound or a heavy landing. Off: no shake at all.";
@@ -733,6 +743,8 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kFullscreen: config.fullscreen = !config.fullscreen; break;
 #endif
         case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
+        case kAltMusic: config.altMusic = !config.altMusic; break;
+        case kKeepMusic: config.keepMusicHard = !config.keepMusicHard; break;
         case kAlwaysRun:
             if (alwaysRunLocked) return false;  // N-28: not during a clear check (the description says why)
             config.alwaysRun = config.runsAlways() ? 0 : 1;  // a hand choice: saved, never overridden

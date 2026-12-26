@@ -974,6 +974,7 @@ void AppContext::applyWindow() {
 #if defined(__3DS__) || defined(__WII__)
     mvr::anim::setLight(true);  // New 3DS budget: 1-rect shadows, stagger cap 5 (section 17.5)
 #endif
+    viewer.setMusicOptions(config.altMusic, config.keepMusicHard);  // Options > Audio
     viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
     mvr::BitmapFont::setOutlineEnabled(config.textOutline == 1);  // Options > Text outline (Off by default: 2.1 draws none)
     viewer.setTextOutlineMode(config.textOutline == 1 ? 1 : 2);

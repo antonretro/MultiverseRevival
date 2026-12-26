@@ -49,12 +49,16 @@ inline bool bossFall(float& y, float& vy, float stageGravity, float levelBottom)
 //                facing flag +0xc0) [confirmed values, direction convention inferred]; "Kicked", 5000 points [confirmed]
 class BowserJr {
 public:
-    enum class State { Patrol, ShellSpin, Defeated };
+    // Hop / ShellSpin / ShellOut are Demo 2.1's states 0x48 / 0x39 / 0x3a [C]: a stomp takes HP, he hops up, spins after Mario in his
+    // shell, hops out and walks on. He can not be stomped in them; attacks still hurt him.
+    enum class State { Patrol, Hop, ShellSpin, ShellOut, Defeated };
     // kStompDamage 1700, kFireDamage 800: Demo 2.1 wins over the 2019 decomp's one 1700 (see above): 2.1's BowserJunior has HP
     // 50 and takes FUN_005acda0's 17 from Mario, 8 from a FireBall (HitRules.h bossDamage) [C]; x100 on Revival's scale.
-    static constexpr int kHp = 5000, kStompDamage = 1700, kFireDamage = 800, kFlash = 16, kCycle = 120, kChargeTicks = 60,
-                         kShellTicks = 90, kDeathPoints = 5000;
-    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalkAccel = 0.1f, kWalkMax = 1.8f, kCharge = 2.5f;
+    static constexpr int kHp = 5000, kStompDamage = 1700, kFireDamage = 800, kFlash = 16, kCycle = 120,
+                         kDeathPoints = 5000;
+    static constexpr int kHopTicks = 120, kSpinPush = 260, kShellOutTicks = 100;
+    static constexpr float kHopVy = -3.0f, kSpinSlow = 0.05f, kShellOutGravity = 0.5f;
+    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalkAccel = 0.1f, kWalkMax = 1.8f;
     static constexpr float kDeathVy = -3.0f, kDeathVx = 1.0f;  // [confirmed] DAT_007917dc, DAT_00785d2c
 
     BowserJr(float x, float y) : x_(x), y_(y) {}
@@ -71,8 +75,8 @@ public:
 
     // Mario lands on him. Returns true if the stomp counted (not during the flash). Mario bounces either way.
     bool stomp() {
-        if (defeated() || flash_ > 0 || state_ == State::ShellSpin) return false;  // shell states ignore stomps [C]
-        hurt(kStompDamage);  // the decomp stomp (0x38) only takes HP and flashes: no shell state [C] (was: 90 ticks in the shell [guess])
+        if (state_ != State::Patrol || flash_ > 0) return false;  // shell states ignore stomps [C]
+        if (!hurt(kStompDamage)) { enter(State::Hop); walkVx_ = 0; vy_ = kHopVy; onGround_ = false; }
         return true;
     }
 
@@ -107,12 +111,29 @@ public:
             return;
         }
         const float dir = (marioX < x_) ? -1.0f : 1.0f;
+        ++age_;
+        if (state_ == State::Hop) {
+            if (age_ >= kHopTicks) enter(State::ShellSpin);
+            return;
+        }
         if (state_ == State::ShellSpin) {
-            x_ += dir * kCharge;
-            if (--spinTimer_ <= 0) {
-                state_ = State::Patrol;
-                cycle_ = 0;
+            if (age_ <= kSpinPush) {
+                walkVx_ = std::clamp(walkVx_ + dir * kWalkAccel, -kWalkMax, kWalkMax);
+            } else if (std::fabs(walkVx_) >= kWalkAccel) {
+                walkVx_ -= std::copysign(kSpinSlow, walkVx_);
+            } else {
+                enter(State::ShellOut);
+                walkVx_ = 0;
+                vy_ = kHopVy;
+                onGround_ = false;
+                return;
             }
+            x_ += walkVx_;
+            if (onGround_ && age_ % 10 == 0) spinNow_ = true;
+            return;
+        }
+        if (state_ == State::ShellOut) {
+            if (age_ >= kShellOutTicks) enter(State::Patrol);
             return;
         }
         walkVx_ = std::clamp(walkVx_ + dir * kWalkAccel, -kWalkMax, kWalkMax);
@@ -142,7 +163,7 @@ public:
     void collide(const CollisionFn& at, float stageGravity, float prevX) {
         if (defeated() || gone_ || !at) return;
         GroundBody b{x_, y_, vy_, onGround_};
-        b.move(at, stageGravity * kFallGravity, kFallMax, prevX, kHalfWidth, kHeight);
+        b.move(at, stageGravity * (state_ == State::ShellOut ? kShellOutGravity : kFallGravity), kFallMax, prevX, kHalfWidth, kHeight);
         x_ = b.x; y_ = b.y; vy_ = b.vy; onGround_ = b.onGround;
         if (b.wall) walkVx_ = 0;
         if (!onGround_ && y_ > levelBottom_ + 64.0f) gone_ = true;  // fell into a pit: gone, as bossFall does for a defeated boss
@@ -158,9 +179,25 @@ public:
     // True once on the tick he throws (the viewer spawns the projectile, LevelViewerBatch3.cpp).
     bool takeFireball() { const bool f = fireNow_; fireNow_ = false; return f; }
     bool takeHammer() { const bool h = hammerNow_; hammerNow_ = false; return h; }
+    bool takeSpinSound() { const bool s = spinNow_; spinNow_ = false; return s; }  // "BoomerangSpin", every 10 ticks on the ground [C]
+    // Pictures (FUN_00486460 [C]): walk 0x73 + (age / 16) % 2, aiming 0x75, the hop 0x76, the shell 0x76..0x79, faster the faster he goes.
+    bool aiming() const { return state_ == State::Patrol && fireTimer_ > kFireAt; }
+    const char* anim() const { return state_ == State::Patrol ? (aiming() ? "AimFire" : "Idle") : defeated() ? "Idle" : "ShellSpin"; }
+    int frame() const {
+        if (state_ == State::Hop) return 0x76;
+        if (state_ == State::ShellSpin || state_ == State::ShellOut) {
+            const float v = std::fabs(walkVx_);
+            const int n = v <= 0 ? 5 : v < 1.0f ? 4 : v < 2.0f ? 3 : 2;
+            return 0x76 + (age_ / n) % 4;
+        }
+        return aiming() ? 0x75 : 0x73 + (age_ / 16) % 2;
+    }
     static constexpr int kFireAt = 60, kFireReloadPowerUp = 80, kHammerPhase = 160;
 
 private:
+    void enter(State s) { state_ = s; age_ = 0; }
+    bool spinNow_ = false;
+    int age_ = 0;  // ticks in this state
     bool canFire_ = true, canHammer_ = false, powerUp_ = false, fireNow_ = false, hammerNow_ = false;
     int fireTimer_ = 0, hammerAge_ = 0;
     float x_ = 0;
@@ -171,8 +208,6 @@ private:
     float walkVx_ = 0;
     int hp_ = kHp;
     int flash_ = 0;
-    int spinTimer_ = 0;
-    int cycle_ = 0;
     State state_ = State::Patrol;
     bool gone_ = false;
     bool onGround_ = false;
@@ -205,8 +240,13 @@ private:
 //                Revival does not run this charge yet, it keeps the walk below                                            [guess]
 class BoomBoom {
 public:
-    enum class State { Charge, SpikedShell, Defeated };
-    static constexpr int kHp = 75, kStompDamage = 25, kFlash = 16, kShellTicks = 60, kJumpAfter = 60, kStompPoints = 100,
+    // Demo 2.1's round [C]: a stomp flattens him (0x48) for 81 ticks, then the spiked shell (3) for 100, then a small hop back into
+    // his walk (4), one phase angrier. The last stomp: flat for 160 ticks, then beaten. After 420 walk ticks he hides by himself;
+    // in the last phase, or Winged, he crouches for 60 ticks after 180 and leaps at Mario (7) instead.
+    enum class State { Charge, Stomped, SpikedShell, Leap, Defeated };
+    static constexpr int kStompedTicks = 81, kLastStompTicks = 161, kShellTicks = 100, kHideAfter = 420, kLeapAfter = 180;
+    static constexpr float kShellHop = -4.0f;
+    static constexpr int kHp = 75, kStompDamage = 25, kFlash = 16, kJumpAfter = 60, kStompPoints = 100,
                          kKillPoints = 2000;  // HP / stomp: Demo 2.1 [C]
     // Walk speed by phase (vf52 l.697-705 [C]): 1.5 (DAT_00790e8c), 2.0 (DAT_007899f8), 2.5 (DAT_007b8d90); each stomp he survives
     // moves him to the next phase.
@@ -227,6 +267,8 @@ public:
     State state() const { return state_; }
     bool defeated() const { return state_ == State::Defeated; }
     bool spiked() const { return state_ == State::SpikedShell; }
+    bool stomped() const { return state_ == State::Stomped; }
+    bool takeBurst() { const bool b = burst_; burst_ = false; return b; }  // true once, when the last stomp's wait is over
     bool gone() const { return gone_; }
     bool flipY() const { return defeated(); }
 
@@ -234,13 +276,8 @@ public:
     bool stomp() {
         if (state_ != State::Charge || flash_ > 0) return false;
         hp_ -= powerUp_ ? kStompDamage / 2 : kStompDamage;  // 25, or 12 [C]
-        flash_ = kFlash;
-        if (hp_ < 1) {  // [I] 2.1's stomp path does not check the HP itself; the stomp that empties it defeats him here
-            defeat();
-            return true;
-        }
-        state_ = State::SpikedShell;
-        shellTimer_ = kShellTicks;
+        enter(State::Stomped);
+        vx_ = 0;
         return true;
     }
 
@@ -276,12 +313,32 @@ public:
             gone_ = gone_ || bossFall(y_, vy_, stageGravity, levelBottom);
             return;
         }
-        if (state_ == State::SpikedShell) {
-            if (--shellTimer_ <= 0) {
-                state_ = State::Charge;
-                flash_ = kFlash;
-                phase_ = std::min(phase_ + 1, 2);  // out of the shell after a stomp: the next phase (vf93 l.538 [C])
+        ++age_;
+        if (state_ == State::Stomped) {
+            if (hp_ < 1) {
+                if (age_ >= kLastStompTicks) { defeat(); burst_ = true; }
+            } else if (age_ >= kStompedTicks) {
+                phase_ = std::min(phase_ + 1, 2);
+                enter(State::SpikedShell);
             }
+            return;
+        }
+        if (state_ == State::SpikedShell) {
+            if (age_ > kShellTicks && onGround_) { enter(State::Charge); vy_ = kShellHop; onGround_ = false; }
+            return;
+        }
+        if (state_ == State::Leap) {
+            if (vx_ == 0) {
+                if (age_ > kJumpAfter && onGround_) {
+                    vx_ = marioX < x_ ? -kChargeSpeed : kChargeSpeed;
+                    vy_ = kChargeVy;
+                    onGround_ = false;
+                    leaping_ = true;
+                }
+                return;
+            }
+            x_ += vx_;
+            if (onGround_) { enter(State::Charge); vx_ = marioX < x_ ? -kAccel : kAccel; }
             return;
         }
         // Demo 2.1 walk state 4 (FUN_00490890 [C]): on the ground he looks at Mario every 16th tick and speeds up by 0.1 a tick
@@ -292,16 +349,8 @@ public:
             if (along < walkSpeed()) vx_ += dir_ * (along >= 0 ? kAccel : kTurn);
         }
         x_ += vx_;
-        // Jump (vf115 l.448-451 [C]): in phase 2, or Winged, after 60+ ticks on the ground: vy -6.0 (DAT_007a2300), gravity 0.15.
-        // [I]: the 60 ticks count from each landing (the decomp counts the state's age and also wants him standing still).
-        if (phase_ >= 2 || winged_) {
-            if (onGround_ && ++leapTimer_ > kJumpAfter) {
-                leapTimer_ = 0;
-                vy_ = kChargeVy;
-                onGround_ = false;
-                leaping_ = true;
-            }
-        }
+        if ((phase_ >= 2 || winged_) && age_ > kLeapAfter) { enter(State::Leap); vx_ = 0; }
+        else if (age_ >= kHideAfter) { enter(State::SpikedShell); vx_ = 0; }
     }
 
     // Ground: he hung in the air at the height he was placed and followed Mario through walls and over pits (LeviByrdGaming's "my
@@ -314,7 +363,7 @@ public:
         GroundBody b{x_, y_, vy_, onGround_};
         b.move(at, leaping_ ? kGravity : stageGravity, 4.0f, prevX, kHalfWidth, kHeight);
         x_ = b.x; y_ = b.y; vy_ = b.vy; onGround_ = b.onGround;
-        if (b.wall) vx_ = 0;
+        if (b.wall && !leaping_) vx_ = 0;
         if (onGround_) leaping_ = false;
         else if (y_ > levelBottom + 64.0f) gone_ = true;  // fell into a pit
     }
@@ -341,8 +390,9 @@ private:
         vx_ = (lastMarioX_ > x_) ? -1.0f : 1.0f;  // flung away from Mario [direction inferred]
     }
     int flash_ = 0;
-    int shellTimer_ = 0;
-    int leapTimer_ = 0;
+    void enter(State s) { state_ = s; age_ = 0; }
+    int age_ = 0;  // ticks in this state
+    bool burst_ = false;
     int walkTimer_ = 0;
     float dir_ = -1.0f;
     bool onGround_ = false, leaping_ = false, awake_ = false;

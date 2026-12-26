@@ -812,16 +812,14 @@ static void expandedBatch3() {
           "Goomba's Shoe: mounts only when Mario lands on it from above");
     gsh.mount();
     int hops = 0;
-    for (int i = 0; i < 60; ++i) hops += gsh.hopDue(true);
-    CHECK(hops == 2 && !gsh.hopDue(false), "Goomba's Shoe: hops every 30 ticks on the ground, never in the air");
+    for (int i = 0; i < 60; ++i) hops += gsh.hopDue(true, true);
+    CHECK(hops == 6 && !gsh.hopDue(false, true), "Goomba's Shoe: hops every 10 ticks of walking, never in the air (Demo 2.1)");
+    for (int i = 0; i < 60; ++i) hops += gsh.hopDue(true, false);
+    CHECK(hops == 6 && nearf(GoombaShoe::kHopVy, -2.5f), "Goomba's Shoe: standing still it does not hop");
     gsh.dismount();
     CHECK(!gsh.mounted() && !gsh.canMount(100, 193, 2.0f), "Goomba's Shoe: dismount blocks an instant re-mount");
     for (int i = 0; i < 30; ++i) gsh.tick();
     CHECK(gsh.canMount(100, 193, 2.0f), "Goomba's Shoe: can be mounted again after the cooldown");
-    GoombaShoe bsh(100, 208);
-    bsh.mount();
-    bsh.breakOff();
-    CHECK(bsh.broken() && !bsh.mounted() && !bsh.spikeImmune() && !bsh.canMount(100, 193, 2.0f), "Goomba's Shoe: one hit breaks it for good");
     GoombaShoe wsh(100, 208, GoombaShoe::Type::Stiletto, true, true);
     CHECK(wsh.type() == GoombaShoe::Type::Stiletto && wsh.winged() && wsh.powerUp(), "Goomba's Shoe: ShoeType 1 = Stiletto, Winged, PowerUp kept");
     CHECK(wsh.flutter(2.0f, false, true) == 2.0f, "Winged shoe: no flutter while not ridden");
@@ -843,8 +841,30 @@ static void expandedBatch3() {
     ClownCar hv(100, 200);
     hv.tickFlight(1, 1);
     CHECK(nearf(hv.x(), 100.0f) && nearf(hv.y(), 200.0f), "Clown Car: unmounted, it hovers in place");
-    cr.breakOff();
-    CHECK(cr.broken() && !cr.mounted(), "Clown Car: one hit breaks it");
+    cr.dismount();
+    CHECK(!cr.mounted() && !cr.canMount(cr.x(), cr.y() - 15.0f, 2.0f), "Clown Car: a hit knocks the rider off, the car stays");
+    {   // Demo 2.1's flight: 1.5 sideways, sinks at most 1.0 by itself, bounces 2.25 off the floor and -1.2 off a wall
+        const auto room = [](int tx, int ty) { return ty >= 13 || tx >= 20 ? TileCollision::Solid : TileCollision::None; };
+        ClownCar f(100, 100);
+        f.mount();
+        float maxVx = 0, maxVy = 0, low = 0, minVy = 0;
+        bool bounced = false, wall = false;
+        for (int i = 0; i < 400; ++i) {
+            const float x0 = f.x(), y0 = f.y();
+            f.tickFlight(1, 0, 0.4f);
+            maxVx = std::max(maxVx, f.vx()); maxVy = std::max(maxVy, f.vy());
+            f.collide(room, x0, y0);
+            wall = wall || f.vx() < -1.5f; low = std::max(low, f.y()); minVy = std::min(minVy, f.vy());
+            bounced = bounced || nearf(f.vy(), -2.25f);
+        }
+        CHECK(maxVx <= 1.61f && maxVy <= 1.01f, "Clown Car: 1.5 sideways, falls at most 1.0");
+        CHECK(bounced && low <= 208.0f && nearf(minVy, -2.25f), "Clown Car: bounces off the floor at 2.25, never into it");
+        CHECK(wall && f.x() + 15.0f <= 320.0f, "Clown Car: a wall throws it back at 1.2 times its speed");
+        ClownCar top(100, 60);
+        top.mount();
+        for (int i = 0; i < 200; ++i) top.tickFlight(0, -1, 0.4f);
+        CHECK(nearf(top.y(), 36.0f), "Clown Car: stops at the top of the stage");
+    }
     ShellHelmet bh(100, 100, ShellHelmet::Kind::Buzzy);
     bh.equip();
     bh.breakOff();
@@ -864,13 +884,25 @@ static void expandedBatch3() {
         CHECK(BowserJr::kDeathVy == -3.0f && BowserJr::kDeathPoints == 5000 && nearf(BowserJr::kDeathVx, 1.0f),
               "BowserJr: death vy -3.0, vx +-1.0, 5000 points");
         BowserJr bj(200, 200);
-        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::Patrol && bj.hp() == 3300 && bj.flash() == 16,
-              "BowserJr: 1st stomp takes 1700 of 5000 HP and flashes; no shell state (decomp 0x38)");
-        CHECK(!bj.stomp() && bj.hp() == 3300, "BowserJr: a stomp during the flash does not count");
-        wait(bj, 16);
-        CHECK(bj.stomp() && bj.hp() == 1600, "BowserJr: stomp after the flash: 1600 HP left");
-        wait(bj, 16);
-        CHECK(bj.stomp() && bj.defeated() && bj.flipY(), "BowserJr: the 3rd hit defeats him (5000 - 3 x 1700 < 0)");
+        const auto floor208 = [](int, int ty) { return ty >= 13 ? TileCollision::Solid : TileCollision::None; };
+        auto run = [&](BowserJr& b, int n) { for (int i = 0; i < n; ++i) { const float x0 = b.x(); b.tick(100.0f, 0.4f, 400.0f); b.collide(floor208, 0.4f, x0); } };
+        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::Hop && bj.hp() == 3300 && bj.flash() == 16 && bj.frame() == 0x76,
+              "BowserJr: 1st stomp takes 1700 of 5000 HP, flashes, and he hops into his shell (Demo 2.1 state 0x48)");
+        run(bj, 60);
+        CHECK(!bj.stomp() && bj.hp() == 3300, "BowserJr: no stomp counts while he hops");
+        run(bj, 60);
+        CHECK(bj.state() == BowserJr::State::ShellSpin && !bj.stomp(), "BowserJr: after 120 ticks he spins in his shell; no stomp there");
+        CHECK(!bj.hurt() && bj.hp() == 2500, "BowserJr: a fireball still hurts him in the shell");
+        float fastest = 0;
+        bool sound = false;
+        for (int i = 0; i < 400 && bj.state() == BowserJr::State::ShellSpin; ++i) { const float x0 = bj.x(); run(bj, 1); fastest = std::max(fastest, std::fabs(bj.x() - x0)); sound = bj.takeSpinSound() || sound; }
+        CHECK(bj.state() == BowserJr::State::ShellOut && fastest > 1.7f && fastest <= 1.81f && sound, "BowserJr: spins after Mario at up to 1.8, slows down and stops");
+        run(bj, 100);
+        CHECK(bj.state() == BowserJr::State::Patrol && bj.frame() >= 0x73 && bj.frame() <= 0x75, "BowserJr: then walks again, in his own pictures (0x73..)");
+        auto round = [&](BowserJr& b) { for (int i = 0; i < 900 && b.state() != BowserJr::State::Patrol; ++i) run(b, 1); };
+        CHECK(bj.stomp() && bj.hp() == 800, "BowserJr: a stomp after that counts: 800 HP left");
+        round(bj);
+        CHECK(bj.stomp() && bj.defeated() && bj.flipY(), "BowserJr: the 3rd stomp defeats him (5000 - 3 x 1700 < 0)");
         for (int i = 0; i < 200 && !bj.gone(); ++i) bj.tick(100.0f, 0.5f, 240.0f);
         CHECK(bj.gone(), "BowserJr: falls out of the level after death");
         BowserJr runner(50, 200);
@@ -941,38 +973,50 @@ static void expandedBatch3() {
               "BoomBoom: Demo 2.1 HP 75, a stomp takes 25; 100 points; kill 2000 points; flash 16");
         CHECK(nearf(BoomBoom::kChargeSpeed, 3.0f) && nearf(BoomBoom::kChargeVy, -6.0f) && nearf(BoomBoom::kGravity, 0.15f),
               "BoomBoom: charge 3.0, jump -6.0, gravity 0.15 (vf57 @ 0x00581490)");
-        BoomBoom bm(200, 200);
-        CHECK(bm.stomp() && bm.spiked() && bm.hp() == 50 && !bm.stomp(), "BoomBoom: a stomp hides him in the spiked shell; no stomp there");
-        wait(bm, 60);
-        CHECK(bm.state() == BoomBoom::State::Charge && bm.flash() == 16 && bm.phase() == 1 && nearf(bm.walkSpeed(), 2.0f),
-              "BoomBoom: comes out of the shell flashing, in phase 1 (walk 2.0, vf52 [C])");
-        CHECK(!bm.stomp() && bm.hp() == 50, "BoomBoom: a stomp during the flash does not count");
-        wait(bm, 16);
-        bm.stomp(); wait(bm, 60); wait(bm, 16);
+        const auto bbFloor = [](int, int ty) { return ty >= 13 ? TileCollision::Solid : TileCollision::None; };
+        auto bbRun = [&](BoomBoom& b, int n) { for (int i = 0; i < n; ++i) { const float x0 = b.x(); b.tick(100.0f, 0.4f, 400.0f); b.collide(bbFloor, 0.4f, x0, 400.0f); } };
+        auto bbRound = [&](BoomBoom& b) { bbRun(b, 1); for (int i = 0; i < 400 && b.state() != BoomBoom::State::Charge; ++i) bbRun(b, 1); };
+        BoomBoom bm(200, 208);
+        CHECK(bm.stomp() && bm.stomped() && !bm.spiked() && bm.hp() == 50 && !bm.stomp(), "BoomBoom: a stomp flattens him; no second stomp there");
+        bbRun(bm, 81);
+        CHECK(bm.spiked() && !bm.stomp() && !bm.hurt(17) && bm.phase() == 1, "BoomBoom: 81 ticks later he is in the spiked shell, which turns everything away");
+        bbRun(bm, 101);
+        CHECK(bm.state() == BoomBoom::State::Charge && bm.y() < 208.0f && nearf(bm.walkSpeed(), 2.0f),
+              "BoomBoom: 101 ticks later he hops out of it, in phase 1 (walk 2.0, vf52 [C])");
+        {
+            BoomBoom lone(200, 208);
+            int hides = 0;
+            for (int i = 0; i < 430; ++i) { bbRun(lone, 1); hides += lone.spiked(); }
+            CHECK(hides > 0 && lone.phase() == 0, "BoomBoom: left alone he hides after 420 ticks of walking, no angrier for it");
+        }
+        bm.stomp(); bbRound(bm);
         CHECK(bm.hp() == 25 && !bm.defeated() && bm.phase() == 2 && nearf(bm.walkSpeed(), 2.5f),
               "BoomBoom: second stomp, HP 25, phase 2 (walk 2.5)");
         {
             BoomBoom jumper = bm;  // phase 2 jumps after 60+ ticks on the ground (vy -6.0)
             float top = jumper.y();
             const auto flat = [](int, int ty) { return ty * 16 >= 208 ? TileCollision::Solid : TileCollision::None; };
-            for (int i = 0; i < 90; ++i) {
+            float leapSpeed = 0;
+            for (int i = 0; i < 320; ++i) {
                 const float px0 = jumper.x();
                 jumper.tick(100.0f, 0.4f, 400.0f);
                 jumper.collide(flat, 0.4f, px0, 400.0f);
-                top = std::min(top, jumper.y());
+                if (jumper.y() < top) { top = jumper.y(); leapSpeed = std::fabs(jumper.x() - px0); }
             }
-            CHECK(top < 200 - 40, "BoomBoom: in phase 2 he jumps (vy -6.0 after 60 ticks on the ground, vf115 [C])");
+            CHECK(top < 208 - 80 && nearf(leapSpeed, 3.0f), "BoomBoom: in phase 2, after 180 ticks of walking and 60 of crouching, he leaps at Mario (3.0, -6.0)");
         }
         bm.stomp();
-        CHECK(bm.defeated() && bm.hp() == 0, "BoomBoom: the 3rd stomp defeats him (HP 0)");
+        CHECK(!bm.defeated() && bm.stomped() && bm.hp() == 0, "BoomBoom: the 3rd stomp leaves him flat with HP 0");
+        bbRun(bm, 161);
+        CHECK(bm.defeated() && bm.takeBurst() && !bm.takeBurst(), "BoomBoom: 161 ticks later he is beaten");
         BoomBoom wing(200, 200, true);
-        for (int i = 0; i < 2; ++i) { wing.stomp(); wait(wing, 80); }
-        wing.stomp();
+        for (int i = 0; i < 2; ++i) { wing.stomp(); bbRound(wing); }
+        wing.stomp(); bbRun(wing, 161);
         CHECK(wing.winged() && wing.defeated(), "BoomBoom: Winged adds no HP in 2.1, three stomps");
         BoomBoom big(200, 200, false, true);  // PowerUp (+0x7c): 12 a stomp, 75 -> 3 after six
-        for (int i = 0; i < 6; ++i) { big.stomp(); wait(big, 80); }
+        for (int i = 0; i < 6; ++i) { big.stomp(); bbRound(big); }
         CHECK(!big.defeated() && big.hp() == 3, "BoomBoom: PowerUp takes 12 a stomp; six leave 3");
-        big.stomp();
+        big.stomp(); bbRun(big, 161);
         CHECK(big.defeated(), "BoomBoom: the seventh stomp defeats the PowerUp one");
         {  // 2026-12-25: a Piranha Plant stands on its pipe's middle (PipePlant.h; "my first level" had one on the left half)
             nlohmann::json st = {{"MapObject", {{{"Type", 1001}, {"X", 22}, {"Y", 11}, {"Length", 2}, {"Direction", 1}}}},
@@ -1920,7 +1964,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(v.batch3().shoeRider < 0 && !v.batch3().shoes[0].mounted(), "Goomba's Shoe in play: Run + Down dismounts");
         ticks(5);
 
-        // Goomba's Shoe hit: the shoe breaks, Mario survives.
+        // Goomba's Shoe hit: Mario is knocked off, the shoe stays (Demo 2.1).
         v.newLevel("b7shoehurt");
         put(v, "Vehicle", {{"Type", 8004}, {"X", 200.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3001}, {"X", 232.0}, {"Y", 208.0}});
@@ -1929,8 +1973,8 @@ static void inGame(const std::vector<std::string>& dirs) {
         const bool shoeFirst = v.batch3().shoeRider == 0;
         ev = LevelViewer::Event::None;
         for (int i = 0; i < 300 && v.batch3().shoeRider == 0; ++i) { v.tick(); ev = v.takeEvent(); }
-        CHECK(shoeFirst && v.batch3().shoeRider < 0 && v.batch3().shoes[0].broken() && ev == LevelViewer::Event::None,
-              "Goomba's Shoe in play: a hit breaks the shoe and Mario survives");
+        CHECK(shoeFirst && v.batch3().shoeRider < 0 && v.batch3().shoes.size() == 1 && !v.batch3().shoes[0].mounted() && ev == LevelViewer::Event::None,
+              "Goomba's Shoe in play: a hit knocks Mario off, he survives and the shoe stays");
 
         // Clown Car: Mario lands in it, holding Jump rises and he rises with it.
         v.newLevel("b7clown");
@@ -1989,7 +2033,7 @@ static void walkers() {
     CHECK(rw.popped() && thrown == 1 && rw.wrenches().size() == 1, "Rocky Wrench: rises out of its hole and throws its first Wrench");
     CHECK(nearf(rw.y(), 198.0f) && nearf(rw.homeY(), 208.0f), "Rocky Wrench: placed Y is the hidden spot, it rises 10 px (2019 vfunction111)");
     const EnemyShot wr = rw.wrenches()[0];
-    CHECK(nearf(wr.vx, -1.0f) && nearf(wr.vy, -2.0f), "Rocky Wrench: Wrench flies toward Mario at vx -1.0, vy -2.0");
+    CHECK(nearf(wr.vx, -1.0f) && nearf(wr.vy, 0.0f) && !wr.gravity && wr.life == 0, "Rocky Wrench: the Wrench flies straight at Mario's side at 1.0 (Demo 2.1)");
     CHECK(nearf(wr.x, 300.0f - 16.0f), "Rocky Wrench: the Wrench spawns 16 px to the throwing side (confirmed)");
     CHECK(rw.hurtsMario(wr.x, wr.y, 12, 16) && !rw.hurtsMario(wr.x, wr.y, 12, 16), "Rocky Wrench: a Wrench touching Mario hurts once");
     // Mario falls onto it with his feet 6 px below its head (rw.y() 198, box 182..198): a stomp. It shows only 10 px over the
@@ -2218,6 +2262,13 @@ static void ghosts() {
     FishBone far(200, 208);
     far.tick(300.0f, 208.0f);
     CHECK(!far.charging(), "Fish Bone: Mario 100 px away does not trigger it (radius 64, confirmed)");
+    {   // Demo 2.1: wanders at 0.25; Winged at 0.5, sees Mario from 128 px and charges at 2.0
+        FishBone slow(200, 208), wing(200, 208, true);
+        slow.tick(500.0f, 208.0f); wing.tick(500.0f, 208.0f);
+        CHECK(nearf(slow.x(), 199.75f) && nearf(wing.x(), 199.5f), "Fish Bone: wanders at 0.25, Winged 0.5");
+        wing.tick(300.0f, 208.0f);
+        CHECK(wing.charging(), "Fish Bone: a Winged one sees Mario from 100 px");
+    }
     FishBone near(200, 208);
     near.tick(260.0f, 208.0f);  // 60 px: triggers
     CHECK(near.charging() && !near.aimed(), "Fish Bone: Mario 60 px away starts the charge state");
@@ -2281,7 +2332,7 @@ static void e2Faithful() {
 
     // Rocky Wrench: throw cycle 200, release at 40 [C]; Wrench 1.0 / -2.0 [C]; popped frame 133 while the throw timer is 21+ [C].
     CHECK(RockyWrench::kThrowInterval == 200 && RockyWrench::kThrowRelease == 40, "E2 Rocky Wrench: throw cycle 200, release 40 (confirmed)");
-    CHECK(nearf(RockyWrench::kWrenchSpeedX, 1.0f) && nearf(RockyWrench::kWrenchSpeedUp, -2.0f), "E2 Rocky Wrench: Wrench 1.0 / -2.0 (confirmed)");
+    CHECK(nearf(RockyWrench::kWrenchSpeedX, 1.0f), "E2 Rocky Wrench: Wrench 1.0 (confirmed)");
     RockyWrench rw(300, 208);
     CHECK(rw.frame() == 131, "E2 Rocky Wrench: hidden frame 131 (confirmed)");
     for (int i = 0; i < 50; ++i) rw.tick(100.0f);  // up phase starts at tick 40; the throw timer is 60 - 10 = 50 >= 21

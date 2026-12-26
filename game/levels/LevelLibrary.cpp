@@ -15,6 +15,7 @@
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
 #include "engine/assets/LevelFormat.h"
+#include "game/levels/LevelTags.h"
 #include "game/levels/DesignFingerprint.h"
 
 namespace mvr {
@@ -207,6 +208,7 @@ bool matches(const LevelInfo& lv, const LevelFilter& f) {
     // A level whose theme is not known (not read yet, or none in the file) stays in the list under a Theme type filter.
     if (!f.themeType.empty() && !lv.theme.empty() && themeTypeOf(lv.theme) != f.themeType) return false;
     if (!containsNoCase(lv.creator, f.creator)) return false;
+    if (std::any_of(lv.tags.begin(), lv.tags.end(), [&](const std::string& t) { return !f.title.empty() && containsNoCase(t, f.title); })) return true;
     return containsNoCase(lv.name, f.title) || containsNoCase(lv.title, f.title) || containsNoCase(displayName(lv), f.title);
 }
 
@@ -401,6 +403,8 @@ bool loadMeta(LevelInfo& lv) {
                         if (!st.empty() && st != lv.style && std::find(lv.subStyles.begin(), lv.subStyles.end(), st) == lv.subStyles.end())
                             lv.subStyles.push_back(st);
                     }
+        lv.tags = leveltags::shown(level.raw);
+        lv.comment = leveltags::comment(level.raw);
         lv.pagesW = level.widthTiles / Level::kPageTiles;
         lv.pagesH = level.heightTiles / Level::kPageTiles;
         lv.broken = false;
@@ -437,6 +441,12 @@ void LevelMetaCache::load(const std::string& file) {
                 for (const auto& v : *s)
                     if (v.is_string()) en.subStyles.push_back(v.get<std::string>());
             }
+            if (auto t = e.find("tags"); t != e.end() && t->is_array()) {
+                en.hasTags = true;
+                for (const auto& v : *t)
+                    if (v.is_string()) en.tags.push_back(v.get<std::string>());
+                en.comment = e.value("comment", "");
+            }
             entries_[path] = std::move(en);
         }
     } catch (const std::exception&) {
@@ -449,7 +459,7 @@ bool LevelMetaCache::save() const {
     json j = json::object();
     for (const auto& [path, e] : entries_)
         j[path] = {{"bytes", e.bytes}, {"mtime", e.mtime}, {"title", e.title}, {"creator", e.creator}, {"style", e.style},
-                   {"theme", e.theme}, {"w", e.pagesW}, {"h", e.pagesH}, {"broken", e.broken}, {"subs", e.subStyles}};
+                   {"theme", e.theme}, {"w", e.pagesW}, {"h", e.pagesH}, {"broken", e.broken}, {"subs", e.subStyles}, {"tags", e.tags}, {"comment", e.comment}};
     std::error_code ec;
     fs::create_directories(fs::path(file_).parent_path(), ec);
     std::ofstream f(file_, std::ios::binary | std::ios::trunc);
@@ -462,9 +472,11 @@ bool LevelMetaCache::save() const {
 
 bool LevelMetaCache::fill(LevelInfo& lv) const {
     const auto it = entries_.find(lv.path);
-    if (it == entries_.end() || it->second.bytes != lv.bytes || it->second.mtime != lv.mtime || !it->second.hasSubs) return false;
+    if (it == entries_.end() || it->second.bytes != lv.bytes || it->second.mtime != lv.mtime || !it->second.hasSubs || !it->second.hasTags) return false;
     const Entry& e = it->second;
     lv.subStyles = e.subStyles;
+    lv.tags = e.tags;
+    lv.comment = e.comment;
     lv.title = e.title;
     lv.creator = e.creator;
     lv.style = e.style;
@@ -477,7 +489,8 @@ bool LevelMetaCache::fill(LevelInfo& lv) const {
 }
 
 void LevelMetaCache::store(const LevelInfo& lv) {
-    entries_[lv.path] = Entry{lv.bytes, lv.mtime, lv.title, lv.creator, lv.style, lv.theme, lv.pagesW, lv.pagesH, lv.broken, lv.subStyles, true};
+    entries_[lv.path] = Entry{lv.bytes, lv.mtime, lv.title, lv.creator, lv.style, lv.theme, lv.pagesW, lv.pagesH, lv.broken, lv.subStyles, true,
+                              lv.tags, lv.comment, true};
     dirty_ = true;
 }
 

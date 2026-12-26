@@ -1805,6 +1805,9 @@ void setTextLanguage(const std::string& code) {
         // Resources/Font/Noto/ (its own folder so the 3DS / Wii paks can leave it out; tools/make_release.ps1).
         const std::string cjk = fontFile(bold ? "Noto/NotoSansCJK-Bold.ttc" : "Noto/NotoSansCJK-Regular.ttc");
         const std::string ar = fontFile(bold ? "Noto/NotoSansArabic-Bold.ttf" : "Noto/NotoSansArabic-Regular.ttf");
+        // Our own Noto Sans first: Russian, Ukrainian and Greek letters in the menus' own look (the main font bakes U+0000-017F only;
+        // the CJK font's are wide, and it has no Ukrainian i, yi, ye).
+        if (const std::string own = fontFile(bold ? "ui-bold.ttf" : "ui.ttf"); !own.empty()) files.push_back(own);
         if (!cjk.empty()) files.push_back(cjk + face);
         else if (const std::string reg = fontFile("Noto/NotoSansCJK-Regular.ttc"); !reg.empty()) files.push_back(reg + face);
         if (!ar.empty()) files.push_back(ar);

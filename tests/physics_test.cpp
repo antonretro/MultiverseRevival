@@ -1082,6 +1082,38 @@ int main() {
         for (int i = 0; i < 240; ++i) { a.tick(runR, floorAt, 0.33f); maxV = std::max(maxV, a.vx()); }
         CHECK(maxV <= a.properties().maxRunSpeedNonClassic + 0.25f, "Carry run: the run never passes the run max (+ the walk state's ease band)");
     }
+    // Peach (8.3.2 PeachCharacterDefine 005c0dad and float state 005df3b0 [C]).
+    {
+        const PhysicalProperties pp = PhysicalProperties::forCharacter("Peach");
+        CHECK(pp.accelWalk == 0.04f && pp.accelRun == 0.07f && pp.maxWalkSpeed == 1.4f && pp.jumpSpeed == -3.9f && pp.midAirFloat, "Peach: 8.3.2's own numbers");
+        CHECK(!PhysicalProperties{}.midAirFloat && !PhysicalProperties::forCharacter("Luigi").midAirFloat, "Peach: nobody else floats");
+        auto air = [&](bool peach, int hold, float& reach) {
+            Player p;
+            p.setProperties(peach ? pp : PhysicalProperties{});
+            p.spawn(100, 320);
+            PlayerInput none, in;
+            for (int i = 0; i < 3; ++i) p.tick(none, floorAt, 0.33f);
+            in.jump = in.right = true;
+            int t = 0, floated = 0;
+            do {
+                in.jump = t < hold;
+                p.tick(in, floorAt, 0.33f);
+                floated += p.peachFloating();
+                ++t;
+            } while (!p.onGround() && t < 400);
+            reach = p.x() - 100.0f;
+            CHECK(!p.peachFloating(), "Peach: the float is over once she stands");
+            return std::pair<int, int>(t, floated);
+        };
+        float rp = 0, rm = 0, rs = 0;
+        const auto [tp, fp] = air(true, 400, rp);
+        const auto [tm, fm] = air(false, 400, rm);
+        const auto [ts, fs] = air(true, 6, rs);
+        std::printf("Peach held jump: %d ticks (%d floating), %.1f px; Mario %d ticks, %.1f px; Peach short hop %d ticks (%d floating)\n", tp, fp, rp, tm, rm, ts, fs);
+        CHECK(fp == Player::kPeachFloatTicks && fm == 0, "Peach: Jump held floats for 40 ticks, once; Mario never");
+        CHECK(tp > tm + 25 && rp > rm + 20, "Peach: the float carries her longer and further than Mario");
+        CHECK(fs == 0, "Peach: letting go of Jump is a plain hop");
+    }
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;
 }

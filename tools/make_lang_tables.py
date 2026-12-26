@@ -234,6 +234,14 @@ UI = {
 }
 
 
+def write(path, code, data, s):
+    data['strings'] = dict(sorted(s.items()))
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+        f.write('\n')
+    print(code, len(data['strings']))
+
+
 def main():
     for k, v in EDITOR.items():
         assert len(v) == len(NEW), k
@@ -256,11 +264,16 @@ def main():
         for en, tr in UI.items():
             if tr[i] != en:
                 s[en] = tr[i]
-        data['strings'] = dict(sorted(s.items()))
-        with open(path, 'w', encoding='utf-8', newline='\n') as f:
-            json.dump(data, f, ensure_ascii=False, indent=1)
-            f.write('\n')
-        print(code, len(data['strings']))
+        write(path, code, data, s)
+    # 2.0: seven more languages, one line per phrase in tools/lang/north_east.txt (English|et|fi|hu|pl|ru|sr|uk).
+    codes = ['et', 'fi', 'hu', 'pl', 'ru', 'sr', 'uk']
+    with open(os.path.join(ROOT, 'tools', 'lang', 'north_east.txt'), encoding='utf-8') as f:
+        rows = [line.rstrip('\n').split('|') for line in f if line.strip()]
+    assert all(len(r) == 8 for r in rows), [r[0] for r in rows if len(r) != 8]
+    for i, code in enumerate(codes):
+        path = os.path.join(LANG_DIR, code + '.json')
+        s = {r[0]: r[i + 1] for r in rows[1:]}
+        write(path, code, {'name': rows[0][i + 1]}, s)
 
 
 if __name__ == '__main__':

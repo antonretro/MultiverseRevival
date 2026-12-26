@@ -336,7 +336,8 @@ class GoombaShoe {
 public:
     static constexpr float kHalfWidth = 8.0f;     // [guess]
     static constexpr float kHeight = 16.0f;       // [guess] foot line sits this far above the shoe's feet
-    static constexpr int kHopInterval = 30;       // [guess] ticks between hops while ridden on the ground
+    static constexpr int kHopInterval = 10;       // [confirmed] Demo 2.1 FUN_0050ea10: a hop when the walk's age % 10 == 9
+    static constexpr float kHopVy = -2.5f;        // [confirmed] DAT_00c32a30
     static constexpr int kDismountCooldown = 30;  // [guess] so the hop does not land straight back in it
 
     // Level keys, v5.22 GoombaShoe::vfunction2 (GoombaShoe.c:107-114): "PowerUp" -> +0x60, "Winged" -> +0x61, "ShoeType" -> +0x180 [C].
@@ -363,7 +364,7 @@ public:
         if (carriable()) feet_.move(at, boxes, x_, y_, x_, 7.0f, 15.0f, gravity, levelBottom);
     }
     float halfWidth() const { return 7.0f; }
-    bool carriable() const { return !mounted_ && !broken_ && !feet_.gone; }
+    bool carriable() const { return !mounted_ && !feet_.gone; }
     void carry(float dx, float feetY) { x_ += dx; y_ = feetY; feet_.carried(); }
     void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     Type type() const { return type_; }
@@ -374,25 +375,22 @@ public:
         return mounted_ && winged_ && !onGround && jumpHeld && vy >= kFlutterFrom ? kFlutterVy : vy;
     }
     bool mounted() const { return mounted_; }
-    bool broken() const { return broken_; }
     bool spikeImmune() const { return mounted_; }  // [guess] spike blocks (tile 66) do not hurt a shoe rider
 
     // Mario (feet at mx, my, vertical speed mvy) lands on the shoe from above.
     bool canMount(float mx, float my, float mvy) const {
-        return !mounted_ && !broken_ && cooldown_ == 0 && mvy > 0 &&
+        return !mounted_ && cooldown_ == 0 && mvy > 0 &&
                std::fabs(mx - x_) < kHalfWidth + 6.0f && my > y_ - kHeight && my < y_ - kHeight + 10.0f;
     }
 
-    void mount() { mounted_ = true; hopTicks_ = 0; }
+    void mount() { mounted_ = true; hopTicks_ = 0; }  // a hit only knocks the rider off, the shoe stays [C]: dismount()
     void dismount() { mounted_ = false; cooldown_ = kDismountCooldown; }
-    // One hit while ridden breaks the shoe [guess].
-    void breakOff() { mounted_ = false; broken_ = true; }
 
     void tick() { if (cooldown_ > 0) --cooldown_; }
 
-    // True on the tick the rider should hop: counted only while on the ground.
-    bool hopDue(bool onGround) {
-        if (!mounted_ || !onGround) return false;
+    // True on the tick the rider should hop: every 10th tick of walking on the ground; standing still he does not hop [C].
+    bool hopDue(bool onGround, bool walking) {
+        if (!mounted_ || !onGround || !walking) { hopTicks_ = 0; return false; }
         if (++hopTicks_ < kHopInterval) return false;
         hopTicks_ = 0;
         return true;
@@ -408,7 +406,6 @@ private:
     Type type_ = Type::Goomba;
     bool winged_ = false, powerUp_ = false;
     bool mounted_ = false;
-    bool broken_ = false;
     int cooldown_ = 0;
     int hopTicks_ = 0;
     FallingFeet feet_;
@@ -417,14 +414,17 @@ private:
 // 8003 Clown Car (Junior Clown Car): aerial propeller vehicle.
 // Original: ClownCar (v7.8 class name; Vehicle case 8003 / 0x1f43).
 // ctor @ 0x00663d00, flight @ 0x00664110.
-// Flight numbers are [guess]: Left/Right accelerate, Jump rises, with no Jump the car sinks slowly.
+// Up is the original's key; Jump rises too (ours).
 class ClownCar {
 public:
-    static constexpr float kHalfWidth = 12.0f;    // [guess]
-    static constexpr float kHeight = 20.0f;       // [guess] foot line sits this far above the car's feet
-    static constexpr float kAccel = 0.15f;        // [guess]
-    static constexpr float kSink = 0.04f;         // [guess] per-tick pull down when Jump is not held
-    static constexpr float kMaxSpeed = 2.5f;      // [guess]
+    static constexpr float kHalfWidth = 16.0f;    // [confirmed] a 32 x 32 body
+    static constexpr float kHeight = 32.0f;
+    static constexpr float kSeat = 20.0f;         // [guess] foot line of a landing Mario sits this far above the car's feet
+    // Demo 2.1's flight [C]: Left / Right +0.1 a tick up to 1.5, let go -1/30 a tick; Up -0.2 a tick while over -1.5, Down +0.02
+    // while under 1.5, neither 0.02 a tick toward 0; then gravity 0.3 x the stage's up to 1.0; never over 3 either way.
+    static constexpr float kAccel = 0.1f, kSpeed = 1.5f, kSlow = 1.0f / 30.0f, kRise = 0.2f, kDrift = 0.02f;
+    static constexpr float kGravity = 0.3f, kFallMax = 1.0f, kMaxSpeed = 3.0f;
+    static constexpr float kBounce = 2.25f, kWallBounce = -1.2f, kTop = 36.0f;  // off floors, ceilings and walls [C]
 
     ClownCar(float x, float y) : x_(x), y_(y) {}
 
@@ -434,33 +434,74 @@ public:
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     bool mounted() const { return mounted_; }
-    bool broken() const { return broken_; }
 
     // Mario (feet at mx, my, vertical speed mvy) lands on the car from above.
     bool canMount(float mx, float my, float mvy) const {
-        return !mounted_ && !broken_ && cooldown_ == 0 && mvy > 0 &&
-               std::fabs(mx - x_) < kHalfWidth + 6.0f && my > y_ - kHeight && my < y_ - kHeight + 10.0f;
+        return !mounted_ && cooldown_ == 0 && mvy > 0 &&
+               std::fabs(mx - x_) < 18.0f && my > y_ - kSeat && my < y_ - kSeat + 10.0f;
     }
 
     void mount() { mounted_ = true; vx_ = vy_ = 0.0f; }
+    // Getting out, or a hit: that knocks the rider off, the car stays [C].
     void dismount() { mounted_ = false; vx_ = vy_ = 0.0f; cooldown_ = 30; }  // [guess] cooldown
-    // One hit while ridden breaks the car [guess].
-    void breakOff() { mounted_ = false; broken_ = true; }
 
     void tick() { if (cooldown_ > 0) --cooldown_; }
 
-    // Mounted: inputX -1/0/1 (Left/none/Right), inputY -1 while Jump is held, else 0. Unmounted: hovers in place.
-    void tickFlight(int inputX, int inputY) {
-        if (mounted_) {
-            vx_ = std::clamp(vx_ + inputX * kAccel, -kMaxSpeed, kMaxSpeed);
-            if (inputX == 0) vx_ *= 0.95f;
-            vy_ = std::clamp(vy_ + inputY * kAccel + kSink, -kMaxSpeed, kMaxSpeed);
-        } else {
-            vx_ *= 0.92f;
-            vy_ *= 0.92f;
-        }
+    // Mounted: inputX -1 / 0 / 1 (Left / none / Right), inputY -1 / 0 / 1 (Up or Jump / none / Down). Unmounted: hovers in place.
+    void tickFlight(int inputX, int inputY, float stageGravity = 0.4f) {
+        if (!mounted_) return;
+        const auto toward0 = [](float v, float by) { return std::fabs(v) <= by ? 0.0f : v - std::copysign(by, v); };
+        if (inputX == 0) vx_ = toward0(vx_, kSlow);
+        else if (vx_ * inputX < kSpeed) vx_ += inputX * kAccel;
+        if (inputY < 0) { if (vy_ > -kSpeed) vy_ -= kRise; }
+        else if (inputY > 0) { if (vy_ < kSpeed) vy_ += kDrift; }
+        else vy_ = toward0(vy_, kDrift);
+        if (vy_ < kFallMax) vy_ = std::min(vy_ + kGravity * stageGravity, kFallMax);
+        vx_ = std::clamp(vx_, -kMaxSpeed, kMaxSpeed);
+        vy_ = std::clamp(vy_, -kMaxSpeed, kMaxSpeed);
         x_ += vx_;
         y_ += vy_;
+        y_ = std::max(y_, kTop);
+    }
+
+    // Tiles: he bounces off floors, ceilings and walls [C]. Call after tickFlight() with where he was. True on a bounce ("HitBlock").
+    template <typename CollisionFn>
+    bool collide(const CollisionFn& at, float prevX, float prevY) {
+        const auto tile = [](float v) { return static_cast<int>(std::floor(v / 16.0f)); };
+        const float half = kHalfWidth - 1.0f;
+        bool hit = false;
+        if (x_ != prevX) {
+            const float side = x_ > prevX ? 1.0f : -1.0f;
+            const int tx = tile(x_ + side * half);
+            for (int ty = tile(prevY - kHeight + 1.0f); ty <= tile(prevY - 1.0f); ++ty)
+                if (at(tx, ty) == TileCollision::Solid && tx != tile(prevX + side * half)) {
+                    x_ = side > 0 ? tx * 16.0f - half - 0.01f : (tx + 1) * 16.0f + half;
+                    vx_ *= kWallBounce;
+                    hit = true;
+                    break;
+                }
+        }
+        const int left = tile(x_ - half + 1.0f), right = tile(x_ + half - 1.0f);
+        if (y_ > prevY) {
+            const int ty = tile(y_);
+            for (int tx = left; tx <= right; ++tx) {
+                const TileCollision c = at(tx, ty);
+                if ((c == TileCollision::Solid || c == TileCollision::SemiSolid) && prevY <= ty * 16.0f) {
+                    y_ = ty * 16.0f;
+                    vy_ = -kBounce;
+                    return true;
+                }
+            }
+        } else if (y_ < prevY) {
+            const int ty = tile(y_ - kHeight);
+            for (int tx = left; tx <= right; ++tx)
+                if (at(tx, ty) == TileCollision::Solid && prevY - kHeight >= (ty + 1) * 16.0f) {
+                    y_ = (ty + 1) * 16.0f + kHeight;
+                    vy_ = kBounce;
+                    return true;
+                }
+        }
+        return hit;
     }
 
 private:
@@ -469,7 +510,6 @@ private:
     float vx_ = 0;
     float vy_ = 0;
     bool mounted_ = false;
-    bool broken_ = false;
     int cooldown_ = 0;
 };
 

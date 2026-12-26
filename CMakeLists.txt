@@ -159,6 +159,9 @@ add_library(mvr_game STATIC
     game/editor/PixelArtEditor.cpp
     game/editor/EditorDock.cpp
     game/editor/EditorClearCondition.cpp
+    game/editor/EditorTags.cpp
+    game/editor/EditorPictures.cpp
+    game/editor/EditorThemeSettings.cpp
     game/editor/EditorShell.cpp
     game/editor/EditorInventory.cpp
     game/editor/EditorBot.cpp

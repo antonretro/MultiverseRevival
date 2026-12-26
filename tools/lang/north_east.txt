@@ -1,0 +1,217 @@
+@name|Eesti|Suomi|Magyar|Polski|Русский|Srpski|Українська
+Always run|Jookse alati|Juokse aina|Mindig fusson|Zawsze biegnij|Всегда бежать|Uvek trči|Завжди бігти
+3D depth|3D sügavus|3D-syvyys|3D mélység|Głębia 3D|Глубина 3D|3D dubina|Глибина 3D
+3D effect|3D efekt|3D-tehoste|3D hatás|Efekt 3D|Эффект 3D|3D efekat|Ефект 3D
+ACCOUNT|KONTO|TILI|FIÓK|KONTO|АККАУНТ|NALOG|ОБЛІКОВИЙ ЗАПИС
+ADVENTURE|SEIKLUS|SEIKKAILU|KALAND|PRZYGODA|ПРИКЛЮЧЕНИЕ|AVANTURA|ПРИГОДА
+About|Teave|Tietoja|Névjegy|O grze|Об игре|O igri|Про гру
+Accent colour|Rõhuvärv|Korostusväri|Kiemelőszín|Kolor akcentu|Цвет акцента|Boja isticanja|Колір акценту
+Accessibility|Juurdepääsetavus|Esteettömyys|Kisegítő lehetőségek|Ułatwienia dostępu|Специальные возможности|Pristupačnost|Спеціальні можливості
+Back|Tagasi|Takaisin|Vissza|Wstecz|Назад|Nazad|Назад
+Back to the desktop|Tagasi töölauale|Takaisin työpöydälle|Vissza az asztalra|Powrót do pulpitu|Вернуться на рабочий стол|Nazad na radnu površinu|Повернутися на робочий стіл
+Before|Enne|Ennen|Előtte|Przed|До|Pre|До
+Boundary|Piir|Raja|Határ|Granica|Граница|Granica|Межа
+Build and test your stages|Ehita ja proovi oma tasemeid|Rakenna ja testaa kenttiäsi|Építsd és próbáld ki a pályáidat|Buduj i testuj swoje plansze|Создавай и проверяй свои уровни|Pravi i isprobaj svoje nivoe|Створюй і перевіряй свої рівні
+CHALLENGE|VÄLJAKUTSE|HAASTE|KIHÍVÁS|WYZWANIE|ИСПЫТАНИЕ|IZAZOV|ВИПРОБУВАННЯ
+CLOSE GAME|SULGE MÄNG|SULJE PELI|JÁTÉK BEZÁRÁSA|ZAMKNIJ GRĘ|ЗАКРЫТЬ ИГРУ|ZATVORI IGRU|ЗАКРИТИ ГРУ
+COMFORT|MUGAVUS|MUKAVUUS|KÉNYELEM|KOMFORT|КОМФОРТ|UDOBNOST|КОМФОРТ
+CONTINUE|JÄTKA|JATKA|FOLYTATÁS|KONTYNUUJ|ПРОДОЛЖИТЬ|NASTAVI|ПРОДОВЖИТИ
+CREDITS|TEGIJAD|TEKIJÄT|KÉSZÍTŐK|TWÓRCY|АВТОРЫ|AUTORI|АВТОРИ
+Camera|Kaamera|Kamera|Kamera|Kamera|Камера|Kamera|Камера
+Carry on with a saved game|Jätka salvestatud mängu|Jatka tallennettua peliä|Mentett játék folytatása|Kontynuuj zapisaną grę|Продолжить сохранённую игру|Nastavi sačuvanu igru|Продовжити збережену гру
+Character|Tegelane|Hahmo|Karakter|Postać|Персонаж|Lik|Персонаж
+Check for updates|Otsi uuendusi|Tarkista päivitykset|Frissítések keresése|Sprawdź aktualizacje|Проверить обновления|Proveri ažuriranja|Перевірити оновлення
+Classic|Klassikaline|Klassinen|Klasszikus|Klasyczny|Классический|Klasično|Класичний
+Classic (editor only)|Klassikaline (ainult redaktor)|Klassinen (vain editori)|Klasszikus (csak szerkesztő)|Klasyczny (tylko edytor)|Классический (только редактор)|Klasično (samo editor)|Класичний (лише редактор)
+Classic (original editor)|Klassikaline (algne redaktor)|Klassinen (alkuperäinen editori)|Klasszikus (eredeti szerkesztő)|Klasyczny (oryginalny edytor)|Классический (исходный редактор)|Klasično (originalni editor)|Класичний (оригінальний редактор)
+Classic (pixel) layout|Klassikaline paigutus (pikslid)|Klassinen asettelu (pikselit)|Klasszikus elrendezés (pixeles)|Układ klasyczny (pikselowy)|Классический вид (пиксельный)|Klasičan raspored (pikseli)|Класичний вигляд (піксельний)
+Classic Adventure: 1-1 to 8-4, 3 save slots|Klassikaline seiklus: 1-1 kuni 8-4, 3 salvestuskohta|Klassinen seikkailu: 1-1 – 8-4, 3 tallennuspaikkaa|Klasszikus kaland: 1-1-től 8-4-ig, 3 mentési hely|Klasyczna przygoda: od 1-1 do 8-4, 3 zapisy|Классическое приключение: от 1-1 до 8-4, 3 сохранения|Klasična avantura: od 1-1 do 8-4, 3 mesta za čuvanje|Класична пригода: від 1-1 до 8-4, 3 збереження
+Classic layout|Klassikaline paigutus|Klassinen asettelu|Klasszikus elrendezés|Układ klasyczny|Классический вид|Klasičan raspored|Класичний вигляд
+Clear stages under special rules|Läbi tasemeid erireeglitega|Läpäise kenttiä erikoissäännöillä|Teljesíts pályákat különleges szabályokkal|Przechodź plansze na specjalnych zasadach|Проходи уровни по особым правилам|Pređi nivoe po posebnim pravilima|Проходь рівні за особливими правилами
+Controls|Juhtimine|Ohjaus|Irányítás|Sterowanie|Управление|Kontrole|Керування
+Controls and bindings|Juhtimine ja nupud|Ohjaus ja näppäimet|Irányítás és gombok|Sterowanie i przyciski|Управление и кнопки|Kontrole i dugmad|Керування та кнопки
+Copy|Kopeeri|Kopioi|Másolás|Kopiuj|Копировать|Kopiraj|Копіювати
+Copy level code|Kopeeri taseme kood|Kopioi kenttäkoodi|Pályakód másolása|Kopiuj kod poziomu|Копировать код уровня|Kopiraj kod nivoa|Копіювати код рівня
+Credits|Tegijad|Tekijät|Készítők|Twórcy|Авторы|Autori|Автори
+Custom blocks|Oma klotsid|Omat palikat|Egyéni blokkok|Własne bloki|Свои блоки|Sopstveni blokovi|Власні блоки
+Custom blocks...|Oma klotsid...|Omat palikat...|Egyéni blokkok...|Własne bloki...|Свои блоки...|Sopstveni blokovi...|Власні блоки...
+Cut|Lõika|Leikkaa|Kivágás|Wytnij|Вырезать|Iseci|Вирізати
+Delete|Kustuta|Poista|Törlés|Usuń|Удалить|Obriši|Видалити
+Discord server pictures|Discordi serveri pildid|Discord-palvelimen kuvat|Discord-szerver képei|Obrazki serwera Discord|Картинки серверов Discord|Slike Discord servera|Зображення серверів Discord
+Done|Valmis|Valmis|Kész|Gotowe|Готово|Gotovo|Готово
+Download and play|Laadi alla ja mängi|Lataa ja pelaa|Letöltés és játék|Pobierz i graj|Скачать и играть|Preuzmi i igraj|Завантажити й грати
+Draw|Joonista|Piirrä|Rajzolás|Rysuj|Рисовать|Crtaj|Малювати
+Duplicate|Tee koopia|Monista|Kettőzés|Powiel|Дублировать|Dupliraj|Дублювати
+Edit text|Muuda teksti|Muokkaa tekstiä|Szöveg szerkesztése|Edytuj tekst|Изменить текст|Izmeni tekst|Змінити текст
+Editor size: Large|Redaktori suurus: suur|Editorin koko: suuri|Szerkesztő mérete: nagy|Rozmiar edytora: duży|Размер редактора: крупный|Veličina editora: velika|Розмір редактора: великий
+Editor size: Medium|Redaktori suurus: keskmine|Editorin koko: keskikoko|Szerkesztő mérete: közepes|Rozmiar edytora: średni|Размер редактора: средний|Veličina editora: srednja|Розмір редактора: середній
+Editor size: Small|Redaktori suurus: väike|Editorin koko: pieni|Szerkesztő mérete: kicsi|Rozmiar edytora: mały|Размер редактора: мелкий|Veličina editora: mala|Розмір редактора: малий
+Enemy templates|Vaenlaste mallid|Vihollispohjat|Ellenségsablonok|Szablony wrogów|Шаблоны врагов|Šabloni neprijatelja|Шаблони ворогів
+Enter level code (clipboard)|Sisesta taseme kood (lõikelaud)|Syötä kenttäkoodi (leikepöytä)|Pályakód beírása (vágólap)|Wpisz kod poziomu (schowek)|Ввести код уровня (из буфера)|Unesi kod nivoa (iz klipborda)|Ввести код рівня (з буфера)
+Eraser|Kustutuskumm|Pyyhekumi|Radír|Gumka|Ластик|Gumica|Гумка
+Exit|Välju|Poistu|Kilépés|Wyjdź|Выход|Izlaz|Вихід
+Exit editor|Välju redaktorist|Poistu editorista|Kilépés a szerkesztőből|Wyjdź z edytora|Выйти из редактора|Izađi iz editora|Вийти з редактора
+Export level...|Ekspordi tase...|Vie kenttä...|Pálya exportálása...|Eksportuj poziom...|Экспорт уровня...|Izvezi nivo...|Експорт рівня...
+Export...|Ekspordi...|Vie...|Exportálás...|Eksportuj...|Экспорт...|Izvezi...|Експорт...
+Eyedropper|Pipett|Pipetti|Pipetta|Pipeta|Пипетка|Pipeta|Піпетка
+Fill|Täida|Täytä|Kitöltés|Wypełnij|Заливка|Popuni|Заливка
+Find object|Otsi objekti|Etsi kohde|Objektum keresése|Znajdź obiekt|Найти объект|Nađi objekat|Знайти об'єкт
+Find object...|Otsi objekti...|Etsi kohde...|Objektum keresése...|Znajdź obiekt...|Найти объект...|Nađi objekat...|Знайти об'єкт...
+Frame rate|Kaadrisagedus|Kuvataajuus|Képkockasebesség|Liczba klatek|Частота кадров|Broj sličica|Частота кадрів
+From StartPoint|Alguspunktist|Aloituspisteestä|A kezdőponttól|Od punktu startu|От точки старта|Od početne tačke|Від точки старту
+From cursor|Kursorist|Kursorista|A kurzortól|Od kursora|От курсора|Od kursora|Від курсора
+From start|Algusest|Alusta|Az elejétől|Od początku|С начала|Od početka|Від початку
+From start point|Alguspunktist|Aloituspisteestä|A kezdőponttól|Od punktu startu|От точки старта|Od početne tačke|Від точки старту
+Full screen|Täisekraan|Koko näyttö|Teljes képernyő|Pełny ekran|Полный экран|Ceo ekran|Повний екран
+GENERAL|ÜLDINE|YLEISET|ÁLTALÁNOS|OGÓLNE|ОБЩЕЕ|OPŠTE|ЗАГАЛЬНЕ
+Game|Mäng|Peli|Játék|Gra|Игра|Igra|Гра
+Game themes|Mängu teemad|Pelin teemat|Játéktémák|Motywy gry|Темы игры|Teme igre|Теми гри
+Grid|Ruudustik|Ruudukko|Rács|Siatka|Сетка|Mreža|Сітка
+HD textures|HD-tekstuurid|HD-tekstuurit|HD textúrák|Tekstury HD|HD-текстуры|HD teksture|HD-текстури
+HELP|ABI|OHJE|SÚGÓ|POMOC|СПРАВКА|POMOĆ|ДОВІДКА
+HUD style|Näidikute stiil|HUD-tyyli|HUD stílusa|Styl HUD|Стиль HUD|Stil HUD-a|Стиль HUD
+Help|Abi|Ohje|Súgó|Pomoc|Справка|Pomoć|Довідка
+Helper tips (Bloq)|Bloqi vihjed|Bloqin vinkit|Bloq tippjei|Wskazówki Bloqa|Подсказки Блока|Bloqovi saveti|Підказки Блока
+Hide|Peida|Piilota|Elrejtés|Ukryj|Скрыть|Sakrij|Сховати
+Hide Items|Peida esemed|Piilota esineet|Tárgyak elrejtése|Ukryj przedmioty|Скрыть предметы|Sakrij predmete|Сховати предмети
+Hide Objects|Peida objektid|Piilota kohteet|Objektumok elrejtése|Ukryj obiekty|Скрыть объекты|Sakrij objekte|Сховати об'єкти
+Hide Tiles|Peida plaadid|Piilota laatat|Csempék elrejtése|Ukryj kafelki|Скрыть плитки|Sakrij pločice|Сховати плитки
+Hide items|Peida esemed|Piilota esineet|Tárgyak elrejtése|Ukryj przedmioty|Скрыть предметы|Sakrij predmete|Сховати предмети
+Hide objects|Peida objektid|Piilota kohteet|Objektumok elrejtése|Ukryj obiekty|Скрыть объекты|Sakrij objekte|Сховати об'єкти
+Hide tiles|Peida plaadid|Piilota laatat|Csempék elrejtése|Ukryj kafelki|Скрыть плитки|Sakrij pločice|Сховати плитки
+INPUT|SISEND|SYÖTE|BEVITEL|WEJŚCIE|ВВОД|UNOS|ВВЕДЕННЯ
+Import level...|Impordi tase...|Tuo kenttä...|Pálya importálása...|Importuj poziom...|Импорт уровня...|Uvezi nivo...|Імпорт рівня...
+Import...|Impordi...|Tuo...|Importálás...|Importuj...|Импорт...|Uvezi...|Імпорт...
+In game|Mängus|Pelissä|Játékban|W grze|В игре|U igri|У грі
+Inputs|Sisendid|Painallukset|Bevitelek|Przyciski|Нажатия|Unosi|Натискання
+Inventory|Varud|Tavaraluettelo|Készlet|Ekwipunek|Инвентарь|Inventar|Інвентар
+Keyboard and pads|Klaviatuur ja puldid|Näppäimistö ja ohjaimet|Billentyűzet és kontrollerek|Klawiatura i pady|Клавиатура и геймпады|Tastatura i kontroleri|Клавіатура та геймпади
+Keyboard shortcuts|Kiirklahvid|Pikanäppäimet|Gyorsbillentyűk|Skróty klawiszowe|Горячие клавиши|Prečice na tastaturi|Гарячі клавіші
+LANGUAGE|KEEL|KIELI|NYELV|JĘZYK|ЯЗЫК|JEZIK|МОВА
+LEVELS|TASEMED|KENTÄT|PÁLYÁK|POZIOMY|УРОВНИ|NIVOI|РІВНІ
+LIVE PREVIEW|EELVAADE|ESIKATSELU|ÉLŐ ELŐNÉZET|PODGLĄD NA ŻYWO|ПРОСМОТР|PREGLED UŽIVO|ПЕРЕГЛЯД
+LOOK|VÄLIMUS|ULKOASU|MEGJELENÉS|WYGLĄD|ВИД|IZGLED|ВИГЛЯД
+Language|Keel|Kieli|Nyelv|Język|Язык / Language|Jezik|Мова / Language
+Large|Suur|Suuri|Nagy|Duży|Крупный|Veliko|Великий
+Level's own|Taseme oma|Kentän omat|A pálya sajátja|Własne poziomu|Своё в уровне|Sopstveno nivoa|Власне рівня
+Local player|Kohalik mängija|Paikallinen pelaaja|Helyi játékos|Gracz lokalny|Локальный игрок|Lokalni igrač|Локальний гравець
+Lock|Lukusta|Lukitse|Zárolás|Zablokuj|Закрепить|Zaključaj|Закріпити
+Lock Items|Lukusta esemed|Lukitse esineet|Tárgyak zárolása|Zablokuj przedmioty|Закрепить предметы|Zaključaj predmete|Закріпити предмети
+Lock Objects|Lukusta objektid|Lukitse kohteet|Objektumok zárolása|Zablokuj obiekty|Закрепить объекты|Zaključaj objekte|Закріпити об'єкти
+Lock Tiles|Lukusta plaadid|Lukitse laatat|Csempék zárolása|Zablokuj kafelki|Закрепить плитки|Zaključaj pločice|Закріпити плитки
+Lock items|Lukusta esemed|Lukitse esineet|Tárgyak zárolása|Zablokuj przedmioty|Закрепить предметы|Zaključaj predmete|Закріпити предмети
+Lock objects|Lukusta objektid|Lukitse kohteet|Objektumok zárolása|Zablokuj obiekty|Закрепить объекты|Zaključaj objekte|Закріпити об'єкти
+Lock tiles|Lukusta plaadid|Lukitse laatat|Csempék zárolása|Zablokuj kafelki|Закрепить плитки|Zaključaj pločice|Закріпити плитки
+Mail|Post|Posti|Posta|Poczta|Почта|Pošta|Пошта
+Manage|Halda|Hallitse|Kezelés|Zarządzaj|Управлять|Upravljaj|Керувати
+Manage...|Halda...|Hallitse...|Kezelés...|Zarządzaj...|Управлять...|Upravljaj...|Керувати...
+Mario Maker toolbar|Mario Makeri tööriistariba|Mario Maker -työkalurivi|Mario Maker eszköztár|Pasek w stylu Mario Maker|Панель как в Mario Maker|Traka kao u Mario Makeru|Панель як у Mario Maker
+Mario and related characters are trademarks of Nintendo. This is a free fan project, not affiliated with or endorsed by Nintendo.|Mario ja seotud tegelased on Nintendo kaubamärgid. See on tasuta fänniprojekt, mis ei ole Nintendoga seotud ega selle heaks kiidetud.|Mario ja siihen liittyvät hahmot ovat Nintendon tavaramerkkejä. Tämä on ilmainen faniprojekti, joka ei ole Nintendon hyväksymä eikä liity siihen.|Mario és a kapcsolódó karakterek a Nintendo védjegyei. Ez egy ingyenes rajongói projekt, amely nem áll kapcsolatban a Nintendóval, és a Nintendo nem hagyta jóvá.|Mario i powiązane postacie są znakami towarowymi Nintendo. To darmowy projekt fanowski, niezwiązany z Nintendo i przez nie niezatwierdzony.|Марио и связанные персонажи являются товарными знаками Nintendo. Это бесплатный фанатский проект, не связанный с Nintendo и не одобренный ею.|Mario i srodni likovi su zaštitni znaci kompanije Nintendo. Ovo je besplatan projekat obožavalaca, nije povezan sa kompanijom Nintendo niti ga ona podržava.|Маріо та пов'язані персонажі є торговими марками Nintendo. Це безкоштовний фанатський проєкт, не пов'язаний із Nintendo і не схвалений нею.
+Medium|Keskmine|Keskikoko|Közepes|Średni|Средний|Srednje|Середній
+Menu look|Menüü välimus|Valikon ulkoasu|Menü megjelenése|Wygląd menu|Вид меню|Izgled menija|Вигляд меню
+Messages|Sõnumid|Viestit|Üzenetek|Wiadomości|Сообщения|Poruke|Повідомлення
+Music|Muusika|Musiikki|Zene|Muzyka|Музыка|Muzika|Музика
+Name, flag, avatar|Nimi, lipp, avatar|Nimi, lippu, avatar|Név, zászló, avatár|Nazwa, flaga, awatar|Имя, флаг, аватар|Ime, zastava, avatar|Ім'я, прапор, аватар
+Narrower|Kitsam|Kapeampi|Keskenyebb|Węziej|Уже|Uže|Вужче
+Needs extra content|Vajab lisasisu|Vaatii lisäsisältöä|Extra tartalom szükséges|Wymaga dodatków|Нужны дополнения|Potreban je dodatni sadržaj|Потрібні доповнення
+New|Uus|Uusi|Új|Nowy|Новый|Novo|Новий
+New UI|Uus liides|Uusi käyttöliittymä|Új felület|Nowy interfejs|Новый интерфейс|Novi interfejs|Новий інтерфейс
+Now|Nüüd|Nyt|Most|Teraz|Сейчас|Sada|Зараз
+OPTIONS|VALIKUD|ASETUKSET|BEÁLLÍTÁSOK|OPCJE|НАСТРОЙКИ|OPCIJE|НАЛАШТУВАННЯ
+Object list|Objektide loend|Kohdeluettelo|Objektumlista|Lista obiektów|Список объектов|Lista objekata|Список об'єктів
+Objects|Objektid|Kohteet|Objektumok|Obiekty|Объекты|Objekti|Об'єкти
+Off|Väljas|Pois|Ki|Wył.|Выкл.|Isključeno|Вимк.
+On|Sees|Päällä|Be|Wł.|Вкл.|Uključeno|Увімк.
+Open|Ava|Avaa|Megnyitás|Otwórz|Открыть|Otvori|Відкрити
+Open this link on your phone|Ava see link telefonis|Avaa tämä linkki puhelimellasi|Nyisd meg ezt a linket a telefonodon|Otwórz ten link na telefonie|Открой эту ссылку на телефоне|Otvori ovaj link na telefonu|Відкрий це посилання на телефоні
+Open...|Ava...|Avaa...|Megnyitás...|Otwórz...|Открыть...|Otvori...|Відкрити...
+Options|Valikud|Asetukset|Beállítások|Opcje|Настройки|Opcije|Налаштування
+PERFORMANCE|JÕUDLUS|SUORITUSKYKY|TELJESÍTMÉNY|WYDAJNOŚĆ|ПРОИЗВОДИТЕЛЬНОСТЬ|PERFORMANSE|ПРОДУКТИВНІСТЬ
+PICTURE|PILT|KUVA|KÉP|OBRAZ|ИЗОБРАЖЕНИЕ|SLIKA|ЗОБРАЖЕННЯ
+PLAY|MÄNGI|PELAA|JÁTÉK|GRAJ|ИГРАТЬ|IGRAJ|ГРАТИ
+PRESS ANY BUTTON TO START|VAJUTA SUVALIST NUPPU|PAINA MITÄ TAHANSA PAINIKETTA|NYOMJ MEG EGY GOMBOT|NACIŚNIJ DOWOLNY PRZYCISK|НАЖМИ ЛЮБУЮ КНОПКУ|PRITISNI BILO KOJE DUGME|НАТИСНИ БУДЬ-ЯКУ КНОПКУ
+PRESS ANY KEY TO START|VAJUTA SUVALIST KLAHVI|PAINA MITÄ TAHANSA NÄPPÄINTÄ|NYOMJ MEG EGY BILLENTYŰT|NACIŚNIJ DOWOLNY KLAWISZ|НАЖМИ ЛЮБУЮ КЛАВИШУ|PRITISNI BILO KOJI TASTER|НАТИСНИ БУДЬ-ЯКУ КЛАВІШУ
+Paste|Kleebi|Liitä|Beillesztés|Wklej|Вставить|Nalepi|Вставити
+Per game|Mängu järgi|Pelin mukaan|Játékonként|Zależnie od gry|Как в игре|Po igri|Як у грі
+Pixel art|Pikslikunst|Pikselitaide|Pixelkép|Pixel art|Пиксель-арт|Piksel art|Піксель-арт
+Pixel art and enemy templates...|Pikslikunst ja vaenlaste mallid...|Pikselitaide ja vihollispohjat...|Pixelképek és ellenségsablonok...|Pixel art i szablony wrogów...|Пиксель-арт и шаблоны врагов...|Piksel art i šabloni neprijatelja...|Піксель-арт і шаблони ворогів...
+Pixel grid|Piksliruudustik|Pikseliruudukko|Pixelrács|Siatka pikseli|Пиксельная сетка|Mreža piksela|Піксельна сітка
+Play a pack of stages|Mängi tasemepaketti|Pelaa kenttäpaketti|Játssz egy pályacsomagot|Zagraj w pakiet plansz|Сыграть набор уровней|Igraj paket nivoa|Зіграти набір рівнів
+Play from cursor|Mängi kursorist|Pelaa kursorista|Játék a kurzortól|Graj od kursora|Играть от курсора|Igraj od kursora|Грати від курсора
+Play from start point|Mängi alguspunktist|Pelaa aloituspisteestä|Játék a kezdőponttól|Graj od punktu startu|Играть от точки старта|Igraj od početne tačke|Грати від точки старту
+Play from the cursor|Mängi kursorist|Pelaa kursorista|Játék a kurzortól|Graj od kursora|Играть от курсора|Igraj od kursora|Грати від курсора
+Play in game|Mängi mängus|Pelaa pelissä|Játék a játékban|Graj w grze|Играть в игре|Igraj u igri|Грати у грі
+Play test|Proovi|Testaa|Próba|Testuj|Проверить|Isprobaj|Перевірити
+Play-test|Proovi|Testaa|Próba|Testuj|Проверить|Isprobaj|Перевірити
+Player|Mängija|Pelaaja|Játékos|Gracz|Игрок|Igrač|Гравець
+Preferences|Eelistused|Asetukset|Beállítások|Preferencje|Параметры|Podešavanja|Параметри
+Preferences...|Eelistused...|Asetukset...|Beállítások...|Preferencje...|Параметры...|Podešavanja...|Параметри...
+Profile|Profiil|Profiili|Profil|Profil|Профиль|Profil|Профіль
+Recent row|Viimati kasutatud|Viimeksi käytetyt|Legutóbbiak|Ostatnio używane|Недавние|Nedavno korišćeno|Нещодавні
+Redo|Tee uuesti|Tee uudelleen|Újra|Ponów|Повторить|Ponovi|Повторити
+Reduce motion|Vähenda liikumist|Vähennä liikettä|Kevesebb mozgás|Ogranicz ruch|Меньше движения|Manje pokreta|Менше руху
+Reset layout|Lähtesta paigutus|Palauta asettelu|Elrendezés visszaállítása|Zresetuj układ|Сбросить вид|Vrati raspored|Скинути вигляд
+Reset section|Lähtesta jaotis|Palauta osio|Szakasz visszaállítása|Zresetuj sekcję|Сбросить раздел|Vrati odeljak|Скинути розділ
+Reset tab|Lähtesta kaart|Palauta välilehti|Lap visszaállítása|Zresetuj kartę|Сбросить вкладку|Vrati karticu|Скинути вкладку
+Resume|Jätka|Jatka|Folytatás|Wznów|Продолжить|Nastavi|Продовжити
+STAGE PACK|TASEMEPAKETT|KENTTÄPAKETTI|PÁLYACSOMAG|PAKIET PLANSZ|НАБОР УРОВНЕЙ|PAKET NIVOA|НАБІР РІВНІВ
+Save|Salvesta|Tallenna|Mentés|Zapisz|Сохранить|Sačuvaj|Зберегти
+Save as|Salvesta kui|Tallenna nimellä|Mentés másként|Zapisz jako|Сохранить как|Sačuvaj kao|Зберегти як
+Save as...|Salvesta kui...|Tallenna nimellä...|Mentés másként...|Zapisz jako...|Сохранить как...|Sačuvaj kao...|Зберегти як...
+Scan the code with your phone, or type the link:|Skanni kood telefoniga või tipi link:|Skannaa koodi puhelimella tai kirjoita linkki:|Olvasd be a kódot a telefonoddal, vagy írd be a linket:|Zeskanuj kod telefonem albo wpisz link:|Отсканируй код телефоном или введи ссылку:|Skeniraj kod telefonom ili ukucaj link:|Відскануй код телефоном або введи посилання:
+Select|Vali|Valitse|Kijelölés|Zaznacz|Выбрать|Izaberi|Вибрати
+Set start point|Määra alguspunkt|Aseta aloituspiste|Kezdőpont beállítása|Ustaw punkt startu|Задать точку старта|Postavi početnu tačku|Задати точку старту
+Set test start|Määra proovi algus|Aseta testin alku|Próba kezdetének beállítása|Ustaw start testu|Задать начало проверки|Postavi početak probe|Задати початок перевірки
+Set test start point|Määra proovi alguspunkt|Aseta testin aloituspiste|Próba kezdőpontja|Ustaw punkt startu testu|Задать точку проверки|Postavi početnu tačku probe|Задати точку перевірки
+Shortcuts|Kiirklahvid|Pikanäppäimet|Gyorsbillentyűk|Skróty|Горячие клавиши|Prečice|Гарячі клавіші
+Shorter|Madalam|Matalampi|Alacsonyabb|Niżej|Ниже|Niže|Нижче
+Show|Näita|Näytä|Megjelenítés|Pokaż|Показать|Prikaži|Показати
+Show boundary|Näita piiri|Näytä raja|Határ megjelenítése|Pokaż granicę|Показать границу|Prikaži granicu|Показати межу
+Show hitboxes|Näita tabamusalasid|Näytä osuma-alueet|Ütközési dobozok megjelenítése|Pokaż hitboxy|Показать хитбоксы|Prikaži hitboksove|Показати хітбокси
+Show inputs|Näita sisendeid|Näytä painallukset|Bevitelek megjelenítése|Pokaż przyciski|Показать нажатия|Prikaži unose|Показати натискання
+Show objects with no art in this style|Näita objekte, millel selles stiilis pilti pole|Näytä kohteet, joilla ei ole kuvaa tässä tyylissä|Ebben a stílusban kép nélküli objektumok mutatása|Pokaż obiekty bez grafiki w tym stylu|Показать объекты без рисунка в этом стиле|Prikaži objekte bez slike u ovom stilu|Показати об'єкти без малюнка в цьому стилі
+Show trail|Näita jälge|Näytä jälki|Nyomvonal megjelenítése|Pokaż ślad|Показать след|Prikaži trag|Показати слід
+Show unfinished objects|Näita lõpetamata objekte|Näytä keskeneräiset kohteet|Befejezetlen objektumok mutatása|Pokaż nieukończone obiekty|Показать незаконченные объекты|Prikaži nedovršene objekte|Показати незавершені об'єкти
+Skip stage intro|Jäta taseme sissejuhatus vahele|Ohita kentän alkuruutu|Pályabevezető kihagyása|Pomiń wstęp planszy|Пропускать заставку уровня|Preskoči uvod nivoa|Пропускати заставку рівня
+Small|Väike|Pieni|Kicsi|Mały|Мелкий|Malo|Малий
+Smooth|Sujuv|Pehmeä|Sima|Gładko|Гладко|Glatko|Гладко
+Smooth UI font|Sujuv kiri|Pehmeä fontti|Sima betűk|Gładka czcionka|Гладкий шрифт|Glatka slova|Гладкий шрифт
+Sound effects|Heliefektid|Äänitehosteet|Hanghatások|Efekty dźwiękowe|Звуковые эффекты|Zvučni efekti|Звукові ефекти
+Sound, window and controls|Heli, aken ja juhtimine|Äänet, ikkuna ja ohjaus|Hang, ablak és irányítás|Dźwięk, okno i sterowanie|Звук, окно и управление|Zvuk, prozor i kontrole|Звук, вікно та керування
+Stage|Tase|Kenttä|Pálya|Plansza|Уровень|Nivo|Рівень
+Stage properties|Taseme omadused|Kentän ominaisuudet|Pálya tulajdonságai|Właściwości planszy|Свойства уровня|Svojstva nivoa|Властивості рівня
+Stage settings|Taseme seaded|Kentän asetukset|Pálya beállításai|Ustawienia planszy|Настройки уровня|Podešavanja nivoa|Налаштування рівня
+Stage settings...|Taseme seaded...|Kentän asetukset...|Pálya beállításai...|Ustawienia planszy...|Настройки уровня...|Podešavanja nivoa...|Налаштування рівня...
+Start test|Alusta proovi|Aloita testi|Próba indítása|Rozpocznij test|Начать проверку|Počni probu|Почати перевірку
+Style|Stiil|Tyyli|Stílus|Styl|Стиль|Stil|Стиль
+Style and theme|Stiil ja teema|Tyyli ja teema|Stílus és téma|Styl i motyw|Стиль и тема|Stil i tema|Стиль і тема
+Style and theme...|Stiil ja teema...|Tyyli ja teema...|Stílus és téma...|Styl i motyw...|Стиль и тема...|Stil i tema...|Стиль і тема...
+Taller|Kõrgem|Korkeampi|Magasabb|Wyżej|Выше|Više|Вище
+Test from start|Proovi algusest|Testaa alusta|Próba az elejétől|Testuj od początku|Проверить с начала|Isprobaj od početka|Перевірити від початку
+Test inputs|Proovi sisendid|Testin painallukset|Próba bevitelei|Przyciski testu|Нажатия проверки|Unosi probe|Натискання перевірки
+Test start|Proovi algus|Testin alku|Próba kezdete|Start testu|Начало проверки|Početak probe|Початок перевірки
+Test trail|Proovi jälg|Testin jälki|Próba nyomvonala|Ślad testu|След проверки|Trag probe|Слід перевірки
+Text outline|Teksti kontuur|Tekstin ääriviiva|Szövegkörvonal|Obrys tekstu|Обводка текста|Obris teksta|Обведення тексту
+Theme|Teema|Teema|Téma|Motyw|Тема|Tema|Тема
+This level needs extra content|See tase vajab lisasisu|Tämä kenttä vaatii lisäsisältöä|Ehhez a pályához extra tartalom kell|Ten poziom wymaga dodatków|Этому уровню нужны дополнения|Ovom nivou treba dodatni sadržaj|Цьому рівню потрібні доповнення
+Trail|Jälg|Jälki|Nyomvonal|Ślad|След|Trag|Слід
+UI scale: Large|Liidese suurus: suur|Käyttöliittymän koko: suuri|Felület mérete: nagy|Skala interfejsu: duża|Размер интерфейса: крупный|Veličina interfejsa: velika|Розмір інтерфейсу: великий
+UI scale: Medium|Liidese suurus: keskmine|Käyttöliittymän koko: keskikoko|Felület mérete: közepes|Skala interfejsu: średnia|Размер интерфейса: средний|Veličina interfejsa: srednja|Розмір інтерфейсу: середній
+UI scale: Small|Liidese suurus: väike|Käyttöliittymän koko: pieni|Felület mérete: kicsi|Skala interfejsu: mała|Размер интерфейса: мелкий|Veličina interfejsa: mala|Розмір інтерфейсу: малий
+UI size|Liidese suurus|Käyttöliittymän koko|Felület mérete|Rozmiar interfejsu|Размер интерфейса|Veličina interfejsa|Розмір інтерфейсу
+UI theme|Liidese teema|Käyttöliittymän teema|Felület témája|Motyw interfejsu|Тема интерфейса|Tema interfejsa|Тема інтерфейсу
+Undo|Võta tagasi|Kumoa|Visszavonás|Cofnij|Отменить|Opozovi|Скасувати
+Unlimited|Piiramatu|Rajoittamaton|Korlátlan|Bez limitu|Без ограничений|Neograničeno|Без обмежень
+Upload level online|Laadi tase võrku üles|Lähetä kenttä verkkoon|Pálya feltöltése|Wyślij poziom do sieci|Загрузить уровень в сеть|Otpremi nivo na mrežu|Завантажити рівень у мережу
+VOLUME|HELITUGEVUS|ÄÄNENVOIMAKKUUS|HANGERŐ|GŁOŚNOŚĆ|ГРОМКОСТЬ|JAČINA ZVUKA|ГУЧНІСТЬ
+View|Vaade|Näkymä|Nézet|Widok|Вид|Prikaz|Вигляд
+WINDOW|AKEN|IKKUNA|ABLAK|OKNO|ОКНО|PROZOR|ВІКНО
+What's new|Mis on uut|Uutta|Újdonságok|Co nowego|Что нового|Šta je novo|Що нового
+Who made the game|Kes mängu tegid|Ketkä tekivät pelin|Kik készítették a játékot|Kto stworzył grę|Кто сделал игру|Ko je napravio igru|Хто створив гру
+Wider|Laiem|Leveämpi|Szélesebb|Szerzej|Шире|Šire|Ширше
+Window size|Akna suurus|Ikkunan koko|Ablakméret|Rozmiar okna|Размер окна|Veličina prozora|Розмір вікна
+Your levels, game levels, online|Sinu tasemed, mängu tasemed, võrk|Omat kentät, pelin kentät, verkko|Saját pályák, játékpályák, online|Twoje poziomy, poziomy gry, online|Твои уровни, уровни игры, онлайн|Tvoji nivoi, nivoi igre, na mreži|Твої рівні, рівні гри, онлайн
+Zoom|Suum|Zoomaus|Nagyítás|Powiększenie|Масштаб|Zum|Масштаб
+Zoom 100%|Suum 100%|Zoomaus 100 %|Nagyítás 100%|Powiększenie 100%|Масштаб 100%|Zum 100%|Масштаб 100%
+Zoom in|Suumi sisse|Lähennä|Nagyítás|Powiększ|Приблизить|Uvećaj|Наблизити
+Zoom out|Suumi välja|Loitonna|Kicsinyítés|Pomniejsz|Отдалить|Umanji|Віддалити

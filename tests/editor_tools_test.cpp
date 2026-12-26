@@ -8,18 +8,24 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <string>
 #include <vector>
 
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/assets/Level.h"
+#include "engine/assets/StyleCatalog.h"
+#include "engine/assets/Theme.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
+#include "game/editor/PixelArtEditor.h"
 #include "game/editor/StageTools.h"
+#include "game/levels/LevelLibrary.h"
+#include "game/levels/LevelTags.h"
 #include "game/states/LevelViewer.h"
 
 using namespace mvr;
@@ -385,6 +391,151 @@ static void shippedLevels(const std::string& folder) {
     for (const auto& [k, n] : kinds) std::printf("%4d %s...\n", n, k.c_str());
 }
 
+static void key(Editor& ed, SDL_Keycode k) {
+    SDL_Event e{};
+    e.type = SDL_KEYDOWN;
+    e.key.keysym.sym = k;
+    ed.handleEvent(e);
+}
+
+// Tags, the maker's comment, the start of new levels, and the Pictures window.
+static void tagsAndPicturesTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    using namespace leveltags;
+    std::vector<std::string> t = split(" Long, Troll,,Long ");
+    CHECK(t == (std::vector<std::string>{"Long", "Troll"}), "tags: a comma list, blanks and doubles dropped");
+    CHECK(toggle(t, "Short") && t == (std::vector<std::string>{"Troll", "Short"}), "tags: Short switches Long off");
+    CHECK(toggle(t, "Automatic") && t == (std::vector<std::string>{"Short", "Automatic"}), "tags: Automatic switches Troll off");
+    CHECK(toggle(t, "Music") && toggle(t, "Remake") && !toggle(t, "Shell") && t.size() == 4, "tags: 4 at most");
+    CHECK(toggle(t, kExclude) && t.size() == 5, "tags: Exclude from challenge does not count");
+    CHECK(shown(json{{"Tags", "Long,free words,CTL"}}) == (std::vector<std::string>{"Long", "CTL"}), "tags: only known names are shown");
+    CHECK(comment(json{{"MVRComment", "free words"}}).empty() && comment(json{{"MVRComment", "Good luck!"}}) == "Good luck!", "comment: only the fixed ones");
+
+    const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
+    TextureCache tex(r);
+    tex.setSearchPaths({spriteDir});
+    UiSkin skin = UiSkin::load(tex, spriteDir);
+    const fs::path dir = fs::temp_directory_path() / "mvr_editor_tags";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    LevelViewer v(r, dirs);
+    Editor ed(r, v, skin, dir.string());
+    ed.setBackgroundPreviews(false);
+    v.newLevel("tagged", false);
+    screenLayout().update(1280, 720);
+    CHECK(ed.settingForTests("MVRTag:Speedrun", 1) == "Yes" && ed.settingForTests("MVRTag:Short", 1) == "Yes" && ed.settingForTests("MVRTag:Long") == "No",
+          "stage settings: tags switch on");
+    CHECK(ed.settingForTests("MVRComment", 1) == "Good luck!", "stage settings: a comment");
+    pixelart::Bitmap a(8, 8), b(16, 16);
+    pixelart::fill(a, 0, 0, pixelart::rgba(220, 60, 40));
+    pixelart::fill(b, 0, 0, pixelart::rgba(40, 120, 220));
+    pixelart::stroke(b, 2, 2, 13, 13, pixelart::rgba(255, 255, 255));
+    v.levelData()["Texture"] = json::array({pixelart::makeEntry("Art1", a), pixelart::makeEntry("Art2", b)});
+    v.objectsChanged();
+    CHECK(ed.saveAsForTests("tagged"), "saves");
+    LevelInfo li;
+    for (const auto& f : fs::directory_iterator(dir))
+        if (f.path().stem() == "tagged") li.path = f.path().string();
+    CHECK(loadMeta(li) && li.comment == "Good luck!" && li.tags == (std::vector<std::string>{"Speedrun", "Short", "PixelArtX"}),
+          "the saved level's card: its tags (PixelArtX by itself) and comment");
+
+    // Frames: picked by clicks, in order; the star keeps a picture for every level.
+    json wall = {{"Type", 6063}, {"X", 200.0}, {"Y", 160.0}};
+    put(v, "EventObject", wall);
+    json& o = v.levelData()["EventObject"].back();
+    ed.editPropertyForTests(o, "PixelArtID");
+    CHECK(ed.picturesOpenForTests(), "the Frames row opens the Pictures window");
+    key(ed, SDLK_RETURN);
+    key(ed, SDLK_RIGHT);
+    key(ed, SDLK_RETURN);
+    key(ed, SDLK_RETURN);
+    key(ed, SDLK_BACKSPACE);
+    key(ed, SDLK_f);
+    shoot(r, v, &ed, "pictures.png");
+    key(ed, SDLK_s);
+    CHECK(!ed.picturesOpenForTests() && v.levelData()["EventObject"].back().value("PixelArtID", "") == "Art1,Art2", "Done writes the frames in order");
+    CHECK(ed.keptPicturesForTests() == 1, "the star keeps a picture");
+    ed.shellCommandForTests("tool:start");
+    v.newLevel("other", true);
+    ed.openPicturesForTests();
+    key(ed, SDLK_RETURN);  // My pictures is shown first: this level has none
+    CHECK(v.levelData()["Texture"].is_array() && v.levelData()["Texture"].size() == 1 && v.levelData()["Texture"][0]["ID"] == "Art2",
+          "a kept picture goes into another level");
+    shoot(r, v, &ed, "pictures_mine.png");
+    key(ed, SDLK_ESCAPE);
+
+    // New levels start like this one, also after a restart.
+    v.levelData()["Theme"] = "Underground";
+    v.applySettings();
+    ed.shellCommandForTests("tool:start");
+    LevelViewer v2(r, dirs);
+    Editor ed2(r, v2, skin, dir.string());
+    ed2.setBackgroundPreviews(false);
+    v2.newLevel("fresh", true);
+    CHECK(v2.level().theme == "Underground", "new levels start like the chosen one");
+    ed2.shellCommandForTests("tool:nostart");
+    v2.newLevel("fresh2", true);
+    CHECK(v2.level().theme == "Overworld", "and the normal way again");
+    // The rows, for the picture.
+    ed2.shellCommandForTests("settings");
+    shoot(r, v2, &ed2, "settings.png");
+}
+
+// Theme settings: only a copy the player made can be changed; every change is in the file and in the open level at once.
+static void themeSettingsTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    const fs::path packs = fs::temp_directory_path() / "mvr_editor_packs", mine = packs / "My SMB";
+    fs::remove_all(packs);
+    fs::create_directories(packs);
+    fs::copy(fs::path(dirs.front()) / "Resources" / "GameThemes" / "SMB", mine, fs::copy_options::recursive);
+    { std::ofstream(mine / "pack.json") << R"({"id":"My SMB","name":"My SMB","style":"My SMB"})"; }
+    StyleCatalog::addPackDir(packs.string());
+    const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
+    TextureCache tex(r);
+    tex.setSearchPaths({spriteDir});
+    UiSkin skin = UiSkin::load(tex, spriteDir);
+    LevelViewer v(r, dirs);
+    Editor ed(r, v, skin, (packs / "levels").string());
+    ed.setBackgroundPreviews(false);
+    v.newLevel("mine", false);
+    screenLayout().update(1280, 720);
+    ed.shellCommandForTests("themesettings");
+    CHECK(!ed.themeSettingsOpenForTests(), "a built-in style's settings are not touched");
+    v.levelData()["GameTheme"] = "My SMB";
+    v.applySettings();
+    ed.shellCommandForTests("themesettings");
+    CHECK(ed.themeSettingsOpenForTests(), "the player's copy opens");
+    const auto now = [&] { ThemeSettings s; s.load(mine.string()); return s; };
+    ed.themeSettingForTests("Sky", "#204060");
+    CHECK(now().resolve("Overworld").bgColor == 0x204060, "a theme's sky colour");
+    CHECK(now().resolve("Castle").bgColor != 0x204060, "another theme keeps its own");
+    ed.themeSettingForTests("Sky", "blue");
+    CHECK(now().resolve("Overworld").bgColor == 0x204060, "a wrong colour changes nothing");
+    ed.themeSettingForTests("PhysicsMode", 2);
+    CHECK(now().rawValue<std::string>("PhysicsMode", "") == "SMW", "how Mario moves");
+    ed.themeSettingForTests("Who", 1);
+    ed.themeSettingForTests("Power:Frog", false);
+    const std::string powers = "," + now().rawValue<std::string>("SupportedPowerUps", "") + ",";
+    CHECK(powers.find(",Luigi:Frog,") == std::string::npos && powers.find(",Frog,") != std::string::npos && powers.find("NyleLuigi:Raccoon") != std::string::npos,
+          "one character's power-up off, the rest of the list kept");
+    ed.themeSettingForTests("Page", 2);
+    ed.themeSettingForTests("Action", 1);
+    const ResolvedTheme a = now().resolve("Overworld"), b = now().resolve("Overworld 2");
+    CHECK(b.known && b.tileSuffix == a.tileSuffix && b.bgColor == a.bgColor && b.layers == a.layers && b.bgm == "Overworld", "Copy it: the same look and song");
+    CHECK(b.suffixes("Enemy").size() >= 2 && b.suffixes("Enemy")[1] == "Overworld", "the copy borrows the first theme's sheets");
+    shoot(r, v, &ed, "theme_settings.png");
+    ed.themeSettingForTests("MvrTheme", "Castle");
+    ed.themeSettingForTests("Action", 2);
+    CHECK(now().resolve("Castle").known, "an original theme can not be taken out");
+    ed.themeSettingForTests("MvrTheme", "Overworld 2");
+    ed.themeSettingForTests("Action", 2);
+    CHECK(!now().resolve("Overworld 2").known, "a copied one can");
+    CHECK(fs::exists(mine / "ThemeSettings.sfmb_theme.original"), "the file as it was is kept");
+    // Music on hard levels.
+    v.setMusicOptions(false, true);
+    CHECK(v.bgmMethodForTests() == 0, "music restarts on a normal level");
+    v.levelData()["Tags"] = "Extreme hell";
+    CHECK(v.bgmMethodForTests() == 2, "and plays on in a hard one");
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     std::string levels;
@@ -400,7 +551,7 @@ int main(int argc, char** argv) {
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("editor tools test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
-    if (levels.empty()) { toolsTest(r, dirs); exitsTest(r, dirs); }
+    if (levels.empty()) { toolsTest(r, dirs); exitsTest(r, dirs); tagsAndPicturesTest(r, dirs); themeSettingsTest(r, dirs); }
     else shippedLevels(levels);
     kit::shutdown();
     SDL_DestroyRenderer(r);

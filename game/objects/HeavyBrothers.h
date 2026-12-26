@@ -25,16 +25,16 @@ namespace mvr {
 //             base reload: throw only at reload 0 with the roll, then the counter counts to 0x30 = 48 and resets [confirmed].
 //             Their throw bodies are the base FUN_005af020 (Boomerang, bullet +0x58 = 0xfa9) and FUN_0049a110 (Ice,
 //             bullet +0x58 = 0xfab) [confirmed]. Their throw speeds are set by the projectile classes, which were not read [guess].
-//   hp        2 stomps [guess]; the 2nd stomp (or a fireball / star) defeats it. Side touch hurts.
+//   hp        one stomp (or a fireball / star) defeats it [confirmed]. Side touch hurts.
 //   art       Enemy.sprite Sledge frames (100-103) until the heavy frames are mapped [guess]
 class HeavyBrothers {
 public:
     enum class Kind { Boomerang, Fire, Ice };
 
-    static constexpr int kStompsToDefeat = 2;   // [guess]
+    static constexpr int kStompsToDefeat = 1;   // [confirmed] Demo 2.1: the Hammer Bro stomp, no second hit
     static constexpr int kFireReload = 48;      // [confirmed] demo FUN_00484900: param_1[0x56] = 0x30 after each fireball
     static constexpr int kBaseReload = 48;      // [confirmed] base gate FUN_005aee50 resets the counter at 0x30 (Boomerang, Ice)
-    static constexpr int kStartCounter = 120;   // [confirmed] demo heavy ctors: throw counter +0x5a = 0x78
+    static constexpr int kStartCounter = 120;   // [confirmed] demo heavy ctors: +0x5a = 0x78, the throw roll (1 in 120 a tick)
     static constexpr int kFireBulletId = 0xfa1; // [confirmed] demo FUN_00484900 passes 0xfa1 (4001 Fireball) to FUN_0058d510
     static constexpr int kBoomerangBulletId = 0xfa9;  // [confirmed] +0x58 of HeavyBoomerangBro (4009)
     static constexpr int kIceBulletId = 0xfab;        // [confirmed] +0x58 of HeavyIceBro (4011)
@@ -44,7 +44,7 @@ public:
     }
 
     HeavyBrothers(int type, float feetX, float feetY, unsigned seed)
-        : kind(kindOf(type)), body(feetX, feetY, seed) {}
+        : kind(kindOf(type)), body(feetX, feetY, seed) { body.setThrowChance(kStartCounter); }
 
     // Called once a tick with the Sledge body's throw roll. All three obey a 48-tick reload: Fire through its own
     // wrapper (FUN_004848c0 -> FUN_00484900, 0x30) [confirmed], Boomerang and Ice through the base gate (FUN_005aee50, 0x30) [confirmed].

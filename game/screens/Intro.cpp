@@ -25,8 +25,10 @@ void Intro::update(const UiInput& in) {
         a.config.character = pick;
         a.viewer.setCharacter(pick);
     }
-    if (act == mvr::StageIntroCard::Action::Done)
+    if (act == mvr::StageIntroCard::Action::Done) {
+        playSE("StageIntroCurtainOpen");
         a.transition(Fx::FadeOut, mvr::StageIntroCard::kTransitionFrames, [&] { a.screen = ScreenId::Play; });
+    }
 }
 
 void Intro::music() {

@@ -263,9 +263,14 @@ static void heavyBro() {
     HeavyBrothers hb(3079, 100, 160, 3079);
     CHECK(hb.body.frame(0) == 100 && hb.body.frame(8) == 101, "Heavy Bro body uses the Sledge Bro frames [guess]");
     CHECK(nearf(hb.body.halfWidth(), 14.0f) && nearf(hb.body.height(), 32.0f), "Heavy Bro body is the Sledge Bro's 28x32");
-    CHECK(hb.stompsLeft() == 2, "Heavy Bro: 2 stomps to defeat [guess]");
-    CHECK(!hb.stomp(120.0f) && !hb.body.knockedAway(), "Heavy Bro: the first stomp does not defeat it");
-    CHECK(hb.stomp(120.0f) && hb.body.knockedAway(), "Heavy Bro: the second stomp knocks it away");
+    CHECK(hb.stompsLeft() == 1 && hb.stomp(120.0f) && hb.body.knockedAway(), "Heavy Bro: one stomp knocks it away (Demo 2.1)");
+    {   // it throws half as often as a Sledge Bro: a roll of 1 in 120 a tick, not 60 (+0x5a) [C]
+        SledgeBrothers sledge(100, 160, 7);
+        HeavyBrothers heavy(3077, 100, 160, 7);
+        int s = 0, h = 0;
+        for (int i = 0; i < 60000; ++i) { s += sledge.tick(ground, 0.33f, 300).throwHammer; h += heavy.body.tick(ground, 0.33f, 300).throwHammer; }
+        CHECK(h > 100 && h < s * 0.8f, "Heavy Bro: throws less often than the Sledge Bro");
+    }
     int releases = 0, quakes = 0;
     HeavyBrothers thrower(3078, 100, 160, 3078);
     for (int i = 0; i < 6000; ++i) {

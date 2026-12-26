@@ -3840,7 +3840,7 @@ int main(int argc, char** argv) {
         ed.handleEvent(keyDown(SDLK_ESCAPE));  // editor menu
         for (int i = 0; i < 2; ++i) ed.handleEvent(keyDown(SDLK_DOWN));
         ed.handleEvent(keyDown(SDLK_RETURN));  // "Stage settings"
-        for (int i = 0; i < 4; ++i) ed.handleEvent(keyDown(SDLK_DOWN));  // Width (pages)
+        for (int i = 0; i < 5; ++i) ed.handleEvent(keyDown(SDLK_DOWN));  // Width (pages), after Title, Creator comment...
         ed.handleEvent(keyDown(SDLK_RIGHT));
         ed.handleEvent(keyDown(SDLK_ESCAPE));
         CHECK(viewer.level().widthTiles == 17 * 16, "Stage settings: Width +1 page resizes the level");

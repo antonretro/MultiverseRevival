@@ -30,6 +30,7 @@
 #include "engine/platform/Window.h"
 #include "game/levels/DesignFingerprint.h"
 #include "game/levels/LevelCode.h"
+#include "game/levels/LevelTags.h"
 #include "engine/assets/LevelFormat.h"
 #include "engine/assets/OriginalCompat.h"
 #include "engine/render/TextureCache.h"
@@ -150,6 +151,8 @@ json fieldDefault(const std::string& key, int type = 0) {
     }
     if (type == 6046 && key == "Width") return 10;
     if (type == 6046 && key == "Height") return 16;
+    if ((type == 6044 || type == 6063) && key == "Delay") return 16;  // LevelViewerBatch3 (Demo 2.1's 0x10)
+    if (key == "PixelArtDelay") return NonPlayerCharacter::kDefaultPixelArtDelay;
     if (key == "MVRThemeDecorations") return true;  // the theme's decorations show unless a level turns them off (ours)
     if (key == "MaxPage") return 16;
     if (key == "MaxVerticalPage") return 1;
@@ -234,6 +237,7 @@ Editor::~Editor() {
     drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
     syncPreviewWait(false);  // never leave the "Loading previews" spinner open after the editor goes
     clearLibraryIcons();
+    clearPictureThumbs();
     for (auto& [n, t] : charHeads_) if (t) SDL_DestroyTexture(t);
     for (auto& [n, t] : missingIcons_) if (t) SDL_DestroyTexture(t);
     pollPreviewSaves(true);  // theme PNGs still being written (their surfaces)
@@ -612,6 +616,7 @@ bool Editor::saveTo(const std::string& name) {
         if ((theirs || otherAuthor) && !design::isCopy(d)) design::markCopy(d, file.empty() ? viewer_.worldName() : file, d);
         if (named) d["Creator"] = me;  // the player (Anthony: "creator should always say your player name"); no "Player"
         else if (otherAuthor) d["Creator"] = "";  // an unnamed profile never passes someone else's level off as theirs
+        leveltags::write(viewer_.mainStageData(), leveltags::withForced(viewer_.documentForSave()));  // PixelArtX, Custom life, Custom enemy: set from what the level holds
         viewer_.saveLevelAs(out.string());
         if (isNew) stats::bump(stats::StagesMade);
         viewer_.setCurrentFile(viewer_.addLevelFile(out.string()));
@@ -1003,6 +1008,7 @@ void Editor::command(const std::string& id) {
         mode_ = Mode::Settings;
     }
     else if (id == "customblocks") openCustomBlocks();
+    else if (id == "themesettings") openThemeSettings();
     else if (id == "manage") {
         if (viewer_.stage() != 0) switchStage(0);  // templates and pixel art belong to the main stage
         manageFocus_ = 0;
@@ -1925,6 +1931,11 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         }
         if ((type == 6032 || type == 6052) && npcType != NonPlayerCharacter::kNpcSignBoard)
             add({"MVRFacing", "Facing", Field::Enum, {"Auto", "When talking", "Off"}});
+        if (type == 6052) {
+            add({"PixelArtID", "Pictures", Field::Text});
+            add({"PixelArtID-Talk", "Pictures: talking", Field::Text});
+            add({"PixelArtDelay", "Frame time (ticks)", Field::Int, {}, {}, 1, 1, 600});
+        }
         if (type == 6032 || type == 6052) {  // the original's own rows (NonPlayerCharacter.h) [C]; with either one it talks only once
             add({"ItemAfterEvent", "Gift after talking", Field::Enum,
                  {"None", "Coin", "Mushroom", "1-Up", "Fire Flower", "Star", "Blue Shell", "Super Leaf", "Key Coin", "Door Key",
@@ -1985,7 +1996,11 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
             add({"RespawnTime", "Respawn time (s)", Field::Float, {}, {}, 0.5, Lift::kMinRespawnSeconds, Lift::kMaxRespawnSeconds});
     } else if (type == 6001) {
         add({"PlayerCanJumpOver", "Player can jump over", Field::Bool});
+    } else if (type == 6044 || type == 6063) {
+        add({"PixelArtID", "Frames", Field::Text});
+        add({"Delay", "Frame time (ticks)", Field::Int, {}, {}, 1, 1, 600});
     } else if (type == 6040) {
+        add({"PixelArtID", "Picture", Field::Text});
         add({"Brightness", "Glow radius (dark)", Field::Int, {}, {}, 8, 0, 255});
     } else if (type == 6009) {
         add({"Text", "", Field::Text});
@@ -2080,6 +2095,8 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     std::vector<Field> f;
     f.push_back({"Title", "Title", Field::Text});
     f.push_back({"Creator", "Creator", Field::Text});
+    if (viewer_.stage() == 0)
+        f.push_back({leveltags::kCommentKey, "Comment", Field::Choice, {std::begin(leveltags::kComments), std::end(leveltags::kComments)}});
     f.push_back({"GameTheme", "Game style", Field::Choice, viewer_.styleNames()});
     f.push_back({"Theme", "Theme", Field::Choice, viewer_.themeNames()});
     f.push_back({"MaxPage", "Width (pages)", Field::Int, {}, {}, 1, 1, 200});
@@ -2129,6 +2146,7 @@ std::vector<Editor::Field> Editor::settingsFields() const {
                   ability::kPresetMarioRun, ability::kPresetSFMB}});
     for (const ability::Info& a : ability::kAll)
         f.push_back({"AbilityFlag", std::string("Card: ") + a.label + (a.inRevival ? "" : " *"), Field::Bit, {}, {a.bit}});
+    addTagFields(f);  // the original's "Select Tags" (EditorTags.cpp)
     addClearConditionFields(f);  // MM2-style clear conditions (ours, EditorClearCondition.cpp)
     return f;
 }
@@ -2311,7 +2329,7 @@ std::string Editor::currentCharacter() const {
 }
 
 std::string Editor::fieldValue(const Field& f, const json& data) const {
-    if (std::string cc; clearCondValue(f, data, cc)) return cc;  // the clear condition rows (virtual keys)
+    if (std::string cc; clearCondValue(f, data, cc) || tagValue(f, data, cc)) return cc;  // the clear condition and tag rows (virtual keys)
     if (f.key == "Creator" && profile::current().name != profile::kDefaultName)
         return profile::current().name;  // set from the profile on every save (read-only)
     if (f.key == "MVRCharacter") {  // the player's choice, not a level key
@@ -2347,7 +2365,7 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
 }
 
 void Editor::stepField(const Field& f, json& data, int dir, bool big) {
-    if (clearCondStep(f, data, dir, big)) return;  // the clear condition rows (virtual keys)
+    if (clearCondStep(f, data, dir, big) || tagStep(f, data)) return;  // the clear condition and tag rows (virtual keys)
     if (f.key == "MVRFacing") {
         // NPC facing: step from what the game shows now (setNpcFacingKeys changes the original's LookAt only when needed,
         // keeping its side and random looks).
@@ -2408,6 +2426,10 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
 
 void Editor::editField(const Field& f, json* data, std::function<void(const std::string&)> changed) {
     if (f.key == "Creator") { toast("Creator is your profile name (set when you save)"); return; }
+    if (f.key == "PixelArtID" || f.key == "PixelArtID-Talk") {  // one picture for Pixel Art, a list of frames for the rest
+        openPictures(&f, data, changed, data->value("Type", 0) != 6040);
+        return;
+    }
     if (clearCondEdit(f, data, changed)) return;  // the clear condition rows (virtual keys)
     const std::string key = f.key;
     prompt(f.label, fieldValue(f, *data), [this, data, key, changed](const std::string& text) {
@@ -2656,6 +2678,7 @@ std::vector<Editor::ManageRow> Editor::manageRows() const {
             rows.push_back({"Enemy template " + id, t.is_object() ? t.value("BehaviorPreset", json(0)).dump() : "", 0, i});
         }
     rows.push_back({"New enemy template...", "", 4, -1});
+    rows.push_back({"Pictures...", "thumbnails and My pictures", 5, -1});
     if (auto it = raw.find("Texture"); it != raw.end() && it->is_array())
         for (int i = 0; i < static_cast<int>(it->size()); ++i) {
             const json& t = (*it)[i];
@@ -2696,6 +2719,7 @@ void Editor::handleManageEvent(const SDL_Event& e) {
         const ManageRow& row = rows[static_cast<size_t>(i)];
         if (row.kind == 1) { openPixelArt(row.index); return; }
         if (row.kind == 3) { openPixelArt(-1); return; }
+        if (row.kind == 5) { openPictures(nullptr, nullptr, {}, false); return; }
         if (row.kind == 0) { openEnemyTemplate(row.index); return; }
         if (row.kind == 4) { openEnemyTemplate(-1); return; }
         pushUndo();
@@ -2728,7 +2752,7 @@ void Editor::handleManageEvent(const SDL_Event& e) {
         case SDLK_DELETE: {
             if (manageFocus_ >= n) return;
             const ManageRow& row = rows[static_cast<size_t>(manageFocus_)];
-            if (row.kind == 2 || row.kind == 3 || row.kind == 4) return;
+            if (row.kind >= 2) return;
             pushUndo();
             json& list = viewer_.levelData()[row.kind == 0 ? "CustomEnemyTemplate" : "Texture"];
             list.erase(static_cast<size_t>(row.index));
@@ -2813,7 +2837,7 @@ void Editor::drawManage() {
         const bool f = idx == manageFocus_;
         const bool hov = rc.contains(static_cast<float>(mouseX_), static_cast<float>(mouseY_));
         kit::propRow(r_, anim::id("manage.row", static_cast<uint32_t>(i) + 1), rc, {hov, false, f, false});
-        const kit::Icon ic = row.kind == 0 ? kit::Icon::Stomp : row.kind == 1 ? kit::Icon::Picture : row.kind == 2 ? kit::Icon::Palette : kit::Icon::Plus;
+        const kit::Icon ic = row.kind == 0 ? kit::Icon::Stomp : row.kind == 1 || row.kind == 5 ? kit::Icon::Picture : row.kind == 2 ? kit::Icon::Palette : kit::Icon::Plus;
         const bool isNew = row.kind == 3 || row.kind == 4;
         kit::icon(r_, ic, rc.x + 7, rc.cy(), 7, isNew || f ? K.accent : K.icon, f);
         const float dw = row.detail.empty() ? 0.0f : kit::textW(row.detail, kTiny) + 6;
@@ -2879,6 +2903,15 @@ bool Editor::padPopup(int button, bool down) {
             if (button == LeftShoulder || button == RightShoulder) return send(SDLK_TAB, 0);
             if (button == X) return send(SDLK_SPACE, 0);
             return false;
+        case Mode::Pictures:  // LB / RB the two lists, X keeps, Y takes the last frame out, Start done
+            if (!down) return false;
+            switch (button) {
+                case LeftShoulder: case RightShoulder: return send(SDLK_TAB, 0);
+                case X: return send(SDLK_f, 0);
+                case Y: return send(SDLK_BACKSPACE, 0);
+                case Start: return send(SDLK_s, 0);
+                default: return false;
+            }
         case Mode::Music:  // X preview; Y hear the loop seam; LB / RB loop start, LT / RT loop end; RS save the loop
             if (!down) return false;
             switch (button) {
@@ -3089,6 +3122,7 @@ void Editor::handleEvent(const SDL_Event& event) {
         case Mode::PixelArt: handlePixelArtEvent(e); return;
         case Mode::EnemyTemplate: handleEnemyTemplateEvent(e); return;
         case Mode::Music: handleMusicEvent(e); return;
+        case Mode::Pictures: handlePicturesEvent(e); return;
         case Mode::Theme: handleThemeEvent(e); return;
 
         case Mode::Menu: {
@@ -3155,6 +3189,14 @@ void Editor::handleEvent(const SDL_Event& event) {
             if (e.type == SDL_MOUSEBUTTONDOWN && !settingsRect().contains(e.button.x, e.button.y)) { mode_ = Mode::Edit; return; }
             handlePanelEvent(e, settingsFields(), viewer_.levelData(), settingsFocus_, settingsRect(),
                              [this](const std::string& k) { settingsChanged(k); }, true);
+            return;
+        }
+
+        case Mode::ThemeSettings: {  // the player's own copy of a style (EditorThemeSettings.cpp)
+            if (e.type == SDL_KEYDOWN && key == SDLK_ESCAPE) { mode_ = Mode::Edit; return; }
+            if (e.type == SDL_MOUSEBUTTONDOWN && !settingsRect().contains(e.button.x, e.button.y)) { mode_ = Mode::Edit; return; }
+            handlePanelEvent(e, themeSettingsFields(), ts_.view, ts_.focus, settingsRect(),
+                             [this](const std::string& k) { themeSettingsChanged(k); }, true);
             return;
         }
 
@@ -4658,6 +4700,9 @@ void Editor::drawUi() {
         case Mode::ObjectList: drawObjectList(); break;
         case Mode::Costume: if (modern()) drawCostumeKit(); else drawCostumePicker(); break;
         case Mode::Manage: drawManage(); break;
+        case Mode::ThemeSettings:
+            drawPanel(("Theme settings: " + StyleCatalog::displayName(viewer_.level().gameTheme)).c_str(), themeSettingsFields(), ts_.view, ts_.focus, settingsRect());
+            break;
         case Mode::CustomBlocks:
             drawCustomBlocksList();
             drawPanel("Custom blocks", customBlockFields(), cbView_, cbFocus_, cbPanelRect());
@@ -4665,6 +4710,7 @@ void Editor::drawUi() {
         case Mode::PixelArt: drawPixelArt(); break;
         case Mode::EnemyTemplate: drawEnemyTemplate(); break;
         case Mode::Music: musicPicker_.draw(r_, skin_); break;
+        case Mode::Pictures: drawPictures(); break;
         case Mode::Prompt: drawPrompt(); break;
         default: break;
     }

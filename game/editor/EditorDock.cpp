@@ -55,6 +55,7 @@ const std::vector<DockItem> kMenuItems[] = {
      // Editor UX piece 1: the menus are the complete list, each command in one menu (the Home / General / View tabs keep
      // the everyday buttons, each in one tab)
      {"manage", "Pixel art and enemy templates...", ""}, {"customblocks", "Custom blocks...", ""},
+     {"themesettings", "Theme settings...", ""},
      {"prefs", "Preferences...", ""}, {"about", "About", ""}, {"exit", "Exit editor", ""}},  // #84: Esc clears the selection / opens the menu, it never exits
     {{"undo", "Undo", "Ctrl+Z"}, {"redo", "Redo", "Ctrl+Y"}, {"cut", "Cut", "Ctrl+X"}, {"copy", "Copy", "Ctrl+C"},
      {"paste", "Paste", "Ctrl+V"}, {"duplicate", "Duplicate", "Ctrl+D"}, {"delete", "Delete", "Del"}, {"objects", "Find object...", "Ctrl+F"},
@@ -92,7 +93,8 @@ const std::vector<DockItem> kMenuItems[] = {
     {{"tool:check", "Check level", ""}, {"tool:page", "Insert empty page here", ""}, {"tool:lift", "Add balanced lift", ""},
      {"tool:plants", "Piranha Plants on all pipes", ""}, {"tool:flowers", "Mushrooms to Mushroom/Flower", ""},
      {"tool:bonus", "Build bonus room", ""}, {"tool:copy", "Copy to a new sub-stage", ""}, {"tool:ground", "Remove all ground", ""},
-     {"tool:clear", "Clear this stage", ""}, {"tool:delete", "Delete this sub-stage...", ""}},
+     {"tool:clear", "Clear this stage", ""}, {"tool:delete", "Delete this sub-stage...", ""},
+     {"tool:start", "New levels start like this one", ""}, {"tool:nostart", "New levels: normal start", ""}},
 };
 }  // namespace
 
@@ -153,6 +155,7 @@ void Editor::loadUiPrefs() {
     showBoundary_ = get("ShowBoundary", true);
     showTrail_ = get("ShowTrail", true);
     themeList_ = get("ThemeList", false);
+    viewer_.setNewLevelStart(get("NewLevel", json::object()));
     try {  // the level bot's viewing choices (the rest of its settings are saved with each level, Design.Bot)
         if (j.contains("Bot") && j["Bot"].is_object()) {
             const float sp = j["Bot"].value("Speed", 1.0f);
@@ -180,6 +183,7 @@ void Editor::saveUiPrefs() const {
                   {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::baseIndex()}, {"ThemeMoved", true}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
                   {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_}, {"ThemeList", themeList_},
                   {"Bot", {{"Speed", botSet_.speed}, {"ShowPath", botSet_.showPath}, {"Ghost", botSet_.ghost}}},
+                  {"NewLevel", viewer_.newLevelStart()},
                   {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},
                   {"Dock", !focusSaved_.is_null() ? focusSaved_ : dock_ ? dock_->save() : json()}}.dump(1);
     } catch (const std::exception&) {

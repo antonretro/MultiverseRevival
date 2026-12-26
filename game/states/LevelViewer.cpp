@@ -635,6 +635,7 @@ void LevelViewer::setupLevel() {
         std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
         player_.setPhysicsMode(mode == "SMB3" ? Player::PhysicsMode::SMB3 : mode == "SMW" ? Player::PhysicsMode::SMW
                                                                                           : Player::PhysicsMode::Classic);
+        helmetWobbleOff_ = tsValue(tj, "DisableHelmetWobble", false);
     }
     // Wall slide / wall jump for stages WITHOUT an "AbilityFlag" key (ours): the NSMB-like styles plus Odyssey; a ThemeSettings
     // "WallJump" key wins if present. A stage with the key uses its bit 0x40 instead (applyAbilities, LevelViewerAbilities.cpp).
@@ -755,6 +756,12 @@ void LevelViewer::setupLevel() {
             SDL_Log("BGM: %s/%s has no \"%s\" track, playing \"%s\"", style.c_str(), theme_.name.c_str(), theme_.bgm.c_str(), bgm.c_str());
             theme_.bgm = bgm;
         }
+        // Alternative music (8.3.2's "EnableAltBgms": the song "<Name>_Alt" beside the normal one [its texts]; "<Name>Alt" is ours, the
+        // name real style folders use). Only from the folder the normal song comes from, so a style keeps its own music.
+        if (altMusic_)
+            if (const std::string file = lib.findMusic(theme_.bgm, bgmDirs); !file.empty())
+                for (const char* tail : {"_Alt", "Alt"})
+                    if (!lib.findMusic(theme_.bgm + tail, {fs::path(file).parent_path().string()}).empty()) { theme_.bgm += tail; break; }
     }
     // "BackgroundTheme" picks the decoration set apart from the tile Theme, for any Theme form (the Demo / v7.8 editors rebuild
     // only the background when it changes [C]). None of the 94 Demo 2.1 maps sets it on a named Theme (scan), so they look as before.
@@ -2653,6 +2660,15 @@ void LevelViewer::hurtPlayer(bool lethal) {
     loseLife();
 }
 
+// "ContinueBGMIfDifficultLevel" (a setting of 8.3.2 and Demo 2.1): the music plays on when a hard level is tried again. What the original
+// calls difficult was not found; ours: the level is tagged "Extreme hell", or three lives were lost in it. A stage's own choice wins.
+int LevelViewer::bgmMethod() const {
+    if (restartBgmMethod_ != 0 || !keepMusicHard_) return restartBgmMethod_;
+    const bool hard = (hardPath_ == level_.path && hardDeaths_ >= 3) ||
+                      ("," + level_.raw.value("Tags", std::string()) + ",").find(",Extreme hell,") != std::string::npos;
+    return hard ? 2 : 0;
+}
+
 // Lives: start with 3 (or stage InitialLifeCount; -1 = infinite). Below 0 it is GAME OVER (reported by reportDeath).
 void LevelViewer::loseLife() {
     if (scenery_) return;  // never on the title background
@@ -2660,7 +2676,9 @@ void LevelViewer::loseLife() {
     // GameStateDie::Enter: stop the BGM, then SE "Die" (the style's own Sound/Die.wav) [C v5.22 @004dd240; v7.8 same]. The old code played
     // BGM "Death", which only the v7.8 shared BGM folder has: any other style or data set died in silence.
     if (!demo_) {
-        if (restartBgmMethod_ != 2) Audio::get().stopBGM();  // 2 = Force continue: the stage music keeps playing across the death
+        if (hardPath_ != level_.path) { hardPath_ = level_.path; hardDeaths_ = 0; }
+        ++hardDeaths_;
+        if (bgmMethod() != 2) Audio::get().stopBGM();  // 2 = Force continue: the stage music keeps playing across the death
         playSE("Die");
     }
     if (!infiniteLives_) --lives_;
@@ -4402,6 +4420,20 @@ void LevelViewer::newLevel(const std::string& name, bool ourLevel) {
     lv.raw = {{"Version", "Neoarc's Mario Map v2.4"}, {"Title", name}, {"Creator", ""}, {"GameTheme", lv.gameTheme},
               {"Theme", lv.theme}, {"MaxPage", 16}, {"MaxVerticalPage", 1}, {"Time", 300},
               {"MapObject", nlohmann::json::array({{{"Type", 1003}, {"X", 3}, {"Y", lv.heightTiles - 4}}})}};
+    if (ourLevel && newLevelStart_.is_object()) {
+        const auto text = [&](const char* key) {
+            const auto it = newLevelStart_.find(key);
+            return it != newLevelStart_.end() && it->is_string() ? it->get<std::string>() : std::string();
+        };
+        const std::vector<std::string> styles = styleNames();
+        if (const std::string s = text("GameTheme"); std::find(styles.begin(), styles.end(), s) != styles.end()) {  // still installed
+            lv.gameTheme = s;
+            if (!text("Theme").empty()) lv.theme = text("Theme");
+            lv.raw["GameTheme"] = lv.gameTheme;
+            lv.raw["Theme"] = lv.theme;
+        }
+        if (const auto it = newLevelStart_.find("AbilityFlag"); it != newLevelStart_.end() && it->is_number_integer()) lv.raw["AbilityFlag"] = *it;
+    }
     lv.legacyAbilityDefault = ourLevel;  // documentForSave writes the key on the first save
     level_ = std::move(lv);
     takeSubStages();
@@ -6458,6 +6490,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (holding()) {
         auto pick = [&](const char* carry, std::string plain) { return look.animation(carry) ? std::string(carry) : plain; };
         if (player_.swimming() && !player_.onGround()) return pick("CarrySwim", "Swim");
+        if (player_.peachFloating() && look.animation("CarryFloat")) return player_.crouching() ? pick("CarryCrouchFloat", "CarryFloat") : "CarryFloat";
         if (!player_.onGround()) return pick("CarryJump", player_.vy() < 0 ? "Jump" : "JumpDown");
         if (player_.crouching()) return pick("CarryCrouch", "Crouch");
         if (std::fabs(player_.vx()) > 0.05f) return pick("CarryRun", playeranim::groundAnim(player_.vx(), input_.run || alwaysRunActive(), marioMinRun_));
@@ -6478,6 +6511,8 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
             return "SwimStroke";
         return player_.vy() > 0.0f && look.animation("SwimIdle") ? "SwimIdle" : "Swim";
     }
+    // Peach's float: the sheet's own "Float" / "CrouchFloat" (8.3.2 [C names]); a sheet without them keeps the jump frames.
+    if (player_.peachFloating() && look.animation("Float")) return player_.crouching() && look.animation("CrouchFloat") ? "CrouchFloat" : "Float";
     if (!player_.onGround()) return player_.vy() < 0 ? "Jump" : player_.wallSliding() && look.animation("WallSlide") ? "WallSlide" : "JumpDown";
     if (player_.slopeSliding()) return look.animation("Slide") ? "Slide" : "Crouch";
     if (player_.crouching()) return "Crouch";

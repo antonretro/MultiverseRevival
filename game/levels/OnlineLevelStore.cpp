@@ -1,6 +1,7 @@
 #include "game/levels/OnlineLevelStore.h"
 #include "engine/assets/LevelFormat.h"
 #include "engine/platform/Vfs.h"
+#include "game/levels/LevelCode.h"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -192,6 +193,8 @@ bool runUpload(IStageService& svc, OnlineLevelStore& store, const std::string& l
             if (png.size() <= 60 * 1024) req.thumbnailPng = std::move(png);
         }
     }
+    // The maker's comment goes along as the card's text: only one of the fixed ones (LevelTags.h), never free text.
+    if (const DecodedLevelCode d = decodeLevelCode(levelCode); d.ok) req.description = d.info.comment;
     req.proofJson = proof;
     const auto rec = store.upload(levelKey);
     if (rec) {

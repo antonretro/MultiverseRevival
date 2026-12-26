@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -185,6 +186,9 @@ public:
     void setPowerState(bool big, int form);
     // Options > Reduce motion (ours): message boxes appear without their pop-in.
     void setReduceMotion(bool on) { reduceMotion_ = on; }
+    void setMusicOptions(bool alt, bool keepOnHard) { altMusic_ = alt; keepMusicHard_ = keepOnHard; }  // Options > Audio
+    int bgmMethodForTests() const { return bgmMethod(); }
+    int helmetTiltForTests() const { return helmetTilt_; }
     // The title's live demo (ours): Mario plays the level behind the menu; the stage music stays off.
     void setDemo(bool on) { demo_ = on; }
     bool demo() const { return demo_; }
@@ -219,6 +223,10 @@ public:
     // The level's full data (object lists, settings). After changing object lists call objectsChanged(); after changing
     // Title / Theme / GameTheme / BackgroundColor call applySettings().
     nlohmann::json& levelData() { return level_.raw; }
+    nlohmann::json& mainStageData() { return stage_ == 0 ? level_.raw : mainStage_.raw; }  // also while a sub-stage is open
+    // What newLevel starts with (Editor, "New levels start like this one"): GameTheme, Theme, AbilityFlag; empty = the usual.
+    void setNewLevelStart(nlohmann::json start) { newLevelStart_ = std::move(start); }
+    const nlohmann::json& newLevelStart() const { return newLevelStart_; }
     void objectsChanged();  // re-derive pipes, enemies, block contents, start point
     // The pipe piece (tile sheet id; 0x8e..0x9f = a crossing half) on a cell and its Color, -1 when no pipe piece is there (tests).
     int pipePieceAt(int tx, int ty, int* color = nullptr) const {
@@ -856,6 +864,7 @@ private:
     void warmFirstFrame();
     int stage_ = 0;
     nlohmann::json subStages_ = nlohmann::json::array();  // the level's SubStage list (the open sub-stage's edits are in level_)
+    nlohmann::json newLevelStart_ = nlohmann::json::object();
     Level mainStage_;                                       // the main stage while a sub-stage is open
     void takeSubStages();                                   // after loading: SubStage moves out of level_.raw
     nlohmann::json subStageJson(const Level& lv) const;     // a sub-stage's level as stored in the list
@@ -1414,6 +1423,15 @@ private:
     const void* msgOwner_ = nullptr;
     uint64_t msgOpenTick_ = 0, msgSeenTick_ = 0;
     bool reduceMotion_ = false;
+    int helmetTilt_ = 0;               // degrees, the worn helmet's shake (rollHelmetTilt); looks only, own dice so replays stay the same
+    bool helmetWobbleOff_ = false;     // ThemeSettings "DisableHelmetWobble"
+    std::minstd_rand helmetRng_{7};
+    void rollHelmetTilt();
+    bool altMusic_ = false;            // GameConfig "EnableAltBgms"
+    bool keepMusicHard_ = false;       // GameConfig "ContinueBGMIfDifficultLevel"
+    std::string hardPath_;             // the level hardDeaths_ counts
+    int hardDeaths_ = 0;
+    int bgmMethod() const;             // RestartBGMMethod, with "keep the music on hard levels" applied
     bool demo_ = false;
     void reportDeath();
     float deathVy_ = 0;

@@ -195,17 +195,18 @@ inline bool walkerFall(float x, float& y, float& vy, const SolidFn& solid, float
     return landed;
 }
 
-// Enemy shot (Magikoopa blast, Rocky Wrench): hurts Mario on touch and is used up. Lifetime 240 ticks [guess]. Only the Wrench
-// falls (gravity above) [guess].
+// Enemy shot (Magikoopa blast, Rocky Wrench): hurts Mario on touch and is used up. Demo 2.1: the Wrench flies straight on and is
+// gone off the view; the blast is gone at a solid tile or outside the level (LevelViewerBatch3.cpp) [C].
 struct EnemyShot {
     float x = 0, y = 0, vx = 0, vy = 0;
     bool gravity = false;
     bool alive = true;
     int age = 0;
+    int life = 240;  // ticks; 0 = none (Demo 2.1's Wrench and Magikoopa blast have no timer [C])
 
     void tick() {
         if (!alive) return;
-        if (++age > 240) {
+        if (++age > life && life > 0) {
             alive = false;
             return;
         }
@@ -386,7 +387,6 @@ public:
     static constexpr int kThrowInterval = 200;  // [confirmed] object timer % 200; here: sunk 80 + rise 20 + up 80 + sink 20 [I]
     static constexpr int kThrowRelease = 40;    // [confirmed] 60 -> 20 on the throw timer, counted from the start of the up phase
     static constexpr float kWrenchSpeedX = 1.0f;  // [confirmed] DAT_00785d2c
-    static constexpr float kWrenchSpeedUp = -2.0f;  // [confirmed] DAT_00790eb4
     // The hole (2019 states 0x44 / 0x45 / 0x5e / 2; 2019 vfunction111 @ 0x00580200 / vfunction112 @ 0x00580130):
     // it rises 10 px (DAT_00793ad0 = 10.0) out of the tile row it is placed in, waits 0x4f+1 = 80 ticks per state, sinks back. [C]
     // The speed (0.5 a tick, DAT_00790eac) and the 80-tick waits are read from the same code; their exact order is [I].
@@ -406,6 +406,7 @@ public:
     bool gone() const { return gone_; }
     void bumpDefeat() { gone_ = true; }  // like its stomp [I]
     const std::vector<EnemyShot>& wrenches() const { return wrenches_; }
+    std::vector<EnemyShot>& wrenches() { return wrenches_; }
     // The Wrench in its hand while the throw timer is 21..60 [C] (frame 133 shows the raised arm).
     bool holdingWrench() const { return !gone_ && throwTimer_ >= 21; }
     // Frames [C] (2019 vfunction223 @ 0x0057fae0): up state with the throw timer >= 21 is 0x85 (133); everything else in the hole
@@ -437,8 +438,7 @@ public:
                     w.x = x_ + (left ? -16.0f : 16.0f);  // spawn x 16 * facing [C]
                     w.y = y() - 20.0f;                    // spawn y 20 * dir (DAT_007a5cdc), dir -1 while it is up [C, sign I]
                     w.vx = left ? -kWrenchSpeedX : kWrenchSpeedX;
-                    w.vy = kWrenchSpeedUp;
-                    w.gravity = true;
+                    w.life = 0;  // straight on, no fall and no timer: Demo 2.1's state 4 sets only vx [C] (the 2019 build threw it up at -2.0)
                     wrenches_.push_back(w);
                     thrown = true;
                 }
@@ -529,6 +529,7 @@ public:
     bool teleporting() const { return teleporting_; }
     int castCounter() const { return counter_; }
     const std::vector<EnemyShot>& blasts() const { return blasts_; }
+    std::vector<EnemyShot>& blasts() { return blasts_; }
     int frame() const {
         if (teleporting_) return 152;
         if (stateTimer_ < 24) return 150;
@@ -602,6 +603,7 @@ private:
         b.y = y_ - 8.0f;
         b.vx = dx / d * kBlastSpeed;
         b.vy = dy / d * kBlastSpeed;
+        b.life = 0;
         blasts_.push_back(b);
     }
 
@@ -629,7 +631,7 @@ private:
 //   after the wind-up [confirmed]: a touch from any side ends the fish (state 0x76, effect via FUN_00588860). Mario's damage on that
 //     contact is not recovered [guess]: the build hurts him on a side touch.
 //   turn [confirmed] (vfunction63): every 500 ticks (timer % 500 == 499) it flips the facing bit and vx *= -1.0 (DAT_00790eb0).
-//   wander speed -0.4 [guess]; the wander vertical accel (vfunction60: 0.5 DAT_00789dcc, cap 4.0 DAT_00790e90) [I] is not built.
+//   wander speed 0.25, Winged 0.5; Winged also doubles the 64 px radius and the charge (Demo 2.1 FUN_0048ee10 / FUN_0048f210 [C]); the wander vertical accel (vfunction60: 0.5 DAT_00789dcc, cap 4.0 DAT_00790e90) [I] is not built.
 //   stomp [confirmed] (vfunction45 0x38): with the hit flag: vx 0, vy -0.5 (DAT_00790eac), "Pressed", state 9. Without it the base
 //     stomp applies; the build kills it [inferred].
 //   frames [confirmed] (vfunction223): swim 124 + ((timer % 16) >= 8); charge 126 + ((timer % 8) >= 4). Ctor frame 123 (0x7b) [confirmed].
@@ -639,9 +641,10 @@ public:
     static constexpr int kWindupTicks = 72;         // [confirmed] state timer 0x48
     static constexpr float kChargeSpeed = 1.0f;     // [confirmed] unit vector toward Mario
     static constexpr int kTurnInterval = 500;       // [confirmed] timer % 500 == 499
-    static constexpr float kWanderSpeed = -0.4f;    // [guess]
+    static constexpr float kWanderSpeed = -0.25f;   // [confirmed] Demo 2.1; Winged x2
 
-    FishBone(float x, float y) : x_(x), y_(y) {}
+    FishBone(float x, float y, bool winged = false) : x_(x), y_(y), vx_(winged ? kWanderSpeed * 2 : kWanderSpeed), winged_(winged) {}
+    bool winged() const { return winged_; }
 
     float x() const { return x_; }
     float y() const { return y_; }
@@ -660,19 +663,20 @@ public:
         ++timer_;
         if (timer_ % kTurnInterval == kTurnInterval - 1) vx_ = -vx_;
         if (!charging_) {
-            if (std::hypot(marioX - x_, marioY - y_) <= kTriggerRadius) {
+            if (std::hypot(marioX - x_, marioY - y_) <= kTriggerRadius * (winged_ ? 2.0f : 1.0f)) {
                 charging_ = true;
                 windup_ = 0;
             }
-            x_ += vx_;  // wander at kWanderSpeed [guess]; the 500-tick turn flips vx_
+            x_ += vx_;  // wander; the 500-tick turn flips vx_
             return;
         }
         if (windup_ < kWindupTicks) {
             if (++windup_ == kWindupTicks) {
                 const float dx = marioX - x_, dy = marioY - y_;
                 const float d = std::max(1.0f, std::hypot(dx, dy));
-                vx_ = dx / d * kChargeSpeed;
-                vy_ = dy / d * kChargeSpeed;
+                const float speed = kChargeSpeed * (winged_ ? 2.0f : 1.0f);
+                vx_ = dx / d * speed;
+                vy_ = dy / d * speed;
             }
             return;
         }
@@ -693,6 +697,7 @@ private:
     float x_ = 0;
     float y_ = 0;
     float vx_ = kWanderSpeed;
+    bool winged_ = false;
     float vy_ = 0;
     int timer_ = 0;
     int windup_ = 0;

@@ -372,6 +372,8 @@ bool Editor::stageTool(const std::string& id) {
                     toast("Sub-stage " + std::to_string(s) + " deleted");
                 }, 1};
         sfx(UiSfx::Move);
+    } else if (id == "tool:start" || id == "tool:nostart") {
+        newLevelLikeThis(id == "tool:start");
     } else if (id == "tool:check") {
         std::vector<const json*> stages;
         for (int s = 0; s < LV::kStageCount; ++s) stages.push_back(viewer_.stageView(s));

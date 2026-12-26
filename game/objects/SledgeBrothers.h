@@ -52,6 +52,7 @@ public:
     int frame(uint64_t tick) const;
 
     static constexpr int kThrowChance = 60, kJumpTimer = 96;
+    void setThrowChance(int n) { throwChance_ = n > 0 ? n : 1; }  // 1 in n a tick; the Heavy Bros 120 [C]
     static constexpr float kHopSpeed = -4.5f, kDropSpeed = -2.0f, kPatrol = 8.0f;
 
 private:
@@ -66,6 +67,7 @@ private:
     int facing_ = -1;
     int timer_ = 0;
     int throwCounter_ = 0;
+    int throwChance_ = kThrowChance;
     bool onGround_ = false;
     bool airborne_ = false;  // off the ground at the end of a tick: only then is touching down a landing
     bool dropping_ = false;

@@ -248,6 +248,19 @@ public:
     bool hasUnsaved() const { return dirty_; }
     bool askOpen() const { return ask_.open; }
     void markDirtyForTests() { markDirty(); }
+    std::string settingForTests(const std::string& key, int dir = 0) {  // a Stage settings row: its text, after dir steps
+        for (const Field& f : settingsFields())
+            if (f.key == key) { if (dir) stepField(f, viewer_.levelData(), dir, false); return fieldValue(f, viewer_.levelData()); }
+        return "(no row)";
+    }
+    void editPropertyForTests(nlohmann::json& o, const std::string& key) {  // Enter / a click on an object's row
+        for (const Field& f : objectFields(o)) if (f.key == key) { editField(f, &o, [this](const std::string&) { viewer_.objectsChanged(); }); return; }
+    }
+    bool themeSettingsOpenForTests() const { return mode_ == Mode::ThemeSettings; }
+    void themeSettingForTests(const std::string& key, const nlohmann::json& value) { ts_.view[key] = value; themeSettingsChanged(key); }
+    void openPicturesForTests() { openPictures(nullptr, nullptr, {}, false); }
+    bool picturesOpenForTests() const { return mode_ == Mode::Pictures; }
+    size_t keptPicturesForTests() { loadFavouritePictures(); return favPics_.size(); }
     bool showTrail() const { return showTrail_; }
     void commandForTests(const std::string& id) { command(id); }
     void shellCommandForTests(const std::string& id) { shellCommand(id); }  // a ribbon / menu button of the modern layout
@@ -334,7 +347,7 @@ public:
     bool fitMenuMode() const {
         return mode_ == Mode::Menu || mode_ == Mode::Settings || mode_ == Mode::Open || mode_ == Mode::Prompt ||
                mode_ == Mode::ObjectList || mode_ == Mode::Manage || mode_ == Mode::CustomBlocks || mode_ == Mode::PixelArt ||
-               mode_ == Mode::EnemyTemplate || mode_ == Mode::Music;
+               mode_ == Mode::EnemyTemplate || mode_ == Mode::Music || mode_ == Mode::Pictures || mode_ == Mode::ThemeSettings;
     }
     void syncLayout();  // screenLayout() editorUi / editorFitMenu for this mode, re-laid out when they change
     void applySavedUiSize();  // THE one place the editor size (saved Small / Medium / Large) is written into screenLayout() and laid out (#83 / #46)
@@ -350,7 +363,7 @@ public:
 
 private:
     enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate, Music,
-                      CustomBlocks };
+                      CustomBlocks, Pictures, ThemeSettings };
     enum class Tool { Select, Draw, Erase, Fill, PlayBot, Pick, Pan };
     enum class Drag { None, Object, Region, RegionMove, Resize, TestFlag };
     struct ObjRef {
@@ -487,6 +500,11 @@ private:
     bool clearCondEdit(const Field& f, nlohmann::json* data, std::function<void(const std::string&)> changed);
     void clearCondObjects(clearcond::Type t, std::vector<std::string>& labels, std::vector<int>& values) const;
     int clearCondPlaced(const clearcond::Condition& c) const;  // how many the level can give, -1 = not counted
+    // Stage settings > Tags (EditorTags.cpp): the original's level tags as switches, and the start of every new level.
+    void addTagFields(std::vector<Field>& f) const;
+    bool tagValue(const Field& f, const nlohmann::json& data, std::string& out) const;
+    bool tagStep(const Field& f, nlohmann::json& data);
+    void newLevelLikeThis(bool on);
     int abilityValue(const nlohmann::json& data) const;  // AbilityFlag as shown (settingsFields)
     std::string fieldValue(const Field& f, const nlohmann::json& data) const;
     void stepField(const Field& f, nlohmann::json& data, int dir, bool big);
@@ -509,7 +527,7 @@ private:
     struct CostumeThumb { SDL_Texture* tex = nullptr; int w = 0, h = 0; };
     SDL_Texture* costumeThumb(int id, bool make);  // frame 0 of the sheet, made once (memory only)
     void freeCostumeThumbs();
-    struct ManageRow { std::string label, detail; int kind = 0, index = -1; };  // kind 0 template, 1 pixel art, 2 style, 3 new pixel art, 4 new template
+    struct ManageRow { std::string label, detail; int kind = 0, index = -1; };  // kind 0 template, 1 pixel art, 2 style, 3 new pixel art, 4 new template, 5 Pictures window
     std::vector<ManageRow> manageRows() const;
     void handleManageEvent(const SDL_Event& e);
     void drawManage();
@@ -533,6 +551,47 @@ private:
     void handleEnemyTemplateEvent(const SDL_Event& e);
     void commitEnemyTemplate();
     void drawEnemyTemplate();
+    // Theme settings (game/editor/EditorThemeSettings.cpp): the settings of the player's own copy of a style.
+    std::filesystem::path ownThemeFile() const;
+    void openThemeSettings();
+    std::vector<Field> themeSettingsFields() const;
+    void themeSettingsView();
+    void themeSettingsChanged(const std::string& key);
+    void saveThemeSettings();
+    struct ThemeSettingsState {
+        std::filesystem::path file;
+        nlohmann::json settings, view;
+        int focus = 0;
+    } ts_;
+    // Pictures window (game/editor/EditorPictures.cpp): the level's pixel art and My pictures, a picture row's and a frames row's
+    // picker. f == nullptr: opened from Manage.
+    void openPictures(const Field* f, nlohmann::json* data, std::function<void(const std::string&)> changed, bool multi);
+    void handlePicturesEvent(const SDL_Event& e);
+    void drawPictures();
+    void closePictures();
+    void finishPictures();
+    void refreshPictures();
+    void pickPicture(int i);
+    void clearPictureThumbs();
+    void drawPictureThumb(const nlohmann::json& entry, const std::string& key, SDL_Rect box);
+    std::filesystem::path favouritePicturesFile() const;
+    void loadFavouritePictures();
+    bool saveFavouritePictures() const;
+    bool toggleFavouritePicture(const nlohmann::json& entry);     // true: kept, false: taken out
+    std::string addPictureToLevel(const nlohmann::json& entry);   // its ID in this level
+    struct PicturesState {
+        Mode back = Mode::Edit;
+        nlohmann::json* data = nullptr;
+        std::string key;
+        std::function<void(const std::string&)> changed;
+        bool multi = false, browse = false, undoDone = false;
+        int tab = 0, focus = 0, top = 0;  // tab 0 this level, 1 My pictures; top: the first row shown
+        std::vector<std::string> frames;
+        nlohmann::json list = nlohmann::json::array();
+    } pics_;
+    struct PictureThumb { SDL_Texture* tex = nullptr; int w = 0, h = 0; };
+    std::map<std::string, PictureThumb> picThumbs_;
+    nlohmann::json favPics_;  // null until first read
     // Music picker (game/editor/EditorMusic.cpp, MusicPicker.h): field = a stage's "MVRMusic" or a BGM Area's "BGM".
     void openMusicPicker(const Field& f, nlohmann::json* data, std::function<void(const std::string&)> changed);
     void handleMusicEvent(const SDL_Event& e);

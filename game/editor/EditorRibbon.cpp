@@ -50,7 +50,8 @@ std::string lower(std::string s) {
 // setting) for stage settings; objects get Object / Revival / More.
 std::string categoryOf(const std::string& key, bool stage) {
     if (stage) {
-        if (key == "Title" || key == "Creator") return "MetaInfo";
+        if (key == "Title" || key == "Creator" || key == "MVRComment") return "MetaInfo";
+        if (key.rfind("MVRTag:", 0) == 0) return "Tags";  // EditorTags.cpp
         if (key.rfind("AutoScroll", 0) == 0 || key == "CanGoBack" || key == "CanGoDown") return "Scroll";
         if (key == "GameTheme" || key == "Theme" || key == "BackgroundTheme" || key == "MVRMusic" || key == "RestartBGMMethod" ||
             key == "MVRThemeDecorations")
@@ -71,6 +72,7 @@ const char* tipFor(const std::string& key) {
     static const std::map<std::string, const char*> kTips = {
         {"Title", "The stage's name, shown on the stage intro and in level lists."},
         {"Creator", "Your profile name: filled in every time you save (change it in your profile)."},
+        {"MVRComment", "A few words from you, shown on the level's card."},
         {"GameTheme", "The game style: graphics, sounds and physics (SMB, SMW, NSMB...)."},
         {"Theme", "The theme inside the style: overworld, underground, castle..."},
         {"MVRThemeDecorations", "The theme's bushes, fences and flowers on the ground. Off: none. The eraser hides a single one."},
@@ -172,7 +174,7 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
                                      small("ingame", "In game"), small("replay", replayPos_ >= 0 ? "Stop replay" : "Replay"),
                                      small("playbot", "Set start point")}});
     } else if (tab == 1) {  // General: the level
-        out.push_back({"Style", {big("theme", "Style and theme"), big("settings", "Stage settings")}});
+        out.push_back({"Style", {big("theme", "Style and theme"), big("settings", "Stage settings"), small("themesettings", "Theme settings")}});
         out.push_back({"Stage", {big("stage0", "Main"), small("stage1", "Sub1"), small("stage2", "Sub2"), small("stage3", "Sub3"),
                                  small("stage4", "Sub4")}});
         out.push_back({"Stage size", {small("pagew+", "Wider"), small("pagew-", "Narrower"), small("pageh+", "Taller"),
@@ -329,7 +331,7 @@ kit::Icon ribbonIcon(const std::string& id) {
         {"save", kit::Icon::Save},          {"saveas", kit::Icon::SaveAs},     {"export", kit::Icon::Export},
         {"exportclassic", kit::Icon::Export},
         {"undo", kit::Icon::Undo},          {"redo", kit::Icon::Redo},         {"manage", kit::Icon::Squares},
-        {"customblocks", kit::Icon::Grid},  {"replay", kit::Icon::Reset},
+        {"themesettings", kit::Icon::Gear}, {"customblocks", kit::Icon::Grid},  {"replay", kit::Icon::Reset},
         {"theme", kit::Icon::Palette},      {"test", kit::Icon::Play},         {"fromcursor", kit::Icon::Crosshair},
         {"teststart", kit::Icon::Flag},     {"ingame", kit::Icon::Pad},        {"inputs", kit::Icon::Keyboard},
         {"botcheck", kit::Icon::Runner},    {"botwatch", kit::Icon::Eye},      {"botsettings", kit::Icon::Gear},

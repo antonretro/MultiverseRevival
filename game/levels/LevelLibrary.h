@@ -28,6 +28,8 @@ struct LevelInfo {
     std::string title, creator, style, theme;
     std::vector<std::string> subStyles;  // N-35: sub-areas' own GameTheme when it differs from `style` (5-3 [300]: SMBLL)
     int pagesW = 0, pagesH = 0;
+    std::vector<std::string> tags;  // the original's level tags, known names only (LevelTags.h)
+    std::string comment;            // the maker's comment, one of the fixed ones
 };
 
 // Search + filters shared by all three tabs. Empty fields match everything.
@@ -119,7 +121,8 @@ public:
 
 private:
     struct Entry { int64_t bytes = 0, mtime = 0; std::string title, creator, style, theme; int pagesW = 0, pagesH = 0; bool broken = false;
-                   std::vector<std::string> subStyles; bool hasSubs = false; };  // hasSubs: written by a build that reads them (N-35)
+                   std::vector<std::string> subStyles; bool hasSubs = false;  // hasSubs: written by a build that reads them (N-35)
+                   std::vector<std::string> tags; std::string comment; bool hasTags = false; };
     std::string file_;
     std::unordered_map<std::string, Entry> entries_;
     bool dirty_ = false;
