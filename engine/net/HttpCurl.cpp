@@ -1,8 +1,6 @@
-// Desktop Linux: http and https through the system's own libcurl, so https uses the certificates the distribution keeps up to date.
-// The library is opened while the game runs (dlopen) instead of being linked: the same game file then starts on every distribution,
-// also on one without libcurl, where plain http still works and https says what is missing.
-// Only libcurl's documented, frozen numbers are used (the option and info ids of curl.h never change within libcurl.so.4).
-#if defined(__linux__) && !defined(__ANDROID__)
+// macOS and desktop Linux use the system's libcurl and certificates. Loading it at run time
+// keeps plain HTTP available on distributions without libcurl. The option and info IDs use libcurl's stable ABI.
+#if defined(__APPLE__) || (defined(__linux__) && !defined(__ANDROID__))
 #include <dlfcn.h>
 
 #include <algorithm>
@@ -36,8 +34,13 @@ struct Curl {
     bool ready = false;
 
     Curl() {
+#if defined(__APPLE__)
+        constexpr const char* names[] = {"/usr/lib/libcurl.4.dylib"};
+#else
         // The usual name, then Debian/Ubuntu's GnuTLS and NSS variants of the same library.
-        for (const char* name : {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl-nss.so.4", "libcurl.so"}) {
+        constexpr const char* names[] = {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl-nss.so.4", "libcurl.so"};
+#endif
+        for (const char* name : names) {
             void* lib = dlopen(name, RTLD_NOW | RTLD_LOCAL);
             if (!lib) continue;
             if (load(lib)) { ready = true; return; }
@@ -123,7 +126,11 @@ HttpResponse httpRequest(const std::string& method, const std::string& url, cons
     const Curl& c = curl();
     if (!c.ready) {
         if (!parsed.https) return httpRequestSockets(method, url, body, headers, timeoutMs);
+#if defined(__APPLE__)
+        res.error = "cannot load the macOS system libcurl";
+#else
         res.error = "libcurl is missing on this computer (install the package libcurl4 or curl)";
+#endif
         return res;
     }
     void* h = c.init();
