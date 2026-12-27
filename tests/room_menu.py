@@ -43,7 +43,10 @@ def run(exe, config, root, count, dirs):
         settings=json.loads(Path(config).read_text(encoding="utf-8-sig"))
         settings.setdefault("Profile",{})["Name"]=("Sky","Ash","River","Jo","Viewer")[index]
         (wd / "config.json").write_text(json.dumps(settings),encoding="utf-8")
-        (wd / "data_folders.txt").write_text("\n".join(dirs)+"\n", encoding="utf-8")
+        # An optional first data folder with a stage only the host can see.
+        host_dir = os.environ.get("MVR_TEST_LAN_HOST_DIR") if lan and index == 0 else None
+        roots = [host_dir, *dirs] if host_dir else dirs
+        (wd / "data_folders.txt").write_text("\n".join(roots)+"\n", encoding="utf-8")
         commands = ["until Title 900", "press A", "wait 60", "press Left", "wait 25", "press A", "wait 20"]
         if index==0:
             commands += ["press Right", "press A", "wait 20", "press A", "wait 12"]

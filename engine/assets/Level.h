@@ -55,6 +55,8 @@ struct Level {
 // Loads a level from disk. Throws std::runtime_error with a readable message on failure. A damaged file with a
 // "<path>.bak" (the copy before its last save, vfs::writeFileSafe) loads that copy instead (save safety, ours).
 Level loadLevel(const std::string& path);
+// Same decoder for a session-only stage. The logical path selects legacy rules and is never opened.
+Level loadLevelBytes(const std::vector<uint8_t>& bytes, const std::string& path);
 // True when these file bytes decode as a level (any version). The save check: a damaged file never becomes the .bak.
 bool levelBytesReadable(const void* data, size_t size);
 // The file's "Version" ("Neoarc's Mario Map v2.4"): decoded the same way as loadLevel, no level built. "" when unreadable.
