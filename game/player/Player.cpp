@@ -42,8 +42,13 @@ void Player::freshStart() {
 }
 
 void Player::bounce(bool jumpHeld) {
-    vy_ = jumpHeld ? props_.jumpSpeed : -3.0f;
-    holdTicks_ = jumpHeld ? props_.jumpHoldTicks : 0;
+    // The held bounce is the jump itself (state 7), speed tiers included: 69 px at |vx| ~1 in TheLBcats' video of Honeycomb Hustle &
+    // Buzzle (8.3, 60 fps), which is tier 1; without the tier it is 62.
+    const float speed = std::fabs(vx_);
+    const int tier = jumpHeld ? (speed > 1.0f ? 1 : 0) + (speed > 1.5f ? 1 : 0) : 0;
+    vy_ = jumpHeld ? props_.jumpSpeed - jump_.speedTierBonus * tier : -3.0f;
+    if (jumpHeld && tier == 0 && !weird_ && props_.jumpSpeed == -4.0f) vy_ -= 0.1f;  // as a jump from the ground (below)
+    holdTicks_ = jumpHeld ? props_.jumpHoldTicks + tier : 0;
     airTicks_ = 0;
     jumpState_ = jumpHeld;
     // Weird: 2.1's state change turns every jump state 7 into 0x1e while the form is Weird (FUN_005d2b50 case 7 [C]). The held

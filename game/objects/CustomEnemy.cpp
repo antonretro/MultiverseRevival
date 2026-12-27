@@ -755,7 +755,12 @@ CustomEnemyContact CustomEnemy::checkMario(float mx, float my, float mw, float m
     if (frozen_ > 0) return c;  // a frozen one is harmless and solid on top only
 
     const bool falling = marioVy > 0.0f;
-    if (falling && my <= top + 6.0f) {
+    // From above = his feet were still over its middle, as for every other enemy (LevelViewer fromAbove). One that cannot hurt him
+    // throws him up as soon as HIS middle is over its middle: TheLBcats' video of Honeycomb Hustle & Buzzle (8.3, 60 fps), where he
+    // bounces at the top of a jump with his feet 27 px below the top of a 40 px barrel.
+    const float middle = y_ - spec_.height * 0.5f;
+    const float limit = std::max(top + 6.0f, spec_.canHurtPlayer ? middle : middle + mh * 0.5f);
+    if (falling && std::min(my, prevMy) <= limit) {
         StompAction act = marioSpinning ? spec_.onHitSpinJump : spec_.onStomp;
         if (act == StompAction::None && marioSpinning) act = spec_.onStomp;
         const HitResult r = applyAction(act, mx);

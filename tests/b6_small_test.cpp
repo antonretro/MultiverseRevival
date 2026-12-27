@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -228,6 +229,21 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
             CHECK(v2.levelData()["CustomEnemyTemplate"].size() == 2, "...with the one it turns into");
         }
     }
+    {   // "StageOnly": the look of one rebuilt stage draws in that stage and is no choice for others (it once fell back to Overworld)
+        const fs::path data = dir / "look_data", style = data / "Resources" / "GameThemes" / "LookTest";
+        fs::create_directories(style);
+        std::ofstream(style / "ThemeSettings.json") << R"({"ThemeVersion":2,"DefaultTheme":"Overworld","GameThemeDefinitions":{"ThemeDefinition":[{"Name":"Overworld"},{"Name":"OneStage","StageOnly":true},{"Name":"Cave"}]}})";
+        LevelViewer v4(r, {data.string()});
+        const auto pick = v4.catalog().choices("LookTest");
+        CHECK(pick == (std::vector<std::string>{"Overworld", "Cave"}), "a stage's own look is no choice in the menus");
+        CHECK(v4.catalog().canonical("LookTest", "OneStage").theme == "OneStage" && v4.catalog().real("LookTest", "OneStage").theme == "OneStage", "...but its stage still gets it");
+        v4.newLevel("look", false);
+        v4.levelData()["GameTheme"] = "LookTest";
+        v4.levelData()["Theme"] = "OneStage";
+        v4.applySettings();
+        CHECK(v4.themeReport().theme == "OneStage", "...and draws it");
+        CHECK(v4.themeNames().size() == 3 && v4.themeNames().back() == "OneStage", "...and lists it there");
+    }
     {   // MVR_Life: the Sumo Bro's fire goes out by itself
         CustomEnemy fire(100, 100, resolveCustomTemplate(nlohmann::json{{"ID", "Fire"}, {"Behavior", 0}, {"MVR_Life", 30}}), nullptr);
         const auto none = [](int, int) { return false; };
@@ -245,7 +261,7 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
             v3.levelData()["GameTheme"] = style;
             v3.applySettings();
             int x = 40;
-            for (const char* name : {"Dinosaur", "Flower", "Bony Goomba", "Candle Guy", "Glass Pokey Head", "Electric Face", "Bee", "Hive Barrel", "Spike Ball"}) {
+            for (const char* name : {"Baby Rex", "Bouncy Flower", "Bony Goomba", "Candle Guy", "Glass Pokey Head", "Amp", "Stingby", "Hive Barrel", "Spike Ball"}) {
                 CHECK(ed3.armCustom(std::string("lib:&") + name), name);
                 CHECK(ed3.placeForTests(x, 120), name);
                 x += 34;

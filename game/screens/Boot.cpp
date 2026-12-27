@@ -475,7 +475,8 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
                 viewer.panCamera(t * 0.5, viewer.cameraY());
                 SDL_Log("attract cam t=%d x=%.2f", t, viewer.cameraX());
             }
-            if (t == 1 || t % 60 == 0) SDL_Log("shot t=%d playing=%d px=%.1f py=%.1f cam=%.0f,%.0f lvl=%dx%d", t, viewer.playing() ? 1 : 0, viewer.playerX(), viewer.player().y(), viewer.cameraX(), viewer.cameraY(), viewer.level().widthTiles, viewer.level().heightTiles);
+            static const int posEvery = std::getenv("MVR_SHOT_POS") ? 1 : 60;  // MVR_SHOT_POS=1: a line for every tick
+            if (t == 1 || t % posEvery == 0) SDL_Log("shot t=%d playing=%d px=%.1f py=%.1f cam=%.0f,%.0f lvl=%dx%d", t, viewer.playing() ? 1 : 0, viewer.playerX(), viewer.player().y(), viewer.cameraX(), viewer.cameraY(), viewer.level().widthTiles, viewer.level().heightTiles);
             if (at.find("," + std::to_string(t) + ",") != std::string::npos) {
                 if (const char* cx = std::getenv("MVR_SHOT_CAM_X")) viewer.setCamera(std::atof(cx), viewer.cameraY());
                 if (const char* cy = std::getenv("MVR_SHOT_CAM_Y")) viewer.setCamera(viewer.cameraX(), std::atof(cy));

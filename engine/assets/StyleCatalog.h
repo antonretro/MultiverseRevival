@@ -90,6 +90,7 @@ public:
     // Which style folder and theme name draw it (an add-on extra goes back to its add-on).
     Pair real(const std::string& style, const std::string& theme) const;
     std::vector<std::string> themes(const std::string& style) const;  // merged theme list of a shown style
+    std::vector<std::string> choices(const std::string& style) const;  // what a menu offers: themes() without the "StageOnly" looks
     const ThemeSettings& settings(const std::string& style) const;    // newest folder's ThemeSettings ("" = none)
     // Whose ThemeSettings GAMEPLAY keys a level plays with (b6-styledupe review: a level plays exactly as before the merge).
     // saved = the GameTheme text in the level file; style / theme = what it is shown as (canonical). A pack-named level:

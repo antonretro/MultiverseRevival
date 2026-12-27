@@ -4327,8 +4327,11 @@ int LevelViewer::itemCostumeAt(int tx, int ty) const {
 }
 
 std::vector<std::string> LevelViewer::themeNames() const {
-    std::vector<std::string> names = catalog_.themes(level_.gameTheme);
+    std::vector<std::string> names = catalog_.choices(level_.gameTheme);
     if (names.empty()) names = {"Overworld", "Underground", "Castle", "Underwater"};
+    // The level's own theme is always in its list, also one that is no choice for other levels ("StageOnly").
+    for (const std::string& n : themeSettings_.definitionNames())
+        if (n == level_.theme && std::find(names.begin(), names.end(), n) == names.end()) names.push_back(n);
     return names;
 }
 

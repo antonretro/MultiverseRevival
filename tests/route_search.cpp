@@ -74,9 +74,11 @@ int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     std::string toward = "right";
     int seconds = 60, seed = 1;
-    std::vector<std::tuple<int, float, float, int>> via;  // stage, x, y, key coins of that stage taken by then
+    std::vector<std::tuple<int, float, float, int, float>> via;  // stage, x, y, key coins of that stage taken by then, how near (px)
     bool coins = false;
     std::string from;
+    bool wantTrace = false;
+    bool check = false;  // --check: only say whether the --from game finishes the level
     float pull = 80.0f;  // px ahead that weigh as much as one try less: small = hurry on, big = look everywhere
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
@@ -84,14 +86,17 @@ int main(int argc, char** argv) {
         else if (a == "--toward" && i + 1 < argc) toward = argv[++i];
         else if (a == "--seed" && i + 1 < argc) seed = std::atoi(argv[++i]);
         else if (a == "--pull" && i + 1 < argc) pull = std::max(1.0f, static_cast<float>(std::atof(argv[++i])));
+        else if (a == "--trace") wantTrace = true;
+        else if (a == "--check") check = true;
         else if (a == "--from" && i + 1 < argc) from = argv[++i];
         else if (a == "--via" && i + 1 < argc) {
             std::stringstream ss(argv[++i]);
             for (std::string one; std::getline(ss, one, ';');) {
                 int st = 0;
                 float x = 0, y = 0;
-                int need = 0;  // "stage:x,y,coins": the point only counts with that many key coins
-                if (std::sscanf(one.c_str(), "%d:%f,%f,%d", &st, &x, &y, &need) >= 3) via.push_back({st, x * 16.0f, y * 16.0f, need});
+                int need = 0;  // "stage:x,y,coins,near": the point only counts with that many key coins (-1: wearing a power-up suit), and that near (a button to stand on)
+                float close = 28.0f;
+                if (std::sscanf(one.c_str(), "%d:%f,%f,%d,%f", &st, &x, &y, &need, &close) >= 3) via.push_back({st, x * 16.0f, y * 16.0f, need, close});
                 coins = coins || need > 0;
             }
         }
@@ -111,15 +116,18 @@ int main(int argc, char** argv) {
     size_t passed = 0;  // points of --via passed in this game
     auto pass = [&] {
         while (passed < via.size()) {
-            const auto& [st, x, y, need] = via[passed];
-            if (viewer.stage() != st || viewer.keyCoinCount() < need || std::abs(viewer.playerX() - x) > 28.0f || std::abs(viewer.playerY() - y) > 28.0f) break;
+            const auto& [st, x, y, need, close] = via[passed];
+            if (viewer.stage() != st || viewer.keyCoinCount() < need || (need == -1 && viewer.playerForm() == 0) || std::abs(viewer.playerX() - x) > close || std::abs(viewer.playerY() - y) > close) break;
             ++passed;
         }
     };
     auto progress = [&] {
         if (passed < via.size()) {
-            const auto& [st, x, y, need] = via[passed];
-            const float d = viewer.stage() == st ? std::hypot(viewer.playerX() - x, viewer.playerY() - y) : 1500.0f;
+            const auto& [st, x, y, need, close] = via[passed];
+            float d = viewer.stage() == st ? std::hypot(viewer.playerX() - x, viewer.playerY() - y) : 1500.0f;
+            if (need == -1 && viewer.playerForm() == 0) return static_cast<float>(passed) * 2000.0f - 6000.0f - std::min(d, 1500.0f);  // the suit is lost: a dead end
+            if (passed > 0 && viewer.stage() != st && std::get<0>(via[passed - 1]) == viewer.stage())  // by the door (the point just passed) is best
+                return static_cast<float>(passed) * 2000.0f - 1500.0f - std::min(400.0f, std::hypot(viewer.playerX() - std::get<1>(via[passed - 1]), viewer.playerY() - std::get<2>(via[passed - 1])));
             return static_cast<float>(passed) * 2000.0f - std::min(d, 1500.0f);
         }
         const float ahead = static_cast<float>(via.size()) * 2000.0f;
@@ -129,7 +137,8 @@ int main(int argc, char** argv) {
     };
     int fewest = 1 << 20;
     std::map<std::pair<int, int>, int> broken;  // which crates (tile), and how often seen broken
-    std::map<std::tuple<int, int, int, int, int>, Spot> spots;
+    std::map<std::tuple<int, int, int, int, int, int, int>, Spot> spots;  // the last two: rising, level or falling (a bounce passes the same place twice); wearing a power-up (1), at full speed (2)
+    float lastX = 0, lastY = 0;
     auto note = [&](const Tape& t) {
         if (viewer.playerY() > static_cast<float>(viewer.level().heightTiles * 16)) return;  // falling out of the stage
         int crates = 0;
@@ -139,15 +148,20 @@ int main(int argc, char** argv) {
             else ++broken[{static_cast<int>(g.x) / 16, static_cast<int>(g.y) / 16}];
         }
         fewest = std::min(fewest, crates);
-        const auto key = std::tuple{viewer.stage(), static_cast<int>(passed), crates, static_cast<int>(viewer.playerX()) / 24, static_cast<int>(viewer.playerY()) / 24};
+        const float dy = viewer.playerY() - lastY;
+        const auto key = std::tuple{viewer.stage(), static_cast<int>(passed), crates, static_cast<int>(viewer.playerX()) / 24, static_cast<int>(viewer.playerY()) / 24, dy < -0.5f ? 0 : dy > 0.5f ? 2 : 1, (viewer.playerForm() != 0 ? 1 : 0) + (std::abs(viewer.playerX() - lastX) > 2.4f ? 2 : 0)};
         Spot& s = spots[key];
         if (s.tape.empty() || t.size() < s.tape.size()) { s.tape = t; s.progress = progress(); }
     };
     int lives0 = 0;
+    bool trace = false;  // --trace: where the --from game goes, tick by tick
     // One tick; 0 = goes on, 1 = died, 2 = finished.
     auto step = [&](uint8_t k) {
         viewer.setTestInput(toInput(k));
+        lastX = viewer.playerX();
+        lastY = viewer.playerY();
         viewer.tick();
+        if (trace) std::printf("  at %d %.1f %.1f keys %d point %zu\n", viewer.stage(), viewer.playerX(), viewer.playerY(), viewer.keyCount(), passed);
         pass();
         const LevelViewer::Event ev = viewer.takeEvent();
         if (ev == LevelViewer::Event::Cleared) return 2;
@@ -170,11 +184,18 @@ int main(int argc, char** argv) {
         for (std::string line; std::getline(f, line);) if (line.rfind("keys ", 0) == 0) t = fromText(line.substr(5));
         Tape done;
         int end = 0;
+        trace = wantTrace;
         for (size_t i = 0; i < t.size() && !end; ++i) {
             done.push_back(t[i]);
             end = step(t[i]);
             if (!end && i % 6 == 5) note(done);
         }
+        if (check) {  // the text leaves out the last ticks, where no key is down
+            for (int i = 0; i < 1500 && !end; ++i) end = step(0);
+            std::printf("%s after %zu ticks\n", end == 2 ? "CHECKED: the saved game finishes the level" : "the saved game does NOT finish the level", done.size());
+            return end == 2 ? 0 : 1;
+        }
+        trace = false;
         std::printf("goes on from %zu ticks, %zu places\n", done.size(), spots.size());
     }
     const auto t0 = std::chrono::steady_clock::now();
@@ -195,18 +216,36 @@ int main(int argc, char** argv) {
         ++games;
         int end = 0;
         for (size_t i = 0; i < t.size() && !end; ++i) end = step(t[i]);
-        const uint8_t fwd = toward == "left" ? L : R, back = toward == "left" ? R : L;
         for (int leg = 0; leg < 5 && !end; ++leg) {
-            const int d = roll(10);
+            uint8_t fwd = toward == "left" ? L : R;
+            if (passed < via.size() && std::get<0>(via[passed]) == viewer.stage()) fwd = std::get<1>(via[passed]) < viewer.playerX() ? L : R;  // toward the next point
+            const uint8_t back = fwd == L ? R : L;
+            // The next point is behind a door or pipe: step in front of it (the point just passed) and press Up or Down.
+            if (passed > 0 && passed < via.size() && std::get<0>(via[passed - 1]) == viewer.stage() && roll(2) &&
+                (std::get<0>(via[passed]) != viewer.stage() || std::hypot(std::get<1>(via[passed]) - viewer.playerX(), std::get<2>(via[passed]) - viewer.playerY()) > 200.0f)) {
+                const float x = std::get<1>(via[passed - 1]) + static_cast<float>(roll(17) - 8);
+                const uint8_t press = roll(2) ? U : D;
+                for (int i = 0; i < 90 && !end && !atGoal(); ++i) {
+                    const float dx = x - viewer.playerX();
+                    const uint8_t now = i >= 70 ? press : dx > 3 ? R : dx < -3 ? L : 0;
+                    t.push_back(now);
+                    end = step(now);
+                    if (!end && i % 6 == 5) note(t);
+                }
+                continue;
+            }
+            const bool dash = roll(4) == 0;  // run at full speed with jump held: from flower to flower
+            const int d = dash ? 0 : roll(10);
             uint8_t k = d < 7 ? fwd : d < 9 ? back : 0;
-            if (roll(10) < 6) k |= B;
-            if (roll(20) == 0) k = D;
-            if (roll(14) == 0) k = U;  // doors, pipes, vines
-            const int wait = roll(12), hold = roll(2) ? 6 + roll(30) : 0;  // walk, jump, fall on
+            if (dash || roll(10) < 6) k |= B;
+            if (!dash && roll(20) == 0) k = D;
+            if (!dash && roll(14) == 0) k = U;  // doors, pipes, vines
+            const int wait = roll(12), hold = dash ? 30 + roll(90) : roll(2) ? 6 + roll(roll(3) ? 30 : 75) : 0;  // walk, jump, fall on
             const bool pound = hold && roll(4) == 0;                       // or ground pound (Down in the air): opens crates
-            const int rest = pound ? 30 + roll(30) : roll(24);
+            const bool flap = hold && !pound && roll(3) == 0;              // or keep jump held on the way down: the raccoon tail floats
+            const int rest = pound ? 30 + roll(30) : flap ? 30 + roll(60) : roll(24);
             for (int i = 0; i < wait + hold + rest && !end && !atGoal(); ++i) {
-                const uint8_t now = pound && i >= wait + hold ? static_cast<uint8_t>(D) : static_cast<uint8_t>(k | (i >= wait && i < wait + hold ? J : 0));
+                const uint8_t now = pound && i >= wait + hold ? static_cast<uint8_t>(D) : static_cast<uint8_t>(k | ((i >= wait && i < wait + hold) || (flap && i >= wait + hold) ? J : 0));
                 t.push_back(now);
                 end = step(now);
                 if (!end && i % 6 == 5) note(t);

@@ -161,6 +161,14 @@ void ThemeSettings::inheritDefinitions(const ThemeSettings& base) {
     if (auto td = base.defs_.find("ThemeDefinition"); td != base.defs_.end() && td->is_array()) inheritedThemes_ = *td;
 }
 
+std::vector<std::string> ThemeSettings::stageOnlyNames() const {
+    std::vector<std::string> out;
+    if (auto td = defs_.find("ThemeDefinition"); td != defs_.end() && td->is_array())
+        for (const json& t : *td)
+            if (t.is_object() && t.contains("StageOnly") && t["StageOnly"].is_boolean() && t["StageOnly"].get<bool>()) out.push_back(str(t, "Name"));
+    return out;
+}
+
 std::vector<std::string> ThemeSettings::definitionNames() const {
     std::vector<std::string> out;
     if (auto td = defs_.find("ThemeDefinition"); td != defs_.end() && td->is_array())

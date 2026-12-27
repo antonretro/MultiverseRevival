@@ -70,6 +70,7 @@ class Area:
         if s.theme=='Futuristic':k['back']=[(x,y) for y in range(H//16) for x in range(W//16) if (x,y) not in s.solid and s.A[y*16:y*16+16,x*16:x*16+16].mean()<34 and s.A[y*16:y*16+16,x*16:x*16+16].min(2).max()<92]
         s.A,n=pixel.clean(s.A,**k);after and after(s.A);print(s.theme,s.name or '',n,'tiles')
         if alpha is not None and len(alpha)<H:alpha=np.concatenate([alpha,alpha[-16:]])
+        s.al=alpha
         for y in range(0,H,ch):
             for x in range(0,W,cw):
                 p=s.A[y:y+ch,x:x+cw]
@@ -82,7 +83,7 @@ class Area:
             if x<W and -d<=y<H-d:t[y+d,x]=SOLID
         for (x,y) in s.semi:t[y+d,x]=SEMI
         for (x,y),k in s.tiles.items():t[y+d,x]=k
-        s.t=t;j=dict(Version="Neoarc's Mario Map v2.4",GameTheme='SMW',Theme=s.theme,MaxPage=s.pages,MaxVerticalPage=s.v,RandomSeed=47,TileData=base64.b64encode(zlib.compress(t.astype('<u2').tobytes(),9)).decode(),
+        s.t=t;j=dict(Version="Neoarc's Mario Map v2.4",GameTheme='SMW',Theme=s.theme+'Stage',MaxPage=s.pages,MaxVerticalPage=s.v,RandomSeed=47,TileData=base64.b64encode(zlib.compress(t.astype('<u2').tobytes(),9)).decode(),
             Item=s.it or None,Enemy=s.en or None,EventObject=[dict(e) for e in s.ev] or None,MapObject=s.mo or None,Vehicle=None,Helmet=None,SubStage=None,Environment=s.env,InitialShape=-1,AbilityFlag=0x2b3,CanGoBack=True,
             Design=dict(Camera=dict(X=0.0,Y=float(max(0,(H-15)*16))),PlayBot=dict(X=float(start[0]),Y=float(start[1]+d*16))),**s.kw)
         if s.name:j['Name']=s.name
@@ -108,8 +109,9 @@ def pinkpipes(ids=(11,12,13,14,15,27,28,29,30,31,46,47)):
     T=np.asarray(Image.open(SM+'Sprite/TileOverworld.png').convert('RGBA')).astype(float);o={}
     for i in ids:t=T[i//16*16:i//16*16+16,i%16*16:i%16*16+16].copy();lo=t[...,:3].min(2);s=t[...,:3].max(2)-lo;t[...,:3]=lo[...,None]+s[...,None]*np.array([.93,.12,.42]);o[i]=t
     return o
-def theme(name,bg,sheet='TileOverworld',env=0,layer=None,ratio=.5,tiles={}):
+def theme(name,bg,sheet='TileOverworld',env=0,layer=None,ratio=.5,tiles={},drift=0.,**more):
     """add-on theme whose ground is see-through; everything else in the sheet stays the style's own"""
+    label=name;name+='Stage'                                    # the level's look; the theme people pick is made by pack.py
     T=np.asarray(Image.open(SM+f'Sprite/{sheet}.png').convert('RGBA')).copy()
     for i in(SOLID,SEMI):T[i//16*16:i//16*16+16,i%16*16:i%16*16+16]=0
     T[SEMI//16*16+15,SEMI%16*16+8]=(60,40,30,40)              # one barely visible dot: the game swaps an empty one-way tile for its default ledge
@@ -119,9 +121,9 @@ def theme(name,bg,sheet='TileOverworld',env=0,layer=None,ratio=.5,tiles={}):
     if layer is not None:C,q=pixel.palette(np.clip(layer[...,:3],0,255),28);layer=np.dstack([pixel.snap(pixel.sharpen(np.clip(layer[...,:3],0,255),.4),C,q,10),layer[...,3]])
     for i,p in tiles.items():T[i//16*16:i//16*16+16,i%16*16:i%16*16+16]=np.clip(np.dstack([p[...,:3],p[...,3] if p.shape[2]==4 else np.full((16,16),255.)]),0,255).astype(np.uint8)
     th={k:'' for k in('BGM','BulletSprite','DisplayName','EffectSprite','EnemySprite','HelmetSprite','HudSprite','ItemSprite','LiquidSprite','MapObjectSprite','NPCSprite','PipeSprite','TileSprite','VehicleSprite','CrateSprite')}
-    th.update(Name=name,Background='',BgColor=name,DisplayName=name+' (video)',DisplayOrder=41,Environment=env,FixBumpyGroundContactPoints=True,Layers=name if layer is not None else '')
+    th.update(Name=name,Background='',BgColor=name,DisplayName=label+' (one stage)',DisplayOrder=90,StageOnly=True,Environment=env,FixBumpyGroundContactPoints=True,Layers=name if layer is not None else '',**more)
     d={"BgColorDefinition":[dict(Name=name,Color=bg[0]<<16|bg[1]<<8|bg[2])],"ThemeDefinition":[th]}
-    if layer is not None:d["BgLayerDefinition"]=[dict(AutoScrollH=0.0,AutoScrollV=0.0,FixedTo=1,Name=name,ScrollRatio=ratio,ScrollRatioY=1.0,UseSameScrollRatioForXY=False)]
+    if layer is not None:d["BgLayerDefinition"]=[dict(AutoScrollH=float(drift),AutoScrollV=0.0,FixedTo=1,Name=name,ScrollRatio=ratio,ScrollRatioY=1.0,UseSameScrollRatioForXY=False)]
     for B in(OUT+'SMW/',SM):
         Image.fromarray(T).save(B+f'Sprite/Tile{name}.png')
         if layer is not None:Image.fromarray(np.clip(layer,0,255).astype(np.uint8)).save(B+f'Sprite/FarBackground{name}.png')

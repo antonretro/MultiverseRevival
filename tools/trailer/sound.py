@@ -19,7 +19,7 @@ fx('PowerUp',3,.11);fx('Coin',1.25,.05)
 fx('PowerUpMega',11,.10);[fx('BreakBlock',11,.07,late=v) for v in(.45,1.0,1.7)]
 fx('CannonBig',12.5,.14);fx('BowserFire',13.5,.13);fx('Kicked',14.5,.08,late=.55);fx('Wind',15.5,.10)
 for i in range(16):fx('MenuTak',18,.05,late=i*(2*BAR-.4)/17)
-fx('MarioLetsGo',20,.12);fx('BigCoin',21.5,.09)
+fx('MarioLetsGo',20,.12);fx('BigCoin',21.75,.08);fx('Wind',22.05,.07);[fx('MenuTak',22.5+.5*i,.05) for i in range(10)];fx('BigCoin',27.5,.08)
 for i in range(8):fx('Coin',29,.055,late=i*BAR/4*.92)
 fx('PowerUp',31.25,.08);fx('1UP',32.25,.10)
 z=rd('C:/mvr_video/tr/SMBWOverworld.wav');z*=.10/rms(z);i=T(35)+int(.8*SR);n=L-i;Z=z[:n].copy();u=np.arange(n)/SR;Z*=(np.clip(u/.5,0,1)*np.clip((n/SR-u)/1.6,0,1))[:,None].astype(np.float32);X[i:i+n]+=Z

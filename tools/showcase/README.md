@@ -69,7 +69,20 @@ are ours, because the video cuts away before the end.
   comes from the room's red coins. The way back up is an ordinary door. The last room stands far right in the main area, because a level
   has four sub areas at most.
 
-## Prehistoric Panic: what is not from the video
+## The three big ones again, from the author's own 1080p videos
+Honeycomb Hustle & Buzzle, Prehistoric Panic and Futuristic Frenzy were rebuilt whole from TheLBcats' own playthroughs (60 fps, every
+room, all the way to the goal): `kit/ho3.py`, `kit/pr3.py`, `kit/fu3.py`; `video/` holds the scripts that measured them (camera, layers,
+sprites, creature paths). What the sections above say about guesses in these three no longer applies.
+- `kit/pack.py` makes a real theme of a finished stage: every ground shape, platform, post, log and mushroom in the stage's own art, the
+  stage's background and colour. Eight themes: Futuristic, Futuristic Dark, Honeycomb, Honeycomb Night, Prehistoric, Prehistoric Hill,
+  Prehistoric River, Prehistoric Sky. `kit/packlevel.py` writes one small level per theme to look at.
+- The look a rebuilt stage itself uses (`<name>Stage`) is marked `"StageOnly": true`: it works, but the editor does not offer it.
+- `kit/loop2.sh <tag> "<stage>" <rounds> <seconds>` searches for a way to the goal and goes on from its best game; `kit/check.sh
+  <saved game> <level file>` says whether a saved game still finishes a level file.
+- Ours in Futuristic Frenzy: the floor button right of the blue pipe opens the red blocks (in the video they open after a ground pound or
+  the last key coin), and the bonus door's key comes from the area's red key coins.
+
+## Prehistoric Panic, the first version: what is not from the video
 - Everything right of column 80: the far side of the last rock, the floor, the goal, the talking man's text.
 - The six rows above the picture: the ceiling, walls and pipe simply go on.
 - One stomp beats a dinosaur, its baby or an egg; the plants can't be stomped. The video never shows either.

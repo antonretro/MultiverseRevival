@@ -1,5 +1,6 @@
 """The 2.0 trailer. python trailer.py seg <n>[,n..] | join | list. Cuts sit on the beat of Sunset (128.5 bpm)."""
 import sys,os,re,subprocess,numpy as np,cvlite as cv2,wave
+sys.path.insert(0,'C:/mvr_video/tr');import wall
 from PIL import Image,ImageDraw,ImageFont,ImageFilter
 O='C:/mvr_video/tr/';BAR=240/128.5;W,H=1920,1080;K=9
 def fr(t):return round(t*BAR*60)
@@ -37,6 +38,7 @@ def close(I,x,y):x=int(np.clip(x,0,1248-960));y=int(np.clip(y,0,720-540));return
 def pos(tag):
     P=[]
     for l in open(O+tag+'.pos'):
+        if 'px=' not in l:continue
         a=re.search(r'px=([\d.-]+) py=([\d.-]+) cam=([\d.-]+),([\d.-]+)',l);P.append(((float(a[1])-float(a[3]))*3,(float(a[2])-float(a[4]))*3))
     P=np.array(P);k=np.ones(41)/41;return np.stack([np.convolve(np.pad(P[:,i],20,'edge'),k,'valid') for i in(0,1)],1)
 def clip(tag,off,n,near=True,look=90,dy=-40):
@@ -66,23 +68,37 @@ def logo(w):
     L=Image.open('C:/mvr_2/data/ours/TitleLogoRevival.png').convert('RGBA');L=L.crop(L.getbbox());h=round(L.height*w/L.width);p=40;B=Image.new('RGBA',(w+2*p,h+2*p));L=L.resize((w,h),Image.LANCZOS)
     s=Image.new('RGBA',B.size);s.paste((0,0,0,190),(p,p+14),L.getchannel('A'));B=Image.alpha_composite(s.filter(ImageFilter.GaussianBlur(12)),B);B.alpha_composite(L,(p,p));return np.asarray(B)
 # ---- the scenes
+def wallwalk(u,R):return wall.width(u,R)
+WALL=None
+def getwall():
+    global WALL
+    if WALL is None:WALL=wall.Wall(first=wall.FIRST)
+    return WALL
 def intro(n):
-    a=label('Mario Multiverse',150);b=label('is finally out of beta.',150,(255,214,64));m=fr(1.25);e=fr(2.75)
-    for i,F in enumerate(vid('pre_a.mp4',1.2,n)):
-        F=cv2.GaussianBlur(cv2.resize(F,(480,270)),(0,0),5);F=cv2.resize(F,(W,H));F=shade(zoom(F,1.05+.05*i/n),.30*ease(i/40)*(1-ease((i-e)/20)))
-        if i<m:put(F,a,W/2,H/2,.96+.05*i/m,min(1,i/18)*min(1,(m-i)/8))
-        elif i<e:put(F,b,W/2,H/2,(.96+.05*(i-m)/(e-m)),min(1,(i-m)/8)*min(1,(e-i)/8))
+    """one level, then its neighbours, then hundreds: the picture never stops going back until the beat drops"""
+    a=label('Mario Multiverse',150);b=label('is finally out of beta.',140,(255,214,64));w=getwall();m=fr(1.35);e=fr(2.8)
+    for i in range(n):
+        u=max(0,(i-fr(.3))/(n-fr(.3)));F=w.frame(i,wall.width(u,w.R))
+        if i<24:F=shade(F,ease(i/24))
+        k=ease((i-14)/20)*(1-ease((i-e)/12));F=shade(F,1-.42*k)
+        if i>=14 and i<m:put(F,a,W/2,H/2,.96+.06*i/m,min(1,(i-14)/14)*min(1,(m-i)/8))
+        elif m<=i<e:put(F,b,W/2,H/2,.96+.06*(i-m)/(e-m),min(1,(i-m)/8)*min(1,(e-i)/8))
         yield F
 def grid(n,after=None):
-    cells=['SMB','SMB3','YoshiIsland','SM64','SML1GB','SMW','NSMBU','WL2','SMB2','Stickman','SML2'];D=[np.stack([cv2.resize(np.asarray(f)[:,130:1090],(480,360),interpolation=cv2.INTER_AREA) for f in sty(s)[:57]]) for s in cells]
-    M=np.stack([cv2.resize(f[:,144:1104],(480,360),interpolation=cv2.INTER_AREA) for f in vid('c_mega.mkv',.3,57)]);D.append(M);L=logo(1180)
+    """the logo lands on all of it"""
+    w=getwall();L=logo(1240);z=wall.width(1,w.R)
     for i in range(n):
-        F=np.zeros((H,W,3),np.uint8);j=i%56
-        for k,d in enumerate(D):x,y=k%4*480,k//4*360;F[y:y+360,x:x+480]=d[j]
-        F=zoom(shade(F,.62),1+.10*(1-ease(i/20))+.04*i/n)
-        put(F,L,W/2,H/2+6*np.sin(i/25),.5+.5*back(i/16),min(1,i/3))
+        F=w.frame(fr(3)+i,z*(1.10-.10*ease(i/30))*(1+.05*i/n));F=shade(F,1-.45*ease(i/14))
+        put(F,L,W/2,H/2+6*np.sin(i/25),1.0+1.6*(1-ease(i/11)),min(1,(i+1)/4))
         if i<8:F=cv2.addWeighted(F,i/8,np.full_like(F,255),1-i/8,0)
         yield F
+def dive(n):
+    """back to the wall for a moment, then straight into one of its levels"""
+    w=getwall();a=label('Old levels. New levels.',140);b=label('They all just work.',140,(255,214,64));m=n//2;z=wall.width(1,w.R)
+    for i in range(n):
+        u=ease(max(0,(i-n*.72)/(n*.28)))**2 if i>n*.72 else 0;F=w.frame(fr(21)+i,z*(1+.12*i/n)*(1920/z)**u);F=shade(F,.5+.5*u)
+        if i<6:F=cv2.addWeighted(F,.4+.1*i,np.full_like(F,255),.6-.1*i,0)
+        pop(F,a,W/2,H/2-95,i,n-8,out=6);pop(F,b,W/2,H/2+95,i-m+8,n-m,out=6);yield F
 def styles(n):
     st=[(0,'SMB',S[0][1],4)]+[(4+2*k,s,t,4 if s=='SM64' else 2) for k,(s,t) in enumerate(S[1:])];one=label('One level.',108);anyy=label('Any style.',108);t0=0;be=BAR/4
     for b,s,t,l in st:
@@ -134,17 +150,37 @@ def wonder(n):
     for i in range(g):yield np.zeros((H,W,3),np.uint8)
     m=n-g
     for i,F in enumerate(vid('walk3.mkv',0,m)):
-        k=ease(i/45)*min(1,(m-i)/50);z=1.16;w,h=W/z,H/z;x,y=(W-w)*.30,H-h-2;F=np.asarray(Image.fromarray(F).resize((W,H),Image.BICUBIC,box=(x,y,x+w,y+h))).copy()
+        k=ease(i/45)*min(1,(m-i)/50);z=1.16;h0,w0=F.shape[:2];w=min(w0/z,h0/z*W/H);h=w*H/W;x,y=(w0-w)*.30,h0-h-2;F=np.asarray(Image.fromarray(F).resize((W,H),Image.BICUBIC,box=(x,y,x+w,y+h))).copy()
         if i<60 or m-i<50:F=shade(F,k)
         F[:86]=0;F[-86:]=0;yield F
 def one(f,ss,**k):return lambda n:shot(vid(f,ss,n),n=n,**k)
 def cl(src,off,near=True,look=90,dy=-40,**k):return lambda n:shot(clip(src,off,n,near,look,dy),n=n,**k)
+def lv(src,off,look=70,dy=-20,title=None,by=None,**k):
+    def go(n):
+        A=label(title,54,(255,214,64)) if title else None;B=label(by,40,(255,255,255)) if by else None
+        for i,F in enumerate(shot(clip('v_'+src,off,n,True,look,dy),n=n,push=.02,**k)):
+            if A is not None:F=bottom(F);j=ease((i+3)/9);put(F,A,60+A.shape[1]/2-70*(1-j),H-128,1,j);put(F,B,60+B.shape[1]/2-70*(1-j),H-62,1,j)
+            yield F
+    return go
+def rebuilt(n):
+    a=label('Even lost levels, rebuilt.',120)
+    for i,F in enumerate(shot(vid('pre_a.mp4',15.0,n),n=n,tag='Prehistoric Panic  by TheLBcats')):pop(F,a,W/2,150,i,n);yield F
 P=[(0,3,intro),(3,5,grid),(5,11,styles),
  (11,12.5,cl('c_mega',0,look=230,dy=-90,cap='Go big.')),(12.5,13.5,cl('c_banz',10,near=False,cap='Look out!')),(13.5,14.5,cl('c_bow',10,look=370,cap='Fight the bosses.')),(14.5,15.5,one('air.mp4.video.mp4',5.4)),
  (15.5,16.5,cl('c_wind',20,cap='Brave the wind.',cy=H-95)),(16.5,18,one('aut.mp4.video.mp4',4.2)),
- (18,20,editor),(20,21,one('pre_a.mp4',1.6,cap='Then play them.')),
- (21,22,lost),(22,23,one('pre_a.mp4',15.0,tag='Prehistoric Panic')),(23,24,one('cin.mp4.video.mp4',5.2,tag='Cinnamon Timbers')),(24,25,cl('hoA',10,tag='Honeycomb Hustle & Buzzle')),(25,26,cl('ccA',20,near=False,tag='Caliente Cavern')),
- (26,27,cl('fuA',10,tag='Futuristic Frenzy')),(27,28,cl('paA',10,near=False,tag='A Pane in the Glass')),(28,29,cl('eeA',10,near=False,tag='Emerging Emergency')),
+ (18,20,editor),(20,21,lv('pebble',395,cap='Then play them.')),
+ (21,22.5,dive),
+ (22.5,23,lv('m3d',240,title='3D World Shenanigans!',by='by Super Hamoody World  2019')),
+ (23,23.5,lv('indigo',96,title='Indigo Caves',by='by GateteVerde  2020')),
+ (23.5,24,lv('water',372,title='Watery Falls',by='by JDFRG  2020')),
+ (24,24.5,lv('edge',215,title="The Airship's Edge 2",by='by JeromeBotang  2020')),
+ (24.5,25,lv('volc',20,title='Welcome back to 1-1!',by='by MisterBeanJeans')),
+ (25,25.5,lv('mush',232,title='Mushroom Heights',by='by Hamster Man')),
+ (25.5,26,lv('autk',150,title='autumn in the mushroom kingdom',by='by EmaxCapoYT  2021')),
+ (26,26.5,lv('tower',330,title='Tower Of Perrril',by='by Xorel')),
+ (26.5,27,lv('desert',60,title='Desert Expedition',by='by LFMoth  2026')),
+ (27,27.5,lv('sunset',386,title='Sunset Duty',by='by pixelbud15  2026')),
+ (27.5,28.25,rebuilt),(28.25,29,cl('hoA',10,tag='Honeycomb Hustle & Buzzle  by TheLBcats')),
  (29,31.25,places),(31.25,35,end),(35,35+10.6/BAR,wonder)]
 def seg(k):
     a,b,f=P[k];n=fr(b)-fr(a);o=O+f'seg/{k:02d}.mkv';p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1920x1080','-r','60','-i','-','-c:v','libx264','-preset','veryfast','-crf','13','-pix_fmt','yuv420p','-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709','-vf','scale=out_color_matrix=bt709',o+'.tmp.mkv'],stdin=subprocess.PIPE);c=0

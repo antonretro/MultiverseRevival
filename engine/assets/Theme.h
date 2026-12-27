@@ -99,6 +99,9 @@ public:
     static bool isArtKey(const std::string& key);
     // The ThemeDefinition names, in list order (empty for a legacy list).
     std::vector<std::string> definitionNames() const;
+    // Ours: the definitions marked "StageOnly": the look of one rebuilt stage (its ground is part of the picture). It draws like any
+    // other theme, but is no choice for other levels.
+    std::vector<std::string> stageOnlyNames() const;
     // ThemeVersion < 2 (or none): no ThemeDefinition list of its own. The Demo then builds the themes itself
     // (FUN_005bd550): 8 built-ins + one per Tile<Name> image in the style's Sprite folder. Confirmed.
     bool legacy() const { return !hasOwnDefinitions_; }

@@ -779,6 +779,13 @@ std::vector<std::string> StyleCatalog::themes(const std::string& style) const {
     return merged_[s];
 }
 
+std::vector<std::string> StyleCatalog::choices(const std::string& style) const {
+    std::vector<std::string> list = themes(style);
+    const std::vector<std::string> not_ = rawSettings(canonical(style, "").style).stageOnlyNames();
+    std::erase_if(list, [&](const std::string& n) { return std::find(not_.begin(), not_.end(), n) != not_.end(); });
+    return list;
+}
+
 bool StyleCatalog::missing(const std::string& style) const {
     std::string s = style.empty() ? "SMB" : style;
     if (std::string b = v3Base(s); !b.empty()) s = b;

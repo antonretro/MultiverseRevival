@@ -15,12 +15,26 @@ SHELF = {
     'Falling Leaf': ('Cinnamon Timbers', 'Leaf'),
     'Ice Flame': ('Emerging Emergency', 'IceFlame'), 'Ice Flame Wall': ('Emerging Emergency', 'IceFlameWall'),
     'Spike Ball': ('Emerging Emergency', 'SpikeBall'), 'Ice Spike': ('Emerging Emergency', 'IceSpike'),
-    'Beam Slow': ('Futuristic Frenzy', 'SlowOn'), 'Beam Fast': ('Futuristic Frenzy', 'FastOn'), 'Electric Face': ('Futuristic Frenzy', 'ElectricFace'),
-    'Hive Barrel': ('Honeycomb Hustle & Buzzle', 'HiveBarrel'), 'Bee': ('Honeycomb Hustle & Buzzle', 'Bee'),
-    'Biting Plant': ('Prehistoric Panic', 'Plant1'), 'Biting Plant Tall': ('Prehistoric Panic', 'Plant3'),
-    'Flower': ('Prehistoric Panic', 'Flower1'),
-    'Dinosaur': ('Prehistoric Panic', 'Dinosaur'), 'Baby Dinosaur': ('Prehistoric Panic', 'Baby'), 'Dinosaur Egg': ('Prehistoric Panic', 'Egg'),
-    'Blue Butterfly': ('Prehistoric Panic', 'BlueButterfly'), 'Green Butterfly': ('Prehistoric Panic', 'GreenButterfly'),
+    'Electric Beam Slow': ('Futuristic Frenzy', 'SlowOn'),
+    'Electric Beam Fast': ('Futuristic Frenzy', 'FastOn'),
+    'Tall Beam': ('Futuristic Frenzy', 'TallBeam'),
+    'Amp': ('Futuristic Frenzy', 'Amp'),
+    'Shocked Amp': ('Futuristic Frenzy', 'ShockedAmp'),
+    'Rail Lift': ('Futuristic Frenzy', 'RailLift'),
+    'Hive Barrel': ('Honeycomb Hustle & Buzzle', 'HiveBarrel'),
+    'Stingby': ('Honeycomb Hustle & Buzzle', 'Stingby'),
+    'Stingby Far': ('Honeycomb Hustle & Buzzle', 'StingbyFar'),
+    'Big Stingby': ('Honeycomb Hustle & Buzzle', 'BigStingby'),
+    'Hive Hound': ('Honeycomb Hustle & Buzzle', 'HiveHound'),
+    'Baby Rex': ('Prehistoric Panic', 'BabyRex'),
+    'Rex Egg': ('Prehistoric Panic', 'RexEgg'),
+    'Bouncy Flower': ('Prehistoric Panic', 'BouncyFlower'),
+    'Bouncy Flower Pink': ('Prehistoric Panic', 'BouncyFlowerPink'),
+    'Floating Flower': ('Prehistoric Panic', 'FloatingFlower'),
+    'Pokey Piranha': ('Prehistoric Panic', 'PokeyPiranha'),
+    'Pokey Piranha Tall': ('Prehistoric Panic', 'PokeyPiranhaTall'),
+    'Blue Butterfly': ('Prehistoric Panic', 'BlueButterfly'),
+    'Green Butterfly': ('Prehistoric Panic', 'GreenButterfly'),
     'Angry Red Goomba': ('The Pit of 100', 'PitRedGoomba')}
 
 
@@ -64,7 +78,7 @@ def main(src, data):
         art = [p for p in dict.fromkeys(n for k in take for n in names(kinds[k])) if p in pics]
         assert art, shown
         blob = lambda o: o.decode('ascii')
-        (out / f'{shown}.json').write_text(json.dumps({'Maker': d.get('Creator', ''), 'Templates': [kinds[k] for k in take], 'Texture': [no_soil(pics[p]) if shown == 'Flower' else no_strip(pics[p]) if p == 'egg' else pics[p] for p in art]}, default=blob), encoding='utf-8')
+        (out / f'{shown}.json').write_text(json.dumps({'Maker': d.get('Creator', ''), 'Templates': [kinds[k] for k in take], 'Texture': [pics[p] for p in art]}, default=blob), encoding='utf-8')
     for f in out.glob('*.json'):
         if f.stem not in SHELF and f.stem != 'index': f.unlink()         # made here earlier, no longer on the shelf
     (out / 'index.json').write_text(json.dumps({'Enemies': sorted(SHELF)}), encoding='utf-8')
