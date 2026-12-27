@@ -20,6 +20,8 @@ Use the same desktop build and Graphics Pack on each computer. Any player can ho
 
 **One life** overrides the life count at any difficulty. Lives carry across the three planets. Power-ups reset each planet. There are no skips or extra lives. A player who runs out of lives can follow the standings. The last racer with lives wins immediately. LAN results stay separate from solo Challenge records.
 
+![Four racers ranked by total time after three stages, with one replay vote](screenshots_lan/challenge-results.png)
+
 Challenge is a casual race for trusted players. The host tracks the roster, starts each planet and timestamps reported goals, with up to 100 ms of measured network delay compensation. Each device simulates its own level and reports deaths and goal contact.
 
 ## Start a two-player co-op or Royale game
