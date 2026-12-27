@@ -1236,7 +1236,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
                 }
                 du.scroll[0] = m.scrollU * static_cast<float>(seconds); du.scroll[1] = m.scrollV * static_cast<float>(seconds); du.scroll[2] = m.mp[3];
                 gl.glBufferData(GL_UNIFORM_BUFFER, sizeof du, &du, GL_STREAM_DRAW);
-                if (n64 && m.tex >= 0) {  // the N64 tile's own wrap modes
+                if ((n64 || (m.flags & 4)) && m.tex >= 0) {  // the N64 tile's own wrap modes; a whole cloud is shown once (Backdrop3D::loadFile)
                     gl.glActiveTexture(GL_TEXTURE0);
                     g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, (m.flags & 16) ? GL_CLAMP_TO_EDGE : (m.flags & 64) ? GL_MIRRORED_REPEAT : GL_REPEAT);
                     g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, (m.flags & 32) ? GL_CLAMP_TO_EDGE : (m.flags & 128) ? GL_MIRRORED_REPEAT : GL_REPEAT);

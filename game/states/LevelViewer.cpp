@@ -6798,7 +6798,7 @@ void LevelViewer::render(double alpha) {
         MVR_PROF(0, "layers3d");
         const ScreenLayout& sl = screenLayout();
         if (backdrop3d_.n64()) {  // Mario 64: the course's own sky picture stays behind the 3D world
-            backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_, envLook.layers);
+            backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_, envLook.layers, false, 0.06);
             backdrop3d_.setBlocks(hideTiles_ ? B3Blocks{} : blocks3d(cx, cy, sl.worldW, sl.worldH));
         }
         backdrop3d_.draw(renderer_, freeCam ? camFX : cx, freeCam ? camFY : cy, sl.worldW, sl.worldH, level_.heightTiles * 16, static_cast<double>(tick_) / 60.0);

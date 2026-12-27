@@ -13,10 +13,11 @@ def label(txt,size,fill=(255,255,255),edge=(10,12,30),w=None,shadow=8):
     d.multiline_text((p-b[0],p-b[1]+shadow),txt,fill=(0,0,0,150),stroke_width=w,stroke_fill=(0,0,0,150),**q);d.multiline_text((p-b[0],p-b[1]),txt,fill=fill,stroke_width=w,stroke_fill=edge,**q);return np.asarray(im)
 def put(F,A,cx,cy,s=1.,a=1.):
     if a<=0 or s<=.02:return
-    if abs(s-1)>1e-3:A=cv2.resize(A,None,fx=s,fy=s,interpolation=cv2.INTER_AREA if s<1 else cv2.INTER_LINEAR)
-    h,w=A.shape[:2];x,y=int(cx-w/2),int(cy-h/2);x0,y0,x1,y1=max(x,0),max(y,0),min(x+w,W),min(y+h,H)
+    # placed and scaled to fractions of a pixel: whole pixels only made a slow zoom tremble
+    h,w=A.shape[:2];x0,y0=max(0,int(np.ceil(cx-w*s/2))),max(0,int(np.ceil(cy-h*s/2)));x1,y1=min(W,int(np.floor(cx+w*s/2))),min(H,int(np.floor(cy+h*s/2)))
     if x1<=x0 or y1<=y0:return
-    P=A[y0-y:y1-y,x0-x:x1-x];al=(P[...,3:].astype(np.float32)/255*a);R=F[y0:y1,x0:x1];R[:]=(R*(1-al)+P[...,:3]*al).astype(np.uint8)
+    f=lambda v,c,n:min(n,max(0.,(v-c)/s+n/2));P=np.asarray(Image.fromarray(A).resize((x1-x0,y1-y0),Image.BICUBIC,box=(f(x0,cx,w),f(y0,cy,h),f(x1,cx,w),f(y1,cy,h))))
+    al=P[...,3:].astype(np.float32)/255*a;R=F[y0:y1,x0:x1];R[:]=(R*(1-al)+P[...,:3]*al+.5).astype(np.uint8)
 def pop(F,A,cx,cy,t,n,s=1.,out=8):
     """comes in with a bounce, leaves by fading; t frame now, n frames it stays"""
     if 0<=t<n:put(F,A,cx,cy,s*(.6+.4*back(t/11)),min(1,t/4)*min(1,(n-t)/out) if out else min(1,t/4))
@@ -50,13 +51,13 @@ VG=None
 def shade(F,k):return (F*k).astype(np.uint8)
 def bottom(F,k=.55):
     r=np.linspace(1,k,300,dtype=np.float32)[:,None,None];F[-300:]=(F[-300:]*r).astype(np.uint8);return F
-def shot(it,cap=None,tag=None,size=112,hit=True,capat=0,n=None,push=.03):
+def shot(it,cap=None,tag=None,size=112,hit=True,capat=0,cy=150,n=None,push=.03):
     C=label(cap,size) if cap else None;T=label(tag,50,(255,214,64)) if tag else None
     for i,F in enumerate(it):
         F=zoom(F,1+(.07*(1-ease(i/12)) if hit else 0)+push*i/n)
         if T is not None:F=bottom(F)
         if hit and i<5:F=cv2.addWeighted(F,1-.5*(1-i/5),np.full_like(F,255),.5*(1-i/5),0)
-        if C is not None:pop(F,C,W/2,150,i-capat,n-capat)
+        if C is not None:pop(F,C,W/2,cy,i-capat,n-capat)
         if T is not None:pop(F,T,60+T.shape[1]/2,H-85,i,n,out=5)
         yield F
 S=[('SMB','Super Mario Bros.'),('SMB2','Super Mario Bros. 2'),('SMB3','Super Mario Bros. 3'),('SMW','Super Mario World'),('YoshiIsland',"Yoshi's Island"),('SML1GB','Super Mario Land'),('WL2','Wario Land 2'),('NSMBU','New Super Mario Bros. U'),('Stickman','Stickman'),('SM64','Super Mario 64')]
@@ -132,15 +133,15 @@ def wonder(n):
     g=50
     for i in range(g):yield np.zeros((H,W,3),np.uint8)
     m=n-g
-    for i,F in enumerate(vid('walk2.mp4',2.35,m)):
-        k=ease(i/45)*min(1,(m-i)/50);z=1.10+.14*i/m;w,h=W/z,H/z;x,y=(W-w)*.30,H-h-2;F=np.asarray(Image.fromarray(F).resize((W,H),Image.BICUBIC,box=(x,y,x+w,y+h))).copy()
+    for i,F in enumerate(vid('walk3.mkv',0,m)):
+        k=ease(i/45)*min(1,(m-i)/50);z=1.16;w,h=W/z,H/z;x,y=(W-w)*.30,H-h-2;F=np.asarray(Image.fromarray(F).resize((W,H),Image.BICUBIC,box=(x,y,x+w,y+h))).copy()
         if i<60 or m-i<50:F=shade(F,k)
-        b=int(130*(1-ease(i/70)*.5));F[:b]=0;F[-b:]=0;yield F
+        F[:86]=0;F[-86:]=0;yield F
 def one(f,ss,**k):return lambda n:shot(vid(f,ss,n),n=n,**k)
 def cl(src,off,near=True,look=90,dy=-40,**k):return lambda n:shot(clip(src,off,n,near,look,dy),n=n,**k)
 P=[(0,3,intro),(3,5,grid),(5,11,styles),
- (11,12.5,cl('c_mega',0,look=230,dy=-90,cap='Go big.')),(12.5,13.5,cl('c_banz',10,near=False,cap='Look out!')),(13.5,14.5,cl('c_bow',10,look=170,cap='Fight the bosses.')),(14.5,15.5,one('air.mp4.video.mp4',5.4)),
- (15.5,16.5,cl('c_wind',20,cap='Brave the wind.')),(16.5,18,one('aut.mp4.video.mp4',4.2)),
+ (11,12.5,cl('c_mega',0,look=230,dy=-90,cap='Go big.')),(12.5,13.5,cl('c_banz',10,near=False,cap='Look out!')),(13.5,14.5,cl('c_bow',10,look=370,cap='Fight the bosses.')),(14.5,15.5,one('air.mp4.video.mp4',5.4)),
+ (15.5,16.5,cl('c_wind',20,cap='Brave the wind.',cy=H-95)),(16.5,18,one('aut.mp4.video.mp4',4.2)),
  (18,20,editor),(20,21,one('pre_a.mp4',1.6,cap='Then play them.')),
  (21,22,lost),(22,23,one('pre_a.mp4',15.0,tag='Prehistoric Panic')),(23,24,one('cin.mp4.video.mp4',5.2,tag='Cinnamon Timbers')),(24,25,cl('hoA',10,tag='Honeycomb Hustle & Buzzle')),(25,26,cl('ccA',20,near=False,tag='Caliente Cavern')),
  (26,27,cl('fuA',10,tag='Futuristic Frenzy')),(27,28,cl('paA',10,near=False,tag='A Pane in the Glass')),(28,29,cl('eeA',10,near=False,tag='Emerging Emergency')),

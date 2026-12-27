@@ -107,7 +107,7 @@ bool Backdrop::useFlat(const json& file) {
         if (l.imageName.empty()) continue;
         l.ratioX = num(d, "x", 0);
         l.ratioY = num(d, "y", 0);
-        l.autoX = num(d, "drift", 0);
+        l.autoX = num(d, "drift", 0) * std::abs(l.ratioX);  // as Backdrop3D::loadFile: slow for a far layer
         l.fill = jsonGet(d, "fill", false);
         l.front = jsonGet(d, "front", false);
         flat.push_back(std::move(l));
@@ -304,7 +304,7 @@ unsigned Backdrop::topColour(const TextureCache& tex, unsigned fallback) const {
     return fallback;
 }
 
-void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint, bool front) const {
+void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint, bool front, double slide) const {
     // Free rendering: the layers are placed from the float camera themselves, so no extra sub-pixel shift.
     const bool free = worldFree();
     double subX = 0, subY = 0;
@@ -349,7 +349,7 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
         }
 
         // Horizontal (FUN_006102d0): x = tick*AutoScrollH - camX*ScrollRatio, wrapped into (-w, 0], tiled right.
-        double x = t * l.autoX - camX * l.ratioX;
+        double x = t * l.autoX - camX * l.ratioX * slide;
         x = std::fmod(x, static_cast<double>(w));
         if (x > 0) x -= w;
 
@@ -366,7 +366,7 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
             if (camMax <= 0) y = LH - h - 16 - camY;
             else y = (H - h - 16) + (1.0 - camY / camMax) * std::max(0, h - H);
         } else {
-            y = (1.0 - l.ratioY) * (camY - camMax) + (LH - h - camY);
+            y = (1.0 - l.ratioY * slide) * (camY - camMax) + (LH - h - camY);
             if (l.fixedTo == BottomRepeat) y += t * l.autoY;
         }
 

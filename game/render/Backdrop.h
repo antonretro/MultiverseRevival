@@ -31,8 +31,9 @@ public:
               const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists = {}, const LayerFn& layer = {});
     // camX / camY: the drawn camera (whole pixels when pixel-perfect, the exact float camera when free).
     // tint: 0xRRGGBB colour modulation of the pictures (Environment 3 / 4 / 5 darken the backdrop this way); white = none.
+    // slide: how much of their own scroll speed the layers keep (a sky picture behind a 3D world: nearly none, it is the farthest thing).
     // front: only the layers in front of the level (a flat 3D world's nearest flowers), else only those behind it.
-    void drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint = 0xFFFFFF, bool front = false) const;
+    void drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint = 0xFFFFFF, bool front = false, double slide = 1.0) const;
     // Ours: a live 3D world (Backdrop3D) as flat pictures, one for each of its scroll speeds, for the consoles and for a PC that does
     // not draw the 3D (<style>/Backdrop3D/<Theme>.layers.json, tools/wonder/bake_layers.cpp). Replaces the theme's own layers.
     bool useFlat(const nlohmann::json& file);
