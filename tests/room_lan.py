@@ -2,6 +2,7 @@
 import concurrent.futures
 import subprocess
 import sys
+import time
 
 
 def run(count):
@@ -48,6 +49,34 @@ def run(count):
             child.wait()
 
 
+def room(title, count, extra=(), leaver=False):
+    """A full room of `count`; with `leaver`, somebody joins and quits while the host still waits."""
+    def start(role):
+        return subprocess.Popen([sys.argv[1], "loopback", str(count), role, *extra], text=True, stdout=subprocess.PIPE)
+
+    children = [start("host")]
+    try:
+        if leaver:
+            gone = start("play")
+            time.sleep(2.5)
+            gone.kill()
+            gone.wait()
+            time.sleep(.3)
+        children += [start("play") for _ in range(count - 1)]
+        results = [child.communicate(timeout=60)[0].splitlines()[-1:] for child in children]
+        assert all(child.returncode == 0 for child in children), ([c.returncode for c in children], results)
+        assert len({line[0].split()[2] for line in results}) == 1, results
+        print("PASS LAN:", title, flush=True)
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+            child.wait()
+
+
 if __name__ == "__main__":
+    # One after the other on purpose: hosting again at once must work too.
     for players in (2, 3, 4):
         run(players)
+    room("a player who leaves gives the place back", 3, leaver=True)
+    room("the controls recover after a 200 ms hiccup", 2, extra=("hiccup",))

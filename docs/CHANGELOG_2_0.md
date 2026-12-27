@@ -77,6 +77,13 @@ Nothing is replaced.
 - Note blocks show all four colours in areas that have them.
 - An area can have its own crates (Cinnamon Timbers has its own pumpkins).
 
+### LAN play
+
+- Play co-op with 2 to 4 players on the same Wi-Fi, with no account and no server: Multiplayer > Host a room > Network: LAN, and Join LAN on the others. Windows, Linux and Android.
+- The join screen lists every open game with the host's name and stage. Up to four more people can watch.
+- After a network hiccup the controls get quick again. They used to stay late for the rest of the stage (online rooms too).
+- LAN idea: grayskidevlab. The code is our own.
+
 ### Lost stages, rebuilt
 neoarc's showcase video of February 2025 shows eight stages whose files are gone. With the makers' OK we rebuild them from the video.
 - **Cinnamon Timbers** by TheLBcats: done. It lines up with the video, and it can be finished from start to goal.

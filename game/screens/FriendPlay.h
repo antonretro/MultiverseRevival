@@ -34,6 +34,7 @@ class FriendPlay {
     static constexpr bool offerLan = false;
 #endif
     bool lanHost=false, retryRoom=false;
+    int lanPick=0;  // which open game on the network is shown
     std::array<kit::FRect, 4> hits{};
     std::string message;
     SDL_Texture *art = nullptr;
@@ -81,7 +82,7 @@ class FriendPlay {
         if(hash.empty()){ leave("Cannot read this stage."); return; }
         room=std::make_unique<FriendRoom>();
         if(lanHost) platform::lanHosting(true);
-        if(lanHost) room->hostLan(partySize,a.viewer.levelLabel(course),hash,!a.args.padScript.empty());
+        if(lanHost) room->hostLan(partySize,a.viewer.levelLabel(course),hash,playerName(0),!a.args.padScript.empty());
         else room->host(server(a),partySize,a.viewer.levelLabel(course),hash);
         set(Lobby);
     }
@@ -150,7 +151,8 @@ class FriendPlay {
             if(info.slot || info.watching) {
                 // Never open a guest-supplied path. Only use files already in our stage list.
                 course=0;
-                while(course<a.viewer.levelCount() && a.viewer.levelLabel(course)!=info.level) ++course;
+                // Two packs can use one name: the digest decides.
+                while(course<a.viewer.levelCount() && (a.viewer.levelLabel(course)!=info.level || digest(a)!=info.digest)) ++course;
             }
             if(digest(a)!=info.digest) { leave("Install the same stage pack as your host."); return; }
             together=true;
@@ -404,9 +406,13 @@ public:
             return true;
         }
         if(room) {
-            if(page==Lobby && info.found && (in.confirm || pressed==0)) {
-                room->acceptLan();
-                updateRoom(a);
+            if(page==Lobby && info.found) {
+                const int n=int(info.hosts.size());
+                if(in.left || in.up || pressed==1) lanPick=(lanPick+n-1)%n;
+                if(in.right || in.down || pressed==2) lanPick=(lanPick+1)%n;
+                if(in.confirm || pressed==0) room->acceptLan(std::min(lanPick,n-1));
+                if(in.cancel) leave();
+                else updateRoom(a);
                 return true;
             }
             if(in.cancel || (page==Lobby && pressed>=0)) { leave(); return true; }
@@ -448,6 +454,7 @@ public:
             if(!offerLan || !action) invite(a);
             else {
                 room=std::make_unique<FriendRoom>();
+                lanPick=0;
                 room->findLan(action==2,!a.args.padScript.empty());
                 set(Lobby);
             }
@@ -625,21 +632,35 @@ public:
                 pill(i,{x+(i-1.5f)*part+3,top+hh*.52f,part-6,24},title.c_str(),Icon::Friends);
             }
             if (offerLan) pill(3,{x-78,bottom-40,156,18},lanHost?"Network: LAN":"Network: Online",Icon::Door);
-            label(lanHost?"Trusted LAN only. Anyone nearby can play or watch.":"Options > Server   /   "+serverHost(server(a)),x,bottom-12,5.8f,l.text,w-18);
+            label(lanHost?"Same Wi-Fi only. Anyone on it can play or watch.":"Options > Server   /   "+serverHost(server(a)),x,bottom-12,5.8f,l.text,w-18);
         } else if(page==Lobby) {
+            if(info.found) {
+                const int n=int(info.hosts.size()), at=std::min(lanPick,n-1);
+                const auto& h=info.hosts[at];
+                label(info.status,x,top+hh*.24f,6.5f,l.text,w-22);
+                label(h.name,x,top+hh*.40f,12,l.text,w-60);
+                label(h.level,x,top+hh*.53f,7,l.text,w-60);
+                label(n>1?"Game "+std::to_string(at+1)+" of "+std::to_string(n):"Play only on a network you trust.",x,top+hh*.66f,6,l.textDim,w-20);
+                if(n>1) {
+                    pill(1,{frame.x+8,top+hh*.42f,30,20},"",Icon::Left);
+                    pill(2,{frame.r()-38,top+hh*.42f,30,20},"",Icon::Right);
+                }
+                pill(0,{x-54,bottom-32,108,19},info.watching?"Watch":"Join",Icon::Play);
+            } else {
             label(info.status,x,top+hh*.25f,6.5f,l.text,w-22);
             std::string code=info.code;
             if(!info.lan && code.size()==10) code.insert(5," - ");
             label(code.empty()?"...":code,x,top+hh*.41f,13,l.text,w-22);
             const std::string count=std::to_string(info.connected)+" / "+std::to_string(info.size)+" players";
             label(info.size?count:"Connecting...",x,top+hh*.57f,7,l.text,w-20);
-            label(info.lan?"Unencrypted LAN   /   Back to leave":serverHost(server(a)),x,top+hh*.69f,5.8f,l.textDim,w-20);
-            pill(0,{x-54,bottom-32,108,19},info.found?(info.watching?"Watch":"Join"):"Leave room",Icon::Back);
+            label(info.lan?"Same Wi-Fi only   /   Back to leave":serverHost(server(a)),x,top+hh*.69f,5.8f,l.textDim,w-20);
+            pill(0,{x-54,bottom-32,108,19},"Leave room",Icon::Back);
+            }
         } else if(page==Invite) {
             const SDL_Rect src{160,0,80,80};
             image(art,&src,{x-23,top+27,46,46});
             label(action==2?"Watch before the last player joins.":action?"Find a host on your local network.":"Use the same server as your host.",x,top+hh*.49f,6.6f,l.text,w-18);
-            label(action?"Trusted LAN only. No account or server needed.":"Options > Server   /   "+serverHost(server(a)),x,top+hh*.60f,6,l.text,w-18);
+            label(action?"Same Wi-Fi only. No account or server needed.":"Options > Server   /   "+serverHost(server(a)),x,top+hh*.60f,6,l.text,w-18);
             label(action ? "LAN concept: grayskidevlab" : "Direct connections share network addresses.",x,top+hh*.70f,5.6f,l.textDim,w-18);
             if (!offerLan) {
                 pill(0,{x-64,bottom-34,128,20},"Enter room code",Icon::Door);

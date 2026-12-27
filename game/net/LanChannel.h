@@ -35,8 +35,16 @@ inline void init(){}
 #endif
 constexpr Handle invalid=Handle(-1);
 constexpr int port=47628;
+// Asking and answering use packets of one size, so a host never sends back more than it was sent.
+constexpr int packet=160;
+inline const std::string ask="MVR-LAN2?", answer="MVR-LAN2!";
+struct Host { uint32_t ip=0; std::string name, level; };
+inline std::string dotted(uint32_t ip){
+    return std::to_string(ip>>24)+"."+std::to_string(ip>>16&255)+"."+std::to_string(ip>>8&255)+"."+std::to_string(ip&255);
+}
 inline bool local(uint32_t ip){
-    return (ip>>24)==10 || (ip>>24)==127 || (ip>>20)==0xac1 || (ip>>16)==0xc0a8;
+    return (ip>>24)==10 || (ip>>24)==127 || (ip>>20)==0xac1 || (ip>>16)==0xc0a8 ||
+           (ip>>16)==0xa9fe;  // two devices on one cable
 }
 inline sockaddr_in address(uint32_t ip){
     sockaddr_in a{}; a.sin_family=AF_INET; a.sin_port=htons(port); a.sin_addr.s_addr=htonl(ip); return a;
@@ -69,14 +77,21 @@ struct Socket {
         init();
         setup(socket(AF_INET,stream?SOCK_STREAM:SOCK_DGRAM,0),stream);
         if(host){
+#ifndef _WIN32
+            // Without this the port stays busy for a minute after a game, and hosting again fails.
+            int reuse=1;
+            if(stream) setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&reuse,sizeof(reuse));
+#endif
             auto a=address(loopback?INADDR_LOOPBACK:INADDR_ANY);
             check(bind(fd,reinterpret_cast<sockaddr*>(&a),sizeof(a))==0);
             if(stream) check(listen(fd,6)==0);
         }
     }
     void query(bool loopback){
+        std::string msg=ask;
+        msg.resize(packet);
         auto a=address(loopback?INADDR_LOOPBACK:INADDR_BROADCAST);
-        sendto(fd,"MVR8?",5,0,reinterpret_cast<sockaddr*>(&a),sizeof(a));
+        sendto(fd,msg.data(),packet,0,reinterpret_cast<sockaddr*>(&a),sizeof(a));
 #ifdef _WIN32
         // Windows sends the general broadcast on one adapter only, often a virtual one (WSL, a VM, a VPN).
         // Ask on every private network this PC is on as well (home networks: 255 closes the last block).
@@ -90,25 +105,39 @@ struct Socket {
             const uint32_t ip=ntohl(reinterpret_cast<sockaddr_in*>(i->ai_addr)->sin_addr.s_addr);
             if(!local(ip) || (ip>>24)==127) continue;
             a=address(ip|255u);
-            sendto(fd,"MVR8?",5,0,reinterpret_cast<sockaddr*>(&a),sizeof(a));
+            sendto(fd,msg.data(),packet,0,reinterpret_cast<sockaddr*>(&a),sizeof(a));
             ++asked;
         }
         freeaddrinfo(all);
 #endif
     }
-    // Bounded work per poll, and never reflect more bytes than we received.
-    uint32_t discover(bool host){
+    // Bounded work per poll. The host answers with its card (player name, stage).
+    void reply(const Host& card){
+        std::string msg=answer+card.name.substr(0,40)+'\n'+card.level.substr(0,packet-60);
+        msg.resize(packet);
+        each([&](const std::string& got,sockaddr_in& from){
+            if(got.compare(0,ask.size(),ask)==0)
+                sendto(fd,msg.data(),packet,0,reinterpret_cast<sockaddr*>(&from),sizeof(from));
+        });
+    }
+    template<class Found> void answers(Found found){
+        each([&](const std::string& got,sockaddr_in& from){
+            if(got.compare(0,answer.size(),answer)!=0 || ntohs(from.sin_port)!=port) return;
+            std::string text=got.substr(answer.size());
+            text=text.substr(0,text.find('\0'));
+            const auto cut=text.find('\n');
+            if(cut==std::string::npos) return;
+            found(Host{ntohl(from.sin_addr.s_addr),text.substr(0,cut),text.substr(cut+1)});
+        });
+    }
+private:
+    template<class Use> void each(Use use){
         for(int k=0;k<8;++k){
-            sockaddr_in src{};Length len=sizeof(src);char b[64];
-            int n=recvfrom(fd,b,sizeof(b),0,reinterpret_cast<sockaddr*>(&src),&len);
+            sockaddr_in src{};Length len=sizeof(src);char b[packet+1];
+            const int n=recvfrom(fd,b,sizeof(b),0,reinterpret_cast<sockaddr*>(&src),&len);
             if(n<0) break;
-            if(n!=5 || !local(ntohl(src.sin_addr.s_addr))) continue;
-            if(host && std::string(b,5)=="MVR8?")
-                sendto(fd,"MVR8!",5,0,reinterpret_cast<sockaddr*>(&src),len);
-            if(!host && std::string(b,5)=="MVR8!" && ntohs(src.sin_port)==port)
-                return ntohl(src.sin_addr.s_addr);
+            if(n==packet && local(ntohl(src.sin_addr.s_addr))) use(std::string(b,n),src);
         }
-        return 0;
     }
 };
 struct Channel: Socket {
@@ -152,6 +181,17 @@ struct Channel: Socket {
             incoming.append(buf,n);
         }
         return {};
+    }
+    // False once the other side has left. Keeps what arrived for read().
+    bool alive(){
+        for(int k=0;k<4;++k){
+            char buf[4096];
+            const int n=recv(fd,buf,sizeof(buf),0);
+            if(n<0) return blocked();
+            if(n==0 || incoming.size()>32768) return false;
+            incoming.append(buf,n);
+        }
+        return true;
     }
     bool acceptFrom(Socket& listener){
         sockaddr_in a{};Length len=sizeof(a);

@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <thread>
 
@@ -85,6 +86,7 @@ struct FriendRoom::State {
     std::array<uint32_t,16> checks{};
     std::array<std::string,4> received{};
     uint32_t frame=0;
+    unsigned calm=0, trial=60, patience=60;  // the guest's queue, see tick()
     void fail(const std::string& s) {
         std::lock_guard guard(lock);
         if(data.error.empty()) data.error=s;
@@ -98,9 +100,9 @@ struct FriendRoom::State {
         require(j.is_object());
         return j;
     }
-    void wait(Clock::time_point deadline) {
+    void wait(Clock::time_point deadline,const char* late="Connection timed out. Check your network or relay.") {
         require(!cancel,"Cancelled.");
-        require(Clock::now()<deadline,"Connection timed out. Check your network or relay.");
+        require(Clock::now()<deadline,late);
         std::this_thread::sleep_for(20ms);
     }
     std::string gather(Link& link) {
@@ -111,7 +113,8 @@ struct FriendRoom::State {
         return std::string(*desc);
     }
     std::vector<std::unique_ptr<lan::Channel>> viewers;
-    std::atomic<bool> accepted{false};
+    std::atomic<uint32_t> accepted{0};  // the address of the room the player picked
+    std::string hostName;
     void share(const std::string& packet) {
         // Viewers have no input path and never participate in the simulation barrier.
         std::erase_if(viewers,[&](auto& ch){
@@ -119,69 +122,88 @@ struct FriendRoom::State {
             catch(...) { return true; }
         });
     }
+    void lanHost(bool loopback) {
+        const auto deadline=Clock::now()+15min;
+        lan::Socket discovery, listener;
+        discovery.open(false,true,loopback);
+        listener.open(true,true,loopback);
+        const lan::Host card{0,hostName,data.level};
+        { std::lock_guard guard(lock); data.status="Open on your network. Viewers join before the last player."; data.code="LAN"; }
+        const auto free=[&]{
+            for(int i=1;i<data.size;++i) if(!links[i].channel) return i;
+            return 0;
+        };
+        while(true) {
+            // Somebody who leaves while we wait gives their place back.
+            for(int i=1;i<data.size;++i) if(links[i].channel && !links[i].channel->alive()) links[i].channel.reset();
+            std::erase_if(viewers,[](auto& ch){return !ch->alive();});
+            int here=1;
+            for(int i=1;i<data.size;++i) here+=links[i].channel!=nullptr;
+            { std::lock_guard guard(lock);
+              data.connected=here;
+              if(here>1 || !viewers.empty()) data.status=std::to_string(viewers.size())+" watching. Waiting for players..."; }
+            const int slot=free();
+            if(!slot) return;
+            wait(deadline,"Nobody joined. Host the room again.");
+            discovery.reply(card);
+            auto ch=std::make_unique<lan::Channel>();
+            if(!ch->acceptFrom(listener)) continue;
+            try {
+                std::string hello;
+                const auto end=Clock::now()+2s;
+                while((hello=ch->read()).empty() && Clock::now()<end) wait(deadline);
+                const bool watch=hello=="MVR-LAN2-watch";
+                if((!watch && hello!="MVR-LAN2-play") || (watch && viewers.size()>=4)) continue;
+                ch->write(Json{{"v",2},{"level",data.level},{"hash",data.digest},
+                               {"size",data.size},{"slot",watch?0:slot}}.dump());
+                if(watch) viewers.push_back(std::move(ch));
+                else links[slot].channel=std::move(ch);
+            } catch(const std::runtime_error&) { /* left in the middle of joining */ }
+        }
+    }
+    void lanFind(bool loopback) {
+        const auto deadline=Clock::now()+10min;
+        lan::Socket discovery;
+        discovery.open(false,false,loopback);
+        std::map<uint32_t,std::pair<lan::Host,Clock::time_point>> seen;
+        auto next=Clock::now();
+        while(!accepted) {
+            const auto now=Clock::now();
+            if(now>=next) { discovery.query(loopback); next=now+800ms; }
+            discovery.answers([&](lan::Host h){
+                if(seen.size()<16 || seen.contains(h.ip)) { const auto ip=h.ip; seen[ip]={std::move(h),now}; }
+            });
+            std::erase_if(seen,[&](auto& e){return now-e.second.second>4s;});  // closed or full
+            { std::lock_guard guard(lock);
+              data.hosts.clear();
+              for(auto& [ip,e]:seen) data.hosts.push_back({ip,nameFor(e.first.name,0),e.first.level});
+              data.found=!data.hosts.empty();
+              data.code=data.found?lan::dotted(data.hosts[0].ip):"";
+              data.status=data.found?"Pick a game on your network":"Looking for games. Use the same Wi-Fi as the host."; }
+            wait(deadline,"No game found. Host one, or check that both use the same Wi-Fi.");
+        }
+        { std::lock_guard guard(lock); data.found=false; data.hosts.clear(); data.status="Joining..."; }
+        const auto until=Clock::now()+8s;
+        const char* late="The host did not answer. Its firewall may block the game.";
+        auto ch=std::make_unique<lan::Channel>();
+        ch->dial(accepted,[&]{wait(until,late);});
+        ch->write(data.watching?"MVR-LAN2-watch":"MVR-LAN2-play");
+        std::string hello;
+        while((hello=ch->read()).empty()) wait(until,late);
+        const auto j=Json::parse(hello);
+        const int size=j.at("size"), slot=j.at("slot");
+        require(j.at("v")==2 && size>=2 && size<=4 && slot<size && (data.watching?slot==0:slot>0));
+        std::lock_guard guard(lock);
+        data.level=j.at("level").get<std::string>();
+        data.digest=j.at("hash").get<std::string>();
+        require(data.level.size()<=512 && data.digest.size()==64);
+        data.size=size;data.slot=slot;
+        links[0].channel=std::move(ch);
+    }
     void lanConnect(bool host,bool loopback) {
         try {
-            const auto deadline=Clock::now()+180s;
-            lan::Socket discovery;
-            discovery.open(false,host,loopback);
-            if(host) {
-                lan::Socket listener;
-                listener.open(true,true,loopback);
-                { std::lock_guard guard(lock); data.status="Open on LAN. Viewers join before the last player."; data.code="LAN"; }
-                int next=1;
-                while(next<data.size) {
-                    discovery.discover(true);
-                    auto ch=std::make_unique<lan::Channel>();
-                    if(!ch->acceptFrom(listener)) { wait(deadline); continue; }
-                    try {
-                        std::string hello;
-                        const auto end=Clock::now()+2s;
-                        while((hello=ch->read()).empty() && Clock::now()<end) wait(deadline);
-                        bool watch=hello=="MVR8-watch";
-                        if((!watch && hello!="MVR8-play") || (watch && viewers.size()>=4)) continue;
-                        ch->write(Json{{"v",1},{"level",data.level},{"hash",data.digest},
-                                       {"size",data.size},{"slot",watch?0:next}}.dump());
-                        if(watch) viewers.push_back(std::move(ch));
-                        else links[next++].channel=std::move(ch);
-                        std::lock_guard guard(lock);
-                        data.connected=next;
-                        data.status=std::to_string(viewers.size())+" watching. Waiting for players...";
-                    } catch(const std::runtime_error&) { /* incomplete handshake */ }
-                    wait(deadline);
-                }
-            } else {
-                uint32_t ip=0;
-                auto retry=Clock::now();
-                while(!ip) {
-                    if(Clock::now()>=retry) {
-                        discovery.query(loopback);
-                        retry=Clock::now()+800ms;
-                    }
-                    ip=discovery.discover(false);
-                    wait(deadline);
-                }
-                { std::lock_guard guard(lock);
-                  data.code=std::to_string(ip>>24)+"."+std::to_string(ip>>16&255)+"."+
-                            std::to_string(ip>>8&255)+"."+std::to_string(ip&255);
-                  data.status="Found a LAN host. Confirm only on trusted networks.";
-                  data.found=true; }
-                while(!accepted) wait(deadline);
-                auto& ch=links[0].channel;
-                ch=std::make_unique<lan::Channel>();
-                auto until=Clock::now()+8s;
-                ch->dial(ip,[&]{wait(until);});
-                ch->write(data.watching?"MVR8-watch":"MVR8-play");
-                std::string hello;
-                while((hello=ch->read()).empty()) wait(until);
-                auto j=Json::parse(hello);
-                const int size=j.at("size"), slot=j.at("slot");
-                require(j.at("v")==1 && size>=2 && size<=4 && slot<size && (data.watching?slot==0:slot>0));
-                std::lock_guard guard(lock);
-                data.level=j.at("level").get<std::string>();
-                data.digest=j.at("hash").get<std::string>();
-                require(data.level.size()<=512 && data.digest.size()==64);
-                data.size=size;data.slot=slot;data.found=false;
-            }
+            if(host) lanHost(loopback);
+            else lanFind(loopback);
             std::lock_guard guard(lock);
             data.linked=true;
             data.connected=data.size;
@@ -189,7 +211,7 @@ struct FriendRoom::State {
             data.platforms[data.slot]=localPlatform();
             last=Clock::now();
         } catch(const Issue& e) { fail(e.what); }
-          catch(...) { fail("LAN unavailable. Check Wi-Fi and try again."); }
+          catch(...) { fail(host?"Cannot open a room here. Is another copy hosting?":"Cannot join. Check Wi-Fi and try again."); }
         finished=true;
     }
     void connect(bool hosting) {
@@ -324,6 +346,7 @@ struct FriendRoom::State {
         } else {
             bool changed=!sent, all=data.ready[0];
             for(int i=1;i<data.size;++i) {
+                require(!links[i].channel || links[i].channel->alive(),"A player left the room.");
                 if(!data.ready[i]) {
                     const auto s=links[i].read();
                     if(!s.empty()) {
@@ -353,7 +376,15 @@ struct FriendRoom::State {
         // A small bounded pipeline absorbs round trip time. No prediction or skipped ticks.
         for(auto& l:links) if(l.dc) require(l.dc->isOpen(),"Friend disconnected.");
         checks[frame%checks.size()]=check;
-        if(pending.size()<10) {
+        // The host needs no queue: its own buttons are read when everybody else's are here.
+        const bool guest=data.slot!=0;
+        if(!guest && !data.watching) pending.clear();
+        // A guest's queue grows by a tick whenever it has to wait, which is also its input delay. Give one tick
+        // back after a calm stretch, so one hiccup does not leave the controls late for the rest of the stage.
+        // Where that tick was needed, try less and less often.
+        const bool giveBack=guest && pending.size()>1 && calm>=patience;
+        if(giveBack) { calm=0; trial=0; }
+        else if(pending.size()<10) {
             // Compare the same past frame even if each device queued a different number of inputs.
             const auto target=frame+uint32_t(pending.size());
             check=target<10 ? 0 : checks[(target-10)%checks.size()];
@@ -370,7 +401,12 @@ struct FriendRoom::State {
         out={};
         if(data.slot || data.watching) {
             const auto s=links[0].read();
-            if(s.empty()) return false;
+            if(s.empty()) {
+                if(calm) patience=trial<60?std::min(patience*2,3600u):60u;
+                calm=0;
+                return false;
+            }
+            ++calm; ++trial;
             require(s.size()==8u+4u*data.size && get(s,0)==frame);
             require(get(s,4)==local.check,"Game state diverged. Rejoin the room.");
             for(int i=0;i<data.size;++i) {
@@ -417,23 +453,30 @@ void FriendRoom::join(std::string url,std::string code) {
     state->data.status="Joining room...";
     std::thread([s=state]{s->connect(false);}).detach();
 }
-void FriendRoom::hostLan(int size,std::string label,std::string digest,bool loopback) {
+void FriendRoom::hostLan(int size,std::string label,std::string digest,std::string name,bool loopback) {
     auto& v=state->data;
     if(size<2 || size>4) {v.error="Choose two to four players.";return;}
     v.lan=true;v.size=size;v.connected=1;v.level=std::move(label);v.digest=std::move(digest);
+    state->hostName=State::nameFor(std::move(name),0);
     std::thread([s=state,loopback]{s->lanConnect(true,loopback);}).detach();
 }
 void FriendRoom::findLan(bool watch,bool loopback) {
     auto& v=state->data;
-    v.lan=true;v.watching=watch;v.status="Looking for a LAN host...";
+    v.lan=true;v.watching=watch;v.status="Looking for games...";
     std::thread([s=state,loopback]{s->lanConnect(false,loopback);}).detach();
 }
-void FriendRoom::acceptLan() {state->accepted=true;}
+void FriendRoom::acceptLan(int which) {
+    std::lock_guard guard(state->lock);
+    const auto& hosts=state->data.hosts;
+    if(which>=0 && which<int(hosts.size())) state->accepted=hosts[which].ip;
+}
+unsigned FriendRoom::inputDelay() const { return state->finished?unsigned(state->pending.size()):0; }
 FriendRoom::View FriendRoom::view() {
     std::lock_guard guard(state->lock);
     auto& v=state->data;
     if(state->finished) try { state->lobby(); }
     catch(const Issue& e) { v.error=e.what; }
+    catch(const std::runtime_error&) { v.error="A player left the room."; }  // the connection closed
     catch(...) { v.error="Incompatible room."; }
     return v;
 }
@@ -457,6 +500,7 @@ bool FriendRoom::step(uint16_t buttons,Frame& out,uint32_t check) {
     if(!state->finished || !v.running || !v.error.empty()) return false;
     try { return state->tick(buttons,out,check); }
     catch(const Issue& e) { v.error=e.what; }
+    catch(const std::runtime_error&) { v.error="A player left the game."; }
     catch(...) { v.error="Connection interrupted."; }
     return false;
 }

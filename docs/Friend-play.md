@@ -40,8 +40,10 @@ Use the private online mode instead on shared or public networks.
 
 The host answers IPv4 broadcast discovery and accepts direct connections
 on port 47628 (UDP and TCP). There is no external room service or need to
-forward ports. The first host to reply is shown for confirmation. If several
-hosts are available, start one at a time. Network isolation can block discovery.
+forward ports. Every open room on the network is listed with the host's name and
+stage; Left and Right pick one. A player who leaves while the host waits gives the
+place back. Windows may ask to allow the game through its firewall: allow private
+networks. A guest Wi-Fi that separates its devices blocks LAN play.
 Run `python tests/room_lan.py <mvr_cross_test>` to test loopback. Set
 `MVR_TEST_LAN=1` for the SDL game walkthrough in `tests/room_menu.py`.
 

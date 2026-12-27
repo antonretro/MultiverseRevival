@@ -2,6 +2,7 @@
 #include "game/net/PeerHello.h"
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace mvr {
 
@@ -19,6 +20,8 @@ public:
         std::array<bool,4> ready{};
         bool linked=false, running=false;
         bool lan=false, watching=false, found=false;
+        struct LanHost { uint32_t ip; std::string name, level; };
+        std::vector<LanHost> hosts;  // open rooms on this network; found = there is at least one
     };
     using Frame=std::array<uint16_t,4>;
     FriendRoom();
@@ -26,14 +29,15 @@ public:
     FriendRoom(const FriendRoom&)=delete;
     void host(std::string url,int size,std::string label,std::string digest);
     void join(std::string url,std::string code);
-    void hostLan(int size,std::string label,std::string digest,bool loopback=false);
+    void hostLan(int size,std::string label,std::string digest,std::string name,bool loopback=false);
     void findLan(bool watch,bool loopback=false);
-    void acceptLan();
+    void acceptLan(int which=0);  // joins hosts[which]
     View view();
     void ready(const std::string& digest);
     void choose(const std::string& digest,const std::string& name,int hero,bool ready);
     // Enqueue at most one input per tick and return a complete ordered frame when available.
     bool step(uint16_t buttons, Frame& frame, uint32_t check=0);
+    unsigned inputDelay() const;  // ticks between a button press and its frame
 private:
     std::shared_ptr<State> state;
 };
@@ -44,14 +48,15 @@ inline FriendRoom::FriendRoom()=default;
 inline FriendRoom::~FriendRoom()=default;
 inline void FriendRoom::host(std::string,int,std::string,std::string) {}
 inline void FriendRoom::join(std::string,std::string) {}
-inline void FriendRoom::hostLan(int,std::string,std::string,bool) {}
+inline void FriendRoom::hostLan(int,std::string,std::string,std::string,bool) {}
 inline void FriendRoom::findLan(bool,bool) {}
-inline void FriendRoom::acceptLan() {}
+inline void FriendRoom::acceptLan(int) {}
 inline FriendRoom::View FriendRoom::view() {
     View v; v.error="This build does not include WebRTC."; return v;
 }
 inline void FriendRoom::ready(const std::string&) {}
 inline void FriendRoom::choose(const std::string&,const std::string&,int,bool) {}
 inline bool FriendRoom::step(uint16_t,Frame&,uint32_t) { return false; }
+inline unsigned FriendRoom::inputDelay() const { return 0; }
 }
 #endif

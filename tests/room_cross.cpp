@@ -3,6 +3,7 @@
 #include "game/net/CharacterPicker.h"
 #include "game/player/Character.h"
 #include "game/levels/ClearReplay.h"
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <thread>
@@ -22,14 +23,14 @@ HttpResponse httpRequest(const std::string& method,const std::string& url,const 
 using namespace mvr;
 using namespace std::chrono_literals;
 int main(int argc,char** argv) {
-    if(argc!=4) return 2;
+    if(argc!=4 && argc!=5) return 2;
     const int count=std::atoi(argv[2]);
     if(count<2 || count>4) return 2;
     FriendRoom room;
     const std::string digest(64,'b');
     const bool lan=std::string(argv[1])=="loopback";
     const bool watch=std::string(argv[3])=="watch";
-    if(lan && std::string(argv[3])=="host") room.hostLan(count,"Motion",digest,true);
+    if(lan && std::string(argv[3])=="host") room.hostLan(count,"Motion",digest,"Tester",true);
     else if(lan) room.findLan(watch,true);
     else if(std::string(argv[3])=="host") room.host(argv[1],count,"Motion",digest);
     else room.join(argv[1],argv[3]);
@@ -43,7 +44,10 @@ int main(int argc,char** argv) {
     FriendRoom::View v;
     for(;;) {
         v=room.view();
-        if(v.found) room.acceptLan();
+        if(v.found) {
+            if(v.hosts[0].name!="Tester" || v.hosts[0].level!="Motion") {std::cerr<<"Wrong host card"<<std::endl;return 10;}
+            room.acceptLan();
+        }
         if(!v.error.empty()) {std::cerr<<v.error<<std::endl;return 3;}
         if(!printed && !v.code.empty()) {std::cout<<v.code<<std::endl;printed=true;}
         if(v.linked) {
@@ -96,7 +100,13 @@ int main(int argc,char** argv) {
     }
     uint32_t hash=2166136261u;
     int jumps=0;
-    for(int t=0;t<360;) {
+    // A hiccup: the host sleeps for 200 ms. The guests' controls must be quick again soon after it.
+    const bool hiccup=lan && argc==5;
+    const int ticks=hiccup?1500:360;
+    unsigned worst=0;
+    for(int t=0,nap=0;t<ticks;) {
+        if(hiccup && t==300 && !v.slot && !watch && !nap++) std::this_thread::sleep_for(200ms);
+        if(t>300) worst=std::max(worst,room.inputDelay());
         FriendRoom::Frame controls{};
         uint16_t mask=(t<190?2:1) | ((t+v.slot*13)%72<9?32:0) | (t<90?16:0);
         if(room.step(watch?511:mask,controls,hash)) {
@@ -116,6 +126,10 @@ int main(int argc,char** argv) {
         std::this_thread::sleep_for(16ms);
     }
     if(!jumps) return 7;
+    if(hiccup && !watch) {
+        std::cerr<<"slot "<<v.slot<<" delay "<<worst<<" -> "<<room.inputDelay()<<std::endl;
+        if(room.inputDelay()>4 || (v.slot && worst<6)) return 11;
+    }
     std::cout<<"PASS "<<(watch?-1:v.slot)<<" "<<hash<<std::endl;
     std::this_thread::sleep_for(1s);
 }
