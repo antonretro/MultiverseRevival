@@ -97,6 +97,8 @@ jobs:
         run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check mvr_cross_test && ccache -s
       - name: LAN rooms (2 to 4 players and a viewer on this machine)
         run: python3 -I tests/room_lan.py "$(find build -name mvr_cross_test -type f | head -1)"
+      - name: Secure connections (https through the system libcurl, real servers)
+        run: cmake --build build -j 4 --target mvr_http_tests && build/mvr_http_tests && python3 -I tests/https_check.py build/mvr_http_tests
       - name: Level tests (lists, import, stage pack zips; made-up levels only)
         run: cmake --build build -j 4 --target mvr_levels_tests && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 300 build/mvr_levels_tests
       - name: Archive
