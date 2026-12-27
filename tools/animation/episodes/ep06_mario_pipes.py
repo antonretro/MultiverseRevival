@@ -541,7 +541,6 @@ def build(portrait=False):
     big = [(t, t + 0.9, 'ROUND 1')]
     t += 1.0
     e = ep.emote(bowser, t, t + 1.3, 'HA HA')
-    ep.voice('Bowser', t, 'laugh', speaker=bowser)
     t = max(e, t + 1.4)
     for k in range(3):                                            # stomping closer
         bowser.set_anim(t, 'bowser_fire')
@@ -680,9 +679,9 @@ def build(portrait=False):
     mario.hop(t - 0.9, 10); M['star'] = t - 0.5
     t = ep.emote(toad, t + 0.1, t + 1.1, 'HI, MARIO!')
     t = ep.emote(mario, t + 0.05, t + 1.2, 'SIX GAMES!!')
-    ep.music_stop(t)
     ep.cam_move(t + 0.05, 1.5, cx=304, z=1.3)                     # the reveal: the first pipe, right there
     t += 1.8
+    ep.music_stop(t)                                              # the music dies as Toad says it
     M['reveal'] = t + 0.4
     t = ep.emote(toad, t, t + 1.9, 'WHY NOT\nWALK AROUND?')
     mario.face(t, -1); goomba.face(t, -1); boo.face(t, -1)
@@ -705,9 +704,10 @@ def build(portrait=False):
     up = g1 - 0.3
     mario.rots.append((up, up + 0.12, 0.25 * 360 if mario.rot(up) > 1 else mario.rot(up), 0))
     mario.at(up, y=G); mario.hop(up + 0.05, 12, 0.3); mario.face(up + 0.02, -1)
-    e = ep.emote(mario, up + 0.3, up + 1.2, 'NO NO NO!')
-    t = mario.walk(e - 0.2, 286, speed=170, end_anim=None)
+    e = ep.emote(mario, up + 0.3, up + 1.2, 'NO NO NO!', voice=('Mario', 'nooo'))
+    t = mario.walk(up + 1.0, 286, speed=170, end_anim=None)        # still shouting on the way down the pipe
     t = dive(t, mario, pH); ep.count(t - 0.3)
+    next(b for b in reversed(ep.actors) if b.name == 'bubble:NO NO NO!').hide(t - 0.3)
     toad.face(t - 0.6, -1)
     e = ep.emote(toad, t + 0.1, t + 1.0, '...')
     t = cut(max(t + 1.1, e + 0.1))
