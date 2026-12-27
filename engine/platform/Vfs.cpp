@@ -445,13 +445,7 @@ std::string baseDir() {
 std::string userDir() {
     static const std::string dir = [] {
         const std::string base = baseDir();
-        bool portable = !base.empty();
-#ifdef __APPLE__
-        // A Finder copy can be writable, but writing inside a signed .app invalidates its
-        // resource seal. Use the existing ~/.multiverse_revival location across app updates.
-        if (exePath().parent_path().parent_path().parent_path().extension() == ".app") portable = false;
-#endif
-        if (portable) {
+        if (!base.empty()) {
             const fs::path probe = fs::path(base) / ".mvr_write_test";
             bool ok = static_cast<bool>(std::ofstream(probe, std::ios::binary));
             std::error_code ec;
