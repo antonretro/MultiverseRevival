@@ -81,6 +81,7 @@ Nothing is replaced.
 neoarc's showcase video of February 2025 shows eight stages whose files are gone. With the makers' OK we rebuild them from the video.
 - **Cinnamon Timbers** by TheLBcats: done. It lines up with the video, and it can be finished from start to goal.
 - **Prehistoric Panic** by TheLBcats: done. Its dinosaurs, hatching eggs, swaying plants and butterflies are back, and it can be finished.
+- **Peppermint Peak** by TheLBcats: done. The Christmas level, five areas with snowfall and candy canes, plus three themes for your own levels.
 - **Shadow Puppets** by TheLBcats: done. Four rooms of pure silhouettes, ten coins, Boom Boom and the goal box, finished within its 800 time.
 - **Malicious Mangrove** by TheLBcats: done. Wisps turn into stars, stars open the buds, and the red and blue walls trade places. It can be finished.
 - **Futuristic Frenzy, Caliente Cavern, Honeycomb Hustle & Buzzle** (TheLBcats), **Emerging Emergency, A Pane in the Glass** and
