@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
         lastX = viewer.playerX();
         lastY = viewer.playerY();
         viewer.tick();
-        if (trace) std::printf("  at %d %.1f %.1f keys %d point %zu\n", viewer.stage(), viewer.playerX(), viewer.playerY(), viewer.keyCount(), passed);
+        if (trace) std::printf("  at %d %.1f %.1f keys %d point %zu form %d %.1f\n", viewer.stage(), viewer.playerX(), viewer.playerY(), viewer.keyCount(), passed, viewer.playerForm(), viewer.playerX() - lastX);
         pass();
         const LevelViewer::Event ev = viewer.takeEvent();
         if (ev == LevelViewer::Event::Cleared) return 2;

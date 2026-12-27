@@ -80,7 +80,7 @@ def intro(n):
     for i in range(n):
         u=max(0,(i-fr(.3))/(n-fr(.3)));F=w.frame(i,wall.width(u,w.R))
         if i<24:F=shade(F,ease(i/24))
-        k=ease((i-14)/20)*(1-ease((i-e)/12));F=shade(F,1-.42*k)
+        k=ease((i-14)/20)*(1-ease((i-e)/12));F=shade(F,1-.27*k)
         if i>=14 and i<m:put(F,a,W/2,H/2,.96+.06*i/m,min(1,(i-14)/14)*min(1,(m-i)/8))
         elif m<=i<e:put(F,b,W/2,H/2,.96+.06*(i-m)/(e-m),min(1,(i-m)/8)*min(1,(e-i)/8))
         yield F
@@ -88,17 +88,17 @@ def grid(n,after=None):
     """the logo lands on all of it"""
     w=getwall();L=logo(1240);z=wall.width(1,w.R)
     for i in range(n):
-        F=w.frame(fr(3)+i,z*(1.10-.10*ease(i/30))*(1+.05*i/n));F=shade(F,1-.45*ease(i/14))
+        F=w.frame(fr(3)+i,z*(1.10-.10*ease(i/30))*(1+.05*i/n));F=shade(F,1-.36*ease(i/14))
         put(F,L,W/2,H/2+6*np.sin(i/25),1.0+1.6*(1-ease(i/11)),min(1,(i+1)/4))
         if i<8:F=cv2.addWeighted(F,i/8,np.full_like(F,255),1-i/8,0)
         yield F
 def dive(n):
     """back to the wall for a moment, then straight into one of its levels"""
-    w=getwall();a=label('Old levels. New levels.',140);b=label('They all just work.',140,(255,214,64));m=n//2;z=wall.width(1,w.R)
+    w=getwall();a=label('Old levels. New levels.',140);b=label('All in one game.',140,(255,214,64));m=n//2;z=wall.width(1,w.R)
     for i in range(n):
-        u=ease(max(0,(i-n*.72)/(n*.28)))**2 if i>n*.72 else 0;F=w.frame(fr(21)+i,z*(1+.12*i/n)*(1920/z)**u);F=shade(F,.5+.5*u)
+        u=ease(max(0,(i-n*.72)/(n*.28)))**2 if i>n*.72 else 0;F=w.frame(fr(21)+i,z*(1+.12*i/n)*(1920/z)**u);F=shade(F,.66+.34*u)
         if i<6:F=cv2.addWeighted(F,.4+.1*i,np.full_like(F,255),.6-.1*i,0)
-        pop(F,a,W/2,H/2-95,i,n-8,out=6);pop(F,b,W/2,H/2+95,i-m+8,n-m,out=6);yield F
+        e=int(n*.8);pop(F,a,W/2,H/2-95,i,e,out=8);pop(F,b,W/2,H/2+95,i-m+18,e-m+18,out=8);yield F
 def styles(n):
     st=[(0,'SMB',S[0][1],4)]+[(4+2*k,s,t,4 if s=='SM64' else 2) for k,(s,t) in enumerate(S[1:])];one=label('One level.',108);anyy=label('Any style.',108);t0=0;be=BAR/4
     for b,s,t,l in st:

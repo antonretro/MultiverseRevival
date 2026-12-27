@@ -39,17 +39,16 @@ class Wall:
             if r<2 and not os.path.exists(O+f'{i}.npy'):continue
             F=np.load(O+f'{i}.npy');F=F[:15]
             for w in MIPS:
-                if w==416 and r>2 or w==208 and r>5:continue
+                if w==416 and r>3:continue
                 h=w*234//416;s.mip[c,w]=F if w==416 else np.stack([np.asarray(Image.fromarray(f).resize((w,h),Image.BOX)) for f in F])
         s.hero={}
-        for q,(c,t) in enumerate(zip(C,HERO)):s.hero[c]=(hero(t,416,234),) if q==0 else (hero(t,208,117),)
+        for q,(c,t) in enumerate(zip(C,HERO)):s.hero[c]=(hero(t,416,234),) if q==0 else (hero(t,416,234,330),)
         print('wall',s.n,'levels, rings',R,flush=True)
     def frame(s,t,cw,W=1920,H=1080,mid=None):
         """t = game tick, cw = how wide one level is on screen (px, any fraction); mid = the middle level's own picture (1080p)"""
         ch=cw*9/16;rx=int(np.ceil((W/2/cw)-.5));ry=int(np.ceil((H/2/ch)-.5));rx=min(rx,s.R);ry=min(ry,s.R)
         w=next((m for m in reversed(MIPS) if m>=cw*.98),416);r=max(rx,ry)
-        if r>2:w=min(w,208)
-        if r>5:w=min(w,104)
+        if r>3:w=min(w,208)
         h=w*234//416;A=np.zeros(((2*ry+1)*h,(2*rx+1)*w,3),np.uint8);j=int(t/4)
         for y in range(-ry,ry+1):
             for x in range(-rx,rx+1):
