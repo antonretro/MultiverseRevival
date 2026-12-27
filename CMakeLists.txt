@@ -1135,6 +1135,11 @@ if(MINGW)
 endif()
 # LEVELS hub: level lists, rename / duplicate / delete, edit a copy, the offline stage service, hub navigation:
 # build/mvr_levels_tests [game data folder ...]
+add_executable(mvr_checkpoint_tests tests/checkpoint_test.cpp)  # a lost life with sub-areas (GitHub #83): build/mvr_checkpoint_tests data/ours
+target_link_libraries(mvr_checkpoint_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_checkpoint_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 add_executable(mvr_levels_tests tests/levels_test.cpp)
 target_link_libraries(mvr_levels_tests PRIVATE mvr_game)
 if(MINGW)

@@ -1561,6 +1561,11 @@ private:
     bool quietLoad_ = false;  // openLevel shows no loading card (a menu backdrop; see setQuietLoad)
     bool cleanLoadBackdrop_ = true; // openLevel's "Loading level" frame is the card on black (never the last world picture)
     float spawnX_ = 24, spawnY_ = 208;
+    // The last checkpoint touched in this play, with the area it stands in (0 = main, 1.. = Sub1..; -1 = none). The original keeps
+    // the stage's name with the position and opens that stage again (GameStateStageIntro "LastCheckPoint" [C]).
+    int checkStage_ = -1;
+    float checkX_ = 0, checkY_ = 0;
+    void rememberCheckpoint() { checkStage_ = stage_; checkX_ = spawnX_; checkY_ = spawnY_; }
     float prevPX_ = 0, prevPY_ = 0;
     // Draw interpolation of every moving object between its last two ticks (engine/core/Interp.h; ours). Saved at the
     // start of each play tick (saveInterp), read only by the draw code: the logic is the same with it or without.

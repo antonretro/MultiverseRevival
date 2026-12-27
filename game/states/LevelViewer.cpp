@@ -111,6 +111,7 @@ bool LevelViewer::openLevel(size_t index) {
     if (index < levelFiles_.size()) current_ = index;  // status() / currentFile() index the list: never past its end
     scenery_ = false;  // a level opened for play or the editor is never the title background (setScenery)
     talkSmooth_ = {};  // no talk bubble carried over from the last level
+    checkStage_ = -1;
     poolPick_ = -1;  // "Once per play": a new level picks again (deaths and checkpoints keep the pick)
     returnStage_.clear();  // the way back through a sub-stage's pipe belongs to one level
     returnExit_ = 0;
@@ -2678,11 +2679,18 @@ void LevelViewer::continueAfterDeath() {
     if (restartBgmMethod_ == 1) Audio::get().stopBGM();  // 1 (Force restart)
     resetDoors();  // keys are items in the stage: a lost life starts with none and every door closed
     if (entranceFrom_ >= 0) { leaveEntranceStage(); return; }  // a life lost in the walk-in: the real stage, plain start (ours)
-    if (stage_ != 0) switchStage(0);  // a life lost in a sub-stage starts again from the main stage (inferred)
+    // The checkpoint's own area opens again, wherever the life was lost (GitHub #83); without one it is the main stage's start.
+    const int area = checkStage_ >= 0 ? checkStage_ : 0;
+    const bool there = stage_ == area || switchStage(area);
+    if (checkStage_ >= 0 && there) {
+        spawnX_ = checkX_;
+        spawnY_ = checkY_;
+    }
     respawn();
 }
 
 void LevelViewer::newGame() {
+    checkStage_ = -1;
     poolPick_ = -1;
     bonusAbility_ = 0;  // a Shop card lasts one play
     lives_ = 3;
@@ -4449,6 +4457,7 @@ void LevelViewer::startPlaytest(float feetX, float feetY) {
     goal_ = Goal::None;
     goalCd_ = {};
     resetDoors();
+    checkStage_ = -1;
     findSpawn();
     if (feetX >= 0) {  // the editor's "Start test" begins at the PlayBot position
         spawnX_ = feetX;
@@ -4464,6 +4473,7 @@ void LevelViewer::stopPlaytest() {
     scenery_ = false;
     input_ = {};
     resetDoors();
+    checkStage_ = -1;
     findSpawn();
     respawn();  // restores the tiles as edited (blocks hit during the test come back)
     playing_ = false;
@@ -6318,6 +6328,7 @@ void LevelViewer::tick() {
                 if (sx != spawnX_ || sy != spawnY_) playSE("CheckPoint");  // CheckPointFlag::vfunction38 (confirmed name)
                 spawnX_ = sx;
                 spawnY_ = sy;
+                rememberCheckpoint();
             }
         // Touching the flagpole starts the goal sequence (PlayerCanJumpOver == false: the walls above drop him onto its top).
         // A clear condition not met yet (ours, MM2 rule): no clear, a buzzer and its words; Mario plays on (goalAllowed).

@@ -271,6 +271,7 @@ void LevelViewer::updateBatch1() {
             if (!classic && (f.x() != spawnX_ || f.y() != spawnY_)) playSE("CheckPoint");  // sound name confirmed (vf32)
             spawnX_ = f.x();
             spawnY_ = f.y();
+            rememberCheckpoint();
             f.touch();
             // The touched flag's colours follow who touched it (Demo 2.1 FUN_004e6ca0 switch on the toucher's type; confirmed):
             // Luigi 7002 / 7006 -> 158, Toad 7003 -> 162, Peach 7004 -> 188, a costume 7800.. -> 166, else 42. Yellow Toad
