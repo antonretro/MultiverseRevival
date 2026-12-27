@@ -2,9 +2,11 @@
 
 # Mario Multiverse Revival
 
+[Player guide](PLAYER-GUIDE.md) · [Latest release](https://github.com/antonretro/MultiverseRevival/releases/latest) · [Roadmap](ROADMAP.md) · [Issue board](ROADMAP.md#issue-board) · [Contribute](CONTRIBUTING.md)
+
 **Free download, open source.** The revival of neoarc's **Mario Multiverse** fan game and level editor: play, build and share Mario levels in 28 game styles on Windows, macOS, Linux, Android, 3DS, Wii U and Wii.
 
-A preservation and reconstruction project for **Mario Multiverse** (internal name *SFMB*, by neoarc), shared publicly with neoarc's permission.
+A preservation and reconstruction project for **Mario Multiverse** (internal name *SFMB*, by neoarc).
 The goal: rebuild the game as clean, cross-platform C++ (Windows, **macOS**, Linux), recover what each released
 build contains, and assemble an "ultimate" version with improvements, custom characters and a private revival server.
 
@@ -41,7 +43,18 @@ This repository contains no Nintendo game files.
 Download the ready-made game for your system (Windows, macOS, Linux, Android, 3DS, Wii U, Wii) from the project page:
 **https://antonretro.com/library/mario-multiverse-revival**. No building needed.
 
-## Build it yourself (3 steps)
+## Beta 9 — The Polish Pass
+
+[Download Beta 9](https://github.com/antonretro/MultiverseRevival/releases/tag/v1.0-beta9) · [Source for this release](https://github.com/antonretro/MultiverseRevival/tree/v1.0-beta9) · [Multiplayer guide](https://github.com/antonretro/MultiverseRevival/blob/v1.0-beta9/docs/Friend-play.md)
+
+- Start with Candy Arcade or Stickman. Choose **Get themes** on the welcome screen to install optional styles.
+- Use **Options → Video → Main menu** to choose Cards or List. Both have the same modes.
+- Drop a level file on the desktop title screen. If a supported style is missing, you can keep the original and save a compatible copy.
+- Vote for a rematch in a private room. Online rooms for two to four players on Windows and Android remain experimental.
+
+## Build the older main branch (Beta 6)
+
+For Beta 9, check out the [release tag](https://github.com/antonretro/MultiverseRevival/tree/v1.0-beta9). The legacy graphics pack below is only for the older build.
 
 This repo is **code only**. The graphics, music, sounds and levels come as one separate file, the **Graphics Pack**
 (`MultiverseRevival.pak`), a free download on Google Drive:
@@ -80,14 +93,14 @@ repo**: they live in the Graphics Pack.
 - **Editor:** the Escape menu matches the rest of the game, the size no longer changes on Escape, and the View menu is shorter.
 - **Piranha Plants** hide fully inside their pipe or block in all four directions.
 
-Thanks to neoarc for the original game and for letting us share this project.
+Thanks to neoarc for the original game.
 
 ## Ground rules
 
 - **Never commit original or copyrighted files.** That covers exes, DLLs, Nintendo-based sprites/music/sounds, neoarc's levels and themes,
   Ghidra databases and decompiled output. `.gitignore` enforces this. The game loads assets from a user-supplied copy.
 - Your own art (e.g. Paintra characters) may be force-added: `git add -f path`.
-- The code is public (with neoarc's OK, 2026-12-04). Game data is never uploaded here: it ships only in the Graphics Pack and the game builds.
+- The code is public. Game data is never uploaded here: it ships only in the Graphics Pack and the game builds.
 - Mark every reconstructed function with its original address and how sure we are of it (`confirmed` / `inferred` / `guess`).
 
 ## Design decisions
@@ -101,6 +114,14 @@ Thanks to neoarc for the original game and for letting us share this project.
 
 ## Roadmap
 
+[Beta 9 — The Polish Pass](https://github.com/antonretro/MultiverseRevival/releases/tag/v1.0-beta9) is available.
+Next we’re testing multiplayer across networks, improving performance on lower-powered devices and checking older levels.
+
+[Read the public roadmap](ROADMAP.md) · [Issue board](ROADMAP.md#issue-board) · [Find a task](ROADMAP.md#how-to-help)
+
+<details>
+<summary>Original development goals</summary>
+
 1. Recover: Ghidra exports of 2019 + Demo 2.1, class/struct layouts, subsystem map.
 2. Core rebuild: engine core, player physics/movement, collision, level loading (`.map`/`.sfmb_map`). Goal: first level playable, checked against the original.
 3. Content: enemies, items, map objects, game states; all 34 themes; convert 2019 levels.
@@ -112,6 +133,8 @@ Thanks to neoarc for the original game and for letting us share this project.
   original version must load and play exactly as in the version that made them. Each format version gets a loader plus tests
   that round-trip real files. Our own saves stay readable by the original where the format allows.
 - **Faithful mode first:** physics/movement must match the original. Improvements go behind options.
+
+</details>
 
 ## Online level server
 

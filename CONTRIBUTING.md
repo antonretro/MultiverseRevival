@@ -1,7 +1,7 @@
 # Contributing to Multiverse Revival
 
 Thanks for helping! Multiverse Revival rebuilds neoarc's **Mario Multiverse** in clean C++ (SDL2) for PC, Android, 3DS, Wii U and Wii.
-It is run by AntonRetro, with neoarc's OK.
+AntonRetro runs the project.
 
 ## Set up (once)
 1. Build the game: see "Build it yourself" in [README.md](README.md).
