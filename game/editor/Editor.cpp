@@ -152,12 +152,13 @@ json fieldDefault(const std::string& key, int type = 0) {
     if (key == "MVRThemeDecorations") return true;  // the theme's decorations show unless a level turns them off (ours)
     if (key == "MaxPage") return 16;
     if (key == "MaxVerticalPage") return 1;
-    if (key == "Time") return 300;
+    if (key == "Time") return 400;  // stageTimeLimit
     if (key == "LiquidLayerHeight") return 1;
     if (key == "Gravity") return 0.33;
     if (key == "Direction") return type == 3045 ? 0 : 1;  // a Skewer without the key is Direction 0 (Down) [C] Demo 2.1 data
     if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
+    if (key == "LeftToRight") return true;  // a sideways pipe's mouth is on its left (MapObjectPipe ctor [C])
     if (key == "RespawnTime") return Lift::kDefaultRespawnSeconds;  // falling lifts' on-screen timer (ours, Lift.h)
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
     return nullptr;
@@ -1139,7 +1140,7 @@ json* Editor::objectJson(const ObjRef& ref) {
 
 namespace {
 // Pipes (1001 / 1009): the anchor X / Y is the mouth tile (LevelViewer.cpp). Upright (1) and left-facing (2) pipes grow
-// down / right from it; upside-down (4) and right-facing (3 / 5) 1001 pipes grow up / left. 1009 always runs right.
+// down / right from it; upside-down (4) and right-facing (3 / 5) 1001 pipes grow up / left. 1009 runs right, or left with LeftToRight false.
 bool isPipeObject(const json& o) { const int t = o.value("Type", 0); return t == 1001 || t == 1009; }
 int pipeDirection(const json& o) {
     int dir = o.value("Direction", 0);
@@ -1149,7 +1150,8 @@ int pipeDirection(const json& o) {
 bool pipeHorizontal(const json& o) { const int d = pipeDirection(o); return o.value("Type", 0) == 1009 || d == 2 || d == 3 || d == 5; }
 int pipeGrowSign(const json& o) {  // +1: the body runs right / down from X / Y; -1: left / up (X / Y is its far end)
     const int d = pipeDirection(o);
-    return o.value("Type", 0) != 1009 && (d == 3 || d == 4 || d == 5) ? -1 : 1;
+    if (o.value("Type", 0) == 1009) return pipeplant::runsLeft(o) ? -1 : 1;
+    return d == 3 || d == 4 || d == 5 ? -1 : 1;
 }
 }
 
@@ -1867,7 +1869,8 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     }
     if (type == 1001 || type == 1009 || type == 1010) {
         add({"Length", "", Field::Int, {}, {}, 1, 1, 64});
-        add({"Direction", "", Field::Enum, kPipeDirs, kPipeDirValues});
+        if (type == 1009) add({"LeftToRight", "Mouth on the left", Field::Bool});  // the original's key; a 1009 has no Direction
+        else add({"Direction", "", Field::Enum, kPipeDirs, kPipeDirValues});
         // Colour: a value list with names and swatches (was a plain 0-3 box). The stored value is the same int the original
         // writes (0 green, 1 orange, 2 blue, 3 red: Demo 2.1's Pipe.png order [C]), so old levels and the original game are untouched.
         add({"Color", "", Field::Enum, {pipeart::kColours[0].name, pipeart::kColours[1].name, pipeart::kColours[2].name, pipeart::kColours[3].name}, {0, 1, 2, 3}});
@@ -1905,6 +1908,9 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         }
         if ((type == 6032 || type == 6052) && npcType != NonPlayerCharacter::kNpcSignBoard)
             add({"MVRFacing", "Facing", Field::Enum, {"Auto", "When talking", "Off"}});
+    } else if (type == 6007) {
+        add({"IsReal", "The real princess", Field::Bool});
+        add({"ThankWord", "Says (empty: the usual)", Field::Text});
     } else if (type >= 3000 && type < 4000) {
         add({"MVRFrozen", "Start frozen (Revival)", Field::Bool});
         add({"MVRFreezeTicks", "Freeze ticks (Revival)", Field::Int, {}, {}, 60, 60, 3600});

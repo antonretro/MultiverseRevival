@@ -1,3 +1,4 @@
+#include "game/objects/PipePlant.h"
 #include "game/editor/LevelBot.h"
 #include <algorithm>
 #include <cmath>
@@ -671,7 +672,7 @@ void LevelBot::planCosts(LevelViewer& v) {
                 if (side && d < 0 && !name.empty()) c = 0.0f;
                 if (c >= kInf) continue;
                 const int x = o.value("X", 0), y = o.value("Y", 0);
-                int dir = side ? (o.value("UpToDown", true) ? 2 : 5) : o.value("Direction", 0);
+                int dir = side ? (o.value("UpToDown", true) && !pipeplant::runsLeft(o) ? 2 : 5) : o.value("Direction", 0);
                 if (dir == 0) dir = o.value("UpToDown", true) ? 1 : 4;
                 if (dir == 1) { seed(nodeOf(x, y - 1), c, Act::PipeDown, (x + 1) * T); seed(nodeOf(x + 1, y - 1), c, Act::PipeDown, (x + 1) * T); }
                 else if (dir == 2) seed(nodeOf(x - 1, y + 1), c, Act::WalkRight, x * T);

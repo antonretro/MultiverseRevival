@@ -21,6 +21,13 @@ struct PlacedObject {
 //   .sfmb_map  v2.1–v2.4 "Neoarc's bJson" (MessagePack), TileData = base64(zlib(uint16 LE ids))
 // Grid: pages of 16x16 tiles; width = MaxPage*16 (default 16 pages), height = MaxVerticalPage*16 (default 1), row-major.
 // Status: inferred — sizes match TileData length on every level tested; row order to be confirmed visually.
+// A stage's clock: "Time", or 400 when nothing is written; -1 and 2000 or more = no limit (returned as -1), never under 10
+// (Demo 2.1 Stage ctor @ 0x577620 +0x31c = 400, its property check _global.c l.302200 and the load l.282588 [C]).
+inline int stageTimeLimit(const nlohmann::json& raw) {
+    const int t = raw.is_object() ? raw.value("Time", 400) : 400;
+    return t < 0 || t >= 2000 ? -1 : t < 10 ? 10 : t;
+}
+
 struct Level {
     static constexpr int kTileSize = 16;
     static constexpr int kPageTiles = 16;
@@ -30,7 +37,7 @@ struct Level {
     std::vector<uint16_t> tiles;   // widthTiles * heightTiles, 0 = empty
     std::vector<PlacedObject> objects;
     // 2019 maps (v0.8-v1.4) keep the theme as ints: "ThemeSet" 1..8 picks a preset, else "Theme" indexes the legacy
-    // names; "CustomThemeName" overrides both. themeSet = that preset (0 = none). See resolveLegacyTheme.
+    // names; "CustomThemeName" counts when neither picked a preset (ThemeSet 0). themeSet = that preset (0 = none). See resolveLegacyTheme.
     int themeSet = 0;
     int backgroundColor = -1;      // 0xRRGGBB from the level, or -1 = use theme
     int abilityFlag = -1;          // "AbilityFlag" as loaded (engine/assets/AbilityFlag.h), -1 = the stage has none;

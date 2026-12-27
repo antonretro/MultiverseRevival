@@ -76,6 +76,13 @@ struct Batch2State {
     bool walk = false;        // Mario walks on after the castle jingle starts
     bool keepJingle = false;  // the sequence's own jingle plays; the stage-clear jingle must not replace it
     std::string thanks;       // the Princess's ThankWord
+    double stopPush = -1;     // the castle's end moves the stage's camera stop on to here (its right edge), -1 = not yet
+    float rescuePage = 0;     // the right edge of her 256 px page: the view runs on to it while she says thanks
+    int ledgeX = -1, ledgeY = 0;  // where he pulls himself up when he took the axe from below its ledge, -1 = not needed
+    bool rescueReal = false;  // her IsReal: the last castle's words and its "Ending" song
+    int rescueAt = 0;         // the tick the words begin (the view is there, or 255 ticks have gone), 0 = not yet
+    // Without a ThankWord the original writes its own words on the screen (rescuewords in Princess.h); -1 = none shown yet.
+    int wordTicks() const { return seq == Seq::Rescue && thanks.empty() && rescueAt > 0 ? seqTicks - rescueAt : -1; }
 
     // Back to nothing placed (the textures are the caller's to destroy first).
     void reset() {
@@ -86,6 +93,7 @@ struct Batch2State {
         water.clear(); hurt.clear(); lava.clear();
         seq = Seq::None; seqTicks = 0; cutBridge = -1; emptyAnnounced = false; emptyAt = 0; walk = false; keepJingle = false;
         thanks.clear();
+        stopPush = -1; rescuePage = 0; ledgeX = -1; rescueReal = false; rescueAt = 0;
     }
 };
 

@@ -11,11 +11,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
 #include "engine/assets/Codec.h"
 #include "engine/assets/Level.h"
+#include "engine/assets/LevelWriter.h"
 #include "engine/audio/Audio.h"
 #include "game/objects/BillBlaster.h"
 #include "game/objects/BossBridge.h"
@@ -28,6 +30,7 @@
 #include "game/objects/Princess.h"
 #include "game/objects/Spring.h"
 #include "game/states/LevelViewer.h"
+#include "engine/platform/Screen.h"
 
 using namespace mvr;
 
@@ -275,6 +278,9 @@ static void goalPrincess() {
     CHECK(s2.touch(96, 70, 106, 90) == true && s2.hit() && !s2.touch(96, 70, 106, 90), "Mario meets the bar strip: touch once");
     Princess p{100, 208};
     CHECK(p.touches(96, 190, 104, 208) && !p.touches(130, 190, 140, 208), "Princess box 16 x 24");
+    CHECK(p.frame() == 33, "without IsReal it is a Toad who waits");
+    p.isReal = true;
+    CHECK(p.frame() == 34, "IsReal: the princess herself");
     CHECK(p.facesLeft(50) && !p.facesLeft(150) && p.frame() == 33, "Faces Mario, frame 33");
 }
 
@@ -464,6 +470,56 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 1000 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears 600 ticks later");
 
+        // An axe taken in the air beside its ledge: he hangs there until the jingle and then gets onto the ledge, he does not fall into
+        // the pit the bridge leaves (Classic 7-4).
+        v.newLevel("b2axeair");
+        std::vector<std::array<int, 3>> pit;
+        for (int x = 8; x <= 14; ++x)
+            for (int y = 13; y < 16; ++y) pit.push_back({x, y, 0});
+        for (int y = 9; y < 13; ++y) pit.push_back({15, y, 1});
+        v.editTiles(pit);
+        put(v, "EventObject", {{"Type", 6005}, {"X", 136.0}, {"Y", 176.0}, {"Length", 7}, {"Chain", true}});
+        put(v, "EventObject", {{"Type", 6006}, {"X", 248.0}, {"Y", 144.0}, {"AxeVersion", 2}});
+        v.startPlaytest(234, 126);
+        int falls = 0;
+        for (int i = 0; i < 300; ++i) { v.tick(); falls = std::max(falls, static_cast<int>(v.playerY())); }
+        CHECK(v.batch2().walk && falls <= 210, "axe taken in the air: he lands on the ledge, not in the lava");
+
+        // Whoever waits past the axe says thanks. In a Classic level the camera stop goes on with him; elsewhere it stays.
+        for (const bool classic : {true, false}) {
+            const std::filesystem::path dir = std::filesystem::temp_directory_path() / "mvr_castle_end" / "Resources" / "Map" / (classic ? "Classic" : "Other");
+            std::filesystem::create_directories(dir);
+            v.newLevel("b2castle");
+            put(v, "MapObject", {{"Type", 1011}, {"X", 31}, {"Y", 8}});
+            put(v, "EventObject", {{"Type", 6005}, {"X", 360.0}, {"Y", 176.0}, {"Length", 7}, {"Chain", true}});
+            put(v, "EventObject", {{"Type", 6006}, {"X", 488.0}, {"Y", 208.0}});
+            put(v, "EventObject", {{"Type", 6007}, {"X", 680.0}, {"Y", 208.0}, {"IsReal", false}, {"ThankWord", "Thank you Mario!"}});
+            const std::filesystem::path file = dir / "1-4.sfmb_map";
+            Level saved = v.level();
+            saved.raw = v.levelData();
+            saveLevel(saved, file.string());
+            CHECK(v.openLevel(v.addLevelFile(file.string())), "the castle opens");
+            v.startPlaytest(470, 208);
+            PlayerInput right;
+            right.right = true;
+            v.setTestInput(right);
+            for (int i = 0; i < 30 && v.batch2().seq == Batch2State::Seq::None; ++i) v.tick();
+            v.setTestInput({});
+            CHECK(v.batch2().seq == Batch2State::Seq::Cut, "he takes the axe");
+            int t = 0;
+            bool inView = true;
+            for (; t < 900 && v.batch2().seq == Batch2State::Seq::Cut; ++t) {
+                v.tick();
+                inView &= v.playerX() + v.player().halfWidth() <= v.cameraX() + screenLayout().worldW;
+            }
+            CHECK(v.batch2().seq == Batch2State::Seq::Rescue && v.batch2().thanks == "Thank you Mario!", "he walks to who waits there: thank you");
+            CHECK(inView == classic, "Classic: the view goes with him; elsewhere the stop holds");
+            LevelViewer::Event done = LevelViewer::Event::None;
+            for (int i = 0; i < 3000 && done == LevelViewer::Event::None; ++i) { v.tick(); done = v.takeEvent(); }
+            CHECK(done == LevelViewer::Event::Cleared, "then the stage clears");
+            CHECK(v.playerX() + v.player().halfWidth() < 676.0f, "and he stopped beside who waits there, not inside");
+        }
+
         // N-16: Demo 2.1's bridge box top is y - 15 (FUN_004da490 [C]), a pixel lower than its tile row: feet half a pixel
         // into the bridge's row still get onto it (CandyNights 1-1's stairs: a 79.5 px jump onto a bridge 80 px up). A plain
         // tile at the same height stays a wall.
@@ -569,6 +625,26 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 1400 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears");
         CHECK(v.score() > 10000, "...after the remaining time was counted into the score (the princess rescue time bonus)");
+
+        // No ThankWord: the original's own words, first the thanks, 128 ticks later the rest, and then the stage clears.
+        for (const bool real : {false, true}) {
+            v.newLevel("b2princess2");
+            put(v, "EventObject", {{"Type", 6007}, {"X", 200.0}, {"Y", 208.0}, {"IsReal", real}});
+            v.startPlaytest(196, 208);
+            play(v, 3);
+            CHECK(v.batch2().seq == Batch2State::Seq::Rescue && v.batch2().thanks.empty(), "Princess without words of her own");
+            int first = -1, ticks = 3;  // the words may have begun in these three
+            ev = LevelViewer::Event::None;
+            if (v.batch2().wordTicks() >= 0) first = 3 - v.batch2().wordTicks();
+            for (; ticks < 3000 && v.batch2().seq == Batch2State::Seq::Rescue; ++ticks) {
+                v.tick();
+                if (first < 0 && v.batch2().wordTicks() >= 0) first = ticks;
+            }
+            CHECK(first >= 0 && first <= 256, "the words begin once the view is there, 255 ticks at most");
+            CHECK(ticks - first >= (real ? rescuewords::kRealEnd : rescuewords::kToadEnd), "they stay long enough to read");
+            for (int i = 0; i < 1400 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
+            CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears");
+        }
 
         // Trampoline and Spring: land on top, squash, launch.
         for (int jump = 0; jump < 2; ++jump) {

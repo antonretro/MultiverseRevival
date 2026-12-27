@@ -2,6 +2,28 @@
 	"Comment": "The game's own changelog. Newest first, one sentence per change (the game and the README wrap them). The game shows it in Options > What's new and once after an update; tools/make_readme.py (called by tools/make_release.ps1) writes the release README's What's new and Changelog from it.",
 	"Versions": [
 		{
+			"Version": "1.0.2",
+			"Date": "2026-12-27",
+			"Title": "The Castle Fix",
+			"Changes": [
+				"The time limit counts for the whole level. It used to start again at 300 in every pipe and door.",
+				"Levels made without a time limit have none now. They used to get 300 seconds.",
+				"Taking the axe in the middle of a jump no longer drops Mario into the lava.",
+				"At the end of a castle the view follows Mario to whoever waits there, with the original's words. In 8-4 that is the princess.",
+				"The pipe maze in 8-4 works: the right pipes lead on, the wrong ones lead back.",
+				"Castle 7-4 from the 7.8 and 2019 versions can be finished.",
+				"Coming out of a bonus room puts you at the right pipe. In 1-1 the room skips ahead again.",
+				"Doors and screen edges marked as the end finish the level.",
+				"Cannon pipes shoot Mario out. They did nothing before.",
+				"Landing on a bumper bounces you higher, and higher still with Jump held.",
+				"After Mega Mario wears off you are safe for 4 seconds.",
+				"About 20 areas in old levels have the right theme again.",
+				"A sideways pipe can have its mouth on the right.",
+				"Bowser's and Dry Bowser's flames point the way they fly.",
+				"Wonder's far clouds drift slowly behind the castle, and none of them is cut in half."
+			]
+		},
+		{
 			"Version": "1.0.1",
 			"Date": "2026-12-25",
 			"Title": "The Piranha Plant Fix",

@@ -1232,10 +1232,10 @@ void LevelViewer::respawn() {
     goal_ = Goal::None;
     goalCd_ = {};  // the stage-clear tally of the previous run must not leak into this one (a castle / goal post ending reaches Done without re-initialising it)
     objRand_ = 12345;  // the shared object RNG starts every level run from the same seed (it only had its initial value at construction)
-    timeLeft_ = level_.raw.value("Time", 0) > 0 ? level_.raw.value("Time", 300) : 300;  // level "Time" or 300 (inferred default)
-    if (timePercent_ != 100) timeLeft_ = std::max(1, timeLeft_ * timePercent_ / 100);  // Challenge time rule (ours)
+    timeLeft_ = stageTimeLimit(stage_ == 0 ? level_.raw : mainStage_.raw);  // one clock for the level and its sub-areas (KeepClock)
+    if (timePercent_ != 100 && timeLeft_ > 0) timeLeft_ = std::max(1, timeLeft_ * timePercent_ / 100);  // Challenge time rule (ours)
     timeTicks_ = 0;
-    playClock_ = 0;
+    playClock_ = runClock_ = 0;
     goalTicks_ = 0;
     goalWatch_ = 0;
     goalSkipHeld_ = false;
@@ -2668,7 +2668,7 @@ void LevelViewer::loseLife() {
 // or GameOver); no lives left -> GameStateGameOver; otherwise GameStateDie -> StageIntro.
 void LevelViewer::reportDeath() {
     if (scenery_) return;  // no death, time-up or game over on the title background
-    event_ = timeLeft_ <= 0 ? Event::TimeUp : lives_ < 0 ? Event::GameOver : Event::Died;
+    event_ = timeLeft_ == 0 ? Event::TimeUp : lives_ < 0 ? Event::GameOver : Event::Died;
     deathReported_ = true;
 }
 
@@ -2796,7 +2796,7 @@ void LevelViewer::buildStructures() {
             int step = 0, count = 0;
             if (type == 1001 && dir == 2) { step = 1; count = len > 0 ? len : 16; }
             else if (type == 1001 && (dir == 5 || dir == 3)) { step = -1; count = len > 0 ? len : 16; }
-            else if (type == 1009) { step = 1; count = len > 0 ? len : 16; }
+            else if (type == 1009) { step = pipeplant::runsLeft(o) ? -1 : 1; count = len > 0 ? len : 16; }
             else if (type == 1010 && !o.value("IsVertical", true)) { step = 1; count = std::max(1, len); }
             if (step == 0) continue;
             horizTop.insert({x, y});
@@ -2885,7 +2885,8 @@ void LevelViewer::buildStructures() {
         if (type == 1008) { checkpoints_.push_back({x, y}); continue; }                 // MapObjectCheckPoint
         if (type == 1022) { add(x, y, 20); continue; }                                  // MapObjectMessageBlock (tile 0x14)
 
-        if (type == 1001) {  // MapObjectPipe
+        const bool mirrored = pipeplant::runsLeft(o);  // a 1009 that runs left is built like a 1001 facing right
+        if (type == 1001 || mirrored) {  // MapObjectPipe
             Pipe p;
             p.x = x; p.y = y;
             p.length = o.value("Length", 0);
@@ -2894,7 +2895,7 @@ void LevelViewer::buildStructures() {
             // A pipe that is a stage's way in (sub-stages: "UseAsExitIndex" n, e.g. Skewer Sanctum's Sub1 pipe) works
             // like a PipeExit marker on the tile above its head (inferred: the head is at (X, Y)).
             // Resolved below after dir (1=upright, 2=left, 4=upside-down, 5=right).
-            int dir = p.direction;
+            int dir = mirrored ? 5 : p.direction;
             if (dir == 0) dir = o.value("UpToDown", true) ? 1 : 4;  // FUN_005edf30: UpToDown false -> upside-down (4), else upright (1)
             builtPipes.push_back({x, y, dir});
             if (const int ex = o.value("UseAsExitIndex", -1); ex >= 0 && !pipeExits_.count(ex)) pipeExits_[ex] = {x, y, dir};
@@ -3702,11 +3703,13 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form, b
         if (!w.stage.empty()) {
             returnStage_ = stage_ != 0 ? stageName(stage_) : fs::path(levelFiles_[current_]).stem().string();
             playSE("PipeEnter");  // GameStateEnterPipe::vfunction3 (confirmed)
+            const KeepClock clock(*this);
             goToStage(w.stage, w.exitIndex);
             return true;
         }
         if (w.pipeType == 1 && !returnStage_.empty()) {
             playSE("PipeEnter");
+            const KeepClock clock(*this);
             goToStage(returnStage_, returnExit_);
             returnStage_.clear();
             return true;
@@ -4799,6 +4802,7 @@ void LevelViewer::followCamera(bool snap) {
     autoScrollRight_ = c.scrollsRight();
     for (const PlacedObject& o : level_.objects)  // MapObjectCameraStop: right edge = its tile X * 16 [C]
         if (o.group == "MapObject" && o.type == 1011) { c.stopX = o.x * T; break; }
+    if (c.stopX >= 0) c.stopX = std::max(c.stopX, b2_.stopPush);  // the end of a castle moves it on (runBatch2Sequence)
     c.x = camX_;
     c.y = camY_;
     const double prevFollowX = camX_;  // the view before this tick's follow (the wall stop never pushes it back past this)
@@ -6018,6 +6022,7 @@ void LevelViewer::tick() {
                         returnStage_ = stage_ != 0 ? stageName(stage_) : fs::path(levelFiles_[current_]).stem().string();
                         returnExit_ = pipeAtKey(w.x, w.y);
                     }
+                    const KeepClock clock(*this);
                     goToStage(w.stage, w.exitIndex);
                 } else if (w.pipeType == 2 && pipeExits_.count(w.exitIndex)) {
                     spawnAtPipeExit(w.exitIndex, player_.big(), form_, true);  // same-stage pipe (gameflow EnterPipe kind 2) [C]
@@ -6027,6 +6032,7 @@ void LevelViewer::tick() {
                     returnStage_.clear();
                     returnExit_ = 0;
                     if (!returnStack_.empty()) { returnStage_ = returnStack_.back().first; returnExit_ = returnStack_.back().second; returnStack_.pop_back(); }
+                    const KeepClock clock(*this);
                     goToStage(ret, retExit);
                 }
             }
@@ -6103,7 +6109,7 @@ void LevelViewer::tick() {
                 const int before = goalCd_.score;
                 const bool over = goalCd_.tick();
                 score_ += goalCd_.score - before;
-                timeLeft_ = goalCd_.timeLeft;
+                if (timeLeft_ > 0) timeLeft_ = goalCd_.timeLeft;  // no limit: the clock stays "---"
                 if (goalCd_.fireworkDue()) { playSE("Coin"); bursts_.emplace_back(static_cast<float>((goalCd_.fired % 3 - 1) * 28), 0); }  // SE name [guess]
                 for (auto& b : bursts_) ++b.second;
                 if (!over) { if (!goalBoxEnd_) followCamera(); return; }  // the card ending holds the camera
@@ -6322,7 +6328,7 @@ void LevelViewer::tick() {
             stats::bump(stats::StagesCleared);
             goalTicks_ = 0;
             score_ += goalseq::flagScore(flagBaseY_ - player_.y());  // by grab height [I]
-            goalCd_ = {}; goalCd_.timeLeft = timeLeft_; goalCd_.fireworks = goalseq::fireworkCount(timeLeft_, level_.gameTheme);
+            goalCd_ = {}; goalCd_.timeLeft = std::max(0, timeLeft_); goalCd_.fireworks = goalseq::fireworkCount(goalCd_.timeLeft, level_.gameTheme);
             goalViaEvent_ = false; bursts_.clear();
             return;
         }
@@ -6330,7 +6336,8 @@ void LevelViewer::tick() {
         if (hitFlashTicks_ > 0) --hitFlashTicks_;
         for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
         megaSmash();  // Mega Mushroom: the blocks he touches break (row 175)
-        ++playClock_;  // Options > Show realtime timer: the stage's play time in ticks
+        ++playClock_;
+        ++runClock_;  // Options > Show realtime timer: the level's play time in ticks
         if (++timeTicks_ >= 24) {  // timer: one unit every 24 frames (Demo 2.1 `frames % 0x18 == 0 -> time--`, _global.c:322231 [C])
             timeTicks_ = 0;
             if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }
@@ -7131,7 +7138,7 @@ void LevelViewer::renderHud() {
             }
         }
         if (showRealtimeTimer_ && !hideHud_ && textures_) {  // Demo 2.1 "Show realtime timer: show stage playtime in HUD" [C strings]
-            const uint64_t cs = playClock_ * 100 / 60;  // 60 ticks a second -> hundredths
+            const uint64_t cs = runClock_ * 100 / 60;  // 60 ticks a second -> hundredths
             char buf[32];
             std::snprintf(buf, sizeof buf, "%llu:%02llu.%02llu", static_cast<unsigned long long>(cs / 6000),
                           static_cast<unsigned long long>(cs / 100 % 60), static_cast<unsigned long long>(cs % 100));
@@ -7139,7 +7146,7 @@ void LevelViewer::renderHud() {
         }
         if (goal_ == Goal::Walk || goal_ == Goal::Done)
             styleHud_.drawBanner(renderer_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);
-        else if (dyingTicks_ > 0 && timeLeft_ <= 0)
+        else if (dyingTicks_ > 0 && timeLeft_ == 0)
             styleHud_.drawBanner(renderer_, Hud::Banner::TimeUp, s.uiW / 2, s.uiH / 2);
         // Clear conditions (ours, MM2): the live pills under the HUD, and the "not met" banner at a goal (kit look).
         const std::vector<clearcond::Condition> ccList = clearConditions();
@@ -7211,7 +7218,7 @@ void LevelViewer::beginGoalEnd(const char* music, bool viaEvent) {
     goalTicks_ = 0;
     goalViaEvent_ = viaEvent;
     goalCd_ = {};
-    goalCd_.timeLeft = timeLeft_;
+    goalCd_.timeLeft = std::max(0, timeLeft_);
     b2_.keepJingle = true;
     Audio::get().playBGM(music, false);
 }

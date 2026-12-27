@@ -100,10 +100,11 @@ public:
     //   3. the original's "LookAt" (Demo 2.1 property, 4 options at Mario.exe 0x00c9cf00, default 0 [C]; v7.8 vf58 @
     //      0x00448f80 [C]): 0 "Player, if have message" = Auto when it has a message, else Off; 1 "Player, everytime" =
     //      Auto; 2 "Left" = Off facing left; 3 "Right" = Off facing right; 4..6 (v7.8 random looks) = Off, a random side
-    //      once [simplified: 5 / 6 also turn at random in v7.8].
+    //      once ; 5 / 6 also turn at random (turnEvery).
     // Off and When talking keep LookAt's side (2 = left), else right.
     // A picture NPC (6052) with neither of our keys: Off, facing right (its pictures as drawn; see above).
-    struct FacingSetup { Facing mode = Facing::Auto; bool left = false; };
+    // turnEvery (v7.8's LookAt 5 / 6 [C]): every 30th / every tick there is a 1 in 50 chance that it picks a side anew.
+    struct FacingSetup { Facing mode = Facing::Auto; bool left = false; int turnEvery = 0; unsigned seed = 0; };
     // mvrFacing / facePlayer / lookAt: -1 when the key is missing (facePlayer 0 / 1). seed: any number for LookAt 4..6.
     static FacingSetup facingFrom(int mvrFacing, int facePlayer, int lookAt, bool hasMessage, unsigned seed = 0,
                                   bool picture = false) {
@@ -112,6 +113,7 @@ public:
         if (mvrFacing >= 0 && mvrFacing <= 2) { f.mode = static_cast<Facing>(mvrFacing); return f; }
         if (facePlayer >= 0) { f.mode = facePlayer ? Facing::Auto : Facing::Off; return f; }
         if (picture) return {Facing::Off, false};
+        if (lookAt == 5 || lookAt == 6) { f.turnEvery = lookAt == 5 ? 30 : 1; f.seed = seed; }
         switch (lookAt < 0 ? 0 : lookAt) {
             case 0: f.mode = hasMessage ? Facing::Auto : Facing::Off; break;
             case 1: f.mode = Facing::Auto; break;
@@ -122,6 +124,12 @@ public:
     }
     void setFacing(FacingSetup f) { facing_ = f; }
     Facing facing() const { return facing_.mode; }
+    // One tick of looking about (LookAt 5 / 6).
+    void tickLook() {
+        if (facing_.turnEvery <= 0 || talking_ || ++lookTicks_ % facing_.turnEvery != 0) return;
+        const auto roll = [this] { facing_.seed = facing_.seed * 214013u + 2531011u; return (facing_.seed >> 16) & 0x7fffu; };
+        if (roll() % 50 == 7) facing_.left = (roll() & 1u) == 0;
+    }
     // Drawn mirrored (facing left) with Mario at playerX.
     bool flipped(float playerX) const {
         if (npcType_ == kNpcSignBoard) return false;
@@ -290,6 +298,7 @@ private:
     std::string message_;
     int itemAfter_ = 0;
     bool pixelArt_ = false;
+    int lookTicks_ = 0;
     FacingSetup facing_;
     std::vector<std::string> pixelArtIds_, talkIds_;
     int pixelArtDelay_ = kDefaultPixelArtDelay;

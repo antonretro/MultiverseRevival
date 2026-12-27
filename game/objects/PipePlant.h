@@ -17,6 +17,14 @@ inline bool upright(const nlohmann::json& o) {
     return dir == 1 || (dir == 0 && o.value("UpToDown", true));
 }
 
+// A sideways pipe (1009) with "LeftToRight" false: its mouth, at (X, Y), looks right and the body runs left (Demo 2.1
+// FUN_00516ec0: mouth 13 / 29, body cells X-1 .. X-16 until one is taken [C]). Absent = true: mouth on the left.
+inline bool runsLeft(const nlohmann::json& o) {
+    if (!o.is_object() || o.value("Type", 0) != 1009) return false;
+    const auto it = o.find("LeftToRight");
+    return it != o.end() && it->is_boolean() && !it->get<bool>();
+}
+
 // The editor puts a plant down on tile (tx, ty): the tile above a mouth, or any tile of the pipe itself, means that pipe.
 // False: no upright pipe there.
 inline bool spotFor(const nlohmann::json& stage, int tx, int ty, double& x, double& y) {

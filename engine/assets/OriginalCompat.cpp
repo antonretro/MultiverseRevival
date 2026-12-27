@@ -445,7 +445,14 @@ json oldMapStage(json raw, bool sub, Tally& removed) {
                 for (const json& o : v) {
                     if (!o.is_object()) continue;
                     if (k != "Texture" && !isOldMapObjectType(o.value("Type", 0))) removed.bump("newer objects");
-                    else kept.push_back(o);
+                    else {
+                        kept.push_back(o);
+                        // The old builds read a Loop Handler's count under its old name (Level.cpp renameLoopCounts).
+                        if (k == "EventObject" && o.contains("RequiredCorrectWayCount")) {
+                            kept.back()["ImmunityFlagCount"] = o["RequiredCorrectWayCount"];
+                            kept.back().erase("RequiredCorrectWayCount");
+                        }
+                    }
                 }
             out[k] = kept.empty() ? json(nullptr) : std::move(kept);
         } else if (isSet(v)) {

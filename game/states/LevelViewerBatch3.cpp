@@ -2553,7 +2553,7 @@ void LevelViewer::updateBatch3() {
         const std::vector<SolidBox>* npcBoxes = crateBoxes();
         auto npcCollide = [this](int tx, int ty) { return collisionAt(tx, ty); };
         const float npcBottom = static_cast<float>(level_.heightTiles * T);  // fell into a pit: gone (not drawn / talked to)
-        for (NonPlayerCharacter& n : b3_.npcs) n.tickFall(npcCollide, stageGravity_, npcBoxes, npcBottom);
+        for (NonPlayerCharacter& n : b3_.npcs) { n.tickFall(npcCollide, stageGravity_, npcBoxes, npcBottom); n.tickLook(); }
     }
     if (const int who = startNearestTalk(b3_.npcs, px, py, talkHeld_, pressToTalk_); who >= 0) {
         const NonPlayerCharacter& npc = b3_.npcs[static_cast<size_t>(who)];
@@ -2933,7 +2933,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const BowserFire& f : band(b3_.dryFlames, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.dryFlames, f);
         const SpriteSheet* fx = nullptr;
         SDL_Texture* fxTex = nullptr;
-        if (sheetWithFrame("Bullet", f.frame(), fx, fxTex)) drawFrame(fx, fxTex, f.frame(), f.x(), f.y(), cx, cy, f.dir() > 0, 0.0);
+        if (sheetWithFrame("Bullet", f.frame(), fx, fxTex)) drawFrame(fx, fxTex, f.frame(), f.x(), f.y(), cx, cy, f.dir() < 0, 0.0);
     }
 
     // Ghost House & Extended Enemies.

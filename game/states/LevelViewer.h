@@ -1220,7 +1220,19 @@ private:
     bool dustEffects_ = true;         // Options > Dust effects (GameConfig "DustEffects")
     bool runSpeedMeter_ = true;
     std::string hudLabelFile_, hudLabel_;  // setHudWorldLabel: a run stage's "1-3" (only while that file is open)       // Options > Run speed meter (GameConfig "RunSpeedMeter")
-    uint64_t playClock_ = 0;          // ticks played in this stage run (the realtime timer)
+    uint64_t playClock_ = 0;          // ticks played in this stage (a sub-area counts its own)
+    uint64_t runClock_ = 0;           // ticks played in this level run, sub-areas included (the realtime timer)
+    // A pipe or a door does not touch the clock: the original sets it only in GameStateStageIntro (Demo 2.1 @ 0x62f1c0) [C].
+    // Ours sets the new area up with respawn(), which starts it again; this puts it back at the end of the change.
+    struct KeepClock {
+        explicit KeepClock(LevelViewer& viewer) : v(viewer), left(viewer.timeLeft_), ticks(viewer.timeTicks_), run(viewer.runClock_) {}
+        ~KeepClock() { v.timeLeft_ = left; v.timeTicks_ = ticks; v.runClock_ = run; }
+        KeepClock(const KeepClock&) = delete;
+        KeepClock& operator=(const KeepClock&) = delete;
+        LevelViewer& v;
+        int left, ticks;
+        uint64_t run;
+    };
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
     enum class Goal { None, Slide, Walk, Done } goal_ = Goal::None;
@@ -1683,6 +1695,7 @@ private:
     int warpCooldown_ = 0;
     void updateWarpZones();
     void drawWarpZoneText(int cx, int cy, bool front);
+    const BitmapFont& gridFont();  // its font: the shared, fixed 8 px Font.png
     void drawWarpZoneMarkers(int cx, int cy);  // editor-only flag / boundary markers
     SDL_Texture* sheetTexture(const std::string& prefix, const SpriteSheet* sheet);
     // The level's own <name>.sprite when it has frame fi, else the first data folder whose sheet does, with that
@@ -1735,6 +1748,7 @@ private:
     bool inBatch2Water(float x, float y) const;
     void spawnBatch2();
     void updateBatch2();          // after updateBatch1; may hurt / kill Mario or start an ending sequence
+    void startRescue(Princess& p);
     bool runBatch2Sequence();     // the castle / goal post / princess endings; true while one runs
     void goalClearEnemies();      // a goal's entry: enemies still in play pop away for combo points (FUN_005ca270, GoalSequence.h)
     void drawBatch2(int cx, int cy);
