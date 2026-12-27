@@ -165,6 +165,11 @@ jobs:
           "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
       - name: Build
         run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check -- -k 0 && ccache -s
+      - name: Check macOS HTTP and TLS on local test servers
+        run: |
+          cmake --build build -j 4 --target mvr_http_tests
+          build/mvr_http_tests
+          PATH="$(brew --prefix openssl@3)/bin:$PATH" python3 -I tests/https_check.py build/mvr_http_tests --offline
       - name: Archive (unsigned; ad-hoc signed by the linker)
         run: |
           lipo -info build/MultiverseRevival.app/Contents/MacOS/MultiverseRevival

@@ -10,7 +10,7 @@ Any failure (no network, DNS, timeout, bad TLS, no support) is status 0 with a r
 | Windows | WinHTTP (`Http.cpp`) | system certificates | tested: `mvr_online_tests`, `mvr_http_tests`, the live server |
 | Android | `java.net.HttpURLConnection` through `HttpBridge.java` and JNI (`HttpAndroid.cpp`); `INTERNET` permission in the manifest | system certificates (Let's Encrypt needs Android 7.1.1 or newer) | builds; **not run on a device** |
 | Wii U | wut sockets + the console's NSSL TLS stack (`HttpWiiU.cpp`), HTTP/1.1 from the shared `HttpWire.cpp` | built-in roots + the two ISRG roots in `HttpWiiUCerts.h` | builds; **not run on a console** (see below) |
-| Linux / macOS | plain-HTTP sockets (`HttpSockets.cpp`) | none (https answers "not available") | builds, untested |
+| Linux / macOS | system libcurl (`HttpCurl.cpp`), with a plain-HTTP socket fallback if unavailable | system certificates | `mvr_http_tests` and `tests/https_check.py` |
 
 ## Shared wire code (`HttpWire.h/.cpp`)
 URL parsing, request building (header-injection guard), and a response parser that understands Content-Length, chunked and
