@@ -738,6 +738,7 @@ public:
     // Read-only, for the level bot's route between stages (game/editor/LevelBot.cpp): the stored sub-stages and the main stage
     // (the open one when stage() == 0, else the copy kept while a sub-stage is open).
     const nlohmann::json& subStagesView() const { return subStages_; }
+    const nlohmann::json* stageView(int stage) const { return stageExists(stage) ? stageObjectsJson(stage) : nullptr; }  // a stage's object lists, open or stored
     const Level& mainStageView() const { return stage_ == 0 ? level_ : mainStage_; }
     // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
     // False: that stage could not be set up (a damaged file), the open one stays, set up afresh (takeHopNotice says why).
@@ -1079,8 +1080,11 @@ private:
     std::vector<std::pair<std::string, int>> returnStack_;    // deeper stages to go back through (Main -> Sub2 -> Sub3: Sub3 returns to Sub2, then Main)
     std::vector<Warp> warps_;
     struct PipeExit { int x = 0, y = 0, dir = 1; };
+    std::unordered_map<int, int> pipeBack_;                   // pipeAtKey of a Bonus pipe -> the exit Mario comes back out of
     std::unordered_map<int, PipeExit> pipeExits_;             // ExitIndex -> pipe mouth position (tiles) + direction
     static constexpr int kPipeAnimTicks = 28;
+    static constexpr int kCannonPipeTicks = 40;  // hidden in a Cannon pipe before the shot (GameStateExitPipe FUN_00635140, age 0x28 [C])
+    bool cannonPipe_ = false;                    // pipeExitTicks_ counts down to that shot
     int pipeEnterTicks_ = 0, pipeExitTicks_ = 0;
     bool pipeAnimHorz_ = false;
     float pipeStartX_ = 0, pipeStartY_ = 0, pipeEndX_ = 0, pipeEndY_ = 0;
@@ -1131,6 +1135,7 @@ private:
     unsigned ccMetMask_ = 0;
     clearcond::Live ccGoalLive_;  // clearLive() at the goal touch (the clear card's rows; the tally then runs the time down)  // counted conditions already met (bit per entry): the chime plays once
     // A goal was touched: true = it may clear. Unmet: the "not met" buzzer + message (once a second), no clear.
+    bool endStageHere();  // a door / boundary warp with IsEndOfStage: clears the stage like an End pipe; false: not allowed yet
     bool goalAllowed();
     void updateClearConditions();  // each play tick: ground contact, Enemy-class defeats, the feedback timers
     int keyCoinCur_ = 0, keyCoinMax_ = 0;  // KeyCoin (2024): "CurKeyCoin: %d / Max: %d" (ControllableObject, 7.8) [C]

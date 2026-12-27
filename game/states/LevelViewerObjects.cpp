@@ -402,8 +402,17 @@ void LevelViewer::updateV78Objects() {
         if (!alive || !boxesOverlap(fl, ft, fr, mb, l, t, r, bt)) continue;
         Bumper::Push p;
         if (b.touch(px, py - ph * 0.5f, player_.vx(), player_.vy(), player_.facing(), p)) {
+            if (p.fromAbove) {
+                // On top of it (FUN_005e1bf0, then state 0x22's entry in FUN_005d2b50) [C]: a hop of 6, or 9.2 with Jump held; a
+                // direction held against the push turns it by 1. The gravity of that state is ours (the normal fall).
+                const float dx = px - b.x();
+                p.vx = dx / 16.0f;
+                if (input_.left && dx > 0) p.vx -= 1.0f;
+                if (input_.right && dx < 0) p.vx += 1.0f;
+                p.vy = input_.jump ? -9.2f : -6.0f;
+            }
             player_.push(p.vx, p.vy);
-            if (!p.fromAbove) playSE("JumpBumper");
+            playSE(p.fromAbove && input_.jump ? "JumpBumperLong" : "JumpBumper");
         }
     }
 
@@ -472,6 +481,10 @@ void LevelViewer::updateWarpZones() {
         if (mr < b.x - half || ml > b.x + half) continue;
         const bool hit = b.direction == 0 ? (mt <= b.y) : (mb >= b.y + b.heightTiles * T);
         if (!hit) continue;
+        if (b.endOfStage) {  // GameStateBoundaryWarp with IsEndOfStage (FUN_00638380): the stage is cleared [C]
+            if (endStageHere()) b.used = true;
+            return;
+        }
         b.used = true;
         if (!b.stage.empty()) {
             if (goToSubStage(b.stage, b.targetIndex)) { warpCooldown_ = 80; return; }

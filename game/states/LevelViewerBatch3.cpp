@@ -1483,7 +1483,7 @@ void LevelViewer::updateHelmets() {
         if (std::fabs(hm.x() - px) < 12.0f && std::fabs(hm.y() - py) < 16.0f) {
             hm.equip();
             b3_.helmetWorn = static_cast<int>(i);
-            playSE("PowerUp");
+            playSE(hm.kind() == ShellHelmet::Kind::Spiny ? "HelmetWearSpike" : "HelmetWear");  // HelmetObjectBase FUN_0059de20, FUN_0055e160 [C]
             break;
         }
     }

@@ -222,6 +222,13 @@ bool LevelViewer::enterDoor() {
             return true;
         }
 
+        if (d.endOfStage) {  // GameStateEnterDoor with IsEndOfStage (FUN_006366a0): no partner, the stage is cleared [C]
+            if (endStageHere()) playSE("DoorOpen");
+            prevUp_ = true;
+            doorCooldown_ = 20;
+            return true;
+        }
+
         int destStage = stage_;
         float tx = 0, ty = 0;
         bool found = false;

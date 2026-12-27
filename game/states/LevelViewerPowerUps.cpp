@@ -201,7 +201,8 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
         // #65b: shrink back with the NSMB flash between the giant and the big body + the power-down sound (the world holds
         // for the shape change, like any size change) [guess, verify vs 2.1]
         beginShapeChange(true, powerup::Form::None);
-        playSE("PowerDown");
+        invincibleTicks_ = std::max(invincibleTicks_, 240);  // FUN_005d4be0: out of shape 0xe, 0xf0 ticks safe and its own sound [C]
+        playSE("PowerDownMega");
     }
 
     const int dir = player_.facing();

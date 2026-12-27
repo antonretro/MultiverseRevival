@@ -20,7 +20,7 @@ void Player::spawn(float feetX, float feetY) {
     skidState_ = jumpState_ = swimming_ = false;
     holdTicks_ = airTicks_ = swimTicks_ = 0;
     spinTicks_ = 0;
-    airSpinT_ = -1;
+    airSpinT_ = cannonT_ = -1;
     weirdJump_ = weirdTop_ = false;  // a new stage / respawn starts out of the Weird jump state
     headHit_ = false;  // a bump from the same tick as a pipe / door / death must not hit blocks of the next stage
     headCount_ = 0;
@@ -51,7 +51,7 @@ void Player::bounce(bool jumpHeld) {
     weirdJump_ = weird_ && jumpHeld;
     swimming_ = false;
     onGround_ = false;
-    airSpinT_ = -1;  // a stomp bounce ends the air spin (another state)
+    airSpinT_ = cannonT_ = -1;  // a stomp bounce ends the air spin (another state)
 }
 
 void Player::push(float vx, float vy) {
@@ -62,7 +62,7 @@ void Player::push(float vx, float vy) {
     jumpState_ = false;
     weirdJump_ = false;  // a spring / launcher / spin-jump push is its own state, never the Weird jump (review)
     onGround_ = false;
-    airSpinT_ = -1;  // a spring / launcher push ends the air spin
+    airSpinT_ = cannonT_ = -1;  // a spring / launcher push ends the air spin
 }
 
 // Walk state (Demo 2.1 005d80a0). Status: confirmed, except the surface friction hook (vfunc+0x4d0, 00569930: x0.2
@@ -287,7 +287,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     if (kick) {
         vx_ = -wall * kWallKickSpeed;
         vy_ = props_.jumpSpeed;
-        airSpinT_ = -1;
+        airSpinT_ = cannonT_ = -1;
         holdTicks_ = props_.jumpHoldTicks;
         jumpState_ = true;
         airTicks_ = 0;
@@ -387,7 +387,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
             weirdJump_ = weird_;
             --extraJumps_;
             extraJumped_ = true;
-            airSpinT_ = -1;
+            airSpinT_ = cannonT_ = -1;
             takeoff = true;
         }
     }
@@ -447,17 +447,25 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
         swimming_ = false;
         extraJumps_ = extraJumpsMax_;  // cloud / bubble jumps refill on landing
         spinTicks_ = 0;
-        airSpinT_ = -1;
+        airSpinT_ = cannonT_ = -1;
         return;
     }
     skidState_ = false;
     ++airTicks_;
-    if (swimming_) airSpinT_ = -1;
+    if (swimming_) airSpinT_ = cannonT_ = -1;
     if (airSpinT_ >= 0) {
         // Air spin (state 0x11, Demo 2.1 FUN_005dc9b0 [C]): no gravity for the first 13 ticks (the -0.5 from the entry
         // holds), then gravity x0.25 (cap 4); at tick 18 the fall state. No button is read: holding Spin changes nothing.
         if (airSpinT_ > kAirSpinFloatTicks) applyGravity(kAirSpinGravity, jump_.maxFallSpeed, stageGravity, water);
         if (++airSpinT_ >= kAirSpinTicks) airSpinT_ = -1;
+        jumpState_ = false;
+        return;
+    }
+    if (cannonT_ >= 0) {
+        // Shot out of a Cannon pipe (state 0x2f, Demo 2.1 FUN_005e0de0 [C]): no gravity for 60 ticks, then x0.3 (cap 4); after 8
+        // ticks the fall state, once he no longer rises. Air control stays as in the fall [I].
+        if (cannonT_ >= kCannonFloatTicks) applyGravity(kCannonGravity, jump_.maxFallSpeed, stageGravity, water);
+        if (++cannonT_ > 8 && vy_ >= 0) cannonT_ = -1;
         jumpState_ = false;
         return;
     }

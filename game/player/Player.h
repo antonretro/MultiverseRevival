@@ -90,6 +90,11 @@ public:
     static constexpr float kAirSpinGravity = 0.25f, kAirSpinVy = -0.5f;
     void startAirSpin() { airSpinT_ = 0; vy_ = kAirSpinVy; jumpState_ = false; weirdJump_ = false; holdTicks_ = -1; }
     bool airSpinning() const { return airSpinT_ >= 0; }
+    // Out of a Cannon pipe (PipeType 6): entry speed FUN_005d2b50 case 0x2f [C]: up -7, left -6, right +6.
+    static constexpr float kCannonUp = 7.0f, kCannonSide = 6.0f, kCannonGravity = 0.3f;
+    static constexpr int kCannonFloatTicks = 60;
+    void startCannon(float vx, float vy) { push(vx, vy); cannonT_ = 0; }
+    bool cannonFlying() const { return cannonT_ >= 0; }
     //   Weird (2026 / 2103, power state 6): a jump enters jump state 0x1e instead of 7 (Demo 2.1 FUN_005d2b50 [C], entry
     //         sound "JumpWeird"). Its tick FUN_005df630 [C]: same start speed as a normal jump; while rising NO gravity, only
     //         +0.6 (DAT_00c325ec) at state ticks 5, 12, 21 and 28; after tick 33 gravity 0.2 / max fall 3.0; letting go of
@@ -269,6 +274,7 @@ private:
     bool weirdJump_ = false, weirdTop_ = false;  // in the Weird jump state 0x1e (until landing); its top sound is due
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
     int airSpinT_ = -1;  // air spin state timer (-1 = not spinning)
+    int cannonT_ = -1;   // Cannon pipe flight timer (-1 = not flying)
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, curH_ = kSmallHeight;
     float costumeStand_ = 0, costumeCrouch_ = 0, halfW_ = kHalfWidth, widenedBy_ = 0;
     float rideStand_ = 0, rideCrouch_ = 0;  // Yoshi rider body (setRide)
