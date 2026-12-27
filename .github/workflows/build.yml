@@ -164,7 +164,7 @@ jobs:
         run: |
           cmake --build build -j 4 --target mvr_http_tests
           build/mvr_http_tests
-          PATH="$(brew --prefix openssl@3)/bin:$PATH" python3 -I tests/https_check.py build/mvr_http_tests --offline
+          PATH="$(brew --prefix openssl@3)/bin:$PATH" python3 -I tests/https_check.py build/mvr_http_tests
       - name: Archive (unsigned; ad-hoc signed by the linker)
         run: |
           lipo -info build/MultiverseRevival.app/Contents/MacOS/MultiverseRevival
