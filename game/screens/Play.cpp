@@ -83,6 +83,9 @@ void Play::update([[maybe_unused]] const UiInput& in) {
         a.gameToasts.push(a.viewer.loadError() == mvr::LevelViewer::kOutOfMemoryError ? a.viewer.loadError()
                                                                                         : std::string("This stage could not be opened"),
                           true);
+#if MVR_LAN
+        if (a.lanGame.guest() || a.lanGame.royale()) { a.lanGame.failedLoad(); return; }
+#endif
         a.backFromFailedLoad();
         return;
     }
@@ -90,7 +93,18 @@ void Play::update([[maybe_unused]] const UiInput& in) {
     if (a.run == Run::Adventure) ++a.advFrames;
     if (a.run == Run::Tutorial)  // tip boxes by Mario's column, main stage only (the pipe room has none)
         a.tutTip = a.viewer.stage() == 0 ? a.tutTracker.update(a.tutScript, static_cast<int>(a.viewer.playerX()) / 16) : -1;
-    switch (a.clearCheck ? a.clearCheckEvent(a.viewer.takeEvent()) : a.viewer.takeEvent()) {
+    const auto event = a.clearCheck ? a.clearCheckEvent(a.viewer.takeEvent()) : a.viewer.takeEvent();
+#if MVR_LAN
+    // A local death must never take the other computer out of its stage.
+    if (a.lanGame.inRound() && (event == LevelViewer::Event::Died || event == LevelViewer::Event::TimeUp ||
+                                event == LevelViewer::Event::GameOver)) {
+        a.viewer.releaseInput();
+        if (event == LevelViewer::Event::GameOver) a.viewer.newGame();
+        a.viewer.continueAfterDeath();
+        return;
+    }
+#endif
+    switch (event) {
         case mvr::LevelViewer::Event::Died:  // GameStateDie: 20-frame fade out (confirmed)
             a.transition(Fx::FadeOut, 20, [&] { a.viewer.continueAfterDeath(); a.showIntro(true); });
             break;

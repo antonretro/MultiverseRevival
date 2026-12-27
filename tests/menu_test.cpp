@@ -73,6 +73,11 @@ int main(int, char**) {
         CHECK(t.sound().empty(), "Moving between tiles plays no MenuTok (the tile's coin plays instead)");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::StageSelect, "LEVELS opens");
         t.update(press(&UiInput::right));
+#if MVR_LAN
+        CHECK(t.menu().focus() == TitleScreen::kLan && t.update(press(&UiInput::confirm)) == TitleScreen::Action::LanGames,
+              "LAN Play opens directly from the home row");
+        t.update(press(&UiInput::right));
+#endif
         CHECK(t.menu().focus() == TitleScreen::kStagePack, "Right reaches the Stage Pack tile");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::StagePack, "Stage Pack opens");
         t.update(press(&UiInput::right));
@@ -220,6 +225,10 @@ int main(int, char**) {
         p.open();
         p.update(press(&UiInput::up));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Up from Continue wraps to Go to Title");
+#if MVR_LAN
+        p.update(press(&UiInput::up));
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::LanGames, "LAN games opens from Pause");
+#endif
         p.setBackLabel("Back to My Levels");
         CHECK(p.menu().items[PauseMenu::kGoToTitle].label == "Back to My Levels", "the last item names where the stage came from");
         p.setBackLabel("Go to Title");

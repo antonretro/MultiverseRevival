@@ -2,6 +2,7 @@
 // D1b: was the `Challenge` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "game/profile/Profile.h"
 
 namespace mvr::screens {
 
@@ -20,6 +21,14 @@ bool Challenge::event(SDL_Event& e) {
 void Challenge::update(const UiInput& in) {
     switch (a.challengeScreen.update(in)) {
         case mvr::ChallengeScreen::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
+        case mvr::ChallengeScreen::Action::Lan:
+#if MVR_LAN
+            a.ui = {};
+            a.padRepeat.clear();
+            a.lanGame.openChallenge(profile::current().name, a.config.character, int(a.challengeScreen.difficulty()),
+                                    a.challengeScreen.lifeMode() == ChallengeLifeMode::OneLife);
+#endif
+            break;
         case mvr::ChallengeScreen::Action::Start: {
             // Planets: the single stages of every data folder (files straight in Map/) and MY LEVELS
             // (ours: the original drew rated Stage World uploads).

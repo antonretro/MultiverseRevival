@@ -17,10 +17,12 @@ Original game © neoarc; Mario and related characters © Nintendo. This project 
 - **Play on any device:** keyboard, game pads and touch screens, on Windows, macOS, Linux, Android, 3DS, Wii U and Wii.
 - **Level editor** with instant test-play, 28 game styles, online levels and the Mario Multiverse Discord levels.
 
-## LAN co-op (desktop, experimental)
+## LAN co-op and Royale (desktop, experimental)
 
-Press **F9** or open **Options → Online → LAN multiplayer** to host a two-player level on your local network.
-The second player can join from **Levels → Online → LAN games**. See [LAN setup and tests](docs/lan_coop.md).
+Choose **LAN PLAY** on the main menu or **LAN games** from Pause. **F9** opens the room browser too.
+Choose **Co-op** or **Royale** and select **Host game**, or join a nearby room. Both players choose their own character and have independent cameras.
+In Royale each player gets three lives. Finish first or be the last player standing to win.
+Both players need the same LAN protocol. See [LAN setup and tests](docs/lan_coop.md).
 
 ## Two built-in styles with no Mario art
 

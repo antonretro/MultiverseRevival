@@ -39,13 +39,13 @@ void SDLCALL AudioLink::process(int, void* pcm, int length, void* context) {
 }
 
 void AudioLink::tick(Session& net, int volume) {
-    if (!net.playing() || host != net.hosting()) stop();
-    if (!net.playing()) return;
+    if ((!net.streaming() && !net.watching()) || host != net.streaming()) stop();
+    if (!net.streaming() && !net.watching()) return;
     if (!stream) {
         int freq = 0, count = 0;
         Uint16 fmt = 0;
         if (!Mix_QuerySpec(&freq, &fmt, &count) || fmt != AUDIO_S16SYS || count < 1 || count > 2) return;
-        host = net.hosting();
+        host = net.streaming();
         limit = (host ? rate * channels : freq * count) * 2 / 5; // cap buffered audio at 200 ms
         stream = host ? SDL_NewAudioStream(fmt, count, freq, format, channels, rate)
                       : SDL_NewAudioStream(format, channels, rate, fmt, count, freq);

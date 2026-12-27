@@ -409,6 +409,14 @@ bool AppContext::pollEvents() {
         }
 #if MVR_LAN
         if (e.type == SDL_RENDER_DEVICE_RESET) lanGame.resetDisplay();
+        if (e.type == SDL_KEYDOWN && !e.key.repeat && (lanGame.guest() || (lanGame.royale() && lanGame.inRound()))) {
+            if (lanGame.guest() && e.key.keysym.sym == SDLK_F6) { lanGame.saveLevel(); continue; }
+            if (!lanGame.active() && e.key.keysym.sym == SDLK_F9) {
+                viewer.releaseInput();
+                lanGame.pause();
+                continue;
+            }
+        }
         if (lanGame.active() && e.type != SDL_RENDER_TARGETS_RESET && e.type != SDL_RENDER_DEVICE_RESET) {
             if (pads.handleEvent(e, padEvents)) {
                 for (const auto& p : padEvents) onPad(p);
@@ -423,6 +431,11 @@ bool AppContext::pollEvents() {
             lanGame.connected() && lanPlay() && screen == ScreenId::Editor) {
             viewer.releaseInput();
             lanGame.pause();
+            continue;
+        }
+        if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F9 && screen == ScreenId::Challenge && !fx.blocksInput()) {
+            lanGame.openChallenge(profile::current().name, config.character, int(challengeScreen.difficulty()),
+                                  challengeScreen.lifeMode() == ChallengeLifeMode::OneLife);
             continue;
         }
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F9 &&

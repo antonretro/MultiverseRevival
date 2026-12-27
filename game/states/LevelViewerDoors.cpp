@@ -98,7 +98,7 @@ int LevelViewer::findStageIndex(const std::string& name) const {
     if (isMainStageName(name)) return 0;  // "MainStage" (what the editor writes) or "Main"
     for (int s = 1; s < kStageCount; ++s)
         if (name == stageName(s) && stageExists(s)) return s;
-    if (current_ < levelFiles_.size() && fs::path(levelFiles_[current_]).stem().string() == name) return 0;
+    if (worldName() == name) return 0;
     return -1;
 }
 
@@ -275,7 +275,6 @@ bool LevelViewer::enterDoor() {
             spawnX_ = sx;
             spawnY_ = sy;
         } else {
-            partnerSpawned_ = false; // regroup even for a door within the same room
             player_.spawn(tx, ty);
             prevPX_ = player_.x();
             prevPY_ = player_.y();

@@ -461,7 +461,8 @@ void AppContext::openLan() {
     padRepeat.clear();
     viewer.releaseInput();
     lanGame.open(profile::current().name, screen == ScreenId::Title || screen == ScreenId::Levels ||
-                 (screen == ScreenId::Options && optionsReturn == ScreenId::Title));
+                 (screen == ScreenId::Options && optionsReturn == ScreenId::Title),
+                 config.character);
 }
 #endif
 
@@ -1388,7 +1389,7 @@ void AppContext::openPaint(int slot) {  // C1b: open the painter on slot slot (-
 
 void AppContext::openPause() {
 #if MVR_LAN
-    if (lanGame.connected()) {
+    if (lanGame.inRound()) {
         viewer.releaseInput();
         lanGame.pause();
         return;

@@ -29,7 +29,11 @@ SpriteSheet tryLoadSheet(const std::string& dir, const std::string& name) {
     }
 }
 
-constexpr TitleScreen::Item kModes[] = {TitleScreen::kNewGame, TitleScreen::kStageSelect, TitleScreen::kStagePack,
+constexpr TitleScreen::Item kModes[] = {TitleScreen::kNewGame, TitleScreen::kStageSelect,
+#if MVR_LAN
+                                        TitleScreen::kLan,
+#endif
+                                        TitleScreen::kStagePack,
                                         TitleScreen::kChallenge, TitleScreen::kEditor};
 
 const char* modeName(int item) {
@@ -38,6 +42,7 @@ const char* modeName(int item) {
     case TitleScreen::kStageSelect: return "LEVELS";
     case TitleScreen::kStagePack: return "STAGE PACK";
     case TitleScreen::kChallenge: return "CHALLENGE";
+    case TitleScreen::kLan: return "LAN PLAY";
     case TitleScreen::kEditor: return "EDITOR";
     default: return "";
     }
@@ -65,7 +70,7 @@ kit::Icon topIcon(int top) {
 
 // ---------------------------------------------------------------- setup
 
-// The five modes are the picture tiles; CONTINUE stays a disabled stub (needs saves). OPTIONS / CREDITS / CLOSE GAME are
+// The modes are the picture tiles; CONTINUE stays a disabled stub (needs saves). OPTIONS / CREDITS / CLOSE GAME are
 // reached from the top bar and the footer (Help, Credits link, Exit), their items stay for the callers' enum.
 TitleScreen::TitleScreen() {
     menu_.add("ADVENTURE");            // Classic Adventure (1.0 Beta 4, ours): was NEW GAME
@@ -77,6 +82,8 @@ TitleScreen::TitleScreen() {
     menu_.add("OPTIONS");
     menu_.add("CREDITS");              // Title.ui button text "Credits", tooltip "See credits"
     menu_.add("CLOSE GAME");
+    menu_.add("LAN PLAY");
+    menu_.items[kLan].enabled = MVR_LAN;
     layout(kDesignW, 240);
 }
 
@@ -91,6 +98,7 @@ const char* TitleScreen::hint(int item) {
     switch (item) {  // ours
     case kNewGame: return "Classic Adventure: 1-1 to 8-4, 3 save slots";
     case kContinue: return "Carry on with a saved game";
+    case kLan: return "Host or join on Wi-Fi (F9)";
     case kStageSelect: return "Your levels, game levels, online";
     case kStagePack: return "Play a pack of stages";
     case kChallenge: return "Clear stages under special rules";
@@ -121,7 +129,7 @@ const char* TitleScreen::topName(int top) {
 bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopGallery || top == kTopShop || top == kTopMusic || top == kTopMail || top == kTopMessages || top == kTopFriends || top == kTopHelp || top == kTopOptions || top == kTopExit; }
 
 bool TitleScreen::isMode(int item) const {
-    return item == kNewGame || item == kStageSelect || item == kStagePack || item == kChallenge || item == kEditor;
+    return item == kNewGame || item == kStageSelect || item == kStagePack || item == kChallenge || item == kEditor || (MVR_LAN && item == kLan);
 }
 
 // Tile pictures (100x64 on the Demo's / v7.8's Etc sheet), found by their sheet rectangle because the frame numbers differ
@@ -337,7 +345,7 @@ void TitleScreen::pointer(int x, int y, bool click) {
 }
 
 void TitleScreen::step(int dir) {
-    int order[5], n = 0;
+    int order[kItemCount], n = 0;
     for (Item it : kModes)
         if (menu_.items[it].enabled) order[n++] = it;
     if (n == 0) return;
@@ -379,6 +387,7 @@ TitleScreen::Action TitleScreen::activate() {
     switch (menu_.focus()) {
     case kNewGame: return Action::NewGame;
     case kContinue: return Action::Continue;
+    case kLan: return Action::LanGames;
     case kStageSelect: return Action::StageSelect;
     case kStagePack: return Action::StagePack;
     case kChallenge: return Action::Challenge;
@@ -486,6 +495,7 @@ void smoothArt(SDL_Texture* t, bool smooth) {
 static kit::Argb tileColour(int item) {
     switch (item) {
         case TitleScreen::kNewGame: case TitleScreen::kContinue: return kit::argb(kit::areaRgb(kit::Area::Adventure));
+        case TitleScreen::kLan: return 0xff167a91;
         case TitleScreen::kStageSelect: return kit::argb(kit::areaRgb(kit::Area::Levels));
         case TitleScreen::kStagePack: return kit::argb(kit::areaRgb(kit::Area::StagePack));
         case TitleScreen::kChallenge: return kit::argb(kit::areaRgb(kit::Area::Challenge));
@@ -517,7 +527,18 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         if (dw > art.w * 1.04f) { smoothArt(tex, true); return snapRect(art, cs); }  // the tile was not laid out for a whole m: fill, smooth
         return snapRect(FRect{art.cx() - dw / 2, art.cy() - dh / 2, dw, dh}, cs);
     };
-    if (item == kEditor && editorTex_) {  // EditorCard.png (ours), dimmed like the sheet pictures
+    if (item == kLan) {
+        kit::roundGradient(r, art, 1.f, 0xff0d2849, kit::mix(0xff105775, 0xff018c97, lit));
+        const float unit = art.h / 32;
+        for (int i = 0; i < 2; ++i) {
+            float x = art.cx() + (i ? 10 : -10) * unit;
+            kit::Argb color = i ? 0xff73dcff : 0xffffdc69;
+            kit::roundFill(r, {x-8*unit, art.cy()-8*unit, 16*unit, 16*unit}, 3*unit, 0xff0c213b);
+            kit::roundFrame(r, {x-8*unit, art.cy()-8*unit, 16*unit, 16*unit}, 3*unit, unit, color);
+            kit::icon(r, kit::Icon::Friends, x, art.cy(), 11*unit, color);
+        }
+        kit::fill(r, {art.cx()-2*unit, art.cy()-unit, 4*unit, 2*unit}, 0xffffffff);
+    } else if (item == kEditor && editorTex_) {  // EditorCard.png (ours), dimmed like the sheet pictures
         SDL_SetTextureColorMod(editorTex_, mod, mod, mod);
         SDL_SetTextureAlphaMod(editorTex_, alpha);
         int tw = 0, th = 0;
@@ -569,6 +590,7 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
             if (item == kNewGame) label = "ADVENT";
             else if (item == kStagePack) label = "PACKS";
             else if (item == kChallenge) label = "CHALL";
+            else if (item == kLan) label = "LAN";
         } else {
             size *= room / w;
         }

@@ -553,7 +553,7 @@ void LevelViewer::drawWarpZoneMarkers(int cx, int cy) {
 
 // Pickups of the v7.8 items (ControllableObject::vfunction169). Heart / Heart Container scores and sounds: see
 // HealthPoint.h. Boomerang Flower: like the Fire Flower, power state 0x12.
-void LevelViewer::collectV78Item(const Item& it, bool guest) {
+void LevelViewer::collectV78Item(const Item& it) {
     switch (it.kind()) {
         case Item::Kind::Heart:
             playSE("HPGet");
@@ -588,7 +588,7 @@ void LevelViewer::collectV78Item(const Item& it, bool guest) {
             playSE("BigCoin");
             cc_.coins += it.coinValue();  // clear conditions: a 10 / 30 / 50 coin counts its value
             for (int i = 0; i < it.coinValue(); ++i) {
-                creditShopCoin(guest);
+                stats::bump(stats::Coins);
                 if (++coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
             }
             {

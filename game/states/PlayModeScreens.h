@@ -62,8 +62,8 @@ private:
 // Challenge setup: difficulty, life mode, the local leaderboard, Start.
 class ChallengeScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Start, Back };
-    enum Row { kDifficulty, kLifeMode, kStart, kBack };
+    enum class Action { None, Start, Back, Lan };
+    enum Row { kDifficulty, kLifeMode, kStart, kBack, kLan };
     void open(const ChallengeRecords* records);
     Action update(const UiInput& in);
     void pointer(int x, int y, bool click);

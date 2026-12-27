@@ -1,4 +1,5 @@
 #pragma once
+#include "game/lan/Platform.h"
 #include <functional>
 #include <memory>
 #include <string>
@@ -70,9 +71,9 @@ protected:
 // answer with a toast; Help opens Options, Exit closes the game, the chip opens the profile (all ours).
 class TitleScreen : public MenuScreenBase {
 public:
-    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit, Profile, Music, Messages, Friends, Mail, Help, Gallery, Shop };
+    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit, Profile, Music, Messages, Friends, Mail, Help, Gallery, Shop, LanGames };
     // Mode items (the first six + Options / Credits / Quit keep their numbers for the callers and tests).
-    enum Item { kNewGame, kContinue, kStageSelect, kStagePack, kChallenge, kEditor, kOptions, kCredits, kQuit, kItemCount };
+    enum Item { kNewGame, kContinue, kStageSelect, kStagePack, kChallenge, kEditor, kOptions, kCredits, kQuit, kLan, kItemCount };
     // The top bar: the profile chip then the 8 icons, left to right.
     enum Top { kTopProfile, kTopGallery, kTopMusic, kTopMail, kTopMessages, kTopShop, kTopHelp, kTopOptions, kTopFriends, kTopExit, kTopCount };
     enum class Zone { Top, Row, Foot };
@@ -331,8 +332,12 @@ private:
 class PauseMenu : public MenuScreenBase {
 public:
     // kOptions (Beta 6 #23): Demo 2.1's "Sound settings" slot opens the full Options screen (the title's), labelled "Options".
-    enum class Action { None, Continue, Restart, GiveUp, Options, EditLevel, Screenshot, BugReport, GoToTitle };
-    enum Item { kContinue, kRestart, kGiveUp, kOptions, kEditLevel, kScreenshot, kBugReport, kGoToTitle, kItemCount };
+    enum class Action { None, Continue, Restart, GiveUp, Options, EditLevel, Screenshot, BugReport, GoToTitle, LanGames };
+    enum Item { kContinue, kRestart, kGiveUp, kOptions, kEditLevel, kScreenshot, kBugReport,
+#if MVR_LAN
+                kLan,
+#endif
+                kGoToTitle, kItemCount };
     // Before open(): can the stage be edited, and would that make a copy (changes the hint).
     void setEditable(bool canEdit, bool makesCopy);
     // The last item's text: "Go to Title" (Demo 2.1) only from the title; else where the stage came from ("Back to Levels" ...).

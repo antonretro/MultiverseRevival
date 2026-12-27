@@ -1,64 +1,95 @@
-# Two-player LAN co-op
+# LAN Challenge, co-op and Royale
 
-This experimental desktop mode connects a host and one guest. Both computers need a build with the same LAN protocol. Use your own Graphics Pack for the styles you normally play. Hosting starts off every time you launch the game.
+Use the same desktop build and Graphics Pack on each computer. Any player can host. Connect to the same trusted local network and choose distinct names under **Options → Online → Profile**. The LAN browser lists all three modes. Existing LAN protocol 3 builds can still join co-op rooms.
 
-## Start a game with Windows hosting and a Mac joining
+## Challenge race for 2–4 players
 
-1. Connect both computers to the same trusted home network. Open the LAN build on each computer. Set different player names in **Options → Online → Profile** so you can identify both players.
-2. **Windows** — Start a short level through normal play. Press **F9**, select **Enable host**, and press **Enter**. Keep the level running. You can also enable hosting from **Options → Online → LAN multiplayer** before you start a level.
-3. **Mac** — From the title screen press **F9** (**Fn + F9** on some keyboards), or open **Levels → Online → LAN games**. Allow local network access if prompted. Under **On this network**, select the Windows player's name and level with **Down**, then press **Return** on the **Join 1/2** row. The first row enables hosting on the Mac.
-4. **Both players** — Move and jump independently. Look for a gold **1** and a blue **2** above the characters. The host leads the camera and takes both players through doors and pipes. A guest who falls behind or into a pit rejoins the host.
+1. On the host, open **Challenge** on the main menu. Choose a difficulty and life mode, then select **LAN race** beside Start. On a controller press Left from Start and confirm. F9 on this screen opens the same menu.
+2. Choose **Game levels** to race on three random single stages, or **My levels** to explicitly share three random maps from your personal library. The pool needs at least three playable maps. Press **M** or controller **X** to switch pools. Pick a character and choose **Host race**.
+3. Each guest opens **LAN PLAY** or presses **F9**, picks a character, selects the **CHALLENGE** room and joins. The host sends the course for each planet to the other computers automatically. The guests play from memory. Every player has a separate camera, controls and pickups.
+4. Wait for everyone to join, then choose **Ready** on every computer. A new arrival resets the host's Ready button. The roster locks when the three-second countdown begins. Get ready again before each planet.
+5. **The lowest total time across three planets wins.** Loading, waiting for other racers and countdowns are excluded. Your timer stops at the goal, before the clear animation. Deaths and the pause menu keep the clock running. The board shows times and remaining lives while others finish. Identical totals share a place.
+6. Choose **Replay** for the same course with restored lives and fresh times. All remaining players must agree. **Leave room** exits at any time during play or between planets. If the host leaves, guests return to the LAN browser.
 
-Either computer can host. LAN discovery runs locally and works independently of **Test connection** and the Discord level server.
+| Difficulty | Lives for the whole race | Stage timer |
+| --- | ---: | ---: |
+| Easy | 5 | 100% |
+| Normal | 3 | 100% |
+| Hard | 2 | 75% |
+| Hell | 1 | 50% |
 
-Joining receives a validated copy of the level in memory. **F6** on the guest saves a separate copy in My Levels. The game uses its existing level-code format with embedded art and sub-stages. The transfer excludes the Graphics Pack, separate style packs, external files and user settings. A matching level is reused during reconnection while the LAN browser stays open. This uses the normal level-code limits of 4 MiB encoded and 16 MiB unpacked.
+**One life** overrides the life count at any difficulty. Lives carry across the three planets. Power-ups reset each planet. There are no skips or extra lives. A player who runs out of lives can follow the standings. The last racer with lives wins immediately. LAN results stay separate from solo Challenge records.
 
-## During play
+Challenge is a casual race for trusted players. The host tracks the roster, starts each planet and timestamps reported goals, with up to 100 ms of measured network delay compensation. Each device simulates its own level and reports deaths and goal contact.
 
-- The stage shares its clock, score, lives, coin counter and world. Shop earnings follow the existing local rules. Qualifying pickups credit the collector's profile. The other player's balance and purchases stay private. Adventure progression and the map shop belong to the host's save.
-- Press **Esc** or **Start** for **Resume** and **Leave LAN game**. The host pauses the shared stage. The guest's menu stops their controls while the host keeps playing.
-- At an individual goal, the first finisher can **Spectate** or **Leave LAN game**. If the host finishes first, the guest takes over the camera and lead controls. Press **Esc** while watching to return to the choice.
-- After the clear sequence, choose **Replay** or **Leave LAN game**. A vote is counted once per player. Both players must vote to restart. The new round resets the vote count.
-- A guest leaving returns to the browser and frees their slot. When the host leaves or stops hosting, the guest returns to LAN games. Opening the host's LAN panel with **F9** also lets them disconnect their guest or stop hosting.
-- The host can move between levels without making a new room. The guest waits during non-gameplay screens. Clear checks stay single-player.
+## Start a two-player co-op or Royale game
 
-## If the Mac keeps looking for games
+1. Connect both computers to the same trusted local network. On each computer choose **LAN PLAY** on the main menu or press **F9**.
+2. Select the character name at the top, press **C** or use **Y** on a controller to cycle through characters. Each computer remembers its choice. The usual level and style restrictions still apply.
+3. On the host choose **Co-op** or **Royale**, then select **Host game**. Press **M** or controller **X** to switch modes. Pick a level as usual. You can also start hosting from **Pause → LAN games** while playing.
+4. On the guest select the host under **Nearby games** and choose **Join 1/2**. A **Lobby** lets you join before the host picks a level. An active level loads even when the host has paused or is looking at LAN games. **Full 2/2** means a guest has already joined.
 
-- Keep the Windows level active. The host stops advertising while paused, in menus or running a clear check. The browser checks for games about once a second. **Full 2/2** means someone has already joined.
-- On a trusted home network, check that Windows uses the **Private** network profile. In Windows Security, allow the exact game executable you launched through the firewall for private networks. A rule for a different build folder may point to a different executable.
-- On Macs with a **Local Network** panel, open **System Settings → Privacy & Security → Local Network** and allow Multiverse Revival. Check that neither device is on an isolated guest network. If a VPN routes local traffic away from Wi-Fi, try again with the VPN disconnected.
+The list refreshes automatically. Use **Refresh** or **R** to check again. If discovery fails, open **LAN games** on the host and look for **Host IP**. On the guest select **Find by IP** or press **I**, type that local IPv4 address and press Enter. Select the room when it appears.
 
-## Connection and platform notes
+## Royale knockout race
 
-The browser sends IPv4 discovery queries on directly connected private subnets and loopback. The host uses UDP and TCP port 41761. No account or external server is required. Play on a trusted network. Anyone on the same supported subnet can see a running room and join an open slot. The session has no password or encryption. Allow the game local network access on macOS and private-network access in the Windows firewall. Avoid guest Wi-Fi that isolates devices. Port forwarding is unnecessary.
+1. Join a room marked **ROYALE** and choose **Ready** on each device. The three-second countdown starts when both runners are ready. Both players begin at the start of the level, even when the host opened the room partway through a run.
+2. Race for the goal. Each runner gets **three lives**, shown by gold hearts for player 1 and blue hearts for player 2. A death or timeout costs one life. The first two deaths use the normal checkpoint or level start. Extra lives and unlimited-life maps leave the race limit unchanged. Power-ups still protect you from ordinary hits.
+3. Finish first or be the last runner with lives left. The result is decided at the goal before the end animation. A goal that simply leads to another area of the same course continues the race. A tie at the same elapsed millisecond is a draw.
+4. Select **Replay** on both devices for a fresh countdown and three new lives each. Select **Leave LAN game** to exit.
 
-The host simulates both players. The guest sends controls and receives the game's tagged viewport (up to 640 × 360, roughly 30 frames per second) and game audio. No desktop or microphone is captured. A slow host or congested Wi-Fi can add delay. The second player uses the basic character movement, collisions, block hits, pickups and enemy stomps. Special forms, advanced objects, progression and shared transitions use the lead player's game logic. The guest has no separate camera. Some scripted endings may complete for the team.
+**The race keeps running while the menu is open.** Press **Esc** or **Start** to resume control or leave. If a guest leaves, the host can wait for a replacement and start a fresh race. If the host leaves, the guest returns to the room browser.
 
-The desktop backends use Winsock on Windows and POSIX sockets on macOS and Linux. Mobile and console ports keep their existing menus. Real two-device tests are still needed, especially Windows to macOS and networks with multiple adapters.
+The host resolves finishes using elapsed times from each runner's countdown. It waits up to 120 milliseconds for a competing report. This is for casual races on trusted local networks.
+
+## Co-op
+
+- Each device runs the full level with its own controls, camera, timer, checkpoints, lives, damage, power-ups and goal. A pipe, door, death or pause only affects the player who triggered it.
+- The other player's character and numbered name tag show where they are in the same area. An indicator helps locate a player who is ahead, behind or in another area. Players pass through one another.
+- Each player has their own enemies, blocks, moving platforms and pickups. Breaking a block or collecting an item leaves the other player's copy alone. Shop rewards follow the normal rules on the computer that earned them.
+- Press **Esc** or **Start** to resume or leave during play. The guest can leave without ending the host's run. Closing the room, leaving as host or losing the host connection returns the guest to LAN games.
+- The first finisher can **Spectate** the other player or **Leave LAN game**. While spectating, press **Esc** to return to these choices. Once both finish, each can choose **Replay** or **Leave LAN game**. Replay starts at the original level when both vote.
+- The guest loads the level in memory. **F6** saves a separate copy of the main map and embedded sub-stages in **My levels**. It does not install linked files. The room can transfer older multi-file courses when the linked maps are in the same built-in game catalogue folder. Personal maps should use embedded sub-stages.
+
+## Connection notes
+
+The browser uses IPv4 on directly connected private networks and loopback. UDP port 41761 handles discovery. TCP port 41761 carries the session. LAN works independently of the online level service. Challenge rooms allow up to three guests. Co-op and Royale allow one. Rooms have no password or encryption. Use a trusted network. Anyone on the supported subnet can see the room and join an available slot.
+
+Allow the game executable on the private network on Windows. On macOS check **System Settings → Privacy & Security → Local Network** if prompted. Guest Wi-Fi isolation or a VPN may prevent the two devices from reaching one another. No port forwarding is needed.
+
+Ordinary play exchanges the course, names, character poses and round status. Only spectating streams the running player's game view and sound. The game never captures the desktop or microphone. Clear checks and title-screen demonstrations are excluded from shared play.
 
 ## Verify a build
 
-From the repository root with a configured CMake build directory, run
+From the repository root, with port 41761 free, run the loopback tests using the corresponding executable for your build.
 
 ```sh
 cmake --build build --target MultiverseRevival mvr_lan_tests
 ./build/mvr_lan_tests
 ```
 
-Use the corresponding executable path on Windows or a multi-configuration build. The test uses loopback only, SDL's dummy video driver and the repository's built-in stages. It needs port 41761 free. It checks real discovery and connection traffic, content validation and reuse, input, picture and sound transport, movement, a door, Shop credit, both finish orders, replay voting, capacity and cleanup.
+The test uses SDL's dummy video driver and built-in levels. It covers discovery, joining lobbies and paused levels, direct lookup, transfers, independent cameras, power-ups, deaths, linked areas, spectating, voting, capacity and disconnects.
 
-For a full two-process test on Windows, run these commands separately, with no other room open. Each run creates isolated test profiles, logs and screenshots beside the executable in a new `lan-test-*` folder. The game and pack must be on the same volume for the pack hard links.
+To test Challenge with separate game instances, run these commands one at a time. The first races three host-only test maps through the results, rematch vote and host exit. The second checks the default built-in pool and leaving during play. The third checks elimination after three falls on a map with unlimited solo lives. Screenshots and isolated profiles are in a new `challenge-*` folder beside the executable.
 
 ```powershell
-python tests/lan_walk.py build/MultiverseRevival.exe build/MultiverseRevival.pak
-python tests/lan_walk.py build/MultiverseRevival.exe build/MultiverseRevival.pak --host-first
+python tests/challenge_walk.py build/lan/MultiverseRevival.exe build/lan/MultiverseRevival.pak --players 4
+python tests/challenge_walk.py build/lan/MultiverseRevival.exe build/lan/MultiverseRevival.pak --players 2 --built-in
+python tests/challenge_walk.py build/lan/MultiverseRevival.exe build/lan/MultiverseRevival.pak --players 3 --knockout
 ```
 
-The test uses the built-in virtual controller and limits LAN traffic to loopback with `MVR_LAN_LOOPBACK_ONLY`. It checks both finish orders, the guest's saved file, the separate Shop balances, replay voting, and the return to LAN games when the host leaves.
+For a two-process Windows test, place the executable and pack on the same volume and run these separately. Adjust paths to match your build.
 
-## Two-device test checklist
+```powershell
+python tests/lan_walk.py build/lan/MultiverseRevival.exe build/lan/MultiverseRevival.pak
+python tests/lan_walk.py build/lan/MultiverseRevival.exe build/lan/MultiverseRevival.pak --host-first
+python tests/lan_walk.py build/lan/MultiverseRevival.exe build/lan/MultiverseRevival.pak --paused
+python tests/lan_walk.py build/lan/MultiverseRevival.exe build/lan/MultiverseRevival.pak --royale
+python tests/lan_walk.py build/lan/MultiverseRevival.exe build/lan/MultiverseRevival.pak --knockout
+```
 
-- Host a custom level missing on the guest. Check that the room shows the right title and details, the guest joins without manually copying a file, and **F6** saves a copy in My Levels.
-- Check both name tags, movement, game audio and a shared door or pipe transition. Collect a 10-coin pickup with one player and check that only the collector's Shop balance rises.
-- Finish once in each order. Check that the first finisher can spectate, one replay vote waits and two restart the level.
-- Have the guest leave through the pause menu and rejoin. Then have the host leave and check that the Mac returns to LAN games. Also try disconnecting during a level transfer.
+Each run uses isolated profiles and a virtual controller, restricts traffic to loopback and saves logs and screenshots to a fresh `lan-test-*` folder beside the executable. The paused case keeps the host in the LAN menu over Pause while the guest joins and finishes first.
+
+The Royale runs test a goal win and a knockout from three falls on a level configured for infinite lives. Add `--host-first` to either race command to make the host the winner. Combine `--royale --paused` to start a race through the pause menu. Both runs check voting, another countdown and the return to the room browser.
+
+For a Windows-to-Mac check, repeat that scenario over Wi-Fi. Compare characters, go through a door on one device, collect a power-up and lose a life on the other. Finish in each order, try spectating and replaying, then end the room from the host.

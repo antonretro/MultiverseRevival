@@ -1,5 +1,7 @@
 """Play a full LAN round on two hidden game instances. See docs/lan_coop.md."""
 import argparse
+import base64
+import zlib
 import json
 import os
 from pathlib import Path
@@ -14,27 +16,53 @@ host = """key F9
 until LanMenu 300
 press A
 until LanPlay 900
+wait 12
+shot joined
+"""
+paused_host = """key Escape
+until Pause 240
+wait 15
+shot pauseentry
+key F9
+until LanMenu 180
+key Return
+wait 20
+shot hosting
+key F9
+until LanGuest 1200
+shot guest
+wait 90
+key Escape
+until LanPausedRunner 1800
+shot guestfinished
+key Return
+wait 40
+hold Right 90
 """
 guest = """key F9
 until LanRooms 900
+key C
+wait 15
 press Down
 shot listing
 press A
-until LanPlay 600
+until LanPlay 900
 key F6
+wait 10
+shot joined
 """
 winner = """hold Right 90
-until LanFinish 360
+until LanFinish 1500
 shot finish
 press A
 until LanSpectate 120
 shot watching
 """
-runner = """until LanRunner 600
+runner = """until LanRunner 1800
 wait 45
 hold Right 90
 """
-vote = """until LanResults 1500
+vote = """until LanResults 2100
 shot results
 """
 first = """wait 60
@@ -63,12 +91,82 @@ shot returned
 """
 
 
+def royale_walks(level, knockout, host_first, paused):
+    # Sprint over a flat course or drop one runner into an actual pit three
+    # times, including on an infinite-life stage. Only the host has the file.
+    level.update(Title="Royale dash", InitialLifeCount=-1, Item=[])
+    if knockout:
+        tiles = bytearray(zlib.decompress(base64.b64decode(level["TileData"])))
+        for row in range(13, 16):
+            start = (row * 128 + 5) * 2
+            tiles[start:start+40] = bytes(40)
+        level.update(TileData=base64.b64encode(zlib.compress(tiles)).decode("ascii"), EventObject=[])
+    create = """key F9
+until LanMenu 300
+key M
+wait 12
+shot mode
+key Return
+"""
+    if paused:
+        create = "key Escape\nuntil Pause 240\nwait 15\n" + create
+    join = """key F9
+until LanRooms 900
+key C
+press Down
+shot listing
+press A
+"""
+    ready = """until RaceGrid 900
+wait 16
+shot ready
+press A
+until RaceCountdown 900
+shot count
+until RacePlay 1200
+wait 6
+shot go
+"""
+    fall = """hold Right 95
+until RaceTwo 360
+shot two
+hold Right 95
+until RaceLast 360
+shot last
+hold Right 95
+"""
+    rematch = """wait 25
+shot outcome
+"""
+    play_again = """until RaceCountdown 1200
+until RacePlay 1200
+wait 12
+shot replay
+"""
+    scripts = {}
+    for role, begin in (("host", create), ("guest", join)):
+        win = (role == "host") == host_first
+        run = ("" if win else fall) if knockout else ("hold Right 65\n" if win else "")
+        result = "until RaceWin 2100\n" if win else "until RaceLoss 2100\n"
+        # Each player must see the outcome before the first vote. The first
+        # vote alone cannot restart. Both votes skip the second ready prompt.
+        scripts[role] = (begin + ready + run + result + rematch +
+                         (first + play_again + close if role == "host" else second + play_again + returned))
+    return scripts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path, help="Path to the compiled game executable")
     parser.add_argument("pack", type=Path, help="Path to MultiverseRevival.pak on the same disk")
     parser.add_argument("--host-first", action="store_true", help="Host finishes before guest")
+    parser.add_argument("--paused", action="store_true", help="Open LAN from Pause while hosting a level")
+    parser.add_argument("--royale", action="store_true", help="Royale goal win and rematch")
+    parser.add_argument("--knockout", action="store_true", help="Royale elimination after three actual falls")
     args = parser.parse_args()
+    race = args.royale or args.knockout
+    if not race and args.paused and args.host_first:
+        parser.error("--paused exercises a guest-first round")
     work = Path(tempfile.mkdtemp(prefix="lan-test-", dir=args.game.resolve().parent))
     print("Test files and screenshots in", work, flush=True)
 
@@ -81,7 +179,15 @@ def main():
         "host": host + (winner if args.host_first else runner) + vote + first + restart + close,
         "guest": guest + (runner if args.host_first else winner) + vote + second + restart + returned,
     }
-    env = dict(os.environ, SDL_AUDIODRIVER="dummy", MVR_LAN_LOOPBACK_ONLY="1",
+    if race:
+        walks = royale_walks(level, args.knockout, args.host_first, args.paused)
+    elif args.paused:
+        walks["host"] = paused_host + vote + first + restart + close
+    # A controller in use elsewhere must not drive either hidden game during the walk.
+    env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
+               SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT="0x0000/0x0000",
+               SDL_XINPUT_ENABLED="0", SDL_DIRECTINPUT_ENABLED="0",
+               SDL_JOYSTICK_HIDAPI="0", SDL_JOYSTICK_RAWINPUT="0", MVR_LAN_LOOPBACK_ONLY="1",
                MVR_ONLINE_SERVER="http://127.0.0.1:1")
     processes = {}
     for role, walk in walks.items():
@@ -115,12 +221,14 @@ def main():
         if process.returncode or "0 failed" not in log or "FAIL" in log:
             raise SystemExit(f"{role} failed\n{log}")
         config = json.loads((folder / "config.json").read_text(encoding="utf-8"))
-        expected = 10 if (role == "host") == args.host_first else 0
+        if role == "guest" and config.get("Character") != "Luigi":
+            raise SystemExit("Guest did not retain the LAN character choice")
+        expected = 0 if race else 10  # the co-op course has one 10-coin per runner
         actual = config.get("Stats", {}).get("Coins", 0)
         if actual != expected:
             raise SystemExit(f"{role} received {actual} Shop coins, expected {expected}")
         print(role, log.splitlines()[-1], actual, "Shop coins")
-    if not (work / "guest/MyLevels/LAN sprint.sfmb_map").is_file():
+    if not race and not (work / "guest/MyLevels/LAN sprint.sfmb_map").is_file():
         raise SystemExit("The guest's level copy is missing")
 
 

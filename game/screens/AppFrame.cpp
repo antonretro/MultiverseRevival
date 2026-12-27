@@ -129,8 +129,43 @@ void AppContext::tick() {
         if (padScript.step(screen, over)) quit = true;
     }
 #if MVR_LAN
-    lanGame.tick(viewer, lanPlay(), profile::current().name, saveDir, std::max(config.volumeBGM, config.volumeSE));
-    if (lanGame.takeLeave()) {
+    // Distinguish a suspended stage from leaving it. The settings and pause overlays
+    // never withdraw a room, even when hosting is enabled from inside the overlay.
+    // Leave the solo pause screen for the race's waiting room. Both local
+    // simulations stay frozen until both runners are ready and the countdown ends.
+    if (lanGame.royale() && screen == ScreenId::Pause && !lanGame.active()) {
+        screen = ScreenId::Play;
+        viewer.releaseInput();
+    }
+    const bool live = lanPlay();
+    const bool stage = !clearCheck && viewer.playing() && !viewer.demo() && !workshop.active() &&
+        (live || screen == ScreenId::Play || screen == ScreenId::Pause ||
+         (screen == ScreenId::Options && optionsReturn == ScreenId::Pause) ||
+         (screen == ScreenId::Editor && editor->playtesting()));
+    const auto previousCharacter = config.character;
+    const auto change = lanGame.tick(viewer, stage, live, config, saveDir);
+    if (previousCharacter != config.character) {
+        options.config.character = config.character;
+        saveConfig();
+    }
+    if (change == lan::Coop::Change::GuestPlay) {
+        ui = {};
+        padRepeat.clear();
+        attractFx.clear();
+        stageFrames = 0;
+        screen = ScreenId::Play;
+    } else if (change == lan::Coop::Change::GuestReturn) {
+        ui = {};
+        viewer.releaseInput();
+        viewer.setStopAtGoal(false);
+        viewer.setPlaying(false);
+        viewer.setDemo(false);
+        attractStale = true;
+        title->showMenu();
+        screen = ScreenId::Title;
+        saveConfig();
+        return;
+    } else if (change == lan::Coop::Change::HostLeave) {
         ui = {};
         if (screen == ScreenId::Play) leavePlay();
         else if (screen == ScreenId::Editor && editor->playtesting()) {
@@ -138,6 +173,13 @@ void AppContext::tick() {
             current().event(escape);
         }
         return;
+    }
+    // A guest can join while the original solo pause screen is open. Keep
+    // the host paused but retire its solo restart and editor actions.
+    if (screen == ScreenId::Pause && lanGame.inRound() && !lanGame.active()) {
+        screen = ScreenId::Play;
+        viewer.releaseInput();
+        lanGame.pause();
     }
     if (lanGame.suspended()) {
         ui = {};
@@ -493,7 +535,7 @@ void AppContext::render(double alpha) {
     if (flags().savesStats && mvr::shop::takeDirty()) saveConfig();   // coins spent, bought items
     window.endUi();
 #if MVR_LAN
-    if (lanGame.hosting() && lanPlay()) lanGame.capture(r, viewer);
+    if (lanGame.inRound() && lanPlay()) lanGame.capture(r, viewer);
     lanGame.draw(r);
 #endif
 #ifdef __3DS__

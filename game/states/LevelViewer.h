@@ -1,4 +1,5 @@
 #pragma once
+#include "game/lan/Presence.h"
 #include <SDL_rect.h>
 #include "game/profile/Stats.h"  // D3: lifetime counters bumped from play code
 #include <algorithm>
@@ -107,7 +108,7 @@ public:
 
     size_t levelCount() const { return levelFiles_.size(); }
     size_t currentLevel() const { return current_; }
-    int lives() const { return lives_; }
+    int lives() const { return royaleLives_ >= 0 ? royaleLives_ : lives_; }
     // Theme decorations (ours, Anthony ship 62): the stage's "MVRThemeDecorations" (false = none; absent = on, as the
     // original) and "MVRHiddenDecorations" ([[tx, ty], ...] single ones hidden with the editor's eraser).
     bool decorationShown(int tx, int ty) const;
@@ -128,7 +129,7 @@ public:
     const std::string& clearNotMetText() const { return ccNotMetText_; }
     int clearNotMetTicks() const { return ccNotMetTicks_; }
     clearcond::Progress& clearProgressForTests() { return cc_; }
-    bool infiniteLives() const { return infiniteLives_; }  // the stage's InitialLifeCount is -1: the lives screen draws an infinity mark
+    bool infiniteLives() const { return royaleLives_ < 0 && infiniteLives_; }  // the stage's InitialLifeCount is -1: the lives screen draws an infinity mark
     // The level's display name for the editor and menus (title, else a clean file name; never a bare number). worldName() stays the file stem.
     std::string worldTitle() const;
     std::string worldName() const;  // shown on the stage intro card
@@ -151,8 +152,8 @@ public:
     // setStopAtGoal(true) (Stage Pack / Challenge runs: the caller picks the next stage). Frozen until respawn.
     enum class Event { None, Died, TimeUp, GameOver, Cleared };
     Event takeEvent() {
-        // Keep the normal end-of-level event pending until the LAN results are dismissed.
-        if (partnerActive_ && event_ == Event::Cleared) return Event::None;
+        // Defer local progression while the pair is deciding whether to replay.
+        if (lanRound_ && (lanCleared() || (royaleLives_ >= 0 && deathReported_))) return Event::None;
         Event e = event_;
         event_ = Event::None;
         return e;
@@ -549,6 +550,19 @@ public:
     // then holds an empty stage (levelData() an empty object, ticks and drawing skipped) and loadError() says why. Callers
     // that show the stage (play, editor) check it and put up openErrorText() as a toast instead.
     bool openLevel(size_t index);
+    bool openLanLevel(const std::vector<uint8_t>& bytes);
+    nlohmann::json lanDocument();
+    int lanArea() const { return int(lanMap_) * kStageCount + stage_; }
+    uint64_t levelGeneration() const { return levelGeneration_; }
+    bool lanCleared() const { return event_ == Event::Cleared; }
+    void setLanRound(bool active);
+    void replayLan();
+    void startRoyale(int lives = 3, int timePercent = 100);
+    bool royaleGoal() const;
+    bool royaleDeathComplete() const { return royaleLives_ > 0 && deathReported_; }
+    lan::Presence presence() const;
+    void setRemote(const lan::Presence& pose, int index = 0);
+    const lan::Presence& remote() const { return rivals_[0].pose; }
     bool loadFailed() const { return !error_.empty(); }
     const std::string& loadError() const { return error_; }
     // The toast for a level that could not be opened: "Level not found: X" (no file) or "Could not open X: ..." (damaged).
@@ -611,13 +625,6 @@ public:
     // Editor show-trail / show-inputs: the player's feet and the keys held now.
     const std::string& tileImageName() const { return theme_.tileImage; }  // the open theme's tile sheet image (tests)
     const std::string& themeBgm() const { return theme_.bgm; }  // the stage's music name (release check)
-    // The LAN partner lives only on the host, in this viewer's current world.
-    void setPartner(bool connected, const PlayerInput& input = {});
-    const Player* partner() const { return partnerActive_ && partnerSpawned_ ? &partner_ : nullptr; }
-    uint64_t levelGeneration() const { return levelGeneration_; }
-    uint8_t lanFinished() const { return partnerActive_ && event_ == Event::Cleared ? 3 : firstFinisher_; }
-    void replayLan();
-    uint32_t takeGuestCoins() { const auto amount = guestCoins_; guestCoins_ = 0; return amount; }
     const Player& player() const { return player_; }  // read-only (tests: wall slide, speeds)
     float playerX() const { return player_.x(); }
     float playerY() const { return player_.y(); }
@@ -1220,7 +1227,7 @@ private:
     void tickCratePieces();                  // a broken crate's flying pieces (EffectCrateDebris)
     void drawCratePieces(int cx, int cy);
     void poundCrates(float l, float t, float r, float b);  // message 0x48 (ground pound) to the crates in this box
-    void hitBlock(int tx, int ty, bool byShell = false, bool guest = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
+    void hitBlock(int tx, int ty, bool byShell = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
     bool pressOnOff();  // swaps every 178/179 and 182/183 tile when the switch is idle; false if busy
     void updateOnOff();  // busy timer and the 6062 button landing check
@@ -1231,20 +1238,28 @@ private:
     // play mode
     bool playing_ = true;
     bool scenery_ = false;  // setScenery: the world ticks with no player (title background)
-    void tickPartner();
-    bool finishContact(bool lead, bool partner);
-    void creditShopCoin(bool guest = false);
-    uint32_t guestCoins_ = 0;
-    void spawnPartner();
-    uint8_t firstFinisher_ = 0;
-    int lanStartLives_ = 0, lanStartCoins_ = 0, lanStartScore_ = 0;
-    void drawPartner(int cx, int cy, double alpha);
-    Player partner_;
-    PlayerInput partnerInput_;
-    bool partnerActive_ = false, partnerSpawned_ = false;
-    float partnerPrevX_ = 0, partnerPrevY_ = 0;
-    int partnerShield_ = 0;
+    bool openLevelData(size_t index, const std::vector<uint8_t>* bytes);
+    bool lanFile_ = false, lanRound_ = false;
+    int royaleLives_ = -1; // separate from stage lives, 1-ups and infinite-life rules
+    // Guest aliases resolve only to validated in-memory levels. No remote filesystem lookups.
+    struct LanMap { std::string name; size_t index; std::vector<uint8_t> bytes; };
+    std::vector<LanMap> lanMaps_;
+    size_t lanMap_ = 0;
+    size_t linkedIndex(const std::string& name) const;
+    void openLink(size_t index);
+    void openLinkedStage(size_t index);
+    size_t linkCount() const { return lanFile_ ? lanMaps_.size() : levelFiles_.size(); }
+    size_t linkSource() const { return lanFile_ ? lanMap_ : current_; }
     uint64_t levelGeneration_ = 0;
+    int lanStartLives_ = 0, lanStartCoins_ = 0, lanStartScore_ = 0;
+    struct Rival {
+        lan::Presence pose;
+        std::string key;
+        SpriteSheet sheet;
+        float prevX = 0, prevY = 0;
+    };
+    std::array<Rival, 3> rivals_;
+    void drawRemote(Rival& rival, int cx, int cy, double alpha);
     Player player_;
     PlayerInput input_;
     SpriteSheet mario_, marioBig_;
@@ -1429,7 +1444,7 @@ private:
                    bool flipX = false, double angle = 0, float scale = 1.0f, float scaleY = -1.0f);  // scaleY < 0: = scale
     // Power level for the HP rules: 0 small, 1 big, 2 flower form.
     int powerLevel() const { return hasForm() ? 2 : player_.big() ? 1 : 0; }
-    void collectV78Item(const Item& it, bool guest = false);
+    void collectV78Item(const Item& it);
     std::string resolveAreaBgm(const BgmArea& a) const;
     // Music library (engine/audio/MusicLibrary.h): stage key "MVRMusic" = song id; a Custom MIDI rides along in
     // "MVRMidis". stageMusic_ = the file to play ("" = the style's BGM: also when the song is not on this PC).
