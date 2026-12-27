@@ -146,6 +146,7 @@ The original only had their names, so how they work is our own idea.
 - The three best times of a stage after you finish it.
 - 7 more languages: Estonian, Finnish, Hungarian, Polish, Russian, Serbian and Ukrainian.
 - Areas the makers drew but never switched on: Super Mario Bros. 2 Inside Log and Warehouse, Odyssey Overworld Night and Seaside Kingdom.
+- Wonder's Mountain sky has no cut clouds on 3DS, Wii, Wii U and PCs without live 3D either (needs the new Wonder pack).
 
 ### From comparing us with the original 7.8 again (2026-12-27)
 - **7-4 from the 7.8 and 2019 versions can be finished.** Its two maze gates always sent you back, even on the right way. The 7-4 in

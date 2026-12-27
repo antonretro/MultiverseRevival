@@ -236,7 +236,8 @@ int main(int argc, char** argv) {
         const std::string name = "Layer3D_" + theme + "_" + std::to_string(n++);
         savePng(out + "/" + name + ".png", W * gScale, kH * gScale, o);
         nlohmann::json l{{"image", name}, {"x", std::round(rx * 1e4) / 1e4}, {"y", std::round(ry * 1e4) / 1e4}, {"z", std::round(g.z)}, {"pieces", g.in.size()}};
-        if (std::fabs(g.drift) > 1e-4) l["drift"] = std::round(g.drift * k / 60.0 * 1e5) / 1e5;
+        // Backdrop3D::loadFile has already slowed the wind by the layer's speed and Backdrop::useFlat does it again: store the full wind.
+        if (std::fabs(g.drift) > 1e-4 && std::fabs(g.rx) > 1e-4) l["drift"] = std::round(g.drift / std::fabs(g.rx) * k / 60.0 * 1e5) / 1e5;
         if (g.front) l["front"] = true;
         js["layers"].push_back(l);
     }
