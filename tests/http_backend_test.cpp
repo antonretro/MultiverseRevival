@@ -92,7 +92,13 @@ static fs::path findServerDir() {
     return {};
 }
 
-int main() {
+int main(int argc, char** argv) {
+    // --fetch METHOD URL [BODY]: one real request through this platform's backend, for tests/https_check.py
+    if (argc >= 4 && std::string(argv[1]) == "--fetch") {
+        const HttpResponse r = httpRequest(argv[2], argv[3], argc > 4 ? argv[4] : "", {{"X-Test", "1"}}, 4000);
+        std::printf("%d|%zu|%s|%s\n", r.status, r.body.size(), r.error.c_str(), r.body.substr(0, 200).c_str());
+        return 0;
+    }
     // 1. URLs and request text
     {
         ParsedUrl u = parseUrl("https://levels.antonretro.com/api/levels?limit=5#x");
