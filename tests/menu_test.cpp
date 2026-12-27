@@ -1390,6 +1390,7 @@ int main(int, char**) {
             return false;
         };
         CHECK(!has("Nintendo") && has("neoarc"), "Base game credits: no Nintendo line, neoarc credited");
+        CHECK(has("Grayski"), "Credits: Grayski for LAN play and Mac support");
         c.setPackNotice("Mario and related characters are trademarks of Nintendo.");
         CHECK(has("trademarks of Nintendo") && has("neoarc"), "Mario Core installed: its notice is in the credits");
         c.setPackNotice("");

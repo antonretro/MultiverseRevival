@@ -1171,6 +1171,9 @@ void CreditsScreen::build() {
     add(K::Label, "Revival by");
     add(K::Name, "AntonRetro");
     add(K::Note, "Mario Multiverse by neoarc.");
+    // 2.0: stage sharing in LAN rooms (PR #88) and https on Mac (PR #87) are Grayski's code.
+    add(K::Label, "LAN play and Mac support with");
+    add(K::Name, "Grayski (grayskidevlab)");
     if (!notice_.empty()) lines_.push_back({notice_, K::Note});  // only while Mario Core (Nintendo content) is installed
     add(K::Gap);
     // The owners of the non-Nintendo characters our own costumes are based on (Anthony, 2026-12-02).

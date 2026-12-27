@@ -689,7 +689,7 @@ public:
             image(art,&src,{x-23,top+27,46,46});
             label(action==2?"Watch before the last player joins.":action?"Find a host on your local network.":"Use the same server as your host.",x,top+hh*.49f,6.6f,l.text,w-18);
             label(action?"Same Wi-Fi only. No account or server needed.":"Options > Server   /   "+serverHost(server(a)),x,top+hh*.60f,6,l.text,w-18);
-            label(action ? "LAN concept: grayskidevlab" : "Direct connections share network addresses.",x,top+hh*.70f,5.6f,l.textDim,w-18);
+            label(action ? "LAN play built with Grayski (grayskidevlab)" : "Direct connections share network addresses.",x,top+hh*.70f,5.6f,l.textDim,w-18);
             if (!offerLan) {
                 pill(0,{x-64,bottom-34,128,20},"Enter room code",Icon::Door);
             } else {

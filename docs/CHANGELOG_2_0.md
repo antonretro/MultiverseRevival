@@ -83,7 +83,12 @@ Nothing is replaced.
 - The join screen lists every open game with the host's name and stage. Up to four more people can watch.
 - After a network hiccup the controls stay quick. They used to stay late for the rest of the stage (online rooms too).
 - Friend rooms only join players on the same game version, and say so when they differ. 1.0 and 2.0 cannot play together.
-- LAN idea: grayskidevlab. The code is our own.
+- Missing the host's stage, or have an older copy? The host sends it to you. It is checked first, stays in the room only, and never replaces your own files.
+- LAN play is built together with **Grayski** (grayskidevlab): the idea and the stage sharing are theirs.
+
+### Mac
+
+- Online levels and theme downloads work on Mac. Fix by **Grayski** (grayskidevlab).
 
 ### Lost stages, rebuilt
 neoarc's showcase video of February 2025 shows eight stages whose files are gone. With the makers' OK we rebuild them from the video.
