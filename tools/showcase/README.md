@@ -120,3 +120,5 @@ ice-cane goal). `video/pp/` cuts the pictures out of the video, `kit/ppcmp.py` p
 Goomba, the Bowser ornaments (hanging, and going up or down), the glowing snowflakes.
 The finish search works one area at a time: `kit/area.py` (way points `kit/pp0.via` .. `pp4.via`), `kit/join.py` joins the areas' games,
 `kit/check_join.sh` plays the joined game on the whole level.
+`kit/lite.py` writes the same level without pictures (searches about 3x faster), `kit/chain.py` searches the next room from the real joined game, and
+`kit/winshots.py` plays a finishing game in the real program and takes pictures. Proof for this level: `kit/peppermint_win.txt` (9659 ticks, start to goal).

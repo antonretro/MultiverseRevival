@@ -140,6 +140,7 @@ int main(int argc, char** argv) {
             const auto& [st, x, y, need, close, sw] = via[passed];
             float d = viewer.stage() == st ? std::hypot(viewer.playerX() - x, viewer.playerY() - y) : 1500.0f;
             if (need == -1 && viewer.playerForm() == 0) return static_cast<float>(passed) * 2000.0f - 6000.0f - std::min(d, 1500.0f);  // the suit is lost: a dead end
+            if (need < -1 && viewer.playerForm() != -need && (passed == 0 || std::get<3>(via[passed - 1]) == need)) return static_cast<float>(passed) * 2000.0f - 6000.0f - std::min(d, 1500.0f);  // had it, lost it
             if (passed > 0 && viewer.stage() != st && std::get<0>(via[passed - 1]) == viewer.stage())  // by the door (the point just passed) is best
                 return static_cast<float>(passed) * 2000.0f - 1500.0f - std::min(400.0f, std::hypot(viewer.playerX() - std::get<1>(via[passed - 1]), viewer.playerY() - std::get<2>(via[passed - 1])));
             return static_cast<float>(passed) * 2000.0f - std::min(d, 1500.0f);
