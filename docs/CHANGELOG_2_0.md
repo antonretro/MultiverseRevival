@@ -187,6 +187,24 @@ They are listed above. What is left of them:
 
 ## Every version before
 
+### 1.0.2: The Castle Fix (2026-12-27)
+
+- The time limit counts for the whole level. It used to start again at 300 in every pipe and door.
+- Levels made without a time limit have none now. They used to get 300 seconds.
+- Taking the axe in the middle of a jump no longer drops Mario into the lava.
+- At the end of a castle the view follows Mario to whoever waits there, with the original's words. In 8-4 that is the princess.
+- The pipe maze in 8-4 works: the right pipes lead on, the wrong ones lead back.
+- Castle 7-4 from the 7.8 and 2019 versions can be finished.
+- Coming out of a bonus room puts you at the right pipe. In 1-1 the room skips ahead again.
+- Doors and screen edges marked as the end finish the level.
+- Cannon pipes shoot Mario out. They did nothing before.
+- Landing on a bumper bounces you higher, and higher still with Jump held.
+- After Mega Mario wears off you are safe for 4 seconds.
+- About 20 areas in old levels have the right theme again.
+- A sideways pipe can have its mouth on the right.
+- Bowser's and Dry Bowser's flames point the way they fly.
+- Wonder's far clouds drift slowly behind the castle, and the 3D background has no cut clouds.
+
 ### 1.0.1: The Piranha Plant Fix (2026-12-25)
 - Piranha Plants stand on the middle of their pipe, and hide and come out with the original timing.
 - Fire Piranha Plants turn to Mario and spit fireballs. In 1.0 they never did.
