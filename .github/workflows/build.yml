@@ -49,7 +49,10 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON -DMVR_FRIEND_ROOMS=ON
       - name: Build
-        run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check && ccache -s
+        run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check mvr_cross_test && ccache -s
+      - name: LAN rooms (2 to 4 players and a viewer on this machine)
+        shell: pwsh
+        run: python -I tests/room_lan.py (Get-ChildItem build -Recurse -Filter mvr_cross_test.exe | Select-Object -First 1).FullName
       - name: No-Nintendo audit
         shell: pwsh
         run: |
@@ -89,9 +92,11 @@ jobs:
           key: linux-${{ github.sha }}
           restore-keys: linux-
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON -DMVR_FRIEND_ROOMS=ON
       - name: Build
-        run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check && ccache -s
+        run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check mvr_cross_test && ccache -s
+      - name: LAN rooms (2 to 4 players and a viewer on this machine)
+        run: python3 -I tests/room_lan.py "$(find build -name mvr_cross_test -type f | head -1)"
       - name: Level tests (lists, import, stage pack zips; made-up levels only)
         run: cmake --build build -j 4 --target mvr_levels_tests && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 300 build/mvr_levels_tests
       - name: Archive

@@ -10,6 +10,7 @@
 #include "game/levels/ClearReplay.h"
 #include "game/packs/PackCrypto.h"
 #include "game/levels/ServerList.h"
+#include "engine/platform/Relaunch.h"
 #include "engine/platform/Screen.h"
 #include "engine/platform/Vfs.h"
 #include "engine/ui/Kit.h"
@@ -26,8 +27,8 @@ class FriendPlay {
     Page page = Modes;
     int choice = 0, action = 0, click = -1, countdown = 0;
     size_t course = 0;
-    // The discovery prototype is opt-in for development builds only.
-#ifdef MVR_EXPERIMENTAL_LAN
+    // LAN rooms (2.0): in every build that has friend rooms. Online stays the default network.
+#ifdef MVR_FRIEND_ROOMS
     static constexpr bool offerLan = true;
 #else
     static constexpr bool offerLan = false;
@@ -66,6 +67,7 @@ class FriendPlay {
         retryRoom = !reason.empty() && room != nullptr;
         rematch = {};
         room.reset();
+        platform::lanHosting(false);
         info={};
         stageReady=false;
         played=0;
@@ -78,6 +80,7 @@ class FriendPlay {
         const auto hash=digest(a);
         if(hash.empty()){ leave("Cannot read this stage."); return; }
         room=std::make_unique<FriendRoom>();
+        if(lanHost) platform::lanHosting(true);
         if(lanHost) room->hostLan(partySize,a.viewer.levelLabel(course),hash,!a.args.padScript.empty());
         else room->host(server(a),partySize,a.viewer.levelLabel(course),hash);
         set(Lobby);

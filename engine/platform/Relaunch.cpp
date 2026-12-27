@@ -25,8 +25,8 @@ namespace {
 bool g_exitAfterQuit = false;
 #if defined(__ANDROID__)
 // N-14: com.antonretro.multiverse.MultiverseActivity.canRestart() / scheduleRestart(activity), through the activity's class
-// loader (as game/screens/BugReport.cpp). withActivity: scheduleRestart(Activity) else canRestart().
-bool callActivity(bool schedule) {
+// loader (as game/screens/BugReport.cpp). withActivity: the method takes the Activity (scheduleRestart, lanHostStart, lanHostStop).
+bool callActivity(const char* method, bool withActivity) {
     JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
     jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
     if (!activity) return false;
@@ -40,9 +40,8 @@ bool callActivity(bool schedule) {
     jclass cls = loader && loadClass ? static_cast<jclass>(env->CallObjectMethod(loader, loadClass, cname)) : nullptr;
     if (env->ExceptionCheck()) { env->ExceptionClear(); cls = nullptr; }
     if (cls) {
-        jmethodID m = schedule ? env->GetStaticMethodID(cls, "scheduleRestart", "(Landroid/app/Activity;)Z")
-                               : env->GetStaticMethodID(cls, "canRestart", "()Z");
-        if (m) out = schedule ? env->CallStaticBooleanMethod(cls, m, activity) : env->CallStaticBooleanMethod(cls, m);
+        jmethodID m = env->GetStaticMethodID(cls, method, withActivity ? "(Landroid/app/Activity;)Z" : "()Z");
+        if (m) out = withActivity ? env->CallStaticBooleanMethod(cls, m, activity) : env->CallStaticBooleanMethod(cls, m);
         if (env->ExceptionCheck()) { env->ExceptionClear(); out = false; }
         env->DeleteLocalRef(cls);
     }
@@ -126,7 +125,7 @@ bool supported() {
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     return true;
 #elif defined(__ANDROID__)
-    static const bool can = callActivity(false);  // Android 7-9 (N-14)
+    static const bool can = callActivity("canRestart", false);  // Android 7-9 (N-14)
     return can;
 #else
     return false;
@@ -161,7 +160,7 @@ bool spawnProcess([[maybe_unused]] const Plan& p) {
 #if defined(__ANDROID__)
     // The activity starts the app again shortly (AlarmManager); this process must then end after the clean quit, or the
     // next activity would reuse its old native state (app/main.cpp calls std::_Exit(0) when exitAfterQuit()).
-    g_exitAfterQuit = callActivity(true);
+    g_exitAfterQuit = callActivity("scheduleRestart", true);
     SDL_Log(g_exitAfterQuit ? "Restart: scheduled by the activity" : "Restart: the activity could not schedule it");
     return g_exitAfterQuit;
 #endif
@@ -229,3 +228,16 @@ bool restart(const std::function<bool()>& save, const Plan& p, const Spawner& sp
 }
 
 }  // namespace mvr::relaunch
+
+namespace mvr::platform {
+void lanHosting(bool on) {
+#if defined(__ANDROID__)
+    static bool held = false;
+    if (on == held) return;
+    const bool ok = relaunch::callActivity(on ? "lanHostStart" : "lanHostStop", true);
+    held = on && ok;
+#else
+    (void)on;
+#endif
+}
+}  // namespace mvr::platform

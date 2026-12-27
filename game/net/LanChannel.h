@@ -77,6 +77,24 @@ struct Socket {
     void query(bool loopback){
         auto a=address(loopback?INADDR_LOOPBACK:INADDR_BROADCAST);
         sendto(fd,"MVR8?",5,0,reinterpret_cast<sockaddr*>(&a),sizeof(a));
+#ifdef _WIN32
+        // Windows sends the general broadcast on one adapter only, often a virtual one (WSL, a VM, a VPN).
+        // Ask on every private network this PC is on as well (home networks: 255 closes the last block).
+        if(loopback) return;
+        char name[256]{};
+        addrinfo hint{}, *all=nullptr;
+        hint.ai_family=AF_INET;
+        if(gethostname(name,sizeof(name)-1)!=0 || getaddrinfo(name,nullptr,&hint,&all)!=0) return;
+        int asked=0;
+        for(auto* i=all;i && asked<8;i=i->ai_next) {
+            const uint32_t ip=ntohl(reinterpret_cast<sockaddr_in*>(i->ai_addr)->sin_addr.s_addr);
+            if(!local(ip) || (ip>>24)==127) continue;
+            a=address(ip|255u);
+            sendto(fd,"MVR8?",5,0,reinterpret_cast<sockaddr*>(&a),sizeof(a));
+            ++asked;
+        }
+        freeaddrinfo(all);
+#endif
     }
     // Bounded work per poll, and never reflect more bytes than we received.
     uint32_t discover(bool host){

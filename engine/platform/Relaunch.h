@@ -7,6 +7,12 @@
 // picked before the window opens (app/main.cpp), so that option needs a fresh start. This starts a new copy of the game
 // (the same exe, the same arguments, the same working folder) after the config is saved; the caller then quits cleanly.
 // Windows, Linux, and Android 7-9 (N-14). It never waits for, signals or closes any other process.
+namespace mvr::platform {
+// Android: Wi-Fi drops broadcast packets unless the app holds a multicast lock, so a phone that hosts a LAN room takes one
+// (game/screens/FriendPlay.h) and lets it go when the room closes. Nothing to do elsewhere.
+void lanHosting(bool on);
+}
+
 namespace mvr::relaunch {
 
 struct Plan {

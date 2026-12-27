@@ -82,6 +82,35 @@ public class MultiverseActivity extends SDLActivity {
         }
     }
 
+    // Hosting a LAN room (engine/platform/Relaunch.cpp, lanHosting): without this lock many phones drop the "is a game open?"
+    // broadcast of the other devices. Held only while the room is open.
+    private static android.net.wifi.WifiManager.MulticastLock lanLock;
+
+    public static boolean lanHostStart(Activity a) {
+        try {
+            if (lanLock == null) {
+                android.net.wifi.WifiManager w = (android.net.wifi.WifiManager)
+                    a.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (w == null) return false;
+                lanLock = w.createMulticastLock("mvr-lan");
+                lanLock.setReferenceCounted(false);
+            }
+            lanLock.acquire();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static boolean lanHostStop(Activity a) {
+        try {
+            if (lanLock != null && lanLock.isHeld()) lanLock.release();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     // The file picker of the Import buttons (FilePickBridge.java).
     @Override
     protected void onActivityResult(int request, int code, Intent data) {

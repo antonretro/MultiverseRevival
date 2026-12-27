@@ -22,9 +22,9 @@ fall before the rescue, retry. The camera follows the survivor when the lead pla
 Companion support is experimental. Special forms, moving platforms, scripted hazards, mounts,
 alternate exits and some clear conditions still need two-player handling.
 
-## LAN play and spectators (development build after Beta 8)
+## LAN play and spectators (2.0, Windows, Linux and Android)
 
-This mode is for a trusted home network. It is off by default. LAN sessions
+This mode is for a trusted home network. Online stays the default. LAN sessions
 are unencrypted and anyone with local access can join or watch an open room.
 Use the private online mode instead on shared or public networks.
 
