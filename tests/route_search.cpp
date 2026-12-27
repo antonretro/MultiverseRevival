@@ -159,6 +159,12 @@ int main(int argc, char** argv) {
             if (need < -1 && need > -20 && lacks(need) && (passed == 0 || std::get<3>(via[passed - 1]) == need)) return static_cast<float>(passed) * 2000.0f - 6000.0f - std::min(d, 1500.0f);  // had it, lost it
             if (passed > 0 && viewer.stage() != st && std::get<0>(via[passed - 1]) == viewer.stage())  // by the door (the point just passed) is best
                 return static_cast<float>(passed) * 2000.0f - 1500.0f - std::min(400.0f, std::hypot(viewer.playerX() - std::get<1>(via[passed - 1]), viewer.playerY() - std::get<2>(via[passed - 1])));
+            if (need <= -1000 && lacks(need)) {  // the nearer a new blue wisp came to its place, the better
+                float off = 700.0f;
+                for (const CustomEnemy& e : viewer.batch3().customEnemies)
+                    if (e.alive() && e.spec().transformId == "BlueWispHop") off = std::min(off, std::hypot(e.x() + (need / 1000) * 16.0f, e.y() - (-need % 1000) * 16.0f));
+                return static_cast<float>(passed) * 2000.0f - 100.0f - off - std::min(d, 600.0f) / 2;
+            }
             return static_cast<float>(passed) * 2000.0f - std::min(d, 1500.0f);
         }
         const float ahead = static_cast<float>(via.size()) * 2000.0f;
@@ -284,6 +290,8 @@ int main(int argc, char** argv) {
             std::printf("%-16s t %zu area %d at %.2f,%.2f %s%s form %d%s time %d coins %d blocks", line.c_str(), played.size(), viewer.stage(), viewer.playerX() / 16, viewer.playerY() / 16,
                         viewer.playerForTests().onGround() ? "stands" : "in the air", viewer.holding() ? " carrying" : "", viewer.playerForm(), viewer.playerForTests().big() ? "b" : "", viewer.timeLeft(), viewer.keyCoinCount());
             for (const LightBlock& b : viewer.batch3().lightBlocks) std::printf(" %.1f,%.1f", b.x() / 16, b.y() / 16);
+            for (const CustomEnemy& e : viewer.batch3().customEnemies)
+                if (e.alive() && e.spec().transformId.find("Wisp") != std::string::npos) std::printf(" [%s %.1f,%.1f]", e.spec().transformId.c_str(), e.x() / 16, e.y() / 16);
             std::printf("%s\n", end == 1 ? " DIED" : end == 2 ? " DONE" : "");
         }
         std::printf("keys %s\n", toText(played).c_str());

@@ -81,6 +81,8 @@ Nothing is replaced.
 neoarc's showcase video of February 2025 shows eight stages whose files are gone. With the makers' OK we rebuild them from the video.
 - **Cinnamon Timbers** by TheLBcats: done. It lines up with the video, and it can be finished from start to goal.
 - **Prehistoric Panic** by TheLBcats: done. Its dinosaurs, hatching eggs, swaying plants and butterflies are back, and it can be finished.
+- **Shadow Puppets** by TheLBcats: done. Four rooms of pure silhouettes, ten coins, Boom Boom and the goal box, finished within its 800 time.
+- **Malicious Mangrove** by TheLBcats: done. Wisps turn into stars, stars open the buds, and the red and blue walls trade places. It can be finished.
 - **Futuristic Frenzy, Caliente Cavern, Honeycomb Hustle & Buzzle** (TheLBcats), **Emerging Emergency, A Pane in the Glass** and
   **The Pit of 100** (SanS1m0n): playable best interpretations. The look and layout come from the video. The endings are ours,
   because the video never shows them. What is a guess is listed in `tools/showcase/README.md`.
@@ -91,7 +93,7 @@ neoarc's showcase video of February 2025 shows eight stages whose files are gone
 - Real 3D courses: Bob-omb Battlefield and ten more, made from your own ROM. Pipes are round, blocks and ground have depth.
 
 ### In the editor
-- **Creatures shelf:** 27 custom enemies from the rebuilt stages (dinosaurs, glass pokeys, lava columns, bees, laser beams and more).
+- **Creatures shelf:** 46 custom enemies from the rebuilt stages (dinosaurs, glass pokeys, lava columns, bees, laser beams and more).
   They sit next to "My library" in the enemy tab, and you can place them in any level and any style.
 - **Stage tools** (Stage > Stage tools), after the right-click tools of the original's editor:
   - Check level: lists pipes and doors that lead nowhere, half a balanced lift, a missing goal or start, and takes you there.

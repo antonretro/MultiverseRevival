@@ -18,7 +18,7 @@ def layer(P,cells,n,w,h,mid,like=()):
     ok=lambda x,y:(min(max(x,0),w-1),min(max(y,0),h-1)) in cells or (min(max(x,0),w-1),min(max(y,0),h-1)) in like
     for x,y in cells:
         q=pick(lambda dx,dy:ok(x+dx,y+dy));P.put(mid if q is None else G[n][q[1]:q[1]+16,q[0]:q[0]+16],x*16,y*16)
-STILL=dict(AbleToFlip=False,CanBeEaten=False,OnStomp=0,OnHitSpinJump=0,OnHitFireBall=3,OnHitIceBall=2,OnHitBoomerang=3,OnHitShell=3,CanHurtPlayer=False)
+STILL=dict(AbleToFlip=False,CanBeEaten=False,OnStomp=1,OnHitSpinJump=1,OnHitFireBall=3,OnHitIceBall=2,OnHitBoomerang=3,OnHitShell=3,CanHurtPlayer=False)
 def canvas(p,w,h,dx=0):
     o=np.zeros((h,w,4),np.float32);x=(w-p.shape[1])//2+dx;o[h-p.shape[0]:,x:x+p.shape[1]]=p;return o
 def kinds(a):

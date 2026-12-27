@@ -39,6 +39,9 @@ SHELF = {
     'Green Ornament Up and Down': ('Peppermint Peak', 'GreenOrnamentUp'), 'Red Ornament': ('Peppermint Peak', 'RedOrnamentSide'),
     'Red Ornament Up and Down': ('Peppermint Peak', 'RedOrnamentUp'), 'Glowing Snowflake': ('Peppermint Peak', 'Snowflake0'),
     'Big Glowing Snowflake': ('Peppermint Peak', 'Snowflake0Big'),
+    'Curly Vine': ('Malicious Mangrove', 'CurlyVine'), 'Blue Wisp': ('Malicious Mangrove', 'BlueWisp'),
+    'Orange Wisp': ('Malicious Mangrove', 'OrangeWisp'), 'Night Bud': ('Malicious Mangrove', 'NightBud'),
+    'Sleeping Wisp': ('Malicious Mangrove', 'SleepingWisp'),
     'Angry Red Goomba': ('The Pit of 100', 'PitRedGoomba')}
 
 

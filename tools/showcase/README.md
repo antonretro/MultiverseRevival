@@ -122,3 +122,10 @@ The finish search works one area at a time: `kit/area.py` (way points `kit/pp0.v
 `kit/check_join.sh` plays the joined game on the whole level.
 `kit/lite.py` writes the same level without pictures (searches about 3x faster), `kit/chain.py` searches the next room from the real joined game, and
 `kit/winshots.py` plays a finishing game in the real program and takes pictures. Proof for this level: `kit/peppermint_win.txt` (9659 ticks, start to goal).
+
+### Shadow Puppets and Malicious Mangrove
+`kit/sh.py` and `kit/mm3.py` write the levels. Whole games, start to goal, on the finished level files: `routes/shadow_puppets.txt` (19215 ticks of
+its 19200 + the start) and `routes/malicious_mangrove.txt` (8278 ticks). Creatures on the shelf: Curly Vine, Blue / Orange / Sleeping Wisp, Night Bud.
+`kit/best.py` runs three searches on from a saved game and keeps the quickest, `kit/hand.sh` plays a few steps by hand, `kit/splice.py` puts saved
+games one after the other, `kit/card.py` takes the pictures, `kit/shelftest.py` shows shelf creatures in another style.
+The wisps must not be stomped (OnStomp 1): a Mario who landed on a flying star used to end the puzzle.
