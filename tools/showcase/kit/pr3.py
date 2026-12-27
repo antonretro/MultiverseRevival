@@ -234,6 +234,45 @@ def pillars(a):pass
 def quick(A,colours=56,**k):
     C,q=pixel.palette(A[::2,::2] if A.shape[1]>1300 else A,colours);return pixel.snap(A,C,q,6),A.shape[0]*A.shape[1]//256
 pixel.clean=quick
+# scraps of the moving far hills and of passing butterflies that the video left in the open parts of the stage picture
+SCRAPS={None:[(337,200,452,242),(398,257,416,268),(541,205,572,246),(585,203,676,238),(655,265,720,303),(645,303,677,319),(110,312,192,384),(206,384,226,401),(870,350,952,416),(1355,200,1444,240),(1518,196,1584,284),(2188,374,2226,414),(590,428,610,454)],
+ 'Sub1':[(96,176,130,256),(730,184,782,200),(1560,186,1612,200),(1176,190,1230,210)],'Sub3':[(1514,34,1540,48),(1470,168,1506,178),(1734,150,1780,256),(110,60,128,200),(222,160,256,180),(78,174,85,196),(110,140,131,168),(255,160,263,192)]}
+SAVE={None:[(48,360,98,424),(812,124,868,162)],'Sub2':[(965,160,1012,204)]}                      # signs and arrows
+STAMP={'Sub3':[('rock',1601,164),('bones',33,97),('bones',1489,33)]};KEEP={}                                  # stones by the river are as grey as the mountains: the jungle's own ones stand in
+def tidyup(a,al):
+    """floating bits go; in the boxes everything that is neither dirt nor stone nor outline goes too"""
+    if a.name=='Sub4':return al                                                                  # the end: words and pictures, all wanted
+    al=al.copy();n=len(al);A=a.A[:n];c=A.max(2)-A.min(2);bad=((A[...,1]>A[...,0]+10)|(A.min(2)>140)|(A[...,2]>A[...,0]+10)|((A[...,0]>A[...,2]+60)&(A.max(2)>150)))
+    old=al.copy();earth=near(A,[(115,79,46),(150,110,78),(120,80,50)],40);bad&=~earth
+    lb,m=nd.label(al<.5);z=np.bincount(lb.ravel());hole=(z<14)&(np.arange(len(z))>0);al[hole[lb]]=1            # pinholes in grass and flowers
+    for x0,y0,x1,y1 in SCRAPS.get(a.name,()):
+        q=np.s_[y0:y1,x0:x1];al[q]=np.where(bad[q],0,al[q])
+    sol=np.zeros(al.shape,bool)
+    for x,y in a.solid:sol[max(0,y*16):y*16+16,x*16:x*16+16]=1
+    white=(A.min(2)>165)&(A[...,0]>205)&(c<75)&~sol
+    for _ in range(6):al[white&(al>.5)&nd.binary_dilation(al<.5,np.ones((3,3)))]=0               # the pale fringe around things
+    lb,m=nd.label(al>.5,np.ones((3,3)));z=np.bincount(lb.ravel());kill=(z<260)&(np.arange(len(z))>0);al[kill[lb]]=0
+    for x0,y0,x1,y1 in SAVE.get(a.name,()):al[y0:y1,x0:x1]=old[y0:y1,x0:x1]
+    dirt=near(A,[(115,79,46),(150,110,78),(120,80,50)],40)&(al>.5);odd=(al>.5)&~dirt&(c>24)&~sol;lb,m=nd.label(odd,np.ones((3,3)));f=0
+    for k,b in enumerate(nd.find_objects(lb),1):                                                 # coloured specks on the dirt wall
+        b=tuple(slice(max(0,t.start-2),t.stop+2) for t in b);q=lb[b]==k
+        if q.sum()<160:
+            r=nd.binary_dilation(q,np.ones((3,3)),iterations=2)&~q
+            if dirt[b][r].mean()>.8:a.A[:n][b][q]=(115,79,46);f+=1
+    if a.name is None:
+        for n_,(x0,y0,x1,y1) in dict(rock=(664,300,716,320),bones=(624,238,644,256)).items():
+            q=np.s_[y0:y1,x0:x1];g=(c[q]<26)&(A[q].max(2)<170)&(al[q]>.5);l2,m2=nd.label(g,np.ones((3,3)));g=l2==1+int(np.argmax(np.bincount(l2.ravel())[1:]));g=nd.binary_fill_holes(g);y,x=np.nonzero(g);KEEP[n_]=(A[q][y.min():y.max()+1,x.min():x.max()+1].copy(),g[y.min():y.max()+1,x.min():x.max()+1])
+    if a.name=='Sub3':a.A[198:220,94:114]=a.A[166:188,94:114];al[198:220,94:114]=al[166:188,94:114]     # a creature's ghost on the trunk
+    for n_,x,y in STAMP.get(a.name,()):
+        q,g=KEEP[n_];box=np.s_[y-3:y+17,x-3:x+(52 if n_=='rock' else 20)];w=al[box]>.5
+        if n_=='rock':a.A[:n][box][w&(c[box]<40)]=(115,79,46);g0=al[161:178,x-3:x+52]<.5;al[161:178,x-3:x+52]=1;a.A[161:178,x-3:x+52][g0]=(115,79,46)
+        elif x<900:a.A[98:114,x-3:x+20]=(115,79,46);al[98:114,x-3:x+20]=1
+        else:al[box]=0
+        b={'rock':176,'bones':114 if x<900 else 48}[n_];t=np.s_[b-q.shape[0]:b,x:x+q.shape[1]];a.A[:n][t][g]=q[g];al[t][g]=1
+    print('   scraps',a.name,int(kill.sum()),'specks',f);return al
+_scenery=Area.scenery
+def _sc(s,*a,alpha=None,**k):return _scenery(s,*a,alpha=tidyup(s,alpha) if alpha is not None else None,**k)
+Area.scenery=_sc
 if __name__=='__main__':
     import time;T0=time.time()
     for n in('Prehistoric','PrehistoricHill','PrehistoricSky','PrehistoricRiver'):PX[n]=dict(colours=64,near=1.2,sharp=0.)

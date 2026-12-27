@@ -164,7 +164,7 @@ def lv(src,off,look=70,dy=-20,title=None,by=None,**k):
     return go
 def rebuilt(n):
     a=label('Even lost levels, rebuilt.',120)
-    for i,F in enumerate(shot(vid('pre_a.mp4',15.0,n),n=n,tag='Prehistoric Panic  by TheLBcats')):pop(F,a,W/2,150,i,n);yield F
+    for i,F in enumerate(shot(clip('prB',112,n,True,90,-40),n=n,tag='Prehistoric Panic  by TheLBcats')):pop(F,a,W/2,150,i,n);yield F
 P=[(0,3,intro),(3,5,grid),(5,11,styles),
  (11,12.5,cl('c_mega',0,look=230,dy=-90,cap='Go big.')),(12.5,13.5,cl('c_banz',10,near=False,cap='Look out!')),(13.5,14.5,cl('c_bow',10,look=370,cap='Fight the bosses.')),(14.5,15.5,one('air.mp4.video.mp4',5.4)),
  (15.5,16.5,cl('c_wind',20,cap='Brave the wind.',cy=H-95)),(16.5,18,one('aut.mp4.video.mp4',4.2)),
@@ -180,7 +180,7 @@ P=[(0,3,intro),(3,5,grid),(5,11,styles),
  (26,26.5,lv('tower',330,title='Tower Of Perrril',by='by Xorel')),
  (26.5,27,lv('desert',60,title='Desert Expedition',by='by LFMoth  2026')),
  (27,27.5,lv('sunset',386,title='Sunset Duty',by='by pixelbud15  2026')),
- (27.5,28.25,rebuilt),(28.25,29,cl('hoA',10,tag='Honeycomb Hustle & Buzzle  by TheLBcats')),
+ (27.5,28.25,rebuilt),(28.25,29,cl('hoB',480,tag='Honeycomb Hustle & Buzzle  by TheLBcats')),
  (29,31.25,places),(31.25,35,end),(35,35+10.6/BAR,wonder)]
 def seg(k):
     a,b,f=P[k];n=fr(b)-fr(a);o=O+f'seg/{k:02d}.mkv';p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1920x1080','-r','60','-i','-','-c:v','libx264','-preset','veryfast','-crf','13','-pix_fmt','yuv420p','-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709','-vf','scale=out_color_matrix=bt709',o+'.tmp.mkv'],stdin=subprocess.PIPE);c=0
