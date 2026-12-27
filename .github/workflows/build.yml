@@ -99,6 +99,8 @@ jobs:
         run: python3 -I tests/room_lan.py "$(find build -name mvr_cross_test -type f | head -1)"
       - name: Secure connections (https through the system libcurl, real servers)
         run: cmake --build build -j 4 --target mvr_http_tests && build/mvr_http_tests && python3 -I tests/https_check.py build/mvr_http_tests
+      - name: Checkpoints in sub-areas
+        run: cmake --build build -j 4 --target mvr_checkpoint_tests && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 120 build/mvr_checkpoint_tests data/ours
       - name: Level tests (lists, import, stage pack zips; made-up levels only)
         run: cmake --build build -j 4 --target mvr_levels_tests && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 300 build/mvr_levels_tests
       - name: Archive

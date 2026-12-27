@@ -274,6 +274,7 @@ void LevelViewer::updateBatch1() {
             if (!classic && (f.x() != spawnX_ || f.y() != spawnY_)) playSE("CheckPoint");  // sound name confirmed (vf32)
             spawnX_ = f.x();
             spawnY_ = f.y();
+            rememberCheckpoint();
             f.touch();
             checkpointBonus(f.bonus());
             // The touched flag's colours follow who touched it (Demo 2.1 FUN_004e6ca0 switch on the toucher's type; confirmed):
