@@ -281,6 +281,7 @@ static void goalPrincess() {
     CHECK(p.frame() == 33, "without IsReal it is a Toad who waits");
     p.isReal = true;
     CHECK(p.frame() == 34, "IsReal: the princess herself");
+    p.isReal = false;
     CHECK(p.facesLeft(50) && !p.facesLeft(150) && p.frame() == 33, "Faces Mario, frame 33");
 }
 

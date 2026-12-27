@@ -123,7 +123,7 @@ int main(int argc, char** argv) {
         }
         // The time bonus at a castle / goal-post ending
         if (want == "BeginnerBrothers/END") {  // (the scripted run clears this one within 1500 ticks; the flagpole tally is covered by mvr_goal_tests)
-            const std::string bonus = checkBonus(a);
+            const std::string bonus = stageTimeLimit(v.levelData()) < 0 ? std::string() : checkBonus(a);  // no limit: no time bonus
             if (bonus.empty()) std::printf("ok:   %s: the remaining time is counted into the score at the clear\n", v.levelLabel(idx).c_str());
             else { ++failures; std::printf("FAIL: %s: %s\n", v.levelLabel(idx).c_str(), bonus.c_str()); }
         }

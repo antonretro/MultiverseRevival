@@ -152,7 +152,7 @@ int main(int argc, char** argv) {
             CHECK(v.lives() == 5 && v.coins() == 42 && v.score() == 12345, "Lives, coins and score carry to the next stage");
             CHECK(fs::path(v.currentFile()).stem() == "1-2", "The next stage is open");
             v.setTimePercent(50);
-            const int full = v.levelData().value("Time", 300) > 0 ? v.levelData().value("Time", 300) : 300;
+            const int full = stageTimeLimit(v.levelData());
             v.openNextStage(v.currentLevel());
             CHECK(v.timeLeft() == std::max(1, full / 2), "The Challenge time rule halves the stage time");
             // Walk the chain to the end: it must end (no loop) on an empty NextStageName.
