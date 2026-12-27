@@ -798,8 +798,8 @@ void ChangelogScreen::open(Mode mode, const std::string& version, const std::vec
         title_ = "Welcome!";
         lines = {"Welcome to Multiverse Revival " + version + ".",
                  "",
-                 "ADVENTURE  explore worlds and save your progress",
                  "LEVELS  play built-in, saved and online levels",
+                 "MULTIPLAYER  play co-op or race on one screen, on your home network or online",
                  "EDITOR  build and share your levels",
                  "OPTIONS  controls, profile, What's new",
                  "",
