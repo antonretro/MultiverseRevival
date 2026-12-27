@@ -462,6 +462,7 @@ but no class or constant; those are marked as such.
 
 ### 2022 Super Leaf · levels 13 · done
 - Class [C]: `FireFlower` (2019 yes, 78 yes, demo base / unnamed)
+- Rules [C] (Demo 2.1), built in 2.0: `game/objects/CloudFlower.h`: 3 FollowingClouds (0x7f3), the mid-air spin (FUN_005dc9b0) makes CraftedCloud 0x1795 at x + clamp(vx,-3,3)*24, y + 16, 240 ticks; one cloud back every 420 ticks.
 - Factory: Item factory `004a23c0` (2019); ctor 2019 005557f0, 78 0059bc00; vftable 2019 007bd6a8
 - Virtual slots 2019 (first 6, unnamed vfunction): 00555910, 00555950, 005558b0
 - Editor/property strings: []
@@ -2655,3 +2656,14 @@ Sources: `recovery/export/Mario2019/decomp/Bridge.c` (v5.22, vf110 switch on typ
 - Rider list [C]: each Bridge keeps a list of riders at +0xf4 (v5.22, iterated in case 8) or +0xfc..+0x100 (v7.8). `Bridge::vfunction219` (v7.8 @0044f4b0) adds an object to the list when the object's virtual test (vtable +0x358) returns true, no duplicates. Which classes return true [unknown]. When the platform ends (v5.22 case 8, offset_0x28 <= 0) it sends message 1000 to each rider and clears the list [I].
 - Per-tick carry of riders: the code that moves riders with the deck was NOT located in Bridge.c (v5.22 vf42 is the draw function; v5.22 vf36 not checked) [unknown]. Lift.h says vf36 carries riders; that claim is not verified here.
 - Our carry (game/objects/Lift.h claimRiders / carryRiders, game/states/LevelViewerPlatforms.cpp updatePlatforms): an Enemy (walking, shell or sliding shell, not Piranha / Bullet Bill) or an Item (state Active) whose feet are 2 px above to 6 px below the deck top and whose x overlaps the deck rides it; it moves by the deck's dx and its feet go on the new top. Rider count includes them [guess: built from the rider list above, the band is ours].
+
+### Climbing a vine (6019, Beanstalk 2017)
+- [C] Demo 2.1 climb state is 0x24 (holding still, `FUN_005e4a60`) / 0x25 (moving, `FUN_005e4cb0` "OnClimbMove"); entry in `FUN_005d2b50` case 0x24: vx = vy = 0. Up held: vy -1.0. Down held: vy 2.0 (`DAT_00c326e0`), or 1.125 (`DAT_00c32640`) with the style's UseClimbBackForVine (theme +0x18a, `FUN_005e7760`).
+- [C] Jump pressed (`+0x94(4)`) on the vine: state 7, the plain jump, from vx 0. Ours was a 1.5 / -3.5 hop with a direction held until 2.0, which made gaps between vines too wide.
+- [C] Grab (`FUN_005e1e20`, types 0x1783 / 0x7e1): Up held while touching it, not in state 3 or 0x30, nothing carried, no vehicle. In stages of kind 1/1 (+0x15c: 0x30 and 0x48 both 1) touching it while moving toward it is enough, but not in the first 24 ticks of a jump.
+- [I] Ours: he snaps to the centre line, and cannot take hold again for 12 ticks after letting go.
+
+### Our extra keys in 3068 templates and levels (2.0; the original ignores them)
+- `MVR_Glow` (template): light radius in px in dark stages. `MVR_Blast` (template): as it appears it flips the ON/OFF blocks and hits the creatures around it like an explosion; Mario is not hurt.
+- `MVRKeyCoinsAllAreas` (level): the key coins of all areas count together, one key for the last one.
+- Theme add-on `GradationLightInDarkStage`: soft light rings in dark stages. Silhouette stages: pipes are drawn black too.

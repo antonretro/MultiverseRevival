@@ -90,6 +90,7 @@ const char* tipFor(const std::string& key) {
         {"NextStageName", "The stage that follows when this one is cleared."},
         {"CanGoBack", "Off: the camera never scrolls back left (like SMB)."},
         {"CanGoDown", "Off: the camera never scrolls back down."},
+        {"MVRKeyCoinsAllAreas", "On: key coins of every area count together and the last one makes the key. Off: each area has its own key. Set it on the main stage."},
         {"SkyStageName", "The stage Mario enters by climbing off the top of the screen. Empty: none."},
         {"EntranceType", "How Mario arrives: standing, walking in first, out of pipe exit 0, or as a sky stage."},
         {"RandomSeed", "Changes the random mix of ground pictures. Any number works."},

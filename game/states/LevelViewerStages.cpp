@@ -215,13 +215,16 @@ bool LevelViewer::goToSubStage(const std::string& stage, int exitIndex) {
     if (target < 0) return false;
     const bool big = player_.big();
     const powerup::Form form = form_;
+    const int clouds = cloudsLeft();
     keepPower_ = true;
     if (!switchStage(target)) {  // damaged: Mario starts this stage again (toast), never an empty stage or a crash
         player_.setBig(big);
         setForm(form);
+        setClouds(clouds);
         return true;
     }
     spawnAtPipeExit(exitIndex, big, form);
+    setClouds(clouds);
     return true;
     if (auto e = pipeExits_.find(exitIndex); e != pipeExits_.end()) {
         spawnX_ = static_cast<float>(e->second.x * T + T);

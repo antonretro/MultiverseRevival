@@ -1217,6 +1217,16 @@ void LevelViewer::respawn() {
     items_.erase(std::remove_if(items_.begin(), items_.end(), [&](const Item& it) {
                      return it.isPlaced() && it.type() == 2024 && keyCoinsTaken_.count({stage_, keyIdOf(it)});
                  }), items_.end());
+    // Ours, a level option: the count (and the HUD's "3 / 10") goes over every area, one key for the last coin of the level
+    // (SFMB v7.23, "Shadow Puppets": 5 in the first area, 5 in the second). Demo 2.1 counts each area by itself.
+    if (const nlohmann::json* mainStage = stageObjectsJson(0); mainStage && mainStage->value("MVRKeyCoinsAllAreas", false)) {
+        for (int s = 0; s < kStageCount; ++s) {
+            const nlohmann::json* other = s != stage_ && stageExists(s) ? stageObjectsJson(s) : nullptr;
+            if (!other || !other->contains("Item") || !(*other)["Item"].is_array()) continue;
+            for (const nlohmann::json& it : (*other)["Item"]) keyCoinMax_ += it.is_object() && it.value("Type", 0) == 2024;
+        }
+        for (const auto& taken : keyCoinsTaken_) keyCoinCur_ += taken.first != stage_;
+    }
     bumps_.clear();
     debris_.clear();
     invincibleTicks_ = 0;
@@ -1253,6 +1263,7 @@ void LevelViewer::respawn() {
     marioIceBalls_.clear();
     marioHammers_.clear();
     bubbles_.clear();
+    cloud_.made.clear();
     yoshiFires_.clear();
     bubbleHeat_ = 0;
     tailTicks_ = dashTicks_ = giantTicks_ = clockTicks_ = 0;
@@ -2251,7 +2262,8 @@ void LevelViewer::updateItems() {
                 // The suit he already wears: points and sound only, play carries on (2.1 OnApplyItem: same shape, no change) [C]
                 const bool worn = f == form_ && f != powerup::Form::Giant;
                 if (f == powerup::Form::Giant) setForm(f);  // Mega Mushroom: its own grow (ours), no shape-change freeze
-                else if (!worn) beginShapeChange(true, f);  // GameStateShapeChange (vfunction38 6..0x11 + state 0x17) [C]
+                else if (worn) setClouds(f == powerup::Form::Cloud ? cloudflower::kMax : 0);  // the Cloud Flower again: three clouds [C]
+                else beginShapeChange(true, f);  // GameStateShapeChange (vfunction38 6..0x11 + state 0x17) [C]
                 if (!worn) dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 2);  // PowerUpSmoke (FUN_005d2330 etc.) [I] placement
                 score_ += 1000;
                 // The original's own pick-up sounds (Resources/Sound): Mega and Weird have their own, the rest PowerUp.
@@ -2476,6 +2488,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
             }
     drawFormProjectiles(cx, cy);
     drawBubbles(cx, cy);
+    drawClouds(cx, cy);
 }
 
 // EffectBrickDebris (0x138b) tick, Demo 2.1 FUN_004c7180 [C] (_global.c:143279): gone once off the screen (vf3a4; no age
@@ -5722,6 +5735,7 @@ void LevelViewer::saveInterp() {
     interp_.save(b1_.boomerangs);
     interp_.save(b1_.cheepCheeps);
     interp_.save(b1_.clouds);
+    interp_.save(cloud_.trail);
     interp_.save(b1_.dryBones);
     interp_.save(b1_.fireBalls);
     interp_.save(b1_.fireBros);
@@ -6244,8 +6258,6 @@ void LevelViewer::tick() {
                 // Holding against the wall must not repeatedly toggle it.
                 if (struck == 176 && incomingSlide * player_.facing() > 1.f) pressOnOff();
             }
-            if (player_.tookExtraJump() && form_ == powerup::Form::Cloud)
-                dustPuff(player_.x(), player_.y() + 4.f, 4);
             // Skid dust: the cadence stays [I]. Demo 2.1 (checked Beta 6): entering the skid state 6 plays "RunBreak" once when
             // vx > 2.0 (FUN_005d2b50 case 6, DAT_00c326e0) [C] and spawns no Dust there; the only per-tick "RunBreak" + Dust loop
             // is FUN_005dccf0, every 8 ticks of its state age (age & 7 == 0) [C], Dust variant 0x1392 (frames 0x24+), vy -0.5,
@@ -6330,12 +6342,13 @@ void LevelViewer::tick() {
         const bool airSpinPress = (airSpinKeyType_ != 1 && input_.spin && !prevSpinHeld_) ||
                                   (airSpinKeyType_ >= 1 && input_.jump && !prevJumpHeld_);
         // GH-54: Demo 2.1's air-spin gate (FUN_005e7c80) excludes the spin-jump state (0x1b).
-        if (!player_.onGround() && !wasOnGround && !player_.spinJump() && airSpinPress && hasAbility(ability::AirSpin) &&
-            !player_.airSpinning() && airSpinsUsed_ < airSpinLimit() &&
+        if (!player_.onGround() && !wasOnGround && !player_.spinJump() && airSpinPress &&
+            ((hasAbility(ability::AirSpin) && airSpinsUsed_ < airSpinLimit()) || cloudSpinReady()) && !player_.airSpinning() &&
             !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !pounding_ && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
-            !propellerEquipped() && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
+            !propellerEquipped() && form_ != powerup::Form::Bubble) {
             ++airSpinsUsed_;
+            makeCloud();  // Cloud Flower: the platform under him (LevelViewerClouds.cpp)
             airSpinTicks_ = Player::kAirSpinTicks;  // the AirSpin frames show while state 0x11 lasts (18 ticks [C])
             player_.startAirSpin();                  // vy -0.5, then the state-0x11 float (Player.h)
             spawnPiece(FxKind::SpinSplash, player_.x(), player_.y() + 4.0f, 0, 0);  // effect 0x13b5 at y + 4 [C]
@@ -6986,7 +6999,9 @@ void LevelViewer::render(double alpha) {
 
     if (!hideObjects_) {
         if (showSceneLayer(SceneLayer::Objects)) {
-            tintOff();  // pipes: the MapObject list is not in 2.1's tint loop
+            // Pipes: the MapObject list is not in 2.1's tint loop, but in Silhouette they are black too [C: the author's own
+            // recording of "Shadow Puppets" in SFMB v7.23, 2025; its light blocks keep their colours, LevelViewerBatch3.cpp].
+            if (environment() != 4) tintOff();
             { MVR_PROF(6, "structures"); drawStructures(cx, cy); }
             tintOn();
             { MVR_PROF(7, "objects"); const ShadowScope s(shadows); drawObjects(cx, cy); }
@@ -7066,6 +7081,7 @@ void LevelViewer::render(double alpha) {
     tintOff();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
         const SpriteFlicker flicker(true);  // Limit sprite count: the pipes and the right post (71) flicker too (Demo 2.1 [C])
+        if (playing_ && environment() == 4) tintOn();
         drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
         tintOn();
         drawGoalPosts(cx, cy, 2);      // Goal Post right post: 71, over Mario

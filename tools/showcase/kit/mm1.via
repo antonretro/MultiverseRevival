@@ -1,0 +1,16 @@
+0:6,12
+0:16,10
+0:16.6,7.75,0,9
+0:11.5,6.5,0,26   # wake the orange wisp: its star makes a blue one at 20,5
+0:19,6,0,24       # wake that one: its star opens the bud and the red wall
+0:24,12
+0:33,12
+0:38,8
+0:46,8
+0:51,8,0,24       # orange wisp by the pipe
+0:56,7
+0:62,5,0,30       # the blue one it made
+0:62,6,0,60,1     # wait near it until its star has switched back to ON
+0:46,8
+0:45,5
+2:3,12

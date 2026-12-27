@@ -479,6 +479,7 @@ void LevelViewer::updateV78Objects() {
     updateFinal();   // Vine item growth, Frozen Ice, Loop Resetter (LevelViewerFinal.cpp)
     updateBatch3();  // Enemy Generator, Loop Handler / Flag (LevelViewerBatch3.cpp)
     updatePlatforms();  // Lift, Sky Lift (LevelViewerPlatforms.cpp)
+    updateClouds();     // Cloud Flower: the clouds and their platforms (LevelViewerClouds.cpp)
     updateBatch2();  // Axe, Bowser, Bill Blaster, Chain Chomp, Goal Post, Princess, Spring (LevelViewerBatch2.cpp)
     updateNotes();   // Note / Music / Marimba blocks: landing bounce, side bumps (LevelViewerNotes.cpp)
     updateDoors();   // doors / P-switch timer (LevelViewerDoors.cpp)

@@ -153,11 +153,13 @@ std::vector<FieldDef> buildDefs() {
     f.push_back(en(A, "WingPosition", "Wing position", labels(kWingPositionNames)));
     f.push_back(mk(A, "AbleToFlip", "Able to flip", Kind::Bool, 1, 0, 1, true));  // absent = true, as in play (CustomEnemy.h)
     f.push_back(mk(A, "ShowHPBar", "Show HP bar", Kind::Bool, 1, 0, 1, false));
+    f.push_back(mk(A, "MVR_Glow", "Glow in the dark (ours)", Kind::Int, 8, 0, 255, 0));
 
     f.push_back(en(T, "Weapon", "Weapon", labels(kWeaponNames)));
     f.push_back(mk(T, "WeaponInterval", "Every (s)", Kind::Int, 1, 0, 60, 0));
     f.push_back(mk(T, "WeaponChance", "Chance (%)", Kind::Int, 5, 0, 100, 100));
     f.push_back(mk(T, "CanHurtPlayer", "Can hurt player", Kind::Bool, 1, 0, 1, true));
+    f.push_back(mk(T, "MVR_Blast", "Blast: flips ON/OFF (ours)", Kind::Bool, 1, 0, 1, false));
 
     f.push_back(en(I, "OnStomp", "On stomp", labels(kOnStompNames)));
     f.push_back(en(I, "OnHitSpinJump", "On spin jump", labels(kOnStompNames)));

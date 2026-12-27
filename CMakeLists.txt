@@ -265,6 +265,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerObjects.cpp
     game/states/LevelViewerPowerUps.cpp
     game/states/LevelViewerBubbles.cpp
+    game/states/LevelViewerClouds.cpp
     game/states/LevelViewerHitboxes.cpp
     game/states/LevelViewerStages.cpp
     game/states/LevelViewerPreview.cpp

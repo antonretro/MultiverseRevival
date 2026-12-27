@@ -187,10 +187,9 @@ bool LevelViewer::climbVine() {
         return false;
     }
     const VineLadder& v = b.vines[static_cast<size_t>(b.vine)];
-    if (input_.jump && !prevJumpHeld_) {  // let go with a hop
-        const int dir = (input_.right ? 1 : 0) - (input_.left ? 1 : 0);
-        if (dir != 0) player_.push(dir * 1.5f, -3.5f);
-        else player_.bounce(true);
+    if (input_.jump && !prevJumpHeld_) {  // Demo 2.1 FUN_005e4a60: Jump pressed -> state 7, the plain jump, from vx 0 [C]
+        player_.boostJump(0, 0);
+        player_.bounce(true);
         b.vine = -1;
         b.regrab = 12;
         b.climbMoving = false;
@@ -198,7 +197,10 @@ bool LevelViewer::climbVine() {
         return true;
     }
     const float dy = static_cast<float>((input_.down ? 1 : 0) - (input_.up ? 1 : 0));
-    float ny = py + dy * VineLadder::kClimbSpeed;
+    // Down is faster than up; slower in a style with UseClimbBackForVine (theme +0x18a) [C].
+    const auto cb = themeSettings_.raw().find("UseClimbBackForVine");
+    const bool back = cb != themeSettings_.raw().end() && (cb->is_boolean() ? cb->get<bool>() : cb->is_number() && cb->get<double>() != 0);
+    float ny = py + dy * (dy <= 0 ? VineLadder::kClimbSpeed : back ? VineLadder::kDownSpeedBack : VineLadder::kDownSpeed);
     // Sky stage: Up with the top of his box above y 32 and a SkyStageName -> GameStateEnterSky (SkyExit.h SkyStage) [C].
     const bool blocked = dy != 0 && inSolid(v.x(), std::max(ny, v.top()));
     if (!blocked && skyEnterTicks_ == 0 && skyIntroTicks_ < 0 &&

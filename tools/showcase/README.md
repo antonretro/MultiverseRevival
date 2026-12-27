@@ -113,3 +113,10 @@ No level files of these were found in the folders used for the trailer; the vide
 | 4 SMB3 Levels (2023-05) | 4 | 1080p, 30 fps |
 | 3 Levels From Me (2023-03) | 3 | 1080p, 30 fps |
 | Shadow Puppets (2023-02) | 1 | 1080p, 30 fps |
+
+### Peppermint Peak (the Christmas level)
+`kit/pp.py` writes the level (5 areas) and three themes: Peppermint Peak, Peppermint Cave, Peppermint Ice Cave (snowfall, candy-cane vines, an
+ice-cane goal). `video/pp/` cuts the pictures out of the video, `kit/ppcmp.py` puts level and video side by side. Creatures on the shelf: Jolly
+Goomba, the Bowser ornaments (hanging, and going up or down), the glowing snowflakes.
+The finish search works one area at a time: `kit/area.py` (way points `kit/pp0.via` .. `pp4.via`), `kit/join.py` joins the areas' games,
+`kit/check_join.sh` plays the joined game on the whole level.

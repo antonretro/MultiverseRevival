@@ -33,6 +33,8 @@
 #include "game/objects/BgmArea.h"
 #include "game/objects/Boomerang.h"
 #include "game/objects/Bubble.h"
+#include "game/objects/CloudFlower.h"
+#include "game/objects/FollowingCloud.h"
 #include "game/objects/Bumper.h"
 #include "game/objects/Door.h"
 #include "game/objects/Grinder.h"
@@ -1679,6 +1681,8 @@ public:
     // Bubble Flower bubbles (game/objects/Bubble.h, LevelViewerBubbles.cpp). enemy: the enemies_ index inside, or -1.
     struct BubbleShot { Bubble b; int enemy = -1; };
     const std::vector<BubbleShot>& bubbles() const { return bubbles_; }
+    int cloudsLeft() const { return static_cast<int>(cloud_.trail.size()); }
+    const std::vector<CloudPlatform>& cloudPlatforms() const { return cloud_.made; }
     // Yoshi's spat fire, YoshiFire 0xfa5 (Demo 2.1; LevelViewerBubbles.cpp): straight flight, Bullet.sprite frames 12 / 13.
     struct YoshiFireShot { float x, y, vx, vy; int t = 0; bool alive = true; };
     const std::vector<YoshiFireShot>& yoshiFires() const { return yoshiFires_; }
@@ -1691,6 +1695,13 @@ private:
     uint32_t bubbleRng_ = 0x2f6b1u;   // the wobble's rand() (MSVC rand formula, ours seed)
     uint32_t bubbleRand() { bubbleRng_ = bubbleRng_ * 214013u + 2531011u; return (bubbleRng_ >> 16) & 0x7fffu; }
     void updateBubbles(bool runPressed);
+    // Cloud Flower: the little clouds behind Mario and the platforms his air spin makes (LevelViewerClouds.cpp).
+    struct CloudState { std::vector<FollowingCloud> trail; std::vector<CloudPlatform> made; int refill = 0, wait = 0; float prevFeet = 0; } cloud_;
+    void setClouds(int n);
+    bool cloudSpinReady() const;
+    void makeCloud();
+    void updateClouds();
+    void drawClouds(int cx, int cy);
     void drawBubbles(int cx, int cy);
     void updateFormProjectiles();
     void drawFormProjectiles(int cx, int cy);

@@ -189,6 +189,8 @@ CustomEnemySpec resolveFrom(const json* obj, const json* tpl) {
     s.shotId = str("MVR_Shot");
     s.runAway = flag(get("MVR_RunAway"), false);
     s.life = std::max(0, static_cast<int>(num(get("MVR_Life"), 0)));
+    s.glow = std::clamp(static_cast<int>(num(get("MVR_Glow"), 0)), 0, 255);
+    s.blast = flag(get("MVR_Blast"), false);
     s.pictureDrop = clampf(num(get("MVR_PictureDrop"), 0.0), 0.0, 256.0);
     return s;
 }
@@ -611,6 +613,7 @@ void CustomEnemy::tickImpl(const SolidFn& solid, float floorY, float mx, float m
     if (mode_ == Mode::Gone) return;
     prevX_ = x_;
     prevY_ = y_;
+    if (age_ == 0 && spec_.blast && mode_ == Mode::Alive) events_.blast = true;
     ++age_;
     ++animTick_;
     if (mode_ == Mode::Squashed) {

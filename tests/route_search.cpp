@@ -4,7 +4,7 @@
 //   build/mvr_route_search <level file> <data folder>... [--seconds N] [--toward right|left|up|down] [--seed N] [--pull PX]
 //       [--via "stage:x,y;stage:x,y;..."] [--from <earlier output>]
 // --via: points (tiles) to pass one after another, for stages that wind or climb. --from: goes on from the keys of an earlier run.
-// Prints the keys as "from-to:KEYS;..." for the snapshot run's MVR_SHOT_INPUT (L R U D, J = jump, B = run).
+// Prints the keys as "from-to:KEYS;..." for the snapshot run's MVR_SHOT_INPUT (L R U D, J = jump, B = run, S = spin jump).
 // How: it remembers, per 24 px cell reached (and number of crates left), the shortest input that got there alive, picks a far one that was not tried often,
 // replays it from the start and goes on from there with random keys.
 #include <SDL.h>
@@ -26,12 +26,12 @@
 using namespace mvr;
 
 namespace {
-enum Keys : uint8_t { L = 1, R = 2, U = 4, D = 8, J = 16, B = 32 };
+enum Keys : uint8_t { L = 1, R = 2, U = 4, D = 8, J = 16, B = 32, S = 64 };
 using Tape = std::vector<uint8_t>;  // the keys held in each tick
 
 PlayerInput toInput(uint8_t k) {
     PlayerInput in;
-    in.left = k & L; in.right = k & R; in.up = k & U; in.down = k & D; in.jump = k & J; in.run = k & B;
+    in.left = k & L; in.right = k & R; in.up = k & U; in.down = k & D; in.jump = k & J; in.run = k & B; in.spin = k & S;
     return in;
 }
 
@@ -42,7 +42,7 @@ std::string toText(const Tape& t) {
         while (e < t.size() && t[e] == t[i]) ++e;
         if (t[i]) {
             std::string keys;
-            for (const auto& [bit, ch] : {std::pair{L, 'L'}, {R, 'R'}, {U, 'U'}, {D, 'D'}, {J, 'J'}, {B, 'B'}}) if (t[i] & bit) keys += ch;
+            for (const auto& [bit, ch] : {std::pair{L, 'L'}, {R, 'R'}, {U, 'U'}, {D, 'D'}, {J, 'J'}, {B, 'B'}, {S, 'S'}}) if (t[i] & bit) keys += ch;
             if (!out.empty()) out += ';';
             out += std::to_string(i + 1) + "-" + std::to_string(e) + ":" + keys;
         }
@@ -60,10 +60,15 @@ Tape fromText(const std::string& text) {
         if (std::sscanf(one.c_str(), "%d-%d:%15s", &a, &b, k) < 2 || b < a) continue;
         if (t.size() < static_cast<size_t>(b)) t.resize(static_cast<size_t>(b), 0);
         for (const char* c = k; *c; ++c)
-            for (int i = a - 1; i < b; ++i) t[static_cast<size_t>(i)] |= *c == 'L' ? L : *c == 'R' ? R : *c == 'U' ? U : *c == 'D' ? D : *c == 'J' ? J : *c == 'B' ? B : 0;
+            for (int i = a - 1; i < b; ++i) t[static_cast<size_t>(i)] |= *c == 'L' ? L : *c == 'R' ? R : *c == 'U' ? U : *c == 'D' ? D : *c == 'J' ? J : *c == 'B' ? B : *c == 'S' ? S : 0;
     }
     return t;
 }
+
+// LevelViewer::goToSubStage is private; an explicit instantiation may name it (no header change for one tool).
+bool pipeTo(LevelViewer& v, const std::string& stage, int exit);
+template <auto M> struct Open { friend bool pipeTo(LevelViewer& v, const std::string& stage, int exit) { return (v.*M)(stage, exit); } };
+template struct Open<&LevelViewer::goToSubStage>;
 
 struct Spot { Tape tape; float progress = 0; int tried = 0; };
 }  // namespace
@@ -72,9 +77,13 @@ int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     if (argc < 3) { std::printf("usage: mvr_route_search <level> <data folder>... [--seconds N] [--toward right|left|up|down] [--seed N] [--pull PX]\n"); return 2; }
     std::vector<std::string> dirs;
+    std::string enter;  // --enter "Sub2:1": the game begins as if a pipe had just brought Mario to that area and exit
+    int form = 0;       // --form N: he comes in with that power-up (powerup::Form)
+    int want = -1;       // --want N: --until only counts when he leaves with power-up N
+    int until = -1;     // --until N: reaching stage N counts as the finish. Both: one area by itself; the areas' keys joined are a whole game
     std::string toward = "right";
     int seconds = 60, seed = 1;
-    std::vector<std::tuple<int, float, float, int, float>> via;  // stage, x, y, key coins of that stage taken by then, how near (px)
+    std::vector<std::tuple<int, float, float, int, float, int>> via;  // stage, x, y, key coins of that stage taken by then, how near (px), ON/OFF switch (0 any, 1 ON, 2 OFF)
     bool coins = false;
     std::string from;
     bool wantTrace = false;
@@ -88,15 +97,20 @@ int main(int argc, char** argv) {
         else if (a == "--pull" && i + 1 < argc) pull = std::max(1.0f, static_cast<float>(std::atof(argv[++i])));
         else if (a == "--trace") wantTrace = true;
         else if (a == "--check") check = true;
+        else if (a == "--form" && i + 1 < argc) form = std::atoi(argv[++i]);
+        else if (a == "--want" && i + 1 < argc) want = std::atoi(argv[++i]);
+        else if (a == "--enter" && i + 1 < argc) enter = argv[++i];
+        else if (a == "--until" && i + 1 < argc) until = std::atoi(argv[++i]);
         else if (a == "--from" && i + 1 < argc) from = argv[++i];
         else if (a == "--via" && i + 1 < argc) {
             std::stringstream ss(argv[++i]);
             for (std::string one; std::getline(ss, one, ';');) {
                 int st = 0;
                 float x = 0, y = 0;
-                int need = 0;  // "stage:x,y,coins,near": the point only counts with that many key coins (-1: wearing a power-up suit), and that near (a button to stand on)
+                int need = 0;  // "stage:x,y,coins,near": the point only counts with that many key coins (-1: wearing a power-up suit, -11: as Cloud Mario, form 11), and that near (a button to stand on)
                 float close = 28.0f;
-                if (std::sscanf(one.c_str(), "%d:%f,%f,%d,%f", &st, &x, &y, &need, &close) >= 3) via.push_back({st, x * 16.0f, y * 16.0f, need, close});
+                int sw = 0;  // a sixth number: only with the ON/OFF switch ON (1) or OFF (2)
+                if (std::sscanf(one.c_str(), "%d:%f,%f,%d,%f,%d", &st, &x, &y, &need, &close, &sw) >= 3) via.push_back({st, x * 16.0f, y * 16.0f, need, close, sw});
                 coins = coins || need > 0;
             }
         }
@@ -116,14 +130,14 @@ int main(int argc, char** argv) {
     size_t passed = 0;  // points of --via passed in this game
     auto pass = [&] {
         while (passed < via.size()) {
-            const auto& [st, x, y, need, close] = via[passed];
-            if (viewer.stage() != st || viewer.keyCoinCount() < need || (need == -1 && viewer.playerForm() == 0) || std::abs(viewer.playerX() - x) > close || std::abs(viewer.playerY() - y) > close) break;
+            const auto& [st, x, y, need, close, sw] = via[passed];
+            if (viewer.stage() != st || viewer.keyCoinCount() < need || (need == -1 && viewer.playerForm() == 0) || (need < -1 && viewer.playerForm() != -need) || std::abs(viewer.playerX() - x) > close || std::abs(viewer.playerY() - y) > close || (sw && viewer.batch3().onOff.isOn != (sw == 1))) break;
             ++passed;
         }
     };
     auto progress = [&] {
         if (passed < via.size()) {
-            const auto& [st, x, y, need, close] = via[passed];
+            const auto& [st, x, y, need, close, sw] = via[passed];
             float d = viewer.stage() == st ? std::hypot(viewer.playerX() - x, viewer.playerY() - y) : 1500.0f;
             if (need == -1 && viewer.playerForm() == 0) return static_cast<float>(passed) * 2000.0f - 6000.0f - std::min(d, 1500.0f);  // the suit is lost: a dead end
             if (passed > 0 && viewer.stage() != st && std::get<0>(via[passed - 1]) == viewer.stage())  // by the door (the point just passed) is best
@@ -149,7 +163,7 @@ int main(int argc, char** argv) {
         }
         fewest = std::min(fewest, crates);
         const float dy = viewer.playerY() - lastY;
-        const auto key = std::tuple{viewer.stage(), static_cast<int>(passed), crates, static_cast<int>(viewer.playerX()) / 24, static_cast<int>(viewer.playerY()) / 24, dy < -0.5f ? 0 : dy > 0.5f ? 2 : 1, (viewer.playerForm() != 0 ? 1 : 0) + (std::abs(viewer.playerX() - lastX) > 2.4f ? 2 : 0)};
+        const auto key = std::tuple{viewer.stage(), static_cast<int>(passed), crates, static_cast<int>(viewer.playerX()) / 24, static_cast<int>(viewer.playerY()) / 24, (dy < -0.5f ? 0 : dy > 0.5f ? 2 : 1) + (viewer.playerForTests().spinJump() ? 3 : 0) + viewer.cloudsLeft() * 6, (viewer.playerForm() != 0 ? 1 : 0) + (std::abs(viewer.playerX() - lastX) > 2.4f ? 2 : 0)};
         Spot& s = spots[key];
         if (s.tape.empty() || t.size() < s.tape.size()) { s.tape = t; s.progress = progress(); }
     };
@@ -161,10 +175,11 @@ int main(int argc, char** argv) {
         lastX = viewer.playerX();
         lastY = viewer.playerY();
         viewer.tick();
-        if (trace) std::printf("  at %d %.1f %.1f keys %d point %zu form %d %.1f\n", viewer.stage(), viewer.playerX(), viewer.playerY(), viewer.keyCount(), passed, viewer.playerForm(), viewer.playerX() - lastX);
+        if (trace) std::printf("  at %d %.1f %.1f keys %d point %zu form %d %.1f %s\n", viewer.stage(), viewer.playerX(), viewer.playerY(), viewer.keyCount(), passed, viewer.playerForm(), viewer.playerX() - lastX, viewer.batch3().onOff.isOn ? "ON" : "OFF");
         pass();
         const LevelViewer::Event ev = viewer.takeEvent();
         if (ev == LevelViewer::Event::Cleared) return 2;
+        if (until >= 0 && viewer.stage() == until) return want < 0 || viewer.playerForm() == want ? 2 : 1;
         return viewer.lives() < lives0 || !viewer.playing() ? 1 : 0;
     };
     auto atGoal = [&] { return viewer.goalSequenceRunning() || viewer.batch2().seq != Batch2State::Seq::None; };
@@ -172,6 +187,8 @@ int main(int argc, char** argv) {
         viewer.stopPlaytest();
         if (viewer.stage() != 0) viewer.switchStage(0);
         viewer.startPlaytest();
+        if (const size_t c = enter.find(':'); c != std::string::npos) pipeTo(viewer, enter.substr(0, c), std::atoi(enter.c_str() + c + 1));
+        if (form) viewer.setPowerState(true, form);
         lives0 = viewer.lives();
         passed = 0;
     };
@@ -224,13 +241,57 @@ int main(int argc, char** argv) {
             if (passed > 0 && passed < via.size() && std::get<0>(via[passed - 1]) == viewer.stage() && roll(2) &&
                 (std::get<0>(via[passed]) != viewer.stage() || std::hypot(std::get<1>(via[passed]) - viewer.playerX(), std::get<2>(via[passed]) - viewer.playerY()) > 200.0f)) {
                 const float x = std::get<1>(via[passed - 1]) + static_cast<float>(roll(17) - 8);
-                const uint8_t press = roll(2) ? U : D;
-                for (int i = 0; i < 90 && !end && !atGoal(); ++i) {
+                const int way = roll(3);  // a door or pipe in the ceiling: jump with Up held
+                const uint8_t press = way == 0 ? D : way == 1 ? U : static_cast<uint8_t>(U | J);
+                for (int i = 0; i < (way == 2 ? 105 : 90) && !end && !atGoal(); ++i) {
                     const float dx = x - viewer.playerX();
                     const uint8_t now = i >= 70 ? press : dx > 3 ? R : dx < -3 ? L : 0;
                     t.push_back(now);
                     end = step(now);
                     if (!end && i % 6 == 5) note(t);
+                }
+                continue;
+            }
+            const bool poles = !viewer.batch1().vines.empty();
+            // Cloud Mario: jump, spin in the air (a cloud under him), land on it, jump on, and so on; at the end perhaps grab a vine.
+            if (viewer.cloudsLeft() > 0 && roll(5) < 2) {
+                const uint8_t side = static_cast<uint8_t>((roll(8) ? fwd : back) | (roll(4) ? B : 0));
+                bool stop = false;
+                int n = 0;
+                const auto go = [&](uint8_t k) {
+                    t.push_back(k);
+                    end = step(k);
+                    if (!end && ++n % 6 == 0) note(t);
+                    stop = end || atGoal();
+                };
+                if (viewer.batch1().vine >= 0) go(0);
+                for (int hop = 0, hops = 1 + roll(4); hop < hops && !stop; ++hop) {
+                    const int hold = 10 + roll(35), spin = viewer.cloudsLeft() > 0 ? 14 + roll(45) : 1000, grab = poles && roll(2) ? 8 + roll(40) : 1000;
+                    const uint8_t way = roll(5) ? side : 0;
+                    for (int i = 0; i < 110 && !stop; ++i) {
+                        go(static_cast<uint8_t>(way | (i < hold ? J : 0) | (i >= spin && i < spin + 4 ? S : 0) | (i >= grab ? U : 0)));
+                        if (i > 12 && (viewer.batch1().vine >= 0 || viewer.playerForTests().onGround())) break;
+                    }
+                    if (stop || viewer.batch1().vine >= 0) break;
+                    go(roll(2) ? way : 0);
+                }
+                continue;
+            }
+            // On a vine: climb a while (mostly toward the next point), let go of the keys, hop off and perhaps grab the next one (Up held).
+            if (viewer.batch1().vine >= 0 && roll(12)) {
+                const bool up = passed < via.size() && std::get<0>(via[passed]) == viewer.stage() ? std::get<2>(via[passed]) < viewer.playerY() + 24.0f : true;
+                const uint8_t climb = (roll(4) ? up : !up) ? U : D;
+                const int far = roll(3) ? roll(60) : roll(160), hold = 4 + roll(60), after = roll(60), grab = roll(3) ? 8 + roll(50) : 1000;
+                const int tap = roll(2) ? hold + 2 + roll(40) : 1000;  // once more in the air: the spin, or a cloud's second jump
+                const uint8_t tapKey = roll(2) ? S : J;
+                const uint8_t side = static_cast<uint8_t>((roll(6) ? fwd : roll(3) ? back : 0) | (roll(5) ? B : 0));
+                for (int i = 0; i < far + 1 + hold + after && !end && !atGoal(); ++i) {
+                    const int j = i - far - 1;
+                    const uint8_t now = i < far ? climb : j < 0 ? uint8_t{0} : static_cast<uint8_t>(side | (j < hold ? J : 0) | (j >= tap && j < tap + 24 ? tapKey : 0) | (j >= grab ? U : 0));
+                    t.push_back(now);
+                    end = step(now);
+                    if (!end && i % 6 == 5) note(t);
+                    if (!end && j > 14 && viewer.batch1().vine >= 0) break;  // on the next one
                 }
                 continue;
             }
@@ -243,12 +304,15 @@ int main(int argc, char** argv) {
             const int wait = roll(12), hold = dash ? 30 + roll(90) : roll(2) ? 6 + roll(roll(3) ? 30 : 75) : 0;  // walk, jump, fall on
             const bool pound = hold && roll(4) == 0;                       // or ground pound (Down in the air): opens crates
             const bool flap = hold && !pound && roll(3) == 0;              // or keep jump held on the way down: the raccoon tail floats
+            const bool spin = poles && hold && !pound && roll(viewer.batch3().customEnemies.empty() ? 5 : 2) == 0;     // a spin jump bounces off what a plain jump must not touch
+            const bool grab = poles && !spin && !pound && roll(2);         // Up held in the air: catch a vine
             const int rest = pound ? 30 + roll(30) : flap ? 30 + roll(60) : roll(24);
             for (int i = 0; i < wait + hold + rest && !end && !atGoal(); ++i) {
-                const uint8_t now = pound && i >= wait + hold ? static_cast<uint8_t>(D) : static_cast<uint8_t>(k | ((i >= wait && i < wait + hold) || (flap && i >= wait + hold) ? J : 0));
+                const uint8_t now = pound && i >= wait + hold ? static_cast<uint8_t>(D) : static_cast<uint8_t>(k | ((i >= wait && i < wait + hold) || (flap && i >= wait + hold) ? (!spin ? J : i < wait + 6 ? S : J) : 0) | (grab && i >= wait + 10 ? U : 0));
                 t.push_back(now);
                 end = step(now);
                 if (!end && i % 6 == 5) note(t);
+                if (grab && !end && i > wait + 10 && viewer.batch1().vine >= 0) break;
             }
         }
         // At the goal: the clear is only reported after the ending (450 ticks and more), so let it run.

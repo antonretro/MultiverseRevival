@@ -421,7 +421,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         for (int t = 1; t <= ticks; ++t) {
             PlayerInput in;
             in.right = t <= right;
-            // MVR_SHOT_INPUT="<from>-<to>:<keys>;..." holds keys over a tick range (L R U D J=jump B=run), e.g. "1-40:R;41-60:UJ".
+            // MVR_SHOT_INPUT="<from>-<to>:<keys>;..." holds keys over a tick range (L R U D J=jump B=run S=spin), e.g. "1-40:R;41-60:UJ".
             if (const char* sc = std::getenv("MVR_SHOT_INPUT")) {
                 for (const char* p = sc; *p;) {
                     int a = 0, b = 0, used = 0;
@@ -436,6 +436,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
                             case 'D': in.down = true; break;
                             case 'J': in.jump = true; break;
                             case 'B': in.run = true; break;
+                            case 'S': in.spin = true; break;
                             default: break;
                         }
                     }

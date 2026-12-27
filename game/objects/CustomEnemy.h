@@ -150,6 +150,9 @@ struct CustomEnemySpec {
     std::string shotId;               // MVR_Shot: the template it throws in place of Weapon's shot (Spike's ball); the original throws Weapon
     bool runAway = false;             // MVR_RunAway: the chasing walk styles run from Mario; what it throws still goes his way
     int life = 0;                     // MVR_Life: ticks until it is simply gone (the Sumo Bro's fire); 0 = never
+    int glow = 0;                     // MVR_Glow: light radius in px in dark stages, like Pixel Art's Brightness; 0 = none
+    bool blast = false;               // MVR_Blast: as it appears (placed or by transforming) it flips the ON/OFF blocks and hits the
+                                      // creatures around it like an explosion; Mario is not hurt
     float pictureDrop = 0.0f;         // MVR_PictureDrop: px the picture reaches below the box (wings, spikes of a flyer)
 
     const std::string& firstPicture() const { return pictureId; }
@@ -184,6 +187,7 @@ struct CustomEnemyEvents {
     bool smoke = false;       // a puff of smoke where it died (OnDie Smoke / Die w/ smoke)
     bool explode = false;     // an explosion where it died (OnDie Bobomb)
     bool transformed = false; // it turned into another template this tick
+    bool blast = false;       // MVR_Blast: it has just appeared
     int dropPowerUp = 0;      // the PowerUp it carried, when it died [not dropped by the level yet]
 };
 

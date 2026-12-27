@@ -58,7 +58,7 @@ def dim(t,k,to=(0,0,0)):return t*k+np.array(to,np.float32)*(1-k)
 def far(src,name,drift=0.,ratio=.5):
     """the far background the stage itself uses"""
     return dict(Name=name,AutoScrollH=float(drift),AutoScrollV=0.0,FixedTo=1,ScrollRatio=ratio,ScrollRatioY=1.0,UseSameScrollRatioForXY=False,pic=np.asarray(Image.open(OUT+f'Sprite/FarBackground{src}Stage.png').convert('RGBA')))
-def make(name,area,shown,layers,bg,env=0,platform=None,extra={},edge=None,order=42,sheet='TileOverworld'):
+def make(name,area,shown,layers,bg,env=0,platform=None,extra={},edge=None,order=42,sheet='TileOverworld',skin={},base={},**more):
     """platform: 3 pictures (left, middle, right) of a one-way ledge"""
     T,how=ground(area if isinstance(area,list) else [area],edge);A=np.asarray(Image.open(SM+f'Sprite/{sheet}.png').convert('RGBA')).copy()
     def put(i,p):
@@ -78,7 +78,7 @@ def make(name,area,shown,layers,bg,env=0,platform=None,extra={},edge=None,order=
                     for x,y in got:p[y,x,3]=0
         clear[i]=p[...,3:];put(i,p)
     W4=lambda t,i:np.dstack([t[...,:3],clear[i]]);body=T[246];P=platform or [T[242],T[243],T[244]];face=lambda t:dim(t,.62,bg)
-    for r in((58,59,60),(61,62,63)):[put(i,W4(p,k)) for i,p,k in zip(r,P,(242,243,244))]
+    for r in((58,59,60),(61,62,63)):[put(i,W4(p,k) if p.shape[2]==3 else p) for i,p,k in zip(r,P,(242,243,244))]
     if platform is None or P[0].shape[2]==3:
         for r,(l,m,q) in {74:(245,246,247),90:(245,246,247),106:(248,249,250)}.items():[put(r+k,W4(face(T[i]),i)) for k,i in enumerate((l,m,q))]
         for k,i in enumerate((242,243,244)):put(58+k,W4(np.concatenate([T[i][:7],face(T[i])[7:]]),i))
@@ -98,7 +98,11 @@ def make(name,area,shown,layers,bg,env=0,platform=None,extra={},edge=None,order=
     put(113,face(T[246]));put(114,face(T[243]))
     for i,p in extra.items():put(i,p)
     th={k:'' for k in('BGM','BulletSprite','EffectSprite','EnemySprite','HelmetSprite','HudSprite','ItemSprite','LiquidSprite','MapObjectSprite','NPCSprite','PipeSprite','TileSprite','VehicleSprite','CrateSprite')}
-    th.update(Name=name,DisplayName=shown,Background='',BgColor=name,DisplayOrder=order,Environment=env,FixBumpyGroundContactPoints=True,Layers=','.join(l['Name'] for l in layers))
+    th.update(Name=name,DisplayName=shown,Background='',BgColor=name,DisplayOrder=order,Environment=env,FixBumpyGroundContactPoints=True,Layers=','.join(l['Name'] for l in layers),**more)
+    for k,pics in skin.items():                                      # {sheet: {frame: picture}}: the pack's own look for objects
+        th[k+'Sprite']=k+name;I=np.asarray(Image.open(SM+f'Sprite/{base.get(k,k)}.png').convert('RGBA')).copy();F=json.load(open(SM+f'Sprite/{k}.sprite',encoding='utf-8-sig'))['Frames']
+        for f,p in pics.items():x0,y0,x1,y1=map(int,F[f]['Rect'].split());I[y0:y1+1,x0:x1+1]=0;p=np.clip(p[:y1-y0+1,:x1-x0+1],0,255);I[y0:y0+p.shape[0],x0:x0+p.shape[1]]=p.astype(np.uint8)
+        for B in(OUT,SM):Image.fromarray(I).save(B+f'Sprite/{k}{name}.png')
     d=dict(BgColorDefinition=[dict(Name=name,Color=int(bg[0])<<16|int(bg[1])<<8|int(bg[2]))],BgLayerDefinition=[{k:v for k,v in l.items() if k!='pic'} for l in layers],ThemeDefinition=[th])
     for B in(OUT,SM):
         Image.fromarray(A).save(B+f'Sprite/Tile{name}.png')

@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "engine/assets/LevelWriter.h"
 #include "engine/platform/Screen.h"
 #include "engine/assets/Level.h"
 #include "engine/render/TextureCache.h"
@@ -243,6 +244,10 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
         v4.applySettings();
         CHECK(v4.themeReport().theme == "OneStage", "...and draws it");
         CHECK(v4.themeNames().size() == 3 && v4.themeNames().back() == "OneStage", "...and lists it there");
+        std::ofstream(style / "ThemeSettings.json") << R"({"GameThemeDefinitions":{"ThemeDefinition":[{"Name":"Soft","GradationLightInDarkStage":true},{"Name":"Hard"}]}})";
+        ThemeSettings flags;
+        flags.load(style.string());
+        CHECK(flags.themeFlag("Soft", "GradationLightInDarkStage") && !flags.themeFlag("Hard", "GradationLightInDarkStage"), "a theme can ask for soft light by itself");
     }
     {   // MVR_Life: the Sumo Bro's fire goes out by itself
         CustomEnemy fire(100, 100, resolveCustomTemplate(nlohmann::json{{"ID", "Fire"}, {"Behavior", 0}, {"MVR_Life", 30}}), nullptr);
@@ -251,6 +256,66 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
         const bool there = !fire.gone();
         fire.tick(none, 400.0f, 0.0f, 0.0f, 0);
         CHECK(there && fire.gone(), "MVR_Life: gone after that many ticks");
+    }
+    {   // MVR_Glow / MVR_Blast (Malicious Mangrove): a star that bursts opens the bud it touches and flips the ON/OFF blocks, once
+        LevelViewer v5(r, dirs);
+        v5.newLevel("blast", false);
+        const auto tpl = [](const char* id, nlohmann::json more) {
+            nlohmann::json t = {{"ID", id}, {"Behavior", 0}, {"HitBoxWidth", 28}, {"HitBoxHeight", 26}, {"OnHitObject", 0}, {"CanHurtPlayer", false}};
+            t.update(more);
+            return t;
+        };
+        v5.levelData()["CustomEnemyTemplate"] = nlohmann::json::array({
+            tpl("Bud", {{"HP", 200}, {"TransformCondition", 1}, {"TransformConditionValue", 100.0}, {"TransformID", "Open"}, {"MVR_Glow", 40}}),
+            tpl("Open", {{"HitBoxHeight", 4}, {"OnHitObject", 3}}),
+            tpl("Star", {{"TransformCondition", 2}, {"TransformConditionValue", 20.0}, {"TransformID", "Burst"}, {"OnHitObject", 3}}),
+            tpl("Burst", {{"MVR_Blast", true}, {"MVR_Life", 24}, {"OnHitObject", 3}})});
+        v5.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3068}, {"TemplateID", "Bud"}, {"X", 200.0}, {"Y", 120.0}},
+            {{"Type", 3068}, {"TemplateID", "Bud"}, {"X", 300.0}, {"Y", 120.0}}, {{"Type", 3068}, {"TemplateID", "Star"}, {"X", 204.0}, {"Y", 120.0}}});
+        v5.applySettings();
+        v5.startPlaytest(40, 208);
+        const auto id = [&](size_t i) { return i < v5.batch3().customEnemies.size() ? v5.batch3().customEnemies[i].spec().templateId : std::string(); };
+        CHECK(v5.batch3().customEnemies.size() == 3 && v5.batch3().customEnemies[0].spec().glow == 40, "MVR_Glow: read from the creature");
+        for (int i = 0; i < 10; ++i) v5.tick();
+        CHECK(v5.batch3().onOff.isOn && id(0) == "Bud", "MVR_Blast: nothing before the star bursts");
+        for (int i = 0; i < 40; ++i) v5.tick();
+        CHECK(!v5.batch3().onOff.isOn, "MVR_Blast: the burst flips ON/OFF, once");
+        CHECK(id(0) == "Open" && id(1) == "Bud", "MVR_Blast: ...and opens the bud it touches, not the one far away");
+    }
+    {   // Shadow Puppets: a skewer presses the ON/OFF switch it slams into; key coins of every area can count together
+        LevelViewer v6(r, dirs);
+        v6.newLevel("skewer", false);
+        v6.editTiles({{4, 8, 176}, {20, 0, 2}, {22, 0, 2}});
+        v6.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3045}, {"X", 208.0}, {"Y", 152.0}, {"Direction", 1}, {"Length", 10}}});
+        v6.levelData()["Item"] = nlohmann::json::array({{{"Type", 2024}, {"Index", 20}}, {{"Type", 2024}, {"Index", 22}}});
+        const std::string file = (dir / "areas.sfmb_map").string();
+        v6.saveLevelAs(file);  // the tiles go into the file's own form
+        nlohmann::json whole = loadLevel(file).raw, sub = whole;
+        sub["Name"] = "Sub1";
+        sub["Enemy"] = nlohmann::json::array();
+        sub["Item"] = nlohmann::json::array({{{"Type", 2024}, {"Index", 20}}});
+        whole["SubStage"] = nlohmann::json::array({sub});
+        const auto maxOf = [&](bool all) {
+            nlohmann::json doc = whole;
+            doc["MVRKeyCoinsAllAreas"] = all;
+            const std::vector<uint8_t> packed = encodeLevelFile(doc, file);
+            std::ofstream out(file, std::ios::binary);
+            out.write(reinterpret_cast<const char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
+            out.close();
+            LevelViewer v7(r, dirs);
+            v7.openLevel(v7.addLevelFile(file));
+            v7.startPlaytest(20, 40);
+            return v7.keyCoinMax();
+        };
+        CHECK(maxOf(false) == 2, "key coins: each area by itself (2.1)");
+        CHECK(maxOf(true) == 3, "key coins: all areas together when the level asks for it");
+        LevelViewer v8(r, dirs);
+        v8.openLevel(v8.addLevelFile(file));
+        v8.startPlaytest(30, 100);  // out of its way
+        int flips = 0;
+        for (int i = 0; i < 400; ++i) { const bool was = v8.batch3().onOff.isOn; v8.tick(); flips += was != v8.batch3().onOff.isOn; }
+        std::printf("skewer: %d flips in 400 ticks, key coins %d / %d\n", flips, maxOf(false), maxOf(true));
+        CHECK(flips == 1 || flips == 2, "a skewer presses the ON/OFF switch, once a slam");
     }
     if (const char* out = std::getenv("MVR_SHELF_SHOT")) {  // proof pictures: the real shelf's creatures in other styles
         for (const char* style : {"SMB3", "SMW"}) {
@@ -413,6 +478,78 @@ static void editPlacedTest(SDL_Renderer* r, const std::vector<std::string>& dirs
     fs::remove_all(dir, ec);
 }
 
+// Peppermint Peak's ornaments: OnStomp 1 hurts, OnHitSpinJump 4 lets a spin jump bounce off. A real spin jump (the Spin button), in the stage.
+void ornamentTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    for (const bool spin : {true, false}) {
+        LevelViewer v(r, dirs);
+        v.newLevel("ornament", false);
+        v.levelData()["CustomEnemyTemplate"] = nlohmann::json::array({{{"ID", "Ornament"}, {"Behavior", 3}, {"FlyStyle", 7}, {"FlySpeed", 0.01}, {"FlyDistance", 1.0}, {"AbleToFlip", false},
+                                                                      {"HP", 100000}, {"OnStomp", 1}, {"OnHitSpinJump", 4}, {"CanHurtPlayer", true}, {"HitBoxWidth", 24}, {"HitBoxHeight", 16}}});
+        v.levelData()["AbilityFlag"] = 691;  // the stage's own flags: spin jump on
+        v.levelData()["Enemy"] = nlohmann::json::array({{{"Type", 3068}, {"TemplateID", "Ornament"}, {"X", 112.0}, {"Y", 208.0}}});
+        v.applySettings();
+        v.startPlaytest(80, 208);
+        v.setPowerState(true, 0);
+        PlayerInput in;
+        for (int i = 0; i < 3; ++i) { v.setTestInput(in); v.tick(); }
+        bool bounced = false;
+        for (int i = 0; i < 90 && !bounced && v.playerBig(); ++i) {
+            in.spin = spin && i < 25;
+            in.jump = !spin && i < 25;
+            in.right = v.playerX() < 112;
+            const float before = v.playerY();
+            v.setTestInput(in);
+            v.tick();
+            if (std::getenv("MVR_B6_TRACE") && i % 4 == 0) std::printf("%d: %.1f %.1f big %d\n", i, v.playerX(), v.playerY(), v.playerBig());
+            bounced = i > 30 && v.playerY() < before - 1.0f;
+        }
+        CHECK(spin ? bounced && v.playerBig() : !v.playerBig(), spin ? "a spin jump bounces off an ornament unhurt" : "a plain jump onto it hurts");
+    }
+}
+
+// Cloud Flower (Demo 2.1, CloudFlower.h): three little clouds, a mid-air spin makes one a platform, one comes back after 420 ticks.
+void cloudTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    LevelViewer v(r, dirs);
+    v.newLevel("cloud", false);
+    v.applySettings();
+    v.startPlaytest(80, 208);
+    v.setPowerState(true, static_cast<int>(powerup::Form::Cloud));
+    CHECK(v.cloudsLeft() == 3, "the Cloud Flower gives three clouds");
+    PlayerInput in;
+    const auto step = [&](int n) { for (int i = 0; i < n; ++i) { v.setTestInput(in); v.tick(); } };
+    step(5);
+    in.jump = true;
+    step(20);
+    in.jump = false;
+    step(6);
+    const float before = v.playerY();
+    in.spin = true;
+    step(1);
+    CHECK(v.cloudsLeft() == 2 && v.cloudPlatforms().size() == 1, "a spin in the air turns one into a platform");
+    if (v.cloudPlatforms().empty()) return;
+    const float top = v.cloudPlatforms()[0].top();
+    CHECK(std::fabs(top - before) < 3.0f, "...right under his feet");
+    in.spin = false;
+    step(60);
+    CHECK(std::fabs(v.playerY() - top) < 0.6f && v.player().onGround(), "he stands on it");
+    in.jump = true;
+    step(12);
+    CHECK(v.playerY() < top - 16, "...and jumps off it");
+    in.jump = false;
+    step(300);
+    CHECK(v.cloudPlatforms().empty() && v.playerY() > top + 16, "it is gone after 4 seconds");
+    step(80);
+    CHECK(v.cloudsLeft() == 3, "a cloud comes back after 7 seconds");
+    in.jump = true;
+    step(20);
+    in.jump = false;
+    step(4);
+    const float vy = v.player().vy();
+    in.jump = true;
+    step(1);
+    CHECK(v.player().vy() >= vy - 0.01f, "no second jump in the air");
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> dirs(argv + 1, argv + argc);
     if (dirs.empty())
@@ -425,6 +562,8 @@ int main(int argc, char** argv) {
     cardGameTest(r, dirs);
     customTileTest(r, dirs);
     editPlacedTest(r, dirs);
+    ornamentTest(r, dirs);
+    cloudTest(r, dirs);
     kit::shutdown();  // its textures go before the renderer
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);

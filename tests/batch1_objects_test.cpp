@@ -538,7 +538,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         key(v, SDLK_UP, false);
         key(v, SDLK_DOWN, true);
         play(v, 20);
-        CHECK(v.playerY() > 175 && v.playerY() < 185, "Vine: Down climbs back down");
+        CHECK(v.playerY() > 195 && v.playerY() < 202, "Vine: Down climbs back down at 2 px per tick (Demo 2.1)");
         key(v, SDLK_DOWN, false);
         const float hold = v.playerY();
         play(v, 30);
@@ -546,8 +546,24 @@ static void inGame(const std::vector<std::string>& dirs) {
         key(v, SDLK_z, true);
         play(v, 4);
         key(v, SDLK_z, false);
-        CHECK(v.playerY() < hold, "Vine: Jump lets go with a hop");
+        CHECK(v.playerY() < hold, "Vine: Jump lets go with a jump");
         key(v, SDLK_UP, false);
+        {   // Demo 2.1 FUN_005e4a60: the jump off a vine is the plain jump (state 7), also with a direction held.
+            v.startPlaytest(112, 208);
+            play(v, 2);
+            key(v, SDLK_UP, true);
+            play(v, 20);
+            key(v, SDLK_UP, false);
+            const float from = v.playerY();
+            float top = from;
+            key(v, SDLK_RIGHT, true);
+            key(v, SDLK_z, true);
+            for (int i = 0; i < 60; ++i) { play(v, 1); top = std::min(top, v.playerY()); }
+            key(v, SDLK_z, false);
+            key(v, SDLK_RIGHT, false);
+            std::printf("      jump off a vine to the right: %.1f px high, x %.1f\n", from - top, v.playerX());
+            CHECK(from - top > 55.0f && v.playerX() > 160.0f, "Vine: Jump with Right held is a full jump, not a hop");
+        }
 
         // N-17: a vine running through a solid block. Climbing down stops on the block's top and lets go (he stands on it);
         // climbing up from under it stops with his head under the block. Never inside it.

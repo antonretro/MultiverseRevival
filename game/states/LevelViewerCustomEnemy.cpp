@@ -6,6 +6,7 @@
 #include <cmath>
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
+#include "game/objects/HitRules.h"
 #include "game/states/LevelViewer.h"
 
 namespace mvr {
@@ -27,6 +28,8 @@ void LevelViewer::updateCustomEnemies() {
     auto oneWayTop = [this](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::SemiSolid; };
 
     std::vector<CustomEnemy> thrown;  // MVR_Shot: joins the list after the loop
+    struct Blast { float x, y, hw, h; };
+    std::vector<Blast> blasts;        // MVR_Blast: after the loop, it reaches into the same list
     for (CustomEnemy& ce : list) {
         if (ce.gone()) continue;
         if (!ce.inPlay()) continue;  // no template, no picture: nothing to touch either (CustomEnemy.h inPlay)
@@ -89,7 +92,7 @@ void LevelViewer::updateCustomEnemies() {
 
         // Mario: stand on it, stomp it, or get hurt (a star knocks it out).
         if (ce.alive()) {
-            const CustomEnemyContact c = ce.checkMario(px, py, mw, ph, player_.vy(), prevPY_, player_.spinning());
+            const CustomEnemyContact c = ce.checkMario(px, py, mw, ph, player_.vy(), prevPY_, player_.spinJump() || player_.spinning());  // spinning(): the propeller's only
             if (starTicks_ > 0 && c.touched && !c.standOn && ce.alive()) {
                 ce.knockOut(px);
                 awardKill(200);  // star kills share Mario's combo chain (Contact.h)
@@ -107,6 +110,7 @@ void LevelViewer::updateCustomEnemies() {
         // What it did: sounds, shots, effects.
         CustomEnemyEvents ev = ce.takeEvents();
         for (const std::string& s : ev.sounds) playSE(s.c_str());
+        if (ev.blast) blasts.push_back({ce.x(), ce.y(), ce.halfWidth(), ce.height()});
         for (const FireRequest& f : ev.fires) {
             if (const nlohmann::json* tpl = f.templateId.empty() ? nullptr : findCustomTemplate(b3_.customTemplates.get(), f.templateId)) {
                 CustomEnemySpec spec = resolveCustomTemplate(*tpl);
@@ -148,6 +152,14 @@ void LevelViewer::updateCustomEnemies() {
         // ev.smoke: no smoke puff exists in the level yet (the enemy just vanishes) [not built]. ev.dropPowerUp: not dropped [not built].
     }
     list.erase(std::remove_if(list.begin(), list.end(), [](const CustomEnemy& e) { return e.gone(); }), list.end());
+    for (const Blast& bl : blasts) {  // ours: ON/OFF blocks flip, creatures it touches are hit; Mario is safe
+        pressOnOff();
+        attackEnemies(bl.x - bl.hw, bl.y - bl.h, bl.x + bl.hw, bl.y, hit::Explosion, bl.x);
+        for (CustomEnemy& ce : list)  // attackEnemies has no list of these
+            if (ce.alive() && ce.inPlay() && !ce.spec().blast && std::fabs(ce.x() - bl.x) < ce.halfWidth() + bl.hw && ce.y() >= bl.y - bl.h &&
+                ce.y() - ce.height() <= bl.y)
+                ce.hit(HitKind::Object, bl.x);
+    }
     constexpr size_t kMaxThrown = 64;
     size_t flying = static_cast<size_t>(std::count_if(list.begin(), list.end(), [](const CustomEnemy& e) { return e.shot(); }));
     for (CustomEnemy& t : thrown)

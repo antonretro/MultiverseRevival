@@ -89,10 +89,12 @@ void LevelViewer::setForm(powerup::Form f) {
     if (f != powerup::Form::None) player_.setBig(true);  // every suit is a big form
     player_.setFrog(f == powerup::Form::Frog);
     player_.setFloat(f == powerup::Form::Raccoon || f == powerup::Form::Tanooki);
-    // Cloud: one extra jump (ours). Bubble Flower: none. Its only move is the bubble shot on Run (Demo 2.1 FUN_005d68a0,
+    // Cloud Flower: three little clouds (CloudFlower.h); its air spin makes a platform. The second jump it had was ours and is
+    // gone (2.0). Bubble Flower: no extra jump either. Its only move is the bubble shot on Run (Demo 2.1 FUN_005d68a0,
     // LevelViewerBubbles.cpp); the Demo's air-move check FUN_005e7c80 lets power state 0x11 (Cloud) through, never 0x17
     // (Bubble). [C] The extra jump it had here was ours and played as a double jump (Anthony, Beta 6).
-    player_.setExtraJumps(f == powerup::Form::Cloud ? 1 : 0);
+    player_.setExtraJumps(0);
+    setClouds(f == powerup::Form::Cloud ? cloudflower::kMax : 0);
     player_.setPropeller(propellerEquipped());
     player_.setWeird(f == powerup::Form::Weird);  // high jump, floaty gravity ([guess] numbers in Player.h)
     player_.setGiant(giant);

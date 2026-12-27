@@ -109,7 +109,7 @@ def pinkpipes(ids=(11,12,13,14,15,27,28,29,30,31,46,47)):
     T=np.asarray(Image.open(SM+'Sprite/TileOverworld.png').convert('RGBA')).astype(float);o={}
     for i in ids:t=T[i//16*16:i//16*16+16,i%16*16:i%16*16+16].copy();lo=t[...,:3].min(2);s=t[...,:3].max(2)-lo;t[...,:3]=lo[...,None]+s[...,None]*np.array([.93,.12,.42]);o[i]=t
     return o
-def theme(name,bg,sheet='TileOverworld',env=0,layer=None,ratio=.5,tiles={},drift=0.,**more):
+def theme(name,bg,sheet='TileOverworld',env=0,layer=None,ratio=.5,tiles={},drift=0.,moon=None,over=(),skin={},base={},fixed=1,**more):
     """add-on theme whose ground is see-through; everything else in the sheet stays the style's own"""
     label=name;name+='Stage'                                    # the level's look; the theme people pick is made by pack.py
     T=np.asarray(Image.open(SM+f'Sprite/{sheet}.png').convert('RGBA')).copy()
@@ -123,7 +123,19 @@ def theme(name,bg,sheet='TileOverworld',env=0,layer=None,ratio=.5,tiles={},drift
     th={k:'' for k in('BGM','BulletSprite','DisplayName','EffectSprite','EnemySprite','HelmetSprite','HudSprite','ItemSprite','LiquidSprite','MapObjectSprite','NPCSprite','PipeSprite','TileSprite','VehicleSprite','CrateSprite')}
     th.update(Name=name,Background='',BgColor=name,DisplayName=label+' (one stage)',DisplayOrder=90,StageOnly=True,Environment=env,FixBumpyGroundContactPoints=True,Layers=name if layer is not None else '',**more)
     d={"BgColorDefinition":[dict(Name=name,Color=bg[0]<<16|bg[1]<<8|bg[2])],"ThemeDefinition":[th]}
-    if layer is not None:d["BgLayerDefinition"]=[dict(AutoScrollH=float(drift),AutoScrollV=0.0,FixedTo=1,Name=name,ScrollRatio=ratio,ScrollRatioY=1.0,UseSameScrollRatioForXY=False)]
+    if layer is not None:d["BgLayerDefinition"]=[dict(AutoScrollH=float(drift),AutoScrollV=0.0,FixedTo=fixed,Name=name,ScrollRatio=ratio,ScrollRatioY=1.0,UseSameScrollRatioForXY=False)]
+    if moon:                                                         # this theme's key coins are little moons (the item sheet's own four turning frames)
+        th['ItemSprite']='Item'+name;I=np.asarray(Image.open(SM+'Sprite/ItemOverworld.png').convert('RGBA')).copy()
+        for f,p in zip(json.load(open(SM+'Sprite/Item.sprite',encoding='utf-8-sig'))['Frames'][0x12:0x16],moon):
+            x0,y0,x1,y1=map(int,f['Rect'].split());I[y0:y1+1,x0:x1+1]=0;p=p[:y1-y0+1,:x1-x0+1];I[y0:y0+p.shape[0],x0:x0+p.shape[1]]=p
+        for B in(OUT+'SMW/',SM):Image.fromarray(I).save(B+f'Sprite/Item{name}.png')
+    for k,pics in skin.items():                                      # skin: {sheet: {frame: picture}}
+        th[k+'Sprite']=k+name;I=np.asarray(Image.open(SM+f'Sprite/{base.get(k,k)}.png').convert('RGBA')).copy();R=json.load(open(SM+f'Sprite/{k}.sprite',encoding='utf-8-sig'))['Frames']
+        for f,p in pics.items():x0,y0,x1,y1=map(int,R[f]['Rect'].split());I[y0:y1+1,x0:x1+1]=0;p=np.clip(p[:y1-y0+1,:x1-x0+1],0,255);I[y0:y0+p.shape[0],x0:x0+p.shape[1]]=p.astype(np.uint8)
+        for B in(OUT+'SMW/',SM):Image.fromarray(I).save(B+f'Sprite/{k}{name}.png')
+    for n,p,q,h,v in over:                                           # over: (name, picture, scroll ratio, drift across, drift down)
+        th['Layers']+=','+name+n;d['BgLayerDefinition'].append(dict(AutoScrollH=float(h),AutoScrollV=float(v),FixedTo=2,Name=name+n,ScrollRatio=q,ScrollRatioY=1.0,UseSameScrollRatioForXY=False))
+        for B in(OUT+'SMW/',SM):Image.fromarray(np.clip(p,0,255).astype(np.uint8)).save(B+f'Sprite/FarBackground{name}{n}.png')
     for B in(OUT+'SMW/',SM):
         Image.fromarray(T).save(B+f'Sprite/Tile{name}.png')
         if layer is not None:Image.fromarray(np.clip(layer,0,255).astype(np.uint8)).save(B+f'Sprite/FarBackground{name}.png')

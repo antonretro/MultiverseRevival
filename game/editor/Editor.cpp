@@ -2147,6 +2147,7 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"EntranceType", "Entrance", Field::Enum, {"Normal", "Walk in (CommonEntrance)", "Out of pipe exit 0", "Sky stage"}, {0, 1, 2, 3}});
     f.push_back({"CanGoBack", "Can go back", Field::Bool});
     f.push_back({"CanGoDown", "Can go down", Field::Bool});
+    f.push_back({"MVRKeyCoinsAllAreas", "Key coins: all areas", Field::Bool});  // ours, read from the main stage
     f.push_back({"RandomSeed", "Ground pattern", Field::Int, {}, {}, 1, 0, 32767});
     f.push_back({"HideHUD", "Hide HUD", Field::Bool});
     f.push_back({"InitialLifeCount", "Lives (-1 = inf)", Field::Int, {}, {}, 1, -1, 99});

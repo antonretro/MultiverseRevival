@@ -2623,6 +2623,8 @@ void LevelViewer::updateBatch3() {
                     const uint16_t id = level_.tileAt(tx, ty);
                     const CustomBlockDef* cb = custom_.def(id);
                     if (id == 1 || id == 2 || (cb && cb->strength == 1)) hitBlock(tx, ty, true);
+                    // An ON/OFF switch in its way is pressed, once a slam ("Skewer Activates On/Off Block": Shadow Puppets, v7.23 [C]).
+                    if (id == 176) { hitBlock(tx, ty, true); break; }
                     if (s >= a1) break;
                 }
         }
@@ -2903,6 +2905,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (sheetWithFrame("MapObject", fi, s, t)) drawFrame(s, t, fi, pow.x(), pow.y(), cx, cy);
         else if (sheetWithFrame("MapObject", 0x4a, s, t)) drawFrame(s, t, 0x4a, pow.x(), pow.y(), cx, cy);
     }
+    const uint32_t tintBefore = worldTint();
+    if (playing_ && environment() == 4) setWorldTint(0xFFFFFF);  // light stays light in a Silhouette stage [C: SFMB v7.23 video]
     for (const LightBlock& lb : band(b3_.lightBlocks, ObjBand::Low)) {
         const SpriteSheet* s = mo;
         SDL_Texture* t = moTex;
@@ -2920,6 +2924,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             SDL_SetTextureAlphaMod(t, 255);
         } else if (sheetWithFrame("MapObject", 0x4a, s, t)) drawFrame(s, t, 0x4a, lb.x(), lb.y(), cx, cy);
     }
+    setWorldTint(tintBefore);
 
     // Cannons (6024) & Cannon Balls (3037).
     // Every E_Cannon sheet in the data (NSMB, NSMBU, NSMBWii, MarioInKA, CandyArcade, the packs) names its parts "Head",
@@ -3689,6 +3694,9 @@ void LevelViewer::drawDarkness(int cx, int cy) {
         const auto* im = b2_.imageFor(pa.id());
         lights.push_back({pa.x() - cx, pa.centreY(im ? im->height : 16) - cy, static_cast<float>(pa.brightness())});
     }
+    for (const CustomEnemy& ce : b3_.customEnemies)  // ours: MVR_Glow
+        if (ce.alive() && ce.spec().glow > 0)
+            lights.push_back({ce.x() - cx, ce.y() - ce.height() * 0.5f - cy, static_cast<float>(ce.spec().glow)});
     const ScreenLayout& s = screenLayout();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
     const int dark = darknessAlpha(env, lights.size(), tick_);
@@ -3707,7 +3715,7 @@ void LevelViewer::drawDarkness(int cx, int cy) {
         });
         if (count) SDL_RenderFillRects(renderer_, batch, count);
     };
-    if (!themeSettings_.rawValue("GradationLightInDarkStage", false)) {
+    if (!themeSettings_.rawValue("GradationLightInDarkStage", false) && !themeSettings_.themeFlag(level_.theme, "GradationLightInDarkStage")) {
         layer(lights, dark);
         return;
     }

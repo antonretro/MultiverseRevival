@@ -274,6 +274,7 @@ bool LevelViewer::enterDoor() {
         if (destStage != stage_) {
             const bool big = player_.big();
             const powerup::Form form = form_;
+            const int clouds = cloudsLeft();
             keepPower_ = true;
             if (switchStage(destStage)) {  // a damaged stage: Mario starts this one again (toast)
                 spawnX_ = tx;
@@ -285,6 +286,7 @@ bool LevelViewer::enterDoor() {
             respawn();
             player_.setBig(big);
             setForm(form);
+            setClouds(clouds);
         } else if (d.resetStage) {
             // ResetStage reloads the stage in the original (GameStateEnterDoor's ResetDoor path, inferred). Keeping
             // the spawn point as it was so the door does not become a checkpoint.

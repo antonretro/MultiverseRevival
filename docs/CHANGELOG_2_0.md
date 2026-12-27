@@ -43,6 +43,10 @@ Nothing is replaced.
   lead back. Before, two pipes did nothing and the wrong ones jumped to the end.
 - Coming out of a bonus room puts you at the exit the pipe names. In World 1-1 the room skips ahead again.
 - Cannon pipes shoot Mario out. They did nothing before.
+- **The Cloud Flower works like the original's.** Three little clouds follow Mario. Spin in the air and one becomes a platform under
+  his feet for 4 seconds. A new cloud comes back every 7 seconds. Before, he only had a second jump that we made up.
+- Jumping off a vine is a full jump, and climbing down is as fast as the original. Before, it was a tiny hop.
+- A spin jump bounces safely off custom enemies that allow it. Before, only the Propeller's spin counted, so Mario got hurt.
 - Doors and boundary warps marked "end of stage" finish the level. The Yonder 3-3 level needs both to be finished.
 - Landing on a bumper bounces you higher, and higher still with Jump held, as in Demo 2.1.
 - New sounds in the right places: putting on a helmet, a long bumper jump, Yoshi's egg opening, the end of Mega Mario.

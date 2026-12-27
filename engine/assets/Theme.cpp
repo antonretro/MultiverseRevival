@@ -169,6 +169,17 @@ std::vector<std::string> ThemeSettings::stageOnlyNames() const {
     return out;
 }
 
+bool ThemeSettings::themeFlag(const std::string& theme, const char* key) const {
+    const auto td = defs_.find("ThemeDefinition");
+    if (td == defs_.end() || !td->is_array()) return false;
+    for (const json& t : *td) {
+        if (!t.is_object()) continue;
+        const auto v = t.find(key);  // few themes have it: looked at before the name
+        if (v != t.end() && v->is_boolean() && v->get<bool>() && str(t, "Name") == theme) return true;
+    }
+    return false;
+}
+
 std::vector<std::string> ThemeSettings::definitionNames() const {
     std::vector<std::string> out;
     if (auto td = defs_.find("ThemeDefinition"); td != defs_.end() && td->is_array())

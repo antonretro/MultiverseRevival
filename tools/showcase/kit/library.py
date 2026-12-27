@@ -35,6 +35,10 @@ SHELF = {
     'Pokey Piranha Tall': ('Prehistoric Panic', 'PokeyPiranhaTall'),
     'Blue Butterfly': ('Prehistoric Panic', 'BlueButterfly'),
     'Green Butterfly': ('Prehistoric Panic', 'GreenButterfly'),
+    'Jolly Goomba': ('Peppermint Peak', 'JollyGoomba'), 'Green Ornament': ('Peppermint Peak', 'GreenOrnamentSide'),
+    'Green Ornament Up and Down': ('Peppermint Peak', 'GreenOrnamentUp'), 'Red Ornament': ('Peppermint Peak', 'RedOrnamentSide'),
+    'Red Ornament Up and Down': ('Peppermint Peak', 'RedOrnamentUp'), 'Glowing Snowflake': ('Peppermint Peak', 'Snowflake0'),
+    'Big Glowing Snowflake': ('Peppermint Peak', 'Snowflake0Big'),
     'Angry Red Goomba': ('The Pit of 100', 'PitRedGoomba')}
 
 
@@ -62,6 +66,12 @@ def no_strip(t):
     ys, xs = np.nonzero(a[..., 3]); t = dict(t); repack(t, a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]); return t
 
 
+def short_string(t):
+    """in its stage the string reaches up to the ceiling; on the shelf the ornament hangs on a short one"""
+    from crisp import unpack, repack
+    t = dict(t); repack(t, unpack(t)[-96:]); return t
+
+
 def names(t):  # every template or picture a creature's options point to
     for k, v in t.items():
         if isinstance(v, str) and k != 'ID':
@@ -77,6 +87,8 @@ def main(src, data):
             take += [n for n in dict.fromkeys(names(kinds[take[i]])) if n in kinds and n not in take]; i += 1
         art = [p for p in dict.fromkeys(n for k in take for n in names(kinds[k])) if p in pics]
         assert art, shown
+        if 'Ornament' in shown:
+            pics = {k: short_string(t) if k in art else t for k, t in pics.items()}
         blob = lambda o: o.decode('ascii')
         (out / f'{shown}.json').write_text(json.dumps({'Maker': d.get('Creator', ''), 'Templates': [kinds[k] for k in take], 'Texture': [pics[p] for p in art]}, default=blob), encoding='utf-8')
     for f in out.glob('*.json'):
