@@ -146,7 +146,7 @@ bool LevelViewer::isOwnStage(const std::string& stage) const {
     if (stage.empty()) return false;
     for (int s = 0; s < kStageCount; ++s)
         if (stage == stageName(s) && stageExists(s)) return true;
-    return stage_ != 0 && current_ < levelFiles_.size() && fs::path(levelFiles_[current_]).stem().string() == stage;
+    return stage_ != 0 && worldName() == stage;
 }
 
 bool LevelViewer::goToSubStage(const std::string& stage, int exitIndex) {
@@ -154,7 +154,7 @@ bool LevelViewer::goToSubStage(const std::string& stage, int exitIndex) {
     for (int s = 0; s < kStageCount; ++s)
         if (stage == stageName(s) && stageExists(s)) target = s;
     if (target < 0 && isMainStageName(stage)) target = 0;  // "MainStage" (what the editor writes), "Main", ...
-    if (target < 0 && stage_ != 0 && current_ < levelFiles_.size() && fs::path(levelFiles_[current_]).stem().string() == stage)
+    if (target < 0 && stage_ != 0 && worldName() == stage)
         target = 0;
     if (target < 0) return false;
     const bool big = player_.big();
@@ -187,6 +187,14 @@ bool LevelViewer::goToSubStage(const std::string& stage, int exitIndex) {
 //      not found -> plain start [C]. Classic 8-4Underwater, CommonExit.
 //   3  (sky stages) plain start from StageIntro [C]; only GameStateEnterSky and the fall-out check read it.
 //   0 / other: plain start [C].
+void LevelViewer::openLinkedStage(size_t index) {
+    keepPower_ = true;
+    const bool big = player_.big();
+    const auto form = form_;
+    openLink(index);
+    if (!loadFailed()) { player_.setBig(big); setForm(form); }
+}
+
 void LevelViewer::startEntrance() {
     const int type = entranceType();
     if (type == 2) {
@@ -197,20 +205,19 @@ void LevelViewer::startEntrance() {
         spawnY_ = sy;
         return;
     }
-    if (type != 1 || levelFiles_.empty()) return;
-    const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
-    size_t idx = levelFiles_.size();
-    for (size_t i = 0; i < levelFiles_.size(); ++i)
-        if (fs::path(levelFiles_[i]).parent_path() == dir && fs::path(levelFiles_[i]).stem() == "CommonEntrance") { idx = i; break; }
-    if (idx == levelFiles_.size()) {
+    if (type != 1 || !linkCount()) return;
+    size_t idx = linkedIndex("CommonEntrance");
+    if (idx == linkCount()) {
+        if (lanFile_) return;
+        const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
         std::error_code ec;
         const fs::path p = dir / "CommonEntrance.map";
         if (!fs::exists(p, ec)) { SDL_Log("EntranceType 1: no CommonEntrance next to %s, plain start", levelFiles_[current_].c_str()); return; }
         idx = addLevelFile(p.string());
     }
-    if (!hopTargetOk(levelFiles_[idx])) return;  // damaged CommonEntrance: a plain start in this stage (toast)
-    const size_t from = current_;
-    openNextStage(idx);
+    if (!lanFile_ && !hopTargetOk(levelFiles_[idx])) return;  // damaged CommonEntrance: a plain start in this stage (toast)
+    const size_t from = linkSource();
+    openLinkedStage(idx);
     entrancePending_ = false;
     entranceFrom_ = static_cast<int>(from);
     entranceJumpHeld_ = true;  // the press that started the stage does not skip
@@ -288,22 +295,21 @@ bool LevelViewer::tickSky() {
 // (EntranceType 3) starts with its block's vine grown and Mario on it (SkyIntro); any other stage starts plainly [C].
 void LevelViewer::openSkyStage() {
     const std::string name = level_.raw.value("SkyStageName", std::string());
-    if (name.empty() || levelFiles_.empty() || current_ >= levelFiles_.size()) return;
-    const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
-    size_t idx = levelFiles_.size();
-    for (size_t i = 0; i < levelFiles_.size(); ++i)
-        if (fs::path(levelFiles_[i]).parent_path() == dir && fs::path(levelFiles_[i]).stem() == name) { idx = i; break; }
-    if (idx == levelFiles_.size()) {
+    if (name.empty() || !linkCount()) return;
+    size_t idx = linkedIndex(name);
+    if (idx == linkCount()) {
+        if (lanFile_) return;
+        const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
         std::error_code ec;
         for (const char* ext : {".sfmb_map", ".map"})
             if (fs::exists(dir / (name + ext), ec)) { idx = addLevelFile((dir / (name + ext)).string()); break; }
     }
-    if (idx == levelFiles_.size()) { SDL_Log("SkyStageName %s: no such level next to %s", name.c_str(), levelFiles_[current_].c_str()); return; }
-    if (!hopTargetOk(levelFiles_[idx])) return;  // damaged sky stage: Mario stays in this stage (toast)
-    const int from = static_cast<int>(current_);
+    if (idx == linkCount()) { SDL_Log("SkyStageName %s: no such level next to %s", name.c_str(), levelFiles_[current_].c_str()); return; }
+    if (!lanFile_ && !hopTargetOk(levelFiles_[idx])) return;  // damaged sky stage: Mario stays in this stage (toast)
+    const int from = static_cast<int>(linkSource());
     const bool hasExit = fin_.hasSkyExit;  // the Sky Exit is in this (the sending) stage [C, level data]
     const float exitX = fin_.skyExit.exitX;
-    openNextStage(idx);
+    openLinkedStage(idx);
     entrancePending_ = false;
     skyFrom_ = from;
     skyHasExit_ = hasExit;
@@ -335,8 +341,8 @@ bool LevelViewer::skyFallBack() {
     const bool hasExit = skyHasExit_;
     const float exitX = skyExitX_;
     skyFrom_ = -1;
-    if (back >= levelFiles_.size()) return false;
-    openNextStage(back);
+    if (back >= linkCount()) return false;
+    openLinkedStage(back);
     entrancePending_ = false;
     if (!hasExit) return true;  // no Sky Exit in that stage: its start point [I]
     player_.spawn(exitX, SkyExit::kReturnY);
@@ -351,8 +357,8 @@ void LevelViewer::leaveEntranceStage() {
     if (entranceFrom_ < 0) return;
     const size_t back = static_cast<size_t>(entranceFrom_);
     entranceFrom_ = -1;
-    if (back >= levelFiles_.size()) return;
-    openNextStage(back);  // keeps Mario's power-up
+    if (back >= linkCount()) return;
+    openLinkedStage(back);  // keeps Mario's power-up
     entrancePending_ = false;
 }
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "game/lan/Presence.h"
 #include <SDL_rect.h>
 #include "game/profile/Stats.h"  // D3: lifetime counters bumped from play code
 #include <algorithm>
@@ -107,7 +108,7 @@ public:
 
     size_t levelCount() const { return levelFiles_.size(); }
     size_t currentLevel() const { return current_; }
-    int lives() const { return lives_; }
+    int lives() const { return royaleLives_ >= 0 ? royaleLives_ : lives_; }
     // Theme decorations (ours, Anthony ship 62): the stage's "MVRThemeDecorations" (false = none; absent = on, as the
     // original) and "MVRHiddenDecorations" ([[tx, ty], ...] single ones hidden with the editor's eraser).
     bool decorationShown(int tx, int ty) const;
@@ -128,7 +129,7 @@ public:
     const std::string& clearNotMetText() const { return ccNotMetText_; }
     int clearNotMetTicks() const { return ccNotMetTicks_; }
     clearcond::Progress& clearProgressForTests() { return cc_; }
-    bool infiniteLives() const { return infiniteLives_; }  // the stage's InitialLifeCount is -1: the lives screen draws an infinity mark
+    bool infiniteLives() const { return royaleLives_ < 0 && infiniteLives_; }  // the stage's InitialLifeCount is -1: the lives screen draws an infinity mark
     // The level's display name for the editor and menus (title, else a clean file name; never a bare number). worldName() stays the file stem.
     std::string worldTitle() const;
     std::string worldName() const;  // shown on the stage intro card
@@ -150,7 +151,13 @@ public:
     // Cleared: the goal sequence ended on a stage whose NextStageName is not one of this level's sub-stages, while
     // setStopAtGoal(true) (Stage Pack / Challenge runs: the caller picks the next stage). Frozen until respawn.
     enum class Event { None, Died, TimeUp, GameOver, Cleared };
-    Event takeEvent() { Event e = event_; event_ = Event::None; return e; }
+    Event takeEvent() {
+        // Defer local progression while the pair is deciding whether to replay.
+        if (lanRound_ && (lanCleared() || (royaleLives_ >= 0 && deathReported_))) return Event::None;
+        Event e = event_;
+        event_ = Event::None;
+        return e;
+    }
     void continueAfterDeath();
     // Fresh lives / coins / score for NEW GAME and after GAME OVER.
     void newGame();
@@ -543,6 +550,19 @@ public:
     // then holds an empty stage (levelData() an empty object, ticks and drawing skipped) and loadError() says why. Callers
     // that show the stage (play, editor) check it and put up openErrorText() as a toast instead.
     bool openLevel(size_t index);
+    bool openLanLevel(const std::vector<uint8_t>& bytes);
+    nlohmann::json lanDocument();
+    int lanArea() const { return int(lanMap_) * kStageCount + stage_; }
+    uint64_t levelGeneration() const { return levelGeneration_; }
+    bool lanCleared() const { return event_ == Event::Cleared; }
+    void setLanRound(bool active);
+    void replayLan();
+    void startRoyale(int lives = 3, int timePercent = 100);
+    bool royaleGoal() const;
+    bool royaleDeathComplete() const { return royaleLives_ > 0 && deathReported_; }
+    lan::Presence presence() const;
+    void setRemote(const lan::Presence& pose, int index = 0);
+    const lan::Presence& remote() const { return rivals_[0].pose; }
     bool loadFailed() const { return !error_.empty(); }
     const std::string& loadError() const { return error_; }
     // The toast for a level that could not be opened: "Level not found: X" (no file) or "Could not open X: ..." (damaged).
@@ -1218,6 +1238,28 @@ private:
     // play mode
     bool playing_ = true;
     bool scenery_ = false;  // setScenery: the world ticks with no player (title background)
+    bool openLevelData(size_t index, const std::vector<uint8_t>* bytes);
+    bool lanFile_ = false, lanRound_ = false;
+    int royaleLives_ = -1; // separate from stage lives, 1-ups and infinite-life rules
+    // Guest aliases resolve only to validated in-memory levels. No remote filesystem lookups.
+    struct LanMap { std::string name; size_t index; std::vector<uint8_t> bytes; };
+    std::vector<LanMap> lanMaps_;
+    size_t lanMap_ = 0;
+    size_t linkedIndex(const std::string& name) const;
+    void openLink(size_t index);
+    void openLinkedStage(size_t index);
+    size_t linkCount() const { return lanFile_ ? lanMaps_.size() : levelFiles_.size(); }
+    size_t linkSource() const { return lanFile_ ? lanMap_ : current_; }
+    uint64_t levelGeneration_ = 0;
+    int lanStartLives_ = 0, lanStartCoins_ = 0, lanStartScore_ = 0;
+    struct Rival {
+        lan::Presence pose;
+        std::string key;
+        SpriteSheet sheet;
+        float prevX = 0, prevY = 0;
+    };
+    std::array<Rival, 3> rivals_;
+    void drawRemote(Rival& rival, int cx, int cy, double alpha);
     Player player_;
     PlayerInput input_;
     SpriteSheet mario_, marioBig_;

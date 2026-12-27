@@ -20,6 +20,9 @@ bool Pause::event(SDL_Event& e) {
 
 void Pause::update(const UiInput& in) {
     switch (a.pause.update(in)) {
+#if MVR_LAN
+        case mvr::PauseMenu::Action::LanGames: a.openLan(); break;
+#endif
         case mvr::PauseMenu::Action::Continue: a.screen = ScreenId::Play; break;
         case mvr::PauseMenu::Action::Restart:
             a.confirm.open("ARE YOU SURE TO RESTART ?!?");

@@ -9,6 +9,7 @@
 #include <fstream>
 #include <string>
 #include "game/levels/PlayModes.h"
+#include "game/lan/Platform.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/PlayModeScreens.h"
 
@@ -88,6 +89,12 @@ int main(int argc, char** argv) {
         c.update(down); c.update(down);
         UiInput ok; ok.confirm = true;
         CHECK(c.update(ok) == ChallengeScreen::Action::Start, "Start starts");
+#if MVR_LAN
+        UiInput left; left.left = true;
+        c.update(left);
+        CHECK(c.update(ok) == ChallengeScreen::Action::Lan && c.difficulty() == ChallengeDifficulty::Hard,
+              "Left from Start opens LAN race with the chosen difficulty");
+#endif
         StagePackScreen s;
         std::vector<StagePackInfo> packs(3);
         for (int i = 0; i < 3; ++i) packs[i].name = "P" + std::to_string(i);

@@ -2,7 +2,10 @@
 #include "engine/core/Prof.h"
 #include "game/levels/ClearReplay.h"
 #include "game/levels/LevelLibrary.h"
+#include "game/levels/LevelCode.h"
+#include "game/lan/Royale.h"
 #include "game/states/LevelViewer.h"
+#include "engine/assets/Codec.h"
 #include "game/ui/ClearConditionUi.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/Loading.h"
@@ -81,6 +84,156 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, boo
 LevelViewer::~LevelViewer() = default;
 
 bool LevelViewer::openLevel(size_t index) {
+    lanMaps_.clear();
+    lanMap_ = 0;
+    return openLevelData(index, nullptr);
+}
+
+namespace {
+constexpr size_t kLanMapLimit = 24;
+constexpr char kLanBundle[] = "MVRLanAreas";
+bool validAlias(const std::string& s) {
+    return !s.empty() && s.size() <= 192 && s != "." && s != ".." &&
+           s.find_first_of("/\\:") == std::string::npos && s.find(char(0)) == std::string::npos;
+}
+} // namespace
+
+nlohmann::json LevelViewer::lanDocument() {
+    using Json = nlohmann::json;
+    auto root = documentForSave();
+    root.erase(kLanBundle);
+    lanMaps_.clear();
+    lanMap_ = 0;
+    const fs::path path(currentFile());
+    const std::string stem = path.stem().string();
+    if (path.empty() || !validAlias(stem)) return root;
+    lanMaps_.push_back({stem, current_, {}});
+    // A downloaded or personal level must never be able to add neighbouring
+    // files to the transfer. Only the game's Resources/Map catalogues have
+    // implicit multi-file courses. Embedded sub-stages are always in root.
+    auto folder = path.parent_path();
+    if (folder.filename() != "Map") folder = folder.parent_path();
+    if (folder.filename() != "Map" || folder.parent_path().filename() != "Resources") return root;
+    // Only follow explicit pipe, entrance and sky links to level entries already in this
+    // game's catalogue, in the same folder. Never expand a path supplied by a map.
+    Json linked = Json::array();
+    auto queue = [&](const std::string& name) {
+        if (!validAlias(name) || isMainStageName(name)) return;
+        for (const auto& m : lanMaps_) if (m.name == name) return;
+        for (size_t i = 1; i < kStageCount; ++i) if (name == stageName(int(i))) return;
+        const auto idx = linkedIndex(name);
+        if (idx == levelFiles_.size()) return;
+        if (lanMaps_.size() >= kLanMapLimit) throw std::runtime_error("Too many linked LAN areas");
+        lanMaps_.push_back({name, idx, {}});
+    };
+    auto scan = [&](const Json& area) {
+        if (!area.is_object()) return;
+        if (area.contains("EntranceType") && area["EntranceType"] == 1) queue("CommonEntrance");
+        if (area.contains("SkyStageName") && area["SkyStageName"].is_string()) queue(area["SkyStageName"].get<std::string>());
+        auto objects = area.find("MapObject");
+        if (objects != area.end() && objects->is_array()) {
+            for (const auto& o : *objects)
+                if (o.is_object() && o.contains("Type") && o["Type"] == 1001 && o.contains("StageName") && o["StageName"].is_string())
+                    queue(o["StageName"].get<std::string>());
+        }
+    };
+    size_t total = 0;
+    for (size_t i = 0; i < lanMaps_.size(); ++i) {
+        Json doc;
+        if (i) {
+            doc = levelToJson(loadLevel(levelFiles_.at(lanMaps_[i].index)));
+            doc.erase(kLanBundle);
+        }
+        const auto& area = i ? doc : root;
+        total += encodeBJson(area).size();
+        if (total > kMaxLevelFileBytes) throw std::runtime_error("Linked level too large");
+        scan(area);
+        if (area.contains("SubStage") && area["SubStage"].is_array())
+            for (const auto& sub : area["SubStage"]) scan(sub);
+        if (i) linked.push_back({{"name", lanMaps_[i].name}, {"level", std::move(doc)}});
+    }
+    root[kLanBundle] = {{"root", stem}, {"classic", player_.classicPack()}, {"maps", std::move(linked)}};
+    return root;
+}
+
+bool LevelViewer::openLanLevel(const std::vector<uint8_t>& bytes) {
+    using Json = nlohmann::json;
+    if (bytes.size() > kMaxLevelFileBytes || !codec::isNeoarcBJson(bytes)) return false;
+    try {
+        auto doc = Json::from_msgpack(codec::bJsonPayload(bytes));
+        if (!doc.is_object()) return false;
+        Json bundle;
+        if (doc.contains(kLanBundle)) {
+            bundle = std::move(doc[kLanBundle]);
+            doc.erase(kLanBundle);
+        }
+        const std::string stem = bundle.is_object() ? bundle.value("root", "LAN") : "LAN";
+        if (!validAlias(stem)) return false;
+        std::vector<LanMap> maps{{stem, 0, encodeBJson(doc)}};
+        if (bundle.is_object()) {
+            const auto& links = bundle.at("maps");
+            if (!links.is_array() || links.size() >= kLanMapLimit) return false;
+            for (const auto& item : links) {
+                const auto name = item.at("name").get<std::string>();
+                const auto& level = item.at("level");
+                if (!validAlias(name) || !level.is_object() || level.contains(kLanBundle)) return false;
+                for (const auto& m : maps) if (m.name == name) return false;
+                const auto check = levelFromJson(level, "LAN area");
+                if (check.widthTiles <= 0 || check.heightTiles <= 0 ||
+                    check.tiles.size() != size_t(check.widthTiles) * check.heightTiles) return false;
+                maps.push_back({name, maps.size(), encodeBJson(level)});
+            }
+        }
+        // Classic movement is normally selected by the local file's folder.
+        // The whole course, including every linked file, shares that folder.
+        player_.setClassicPack(bundle.is_object() && bundle.value("classic", false));
+        lanMaps_ = std::move(maps);
+    } catch (const std::exception&) { return false; }
+    lanMap_ = 0;
+    setDemo(false);
+    releaseInput();
+    newGame();
+    if (!openLevelData(current_, &lanMaps_[0].bytes)) return false;
+    setPlaying(true);
+    return true;
+}
+
+size_t LevelViewer::linkedIndex(const std::string& name) const {
+    if (lanFile_) {
+        for (const auto& map : lanMaps_) if (map.name == name) return map.index;
+    } else if (current_ < levelFiles_.size()) {
+        const auto dir = fs::path(levelFiles_[current_]).parent_path();
+        for (size_t i = 0; i < levelFiles_.size(); ++i) {
+            const fs::path p(levelFiles_[i]);
+            if (p.stem() == name && p.parent_path() == dir) return i;
+        }
+    }
+    return linkCount();
+}
+
+void LevelViewer::openLink(size_t index) {
+    if (index >= linkCount()) return;
+    // Entering another file of the same course is a local transition, not a new room.
+    const auto generation = levelGeneration_;
+    if (lanFile_) {
+        lanMap_ = index;
+        openLevelData(current_, &lanMaps_[index].bytes);
+    } else {
+        // Unshared side files get a distinct area, never the main map's coordinates.
+        lanMap_ = kLanMapLimit;
+        for (size_t i = 0; i < lanMaps_.size(); ++i) if (lanMaps_[i].index == index) lanMap_ = i;
+        openLevelData(index, nullptr);
+    }
+    levelGeneration_ = generation;
+}
+
+bool LevelViewer::openLevelData(size_t index, const std::vector<uint8_t>* bytes) {
+    // A walk-in temporarily overrides Right for one tick. Restore it before a
+    // transfer or replay so the first real key press on the new map survives.
+    restoreEntranceInput();
+    ++levelGeneration_;
+    lanFile_ = bytes != nullptr;
+    for (auto& rival : rivals_) rival.key.clear();
     // b55: the whole load runs on this thread; a first "Loading level" frame goes up before it (only for the real viewer: the
     // editor's hidden picture viewer and the thumbnail maker open many levels quietly). Fast loads skip it (LoadingScope).
     std::unique_ptr<LoadingScope> wait;
@@ -100,8 +253,14 @@ bool LevelViewer::openLevel(size_t index) {
     missingNoted_ = false;
     resetDoors();
     try {
-        if (index >= levelFiles_.size()) throw std::runtime_error("no level number " + std::to_string(index + 1));
-        level_ = loadLevel(levelFiles_[index]);
+        if (bytes) {
+            if (!codec::isNeoarcBJson(*bytes)) throw std::runtime_error("Invalid LAN level");
+            level_ = levelFromJson(nlohmann::json::from_msgpack(codec::bJsonPayload(*bytes)), "LAN");
+            newName_ = lanMaps_[lanMap_].name;
+        } else {
+            if (index >= levelFiles_.size()) throw std::runtime_error("no level number " + std::to_string(index + 1));
+            level_ = loadLevel(levelFiles_[index]);
+        }
         if (!level_.raw.is_object()) throw std::runtime_error("not a level file");
     } catch (const std::exception& ex) {
         error_ = dynamic_cast<const std::bad_alloc*>(&ex) ? std::string(kOutOfMemoryError) : std::string(ex.what());
@@ -125,7 +284,7 @@ bool LevelViewer::openLevel(size_t index) {
         // says why (openErrorText / loadError).
         const bool oom = dynamic_cast<const std::bad_alloc*>(&ex) != nullptr;
         error_ = oom ? std::string(kOutOfMemoryError) : std::string("set-up failed: ") + ex.what();
-        SDL_Log("Level not opened: %s (%s)", levelFiles_[index].c_str(), error_.c_str());
+        SDL_Log("Level not opened: %s (%s)", bytes ? "LAN" : levelFiles_[index].c_str(), error_.c_str());
         level_ = Level{};
         level_.raw = nlohmann::json::object();
         takeSubStages();
@@ -588,8 +747,8 @@ void LevelViewer::setupLevel() {
 
     // Classic pack: the level file is Resources/Map/Classic/<file> (Demo path parser @_global.c:236350). Confirmed.
     {
-        bool classic = false;
-        if (newName_.empty() && current_ < levelFiles_.size()) {
+        bool classic = lanFile_ && player_.classicPack();
+        if (!lanFile_ && newName_.empty() && current_ < levelFiles_.size()) {
             const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
             classic = dir.filename() == "Classic" && dir.parent_path().filename() == "Map" &&
                       dir.parent_path().parent_path().filename() == "Resources";
@@ -1534,6 +1693,8 @@ void LevelViewer::awardKill(int base) {
 }
 
 void LevelViewer::hurtPlayer(bool lethal) {
+    // Overlapping hazards can arrive during one simulation tick.
+    if (royaleLives_ >= 0 && (dyingTicks_ || deathReported_)) return;
     if (scenery_) return;  // the title background has no player to hurt (setScenery)
     if (lethal) {  // lava and pits: no power-down step, and a star does not save Mario (inferred)
         starTicks_ = 0;
@@ -1598,7 +1759,8 @@ void LevelViewer::loseLife() {
         if (restartBgmMethod_ != 2) Audio::get().stopBGM();  // 2 = Force continue: the stage music keeps playing across the death
         playSE("Die");
     }
-    if (!infiniteLives_) --lives_;
+    if (royaleLives_ > 0) --royaleLives_;
+    else if (royaleLives_ < 0 && !infiniteLives_) --lives_;
 }
 
 // Order follows the original states: time ran out -> GameStateTimeUp (which then goes to StageIntro
@@ -2527,7 +2689,7 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
                      player_.x() + player_.halfWidth() >= w.x * T - 0.5f && player_.x() < w.x * T;
         if (!inside) continue;
         if (!w.stage.empty()) {
-            returnStage_ = stage_ != 0 ? stageName(stage_) : fs::path(levelFiles_[current_]).stem().string();
+            returnStage_ = stage_ != 0 ? stageName(stage_) : worldName();
             playSE("PipeEnter");  // GameStateEnterPipe::vfunction3 (confirmed)
             goToStage(w.stage, w.exitIndex);
             return true;
@@ -2562,44 +2724,23 @@ void LevelViewer::reportCleared(const std::string& next) {
 
 // Load another stage from the same folder and place Mario at its PipeExit (or its start point). Keeps power-ups.
 bool LevelViewer::goToStage(const std::string& stage, int exitIndex) {
-    if (goToSubStage(stage, exitIndex)) return true;  // "Sub1".."Sub4" / "Main" of this level (LevelViewerStages.cpp)
-    const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
-    for (size_t i = 0; i < levelFiles_.size(); ++i) {
-        const fs::path p(levelFiles_[i]);
-        if (p.parent_path() != dir || p.stem().string() != stage) continue;
-        if (!hopTargetOk(levelFiles_[i])) return false;  // a missing / damaged file: Mario stays here (toast), never an empty stage
-        const bool big = player_.big();
-        const powerup::Form form = form_;
-        keepPower_ = true;
-        // openLevel forgets the way back (a fresh level); a stage of the same level keeps it (review fix, int51 merge).
-        auto keepStage = std::move(returnStage_);
-        const int keepExit = returnExit_;
-        auto keepStack = std::move(returnStack_);
-        openLevel(i);
-        returnStage_ = std::move(keepStage);
-        returnExit_ = keepExit;
-        returnStack_ = std::move(keepStack);
-        entrancePending_ = false;  // arriving through a pipe: the PipeExit below places Mario, not the stage's EntranceType
-        spawnAtPipeExit(exitIndex, big, form);
-        return true;
-        if (false) {
-        if (false) {
-            // PipeExit marks the tile above the pipe Mario climbs out of: stand on top of it, centred on the 2-wide pipe.
-            spawnX_ = 0;
-            spawnY_ = 0;
-            keepPower_ = true;
-            player_.setBig(big);
-            setForm(form);
-            respawn();
-        }
-        return true;
-        }
-        player_.setBig(big);
-        setForm(form);
-        return true;
-    }
-    SDL_Log("Stage '%s' not found next to %s", stage.c_str(), levelFiles_[current_].c_str());
-    return false;
+    if (goToSubStage(stage, exitIndex)) return true;
+    const size_t i = linkedIndex(stage);
+    if (i == linkCount() || (!lanFile_ && !hopTargetOk(levelFiles_[i]))) return false;
+    const bool big = player_.big();
+    const powerup::Form form = form_;
+    keepPower_ = true;
+    auto keepStage = std::move(returnStage_);
+    const int keepExit = returnExit_;
+    auto keepStack = std::move(returnStack_);
+    openLink(i);
+    if (loadFailed()) return false;
+    returnStage_ = std::move(keepStage);
+    returnExit_ = keepExit;
+    returnStack_ = std::move(keepStack);
+    entrancePending_ = false;
+    spawnAtPipeExit(exitIndex, big, form);
+    return true;
 }
 
 void LevelViewer::drawObjects(int cx, int cy) {
@@ -3171,6 +3312,9 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
 std::vector<std::string> LevelViewer::styleNames() const { return catalog_.styles(); }
 
 void LevelViewer::newLevel(const std::string& name, bool ourLevel) {
+    lanFile_ = false;
+    lanMaps_.clear();
+    lanMap_ = 0;
     scenery_ = false;
     missingPack_.clear();
     missingStandIn_.clear();
@@ -3228,6 +3372,7 @@ void LevelViewer::setCamera(double x, double y, bool pad) {
 }
 
 void LevelViewer::startPlaytest(float feetX, float feetY) {
+    ++levelGeneration_;
     playing_ = true;
     scenery_ = false;
     goal_ = Goal::None;
@@ -3510,6 +3655,7 @@ void LevelViewer::setCurrentFile(size_t index) {
 }
 
 std::string LevelViewer::worldTitle() const {
+    if (lanFile_) return mainStageView().title;
     const std::string credited = levelFiles_.empty() || current_ >= levelFiles_.size() ? std::string() : creditedTitle(levelFiles_[current_]);
     return displayNameFor(worldName(), !credited.empty() ? credited : level_.title);
 }
@@ -3543,6 +3689,9 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
     }
     if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) return;
     const bool down = e.type == SDL_KEYDOWN;
+    if (royaleLives_ >= 0 && e.key.keysym.sym == SDLK_r) return;
+    if ((lanFile_ || lanRound_) && (e.key.keysym.sym == SDLK_TAB || e.key.keysym.sym == SDLK_PAGEDOWN ||
+                                   e.key.keysym.sym == SDLK_PAGEUP)) return;
     switch (e.key.keysym.sym) {
         case SDLK_LEFT: input_.left = down; scrollX_ = down ? -1 : (scrollX_ < 0 ? 0 : scrollX_); break;
         case SDLK_RIGHT: input_.right = down; scrollX_ = down ? 1 : (scrollX_ > 0 ? 0 : scrollX_); break;
@@ -4467,14 +4616,14 @@ void LevelViewer::tick() {
                 if (entranceFrom_ >= 0) leaveEntranceStage();  // CommonEntrance's pipe leads back to the real stage
                 else if (!w.stage.empty()) {
                     // Remember the way back (a stack: Main -> Sub2 -> Sub3 returns to Sub2, then to Main), landing on the pipe entered.
-                    const bool backWhereFrom = !returnStage_.empty() && (w.stage == returnStage_ || (isMainStageName(w.stage) && (isMainStageName(returnStage_) || returnStage_ == fs::path(levelFiles_[current_]).stem().string())));
+                    const bool backWhereFrom = !returnStage_.empty() && (w.stage == returnStage_ || (isMainStageName(w.stage) && (isMainStageName(returnStage_) || returnStage_ == worldName())));
                     if (backWhereFrom) {  // an explicit pipe back to the stage we came from: that way back is used up
                         returnStage_.clear();
                         returnExit_ = 0;
                         if (!returnStack_.empty()) { returnStage_ = returnStack_.back().first; returnExit_ = returnStack_.back().second; returnStack_.pop_back(); }
                     } else {
                         if (!returnStage_.empty()) returnStack_.push_back({returnStage_, returnExit_});
-                        returnStage_ = stage_ != 0 ? stageName(stage_) : fs::path(levelFiles_[current_]).stem().string();
+                        returnStage_ = stage_ != 0 ? stageName(stage_) : worldName();
                         returnExit_ = pipeAtKey(w.x, w.y);
                     }
                     goToStage(w.stage, w.exitIndex);
@@ -4534,7 +4683,7 @@ void LevelViewer::tick() {
                 if (clearedReported_) { followCamera(); return; }
                 if (goalViaEvent_) { reportCleared(std::string()); followCamera(); return; }
                 const std::string next = level_.raw.value("NextStageName", std::string());
-                if (stopAtGoal_ && !isOwnStage(next)) reportCleared(next);  // a run: the caller opens the next stage (Event::Cleared)
+                if ((stopAtGoal_ || lanRound_) && !isOwnStage(next)) reportCleared(next);  // a run: the caller opens the next stage (Event::Cleared)
                 else if (!next.empty() && goToStage(next, -1)) {}           // the next stage of this level folder
                 else reportCleared(next);  // nothing to load (free play, or the stage is missing): the caller moves on, never a restart
             }
@@ -4668,13 +4817,22 @@ void LevelViewer::tick() {
             goalViaEvent_ = false; bursts_.clear();
             return;
         }
-        if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
+        if (player_.y() > level_.heightTiles * T + 48) {
+            if (skyExitFall()) return;
+            if (royaleLives_ < 0 || !dyingTicks_) loseLife();
+            reportDeath();
+            return;
+        }
         if (hitFlashTicks_ > 0) --hitFlashTicks_;
         for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
         ++playClock_;  // Options > Show realtime timer: the stage's play time in ticks
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
-            if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }
+            if (timeLeft_ > 0 && --timeLeft_ == 0) {
+                invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1;
+                hurtPlayer(royaleLives_ >= 0);  // in a race a vehicle cannot absorb a timeout
+                return;
+            }
             if (timeLeft_ == 100) { hurryUp_ = true; if (!demo_) Audio::get().restartBGM("HurryUp", false); }  // the title demo leaves the music to the menu  // 100 left: inferred
         }
         updateItems();
@@ -4834,6 +4992,105 @@ LevelViewer::MarioPose LevelViewer::marioPose() const {
     const SpriteSheet& look = marioLook();
     const std::string a = playerAnimName(look);
     return poseFor(look, a, a);
+}
+
+void LevelViewer::setLanRound(bool active) {
+    if (active && !lanRound_) {
+        lanStartLives_ = lives_;
+        lanStartCoins_ = coins_;
+        lanStartScore_ = score_;
+    }
+    if (!active && lanRound_) {
+        for (auto& rival : rivals_) rival.pose = {};
+        if (royaleLives_ >= 0) setTimePercent(100);
+        royaleLives_ = -1;
+    }
+    lanRound_ = active;
+}
+
+void LevelViewer::replayLan() {
+    if (!lanRound_) return;
+    if (lanMap_ && !lanMaps_.empty()) openLink(lanMaps_[0].index);
+    if (stage_ != 0) switchStage(0);
+    setRunStats(lanStartLives_, lanStartCoins_, lanStartScore_);
+    releaseInput();
+    startPlaytest();
+    entrancePending_ = true;
+}
+
+void LevelViewer::startRoyale(int lives, int timePercent) {
+    setLanRound(true);
+    newGame();
+    setTimePercent(timePercent);
+    keepPower_ = false;
+    replayLan();
+    setRunStats(lives, 0, 0);
+    royaleLives_ = lives;
+}
+
+bool LevelViewer::royaleGoal() const {
+    // Use the goal contact, before the animation and time bonus. Internal exits
+    // that lead to another sub-stage still have to be played.
+    if (royaleLives_ <= 0 || dyingTicks_ || deathReported_) return false;
+    if (lanCleared()) return true;
+    if (goal_ == Goal::None && b2_.seq == Batch2State::Seq::None) return false;
+    if (goal_ != Goal::None && goalViaEvent_) return true;
+    const auto it = level_.raw.find("NextStageName");
+    return it == level_.raw.end() || !it->is_string() || !isOwnStage(it->get_ref<const std::string&>());
+}
+
+lan::Presence LevelViewer::presence() const {
+    lan::Presence pose;
+    pose.visible = playing_ && !lanCleared() && !loadFailed();
+    pose.x = player_.x();
+    pose.y = player_.y();
+    pose.height = int(player_.height());
+    pose.stage = lanArea();
+    pose.left = player_.facing() < 0;
+    pose.big = player_.big();
+    pose.form = playerForm();
+    for (int i = 0; i < character::kCount; ++i)
+        if (character_ == character::kNames[i]) pose.character = i;
+    if (pose.visible) pose.frame = std::max(0, marioPose().frame);
+    return pose;
+}
+
+void LevelViewer::setRemote(const lan::Presence& pose, int index) {
+    if (index < 0 || index >= int(rivals_.size())) return;
+    auto& rival = rivals_[index];
+    const bool smooth = rival.pose.visible && rival.pose.stage == pose.stage &&
+                        std::abs(rival.pose.x - pose.x) < 24 && std::abs(rival.pose.y - pose.y) < 24;
+    rival.prevX = smooth ? rival.pose.x : pose.x;
+    rival.prevY = smooth ? rival.pose.y : pose.y;
+    rival.pose = pose;
+}
+
+void LevelViewer::drawRemote(Rival& rival, int cx, int cy, double alpha) {
+    // Select only known local sheets. Network values never name a file or control physics.
+    const auto& p = rival.pose;
+    if (p.character < 0 || p.character >= character::kCount || p.form < 0 || p.form >= int(powerup::Form::Count)) return;
+    const std::string who = character::kNames[p.character];
+    const std::string sheet = p.form ? powerup::sheetName(static_cast<powerup::Form>(p.form))
+                                     : p.big ? "MarioBig" : "MarioSmall";
+    const std::string key = styleName() + ":" + who + ":" + sheet;
+    if (key != rival.key) {
+        rival.sheet = loadCharacterSheet(sheet.c_str(), who);
+        if (rival.sheet.frames.empty()) rival.sheet = loadCharacterSheet("MarioSmall", who);
+        rival.key = key;
+    }
+    if (rival.sheet.frames.empty()) return;
+    auto* texture = textures_->get(rival.sheet.image);
+    if (!texture) return;
+    const auto& f = rival.sheet.frames[p.frame >= 0 && p.frame < int(rival.sheet.frames.size()) ? p.frame : 0];
+    double x = rival.prevX + (p.x - rival.prevX) * alpha - (p.left ? f.w - f.ox : f.ox);
+    double y = rival.prevY + (p.y - rival.prevY) * alpha - f.oy;
+    SDL_Rect src{f.x, f.y, f.w, f.h};
+    Uint8 opacity = 255;
+    SDL_GetTextureAlphaMod(texture, &opacity);
+    SDL_SetTextureAlphaMod(texture, p.paused ? 105 : 200);
+    drawTextureEx(renderer_, texture, &src, worldDst(x, y, f.w, f.h, cx, cy), 0,
+                  p.left ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    SDL_SetTextureAlphaMod(texture, opacity);
 }
 
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
@@ -5110,6 +5367,8 @@ void LevelViewer::render(double alpha) {
         if (pipeEnterTicks_ == 0 && pipeExitTicks_ == 0) {
             MVR_PROF(13, "player");
             setStereoDepth(-0.15f);  // 3DS 3D: Mario a little in front of the level (ours)
+            for (auto& rival : rivals_)
+                if (rival.pose.visible && rival.pose.stage == lanArea()) drawRemote(rival, cx, cy, alpha);
             drawPlayer(cx, cy, alpha);
             setStereoDepth(0);
         }
@@ -5154,7 +5413,7 @@ void LevelViewer::renderHudPreview(int screenW) {
     if (!hudLoaded_ || hideHud_) return;
     HudValues hv;
     hv.character = static_cast<HudValues::Character>(character::hudIndex(character_));
-    hv.lives = lives_;
+    hv.lives = lives();
     hv.coins = coins_;
     hv.score = score_;
     hv.time = timeLeft_;
@@ -5185,7 +5444,7 @@ void LevelViewer::renderHud() {
         const ScreenLayout& s = screenLayout();
         HudValues hv;
         hv.character = static_cast<HudValues::Character>(character::hudIndex(character_));  // Hud heads: Mario/Luigi/Toad/Peach
-        hv.lives = lives_;
+        hv.lives = lives();
         hv.coins = coins_;
         hv.score = score_;
         hv.time = timeLeft_;

@@ -19,6 +19,14 @@ Original game © neoarc; Mario and related characters © Nintendo. This project 
 - **Play on any device:** keyboard, game pads and touch screens, on Windows, macOS, Linux, Android, 3DS, Wii U and Wii.
 - **Level editor** with instant test-play, 28 game styles, online levels and the Mario Multiverse Discord levels.
 
+## LAN multiplayer (desktop, experimental)
+
+Choose **LAN PLAY** on the main menu or **LAN games** from Pause. **F9** opens the room browser too.
+Choose **Co-op** or **Royale** and select **Host game**, or join a nearby room. Both players choose their own character and have independent cameras.
+In Royale each player gets three lives. Finish first or be the last player standing to win.
+For a timed race with two to four players, choose **Challenge → LAN race**. The fastest total across three stages wins.
+Use matching builds on a trusted network. See [LAN setup and tests](docs/lan_coop.md).
+
 ## Two built-in styles with no Mario art
 
 **Stickman** is drawn for this project: original art and music, included in this source code.

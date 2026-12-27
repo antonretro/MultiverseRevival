@@ -52,6 +52,9 @@ void Title::update(const UiInput& in) {
         case mvr::TitleScreen::Action::Profile:  // the player card: the Profile screen (tabs Profile | Stats | Items)
             a.openProfile(0);
             break;
+#if MVR_LAN
+        case mvr::TitleScreen::Action::LanGames: a.openLan(); break;
+#endif
         case mvr::TitleScreen::Action::Credits: a.credits.open(); a.screen = ScreenId::Credits; break;
         case mvr::TitleScreen::Action::Music:  // the jukebox: every BGM track, by style
             a.musicScreen.scan(a.args.dataDirs);
