@@ -1270,6 +1270,7 @@ void LevelViewer::respawn() {
     tailTicks_ = dashTicks_ = giantTicks_ = clockTicks_ = 0;
     throwTicks_ = 0;
     pipeEnterTicks_ = pipeExitTicks_ = 0;
+    pipeShut_ = -1;
     cannonPipe_ = false;
     // Never start inside solid tiles: a level with no Starting Point (1-3 Bullet Bill Heights has none: the default spot is the stage's
     // bottom-left, which is ground there) or one placed in the ground starts at the first free spot straight up [ours; the original's
@@ -3621,6 +3622,11 @@ bool LevelViewer::enterPipe() {
     if (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0) return true;
     for (const Warp& w : warps_) {
         bool inside = false;
+        if (pipeShut_ >= 0 && pipeShut_ == pipeAtKey(w.x, w.y)) {
+            const bool held = w.dir == Warp::Down ? input_.down : w.dir == Warp::Up ? input_.up : w.dir == Warp::Right ? input_.right : input_.left;
+            if (held) continue;  // still holding the press that found it shut: no in-and-out loop
+            pipeShut_ = -1;
+        }
         if (w.dir == Warp::Down)
             inside = input_.down && player_.onGround() && (poundLandAge_ < 0 || poundLandAge_ > 3) &&  // pound: press state 0x10 [C]
                      std::fabs(player_.y() - w.y * T) < 0.5f &&
@@ -3668,6 +3674,17 @@ bool LevelViewer::enterPipe() {
         return true;
     }
     return false;
+}
+
+// The stage behind a pipe could not be opened: before (ours) Mario stayed inside the pipe for good. He climbs back out where he went in.
+void LevelViewer::leaveShutPipe() {
+    if (hopNotice_.empty()) hopNotice_ = "This pipe leads nowhere: its room is missing";
+    std::swap(pipeStartX_, pipeEndX_);
+    std::swap(pipeStartY_, pipeEndY_);
+    pipeExitTicks_ = kPipeAnimTicks;
+    pipeShut_ = pipeAtKey(pipeWarp_.x, pipeWarp_.y);
+    hidePlantsAt(pipeEndX_, pipeEndY_);
+    playSE("PipeEnter");
 }
 
 void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form, bool inPlace) {
@@ -6091,6 +6108,7 @@ void LevelViewer::tick() {
                     cannonPipe_ = true;
                 } else if (entranceFrom_ >= 0) leaveEntranceStage();  // CommonEntrance's pipe leads back to the real stage
                 else if (!w.stage.empty()) {
+                    const auto wayBack = std::make_tuple(returnStage_, returnExit_, returnStack_);  // kept when the stage can't be opened
                     // Remember the way back (a stack: Main -> Sub2 -> Sub3 returns to Sub2, then to Main), landing on the pipe entered.
                     const bool backWhereFrom = !returnStage_.empty() && (w.stage == returnStage_ || (isMainStageName(w.stage) && (isMainStageName(returnStage_) || returnStage_ == fs::path(levelFiles_[current_]).stem().string())));
                     if (backWhereFrom) {  // an explicit pipe back to the stage we came from: that way back is used up
@@ -6103,18 +6121,25 @@ void LevelViewer::tick() {
                         returnExit_ = pipeAtKey(w.x, w.y);
                     }
                     const KeepClock clock(*this);
-                    goToStage(w.stage, w.exitIndex);
+                    if (!goToStage(w.stage, w.exitIndex)) {
+                        std::tie(returnStage_, returnExit_, returnStack_) = wayBack;
+                        leaveShutPipe();
+                    }
                 } else if (w.pipeType == 2 && pipeExits_.count(w.exitIndex)) {
                     spawnAtPipeExit(w.exitIndex, player_.big(), form_, true);  // same-stage pipe (gameflow EnterPipe kind 2) [C]
                 } else if (isReturnPipe(w) && !returnStage_.empty()) {
                     const std::string ret = returnStage_;
                     const int retExit = returnExit_;
+                    const auto wayBack = std::make_tuple(returnStage_, returnExit_, returnStack_);
                     returnStage_.clear();
                     returnExit_ = 0;
                     if (!returnStack_.empty()) { returnStage_ = returnStack_.back().first; returnExit_ = returnStack_.back().second; returnStack_.pop_back(); }
                     const KeepClock clock(*this);
-                    goToStage(ret, retExit);
-                }
+                    if (!goToStage(ret, retExit)) {
+                        std::tie(returnStage_, returnExit_, returnStack_) = wayBack;
+                        leaveShutPipe();
+                    }
+                } else leaveShutPipe();
             }
             return;
         }

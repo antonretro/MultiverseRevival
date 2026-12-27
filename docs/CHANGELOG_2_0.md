@@ -43,6 +43,7 @@ Nothing is replaced.
   lead back. Before, two pipes did nothing and the wrong ones jumped to the end.
 - Coming out of a bonus room puts you at the exit the pipe names. In World 1-1 the room skips ahead again.
 - Cannon pipes shoot Mario out. They did nothing before.
+- A pipe whose room is missing or damaged lets Mario climb back out and says why. He used to stay stuck inside.
 - **The Cloud Flower works like the original's.** Three little clouds follow Mario. Spin in the air and one becomes a platform under
   his feet for 4 seconds. A new cloud comes back every 7 seconds. Before, he only had a second jump that we made up.
 - Jumping off a vine is a full jump, and climbing down is as fast as the original. Before, it was a tiny hop.

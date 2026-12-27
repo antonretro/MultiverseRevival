@@ -319,6 +319,46 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
         std::printf("skewer: %d flips in 400 ticks, key coins %d / %d\n", flips, maxOf(false), maxOf(true));
         CHECK(flips == 1 || flips == 2, "a skewer presses the ON/OFF switch, once a slam");
     }
+    {   // A pipe whose room is missing: Mario climbs back out of it, says why, and holding the button does not send him in again
+        const fs::path dirPath = dir;
+        for (const int dir : {1, 2, 5}) {
+            LevelViewer v9(r, dirs);
+            v9.newLevel("shutpipe", false);
+            const int x = 12, y = dir == 1 ? 10 : 11;
+            v9.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", x}, {"Y", y}, {"Direction", dir}, {"Length", 3}, {"StageName", "Sub3"}, {"ExitIndex", 0}});
+            const std::string file = (dirPath / "shutpipe.sfmb_map").string();
+            v9.saveLevelAs(file);
+            LevelViewer v10(r, dirs);
+            v10.openLevel(v10.addLevelFile(file));
+            const float sx = dir == 1 ? x * 16.0f + 16.0f : dir == 2 ? x * 16.0f - 24.0f : (x + 1) * 16.0f + 24.0f;
+            v10.startPlaytest(sx, dir == 1 ? y * 16.0f : (y + 2) * 16.0f);
+            for (int i = 0; i < 5; ++i) v10.tick();
+            const auto press = [&](bool down) {
+                SDL_Event e{};
+                e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+                e.key.keysym.sym = dir == 1 ? SDLK_DOWN : dir == 2 ? SDLK_RIGHT : SDLK_LEFT;
+                e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+                v10.handleEvent(e);
+            };
+            const auto inside = [&] {
+                const float px = v10.playerX(), py = v10.playerY();
+                return dir == 1 ? py > y * 16.0f + 1 : dir == 2 ? px > x * 16.0f : px < (x + 1) * 16.0f;
+            };
+            const auto run = [&](int ticks) { int in = 0; bool was = inside(); for (int i = 0; i < ticks; ++i) { v10.tick(); const bool now = inside(); in += now && !was; was = now; } return in; };
+            v10.takeHopNotice();
+            press(true);
+            const int trips = run(300);
+            const std::string why = v10.takeHopNotice();
+            std::printf("shut pipe dir %d: %d trip(s) in 300 ticks, Mario at %.1f,%.1f, notice '%s'\n", dir, trips, v10.playerX(), v10.playerY(), why.c_str());
+            CHECK(trips == 1 && !inside() && v10.stage() == 0, "a pipe with no room: Mario goes in once and comes back out, even with the button held");
+            CHECK(!why.empty(), "...and a message says why");
+            press(false);
+            run(5);
+            press(true);
+            CHECK(run(120) == 1 && !inside(), "...after letting go he can try it again");
+            press(false);
+        }
+    }
     if (const char* out = std::getenv("MVR_SHELF_SHOT")) {  // proof pictures: the real shelf's creatures in other styles
         for (const char* style : {"SMB3", "SMW"}) {
             LevelViewer v3(r, dirs);

@@ -1124,6 +1124,8 @@ private:
     std::unordered_map<int, PipeExit> pipeExits_;             // ExitIndex -> pipe mouth position (tiles) + direction
     static constexpr int kPipeAnimTicks = 28;
     static constexpr int kCannonPipeTicks = 40;  // hidden in a Cannon pipe before the shot (GameStateExitPipe FUN_00635140, age 0x28 [C])
+    int pipeShut_ = -1;                          // pipeAtKey of a pipe that led nowhere: not entered again until its direction is let go
+    void leaveShutPipe();                        // its stage is missing or damaged: Mario climbs back out of the same pipe (ours)
     bool cannonPipe_ = false;                    // pipeExitTicks_ counts down to that shot
     int pipeEnterTicks_ = 0, pipeExitTicks_ = 0;
     bool pipeAnimHorz_ = false;

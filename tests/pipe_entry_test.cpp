@@ -61,10 +61,11 @@ int main(int argc, char** argv) {
                 v.handleEvent(e);
                 for (int t = 0; t < 120; ++t) v.tick();
                 ++checked;
-                const bool ok = v.stage() != s;
+                const std::string why = v.takeHopNotice();  // "its room is missing": he climbed back out
+                const bool ok = v.stage() != s || v.currentLevel() != idx;  // another area of this file, or another file (the classic levels)
                 if (!ok) ++failed;
                 std::printf("%s %s pipe at %d,%d dir %d -> %s (PipeType %d, ExitIndex %d): %s\n", ok ? "PASS" : "FAIL", LevelViewer::stageName(s).c_str(), x, y, dir,
-                            o.value("StageName", std::string()).c_str(), o.value("PipeType", 0), o.value("ExitIndex", 0), ok ? "entered" : "could not enter");
+                            o.value("StageName", std::string()).c_str(), o.value("PipeType", 0), o.value("ExitIndex", 0), ok ? "entered" : why.empty() ? "could not enter" : why.c_str());
                 e.type = SDL_KEYUP;
                 v.handleEvent(e);
                 v.stopPlaytest();
