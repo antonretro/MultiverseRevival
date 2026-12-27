@@ -111,7 +111,9 @@ int main(int argc, char** argv) {
                 for (const auto& style : mvr::vfs::list(std::filesystem::path(d) / "Resources" / "GameThemes")) {
                     if (!mvr::Backdrop3D::allowed(style.path().filename().string())) continue;
                     const std::filesystem::path pack = style.path() / "Backdrop3D";
-                    if (mvr::vfs::isFile(pack / "Overworld.mvb3") || mvr::vfs::isFile(pack / "Mushroom.mvb3")) { mvr::Window::preferOpenGl = true; break; }
+                    for (const auto& world : mvr::vfs::list(pack))
+                        if (world.path().extension() == ".mvb3") { mvr::Window::preferOpenGl = true; break; }  // any world: Mario 64's have course names
+                    if (mvr::Window::preferOpenGl) break;
                 }
                 if (mvr::Window::preferOpenGl) break;
             }

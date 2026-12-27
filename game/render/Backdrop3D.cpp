@@ -44,6 +44,14 @@ struct Reader {
         return r;
     }
 };
+// True when a picture's four edges are (nearly) see-through: what it shows is whole, with nothing running out of a side.
+bool clearEdges(const std::vector<uint8_t>& rgba, int w, int h) {
+    if (w < 2 || h < 2 || rgba.size() < static_cast<size_t>(w) * h * 4) return false;
+    const auto alpha = [&](int x, int y) { return rgba[(static_cast<size_t>(y) * w + x) * 4 + 3]; };
+    for (int x = 0; x < w; ++x) if (alpha(x, 0) > 8 || alpha(x, h - 1) > 8) return false;
+    for (int y = 0; y < h; ++y) if (alpha(0, y) > 8 || alpha(w - 1, y) > 8) return false;
+    return true;
+}
 }  // namespace
 
 static bool cpuPathAllowed() {
@@ -226,6 +234,11 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
             m.cx = (lo[0] + hi[0]) / 2; m.cy = (lo[1] + hi[1]) / 2; m.cz = (lo[2] + hi[2]) / 2;
             m.radius = 0.5f * std::sqrt((hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]) + (hi[2] - lo[2]) * (hi[2] - lo[2]));
         }
+        // A cloud picture that is empty along all four edges is one whole cloud: its card runs past the picture, and repeating it there
+        // left a sliced-off half cloud in Wonder's sky. The long streaks reach their picture's sides and do repeat.
+        if ((m.flags & 4) && !(m.flags & (16 | 32 | 64 | 128)) && m.tex >= 0 && m.tex < static_cast<int>(scene_.raw.size())
+            && clearEdges(scene_.raw[static_cast<size_t>(m.tex)].rgba, scene_.raw[static_cast<size_t>(m.tex)].w, scene_.raw[static_cast<size_t>(m.tex)].h))
+            m.flags |= 16 | 32;
         scene_.meshes.push_back(std::move(m));
     }
     const uint32_t nmodel = in.get<uint32_t>();
@@ -255,7 +268,10 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
     // scroll speeds x / y of every instance
     if (const uint8_t* tag = in.bytes(4); tag && std::memcmp(tag, "LAYR", 4) == 0 && in.get<uint32_t>() == 1 && scene_.instances.size() == ninst) {
         const float ax = in.get<float>(), ay = in.get<float>(), vh = in.get<float>(), dist = in.get<float>();
-        for (B3Instance& i : scene_.instances) for (float& f : i.rate) f = in.get<float>();
+        for (B3Instance& i : scene_.instances) {
+            for (float& f : i.rate) f = in.get<float>();
+            i.drift *= std::abs(i.rate[0]);  // the wind is as far away as its layer: 1.5 tiles a second made the farthest clouds outrun the castle before them
+        }
         if (in.ok && vh > 1.f) {
             scene_.params[30] = 1.f;
             scene_.params[31] = ax; scene_.params[32] = ay;
