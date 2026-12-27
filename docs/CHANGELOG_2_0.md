@@ -81,7 +81,8 @@ Nothing is replaced.
 
 - Play co-op with 2 to 4 players on the same Wi-Fi, with no account and no server: Multiplayer > Host a room > Network: LAN, and Join LAN on the others. Windows, Linux and Android.
 - The join screen lists every open game with the host's name and stage. Up to four more people can watch.
-- After a network hiccup the controls get quick again. They used to stay late for the rest of the stage (online rooms too).
+- After a network hiccup the controls stay quick. They used to stay late for the rest of the stage (online rooms too).
+- Friend rooms only join players on the same game version, and say so when they differ. 1.0 and 2.0 cannot play together.
 - LAN idea: grayskidevlab. The code is our own.
 
 ### Lost stages, rebuilt

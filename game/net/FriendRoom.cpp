@@ -84,9 +84,24 @@ struct FriendRoom::State {
     struct Input { uint16_t buttons; uint32_t check; };
     std::deque<Input> pending;
     std::array<uint32_t,16> checks{};
-    std::array<std::string,4> received{};
+    std::array<std::deque<std::string>,4> received{};  // host: inputs that arrived, oldest first
     uint32_t frame=0;
-    unsigned calm=0, trial=60, patience=60;  // the guest's queue, see tick()
+    // The guest's queue is its input delay, so it is only as long as the trip to the host needs. The host says how
+    // each guest's inputs arrive (see tick()): a slow or busy device alone never makes the controls late.
+    static constexpr uint32_t lateHint=15, unknownHint=14;
+    std::array<bool,4> late{};
+    unsigned grow=3, sinceChange=0;
+    uint32_t spare=unknownHint;
+    void hint(uint32_t h) {
+        if(++sinceChange<=10) return;  // the last change has not come back yet
+        if(h==lateHint) { grow=1; sinceChange=0; spare=unknownHint; return; }
+        spare=std::min(spare,h);
+        if(sinceChange<30) return;
+        if(spare>=2 && spare<unknownHint) giveBack=true;
+        sinceChange=spare>=2 && spare<unknownHint?0:10;
+        spare=unknownHint;
+    }
+    bool giveBack=false, waiting=false;
     void fail(const std::string& s) {
         std::lock_guard guard(lock);
         if(data.error.empty()) data.error=s;
@@ -283,13 +298,14 @@ struct FriendRoom::State {
                 wait(until);
             }
             if(hosting) {
-                const auto msg=Json{{"version",2},{"level",data.level},{"digest",data.digest},{"size",data.size}}.dump();
+                const auto msg=Json{{"version",3},{"level",data.level},{"digest",data.digest},{"size",data.size}}.dump();
                 for(int i=1;i<data.size;++i) links[i].send(msg);
             } else {
                 std::string s;
                 while((s=links[0].read()).empty()) wait(until);
                 auto j=Json::parse(s);
-                require(j.at("version")==2 && j.at("size")==data.size);
+                require(j.at("version")==3,"Your friend has another version of the game. Update both.");
+                require(j.at("size")==data.size);
                 std::lock_guard guard(lock);
                 data.level=j.at("level").get<std::string>();
                 data.digest=j.at("digest").get<std::string>();
@@ -379,12 +395,12 @@ struct FriendRoom::State {
         // The host needs no queue: its own buttons are read when everybody else's are here.
         const bool guest=data.slot!=0;
         if(!guest && !data.watching) pending.clear();
-        // A guest's queue grows by a tick whenever it has to wait, which is also its input delay. Give one tick
-        // back after a calm stretch, so one hiccup does not leave the controls late for the rest of the stage.
-        // Where that tick was needed, try less and less often.
-        const bool giveBack=guest && pending.size()>1 && calm>=patience;
-        if(giveBack) { calm=0; trial=0; }
-        else if(pending.size()<10) {
+        // Every push without a frame in return makes the guest's queue, and its delay, one tick longer.
+        const bool stalled=guest && waiting && !pending.empty();
+        bool push=pending.size()<10;
+        if(stalled) { push=push && grow; if(push) --grow; }
+        else if(giveBack && pending.size()>1) { push=false; giveBack=false; }
+        if(push) {
             // Compare the same past frame even if each device queued a different number of inputs.
             const auto target=frame+uint32_t(pending.size());
             check=target<10 ? 0 : checks[(target-10)%checks.size()];
@@ -401,13 +417,10 @@ struct FriendRoom::State {
         out={};
         if(data.slot || data.watching) {
             const auto s=links[0].read();
-            if(s.empty()) {
-                if(calm) patience=trial<60?std::min(patience*2,3600u):60u;
-                calm=0;
-                return false;
-            }
-            ++calm; ++trial;
-            require(s.size()==8u+4u*data.size && get(s,0)==frame);
+            waiting=s.empty();
+            if(waiting) return false;
+            require(s.size()==12u+4u*data.size && get(s,0)==frame);
+            if(guest) hint(get(s,8+4*data.size)>>(4*data.slot)&15);
             require(get(s,4)==local.check,"Game state diverged. Rejoin the room.");
             for(int i=0;i<data.size;++i) {
                 auto mask=get(s,8+4*i);
@@ -417,18 +430,32 @@ struct FriendRoom::State {
             if(!data.watching) require(out[data.slot]==local.buttons);
         } else {
             out[0]=local.buttons;
+            bool all=true;
             for(int i=1;i<data.size;++i) {
-                auto& s=received[i];
-                if(s.empty()) s=links[i].read();
-                if(s.empty()) return false;
+                auto& queue=received[i];
+                while(queue.size()<12) {
+                    auto s=links[i].read();
+                    if(s.empty()) break;
+                    queue.push_back(std::move(s));
+                }
+                if(queue.empty()) { late[i]=true; all=false; }
+            }
+            if(!all) return false;
+            uint32_t hints=0;
+            for(int i=1;i<data.size;++i) {
+                const auto s=std::move(received[i].front());
+                received[i].pop_front();
                 require(s.size()==12 && get(s,0)==frame && get(s,4)<=511);
                 require(get(s,8)==local.check,"Game state diverged. Rejoin the room.");
                 out[i]=uint16_t(get(s,4));
+                hints|=(late[i]?lateHint:uint32_t(received[i].size()))<<(4*i);
+                late[i]=false;
             }
             std::string s;
             put(s,frame); put(s,local.check);
             for(int i=0;i<data.size;++i) put(s,out[i]);
-            for(int i=1;i<data.size;++i) { links[i].send(s); received[i].clear(); }
+            put(s,hints);
+            for(int i=1;i<data.size;++i) links[i].send(s);
             share(s);
         }
         ++frame;

@@ -100,12 +100,14 @@ int main(int argc,char** argv) {
     }
     uint32_t hash=2166136261u;
     int jumps=0;
-    // A hiccup: the host sleeps for 200 ms. The guests' controls must be quick again soon after it.
-    const bool hiccup=lan && argc==5;
-    const int ticks=hiccup?1500:360;
+    // "hiccup": everybody freezes for 200 ms once, the guest a second time. "slow": the host runs at 45 FPS.
+    // The guests' controls must not stay late in either case.
+    const std::string trouble=lan && argc==5?argv[4]:"";
+    const bool hiccup=!trouble.empty(), slowHost=trouble=="slow" && !v.slot && !watch;
+    const int ticks=hiccup?1000:360;
     unsigned worst=0;
     for(int t=0,nap=0;t<ticks;) {
-        if(hiccup && t==300 && !v.slot && !watch && !nap++) std::this_thread::sleep_for(200ms);
+        if(trouble=="hiccup" && !watch && ((t==300 && nap==0) || (t==600 && nap==1 && v.slot))) { ++nap; std::this_thread::sleep_for(200ms); }
         if(t>300) worst=std::max(worst,room.inputDelay());
         FriendRoom::Frame controls{};
         uint16_t mask=(t<190?2:1) | ((t+v.slot*13)%72<9?32:0) | (t<90?16:0);
@@ -123,12 +125,12 @@ int main(int argc,char** argv) {
         }
         auto state=room.view();
         if(!state.error.empty()) {std::cerr<<state.error<<std::endl;return 6;}
-        std::this_thread::sleep_for(16ms);
+        std::this_thread::sleep_for(slowHost?22ms:16ms);
     }
     if(!jumps) return 7;
     if(hiccup && !watch) {
         std::cerr<<"slot "<<v.slot<<" delay "<<worst<<" -> "<<room.inputDelay()<<std::endl;
-        if(room.inputDelay()>4 || (v.slot && worst<6)) return 11;
+        if(room.inputDelay()>4 || worst>8) return 11;
     }
     std::cout<<"PASS "<<(watch?-1:v.slot)<<" "<<hash<<std::endl;
     std::this_thread::sleep_for(1s);

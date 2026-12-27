@@ -79,4 +79,5 @@ if __name__ == "__main__":
     for players in (2, 3, 4):
         run(players)
     room("a player who leaves gives the place back", 3, leaver=True)
-    room("the controls recover after a 200 ms hiccup", 2, extra=("hiccup",))
+    room("200 ms hiccups do not leave the controls late", 2, extra=("hiccup",))
+    room("a slow host does not make the controls late", 2, extra=("slow",))
