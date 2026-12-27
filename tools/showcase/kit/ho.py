@@ -22,9 +22,10 @@ def clouds(A,sky):
         for j in range(8):
             for i in range(20):
                 if 0<=x+i<A.shape[1] and c[j,i] and np.abs(A[y+j,x+i]-sky).sum()<40:A[y+j,x+i]=np.minimum(col+(14 if j<3 else 0),255) if j<6 else col-14
-def specks(A,sky):
-    """what is left of the drifting clouds: thin lines and dots alone in the sky"""
-    lb,n=nd.label(np.abs(A-sky).sum(2)>9,np.ones((3,3)))
+def specks(A):
+    """after the clean-up: what is left of the drifting clouds, thin lines and dots alone in the sky"""
+    v,n=np.unique(A[UP*16:].reshape(-1,3),axis=0,return_counts=True);g=(v[:,0]>200)&(v[:,2]>140)&(v[:,2]<v[:,0]-30);sky=v[g][np.argmax(n[g])];d=np.abs(A-sky).sum(2)
+    A[(d<45)&~nd.binary_dilation(d>150,iterations=2)]=sky;lb,_=nd.label(np.abs(A-sky).sum(2)>9,np.ones((3,3)))
     for i,b in enumerate(nd.find_objects(lb),1):
         k=lb[b]==i
         if k.sum()<30 or b[0].stop-b[0].start<3:A[b][k]=sky
@@ -67,11 +68,11 @@ def build():
         if (x,y-UP) in seen or True:
             if x>18:A[y*16:y*16+16,x*16:x*16+16]=A[(5+UP+(y%2))*16:(6+UP+(y%2))*16,(2+x%2)*16:(3+x%2)*16]
     for y in(5,6,7):put((18,y),(12,22))
-    clouds(A,beige[0,0]);specks(A,beige[0,0])
+    clouds(A,beige[0,0])
     for x,y,*n in LEDGE:ledge(x,y,n[0] if n else 3)
     semi.update((x+i,y) for x,y,*n in LEDGE for i in range(n[0] if n else 3))
     global B;B=np.concatenate([A,A[-16:]]);S=set(solid)|{(x,95) for x,y in solid if y==94}|{(x,y) for x in range(26,32) for y in range(96)}
-    a=Area(B,S,semi|W((12,0,15,0),(12,2,15,2)),theme='Honeycomb',pages=2,vpages=6,Time=500,MaxHP=6,InitialHP=3);a.scenery()
+    a=Area(B,S,semi|W((12,0,15,0),(12,2,15,2)),theme='Honeycomb',pages=2,vpages=6,Time=500,MaxHP=6,InitialHP=3);a.scenery(after=specks)
     a.tile(64,*donut);a.tile(152,*flip);a.tile(178,*red);a.tile(183,*blue);a.item(2001,*coin);a.item(2024,*key);a.item(2039,(22,10+UP));a.item(2037,(22,78+UP))
     H=dict(AbleToFlip=False,CanBeEaten=False,OnHitFireBall=3,OnHitIceBall=2,OnHitBoomerang=3,OnHitShell=3,OnHitObject=3)
     hv=hive(140,165,191);a.kind('HiveBarrel',[hv],Behavior=0,HitBoxWidth=28,HitBoxHeight=37,OnStomp=2,OnHitSpinJump=2,CanHurtPlayer=False,HP=9999,**H)

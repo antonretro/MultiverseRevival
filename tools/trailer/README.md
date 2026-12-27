@@ -4,3 +4,5 @@ Every picture is the real game, filmed hidden; the cuts sit on the beat of "Suns
    `edpic.py` (the editor filling up), `walk.py` (Wonder), `rec.py` (the level bot plays, 1080p).
 2. `trailer.py seg <n>` renders one scene, `sound.py` makes the sound, ffmpeg joins them.
 Paths are the ones of the machine it was made on. Footage, music and the video itself stay out of git.
+
+Filming 3D styles (SM64, Wonder): set `MVR_B3_BUDGET_MS=0`, or a busy computer makes the game fall back to the flat background mid-shot.
