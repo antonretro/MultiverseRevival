@@ -213,7 +213,7 @@ def river():
     a.kind('FloatingFlower',[SP['orange0']],Behavior=3,FlyStyle=7,FlyAngle=180.,FlySpeed=.7,FlyDistance=64.,HitBoxWidth=28,HitBoxHeight=24,OnStomp=2,OnHitSpinJump=2,CanHurtPlayer=False,HP=9999,**HIT);a.kind('FloatingFlowerPink',[SP['pink0']],Behavior=3,FlyStyle=7,FlyAngle=180.,FlySpeed=.7,FlyDistance=64.,HitBoxWidth=28,HitBoxHeight=24,OnStomp=2,OnHitSpinJump=2,CanHurtPlayer=False,HP=9999,**HIT)
     for x in(*range(17,44,4),*range(54,88,4)):a.enemy('FloatingFlower',x*16+8,13*16+3);a.enemy('FloatingFlowerPink',x*16+40,13*16+11)
     flies(a,(7.6,5.3,'g'),(6.6,9.2,'b'),(24,9.9,'g'),(21,8.8,'b'),(34.8,9.6,'b'),(43.4,12.2,'b'),(48.2,10,'g'),(55.4,3,'g'),(66.3,7,'b'),(73.5,8.3,'g'),(78.5,1.2,'g'),(84.5,2.2,'g'),(91.6,.4,'g'),(95.5,5.3,'g'),(108.5,10.2,'b'))
-    a.mapobj(1001,12,3,Direction=4,Length=4,UseAsExitIndex=1,Color=1);a.mapobj(1001,102,2,Direction=2,Length=2,PipeType=4,StageName='Sub4',ExitIndex=1);a.mapobj(1011,111,8);return a
+    a.mapobj(1001,12,3,Direction=4,Length=4,UseAsExitIndex=1,Color=1);a.mapobj(1001,102,1,Direction=2,Length=2,PipeType=4,StageName='Sub4',ExitIndex=1);a.mapobj(1011,111,8);return a
 # ---- E and F: the goal, and beside it the bonus room behind the door
 def end():
     E_,n1=grid('mE',15,36);F,n2=grid('mF',15,26);wd=80;A=np.zeros((240,wd*16,3),np.float32);no=np.ones((240,wd*16),bool);A[:,:576]=E_;no[:,:576]=n1;A[:,48*16:74*16]=F;no[:,48*16:74*16]=n2

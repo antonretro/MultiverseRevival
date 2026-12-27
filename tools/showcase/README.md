@@ -98,3 +98,18 @@ sprites, creature paths). What the sections above say about guesses in these thr
 - How high the leaves start.
 - Pumpkins take two hits; in the video (a newer build) one is enough. Two is the weakest crate Demo 2.1 has.
 - Abilities: the original editor's "SFMB" preset. The video shows its item box and ground pound, and no wall slide.
+
+## Finish proofs
+Each of the three levels has a saved game that reaches the goal, checked against the installed file with `kit/check.sh`: Honeycomb 17478 ticks,
+Futuristic 11159, Prehistoric 12050. The Prehistoric search found a real mistake: the river's last pipe stood one row lower than in the video, so nobody
+could enter it.
+
+## TheLBcats' other levels (asked for on 2026-12-26: all stages and themes)
+No level files of these were found in the folders used for the trailer; the videos on the TheLBcats channel are the source.
+| Video | Levels | Quality |
+|---|---|---|
+| Malicious Mangrove (2025-03) | 1 | 1026p, 60 fps |
+| Christmas Level (2024-12) | 1 | 1080p, 30 fps |
+| 4 SMB3 Levels (2023-05) | 4 | 1080p, 30 fps |
+| 3 Levels From Me (2023-03) | 3 | 1080p, 30 fps |
+| Shadow Puppets (2023-02) | 1 | 1080p, 30 fps |
