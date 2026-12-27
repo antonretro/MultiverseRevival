@@ -66,7 +66,7 @@ def grey():
     E(a,3056,92,9,Length=5,Speed=1.,InitialAngle=20)
     for x in(60.5,66.5,72.5):E(a,3056,x,2.5,Length=5,Speed=1.,InitialAngle=150,MoveMode=1)
     a.item(2002,(55,9));O(a,6035,55,9,GenerateType=1,Interval=8,MaxCount=1)
-    a.mapobj(1001,91,1,Direction=4,Length=3,PipeType=4,StageName='Sub1',ExitIndex=1);a.mapobj(1011,105,16);return a
+    a.mapobj(1001,91,3,Direction=4,Length=5,PipeType=4,StageName='Sub1',ExitIndex=1);a.mapobj(1011,105,16);return a
 def blue():
     S=shade('2',80,32);T=shade('2b',34,17);S[18*16:30*16,1*16:26*16]=T[3*16:15*16,1*16:26*16]                # the start of the room again, with the moons gone
     op=W((3,2,24,13),(3,18,7,27),(1,24,2,26),(6,28,7,29),(8,20,14,26),(13,18,14,19),(15,20,19,25),(16,26,18,27),(16,28,19,29),(20,11,21,27),(22,20,26,21),(22,20,24,24),(27,17,46,21),(29,22,46,25),(29,27,46,27),(44,14,46,16))

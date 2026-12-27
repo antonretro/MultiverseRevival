@@ -11,7 +11,11 @@ namespace mvr {
 // v7.8: ctor @ 0x006a77d0, vf43 (lighting) @ 0x006a7980, vf2 (properties) @ 0x006a7820.
 // Status: confirmed unless marked.
 //   Radius     light radius while on (96 px in our darkness pass; 2.1's own scale is 40 + a small wobble [I])
-//   Carry      Pick up and throw mechanics matching POW blocks                       (confirmed)
+//   SubType    0 "Small & Carriable" 16 x 16: falls, is picked up and kicked like the POW block and the P-Switch (v7.8
+//              vfunction53 / 101 / 131: the same messages and the same bounce); 1 "Big & Static" 32 x 32 at twice the size,
+//              never moves (vf203 / vf248; both names are 2.1's own) [C]
+//   Held       lights 50 px further, the big one 10 px further (v7.8 vf43: + 0x32 in the held state 0x6b, + 10) [C]
+//   Solid      Mario stands on both (vf201 / vf193, the P-Switch's answer) [C]
 class LightBlock {
 public:
     LightBlock(float x, float y, float radius = 96.0f)
@@ -22,7 +26,17 @@ public:
     float radius() const { return radius_; }
     bool isCarried() const { return carried_; }
 
-    void setCarried(bool c) { carried_ = c; }
+    void setCarried(bool c) { carried_ = c; if (c) vx_ = vy_ = 0.0f; }
+    void setBig(bool b) { big_ = b; }
+    bool big() const { return big_; }
+    float half() const { return big_ ? 16.0f : 8.0f; }
+    float left() const { return x_ - half(); }
+    float right() const { return x_ + half(); }
+    float top() const { return y_ - half() * 2.0f; }
+    float bottom() const { return y_; }
+    float vx() const { return vx_; }
+    void stopX() { vx_ = 0.0f; }
+    void release(float vx, float vy) { carried_ = false; vx_ = vx; vy_ = vy; }
     void setPosition(float x, float y) { x_ = x; y_ = y; }
 
     // Glow (Demo 2.1 LightBlock vf45 @004f7430 / draw vf55 @004f72a0 [C]; v7.8 vf43 @ 0x00460790 / vf48 @ 0x004605d0 is the
@@ -53,7 +67,7 @@ public:
         } else if (lit_ >= 1) {
             lit_ = static_cast<int>(static_cast<float>(lit_) - static_cast<float>(lit_) * 0.3f);
         }
-        const int target = isOn ? static_cast<int>(radius_) : 0;
+        const int target = isOn ? static_cast<int>(radius_) + (carried_ ? 50 : 0) + (big_ ? 10 : 0) : 0;
         const int gap = target - lightRadius_;
         if (gap != 0) {
             if ((gap < 0 ? -gap : gap) < 22) lightRadius_ += gap > 0 ? 1 : -1;
@@ -67,11 +81,24 @@ public:
     // bottom centre. solid(tx, ty) says whether a tile blocks (the crate rule: solid or one-way). N-15: it used to fall
     // through every tile to the stage bottom. Without a tile test (solid empty) only the stage floor stops it.
     template <class SolidFn>
-    void tick(float gravity, float floorY, const SolidFn& solid) {
-        if (carried_) return;
+    void tick(float gravity, float floorY, const SolidFn& solid) { tick(gravity, floorY, solid, [](int, int) { return false; }); }
+    // `wall(tx, ty)`: the tiles that stop a kicked block sideways and from below (not the one-way ones).
+    template <class SolidFn, class WallFn>
+    void tick(float gravity, float floorY, const SolidFn& solid, const WallFn& wall) {
+        if (carried_ || big_) return;
+        const auto cell = [](float v) { return static_cast<int>(std::floor(v / 16.0f)); };
+        if (vx_ != 0.0f) {
+            const int side = cell(x_ + vx_ + (vx_ > 0 ? 7.99f : -8.0f));
+            if (wall(side, cell(y_ - 0.01f)) || wall(side, cell(y_ - 15.0f))) vx_ = 0.0f;
+            else x_ += vx_;
+        }
         vy_ = std::min(vy_ + gravity, kMaxFall);
         onGround_ = false;
-        const float ny = y_ + vy_;
+        float ny = y_ + vy_;
+        if (vy_ < 0.0f && (wall(cell(x_ - 7.0f), cell(ny - 16.0f)) || wall(cell(x_ + 7.0f), cell(ny - 16.0f)))) {
+            vy_ = 0.0f;
+            ny = y_;
+        }
         if (vy_ > 0.0f) {
             const int row = static_cast<int>(std::floor(ny / 16.0f));
             const int c0 = static_cast<int>(std::floor((x_ - 8.0f) / 16.0f)), c1 = static_cast<int>(std::floor((x_ + 8.0f - 0.01f) / 16.0f));
@@ -80,16 +107,14 @@ public:
                 for (int c = c0; c <= c1; ++c)
                     if (solid(c, row)) {
                         y_ = row * 16.0f;
-                        vy_ = 0.0f;
-                        onGround_ = true;
+                        land();
                         return;
                     }
         }
         y_ = ny;
         if (y_ >= floorY) {
             y_ = floorY;
-            vy_ = 0.0f;
-            onGround_ = true;
+            land();
         }
     }
     void tick(float gravity, float floorY) {
@@ -99,21 +124,35 @@ public:
     // rule: no settle without a vertical move, and boxes it already overlapped before the move (placed overlapping) are left
     // alone. prevY = y before this tick's tick().
     void settleOn(float prevY, float l, float t, float r, float b) {
-        if (carried_ || y_ == prevY) return;
+        if (carried_ || big_ || y_ == prevY) return;
         if (!(x_ - 8.0f < r - 0.01f && x_ + 8.0f > l + 0.01f && y_ - 16.0f < b && y_ > t)) return;
         if (std::min(prevY, b) - std::max(prevY - 16.0f, t) > 0.01f) return;  // inside it already
         if (y_ - 8.0f < (t + b) * 0.5f) {
             y_ = t;
-            if (vy_ > 0.0f) vy_ = 0.0f;
+            if (vy_ > 0.0f) land();
             onGround_ = true;
         }
     }
     bool onGround() const { return onGround_; }
+    void restOn(float top) { y_ = top; vy_ = 0.0f; onGround_ = true; }  // carried by what it stands on
     static constexpr float kMaxFall = 4.0f;
 
 private:
+    // A kicked block bounces, one that only fell stops (v7.8 vfunction131, the law of CarryBody::bounce) [C].
+    void land() {
+        if (vx_ != 0.0f && vy_ > 1.0f) {
+            vx_ *= 0.7f;
+            vy_ *= -0.5f;
+        } else {
+            vx_ = vy_ = 0.0f;
+        }
+        onGround_ = true;
+    }
+
     float x_ = 0;
     float y_ = 0;
+    float vx_ = 0;
+    bool big_ = false;
     float vy_ = 0;
     float radius_ = 96.0f;
     bool carried_ = false;

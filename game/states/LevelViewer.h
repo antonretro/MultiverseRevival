@@ -457,7 +457,7 @@ public:
     PlayerInput abilityInput(PlayerInput in) const;
     // Carrying (card CarryObject 0x1, LevelViewerAbilities.cpp): the index in enemies() of the shell Mario holds, or -1.
     int heldEnemy() const { return heldEnemy_; }
-    bool holding() const { return heldEnemy_ >= 0 || heldBobomb_ >= 0 || heldPow_ >= 0 || heldPSwitch_ >= 0; }  // a shell, a lit Bob-omb, a POW or a P-Switch
+    bool holding() const { return heldEnemy_ >= 0 || heldBobomb_ >= 0 || heldPow_ >= 0 || heldPSwitch_ >= 0 || heldLight_ >= 0; }  // a shell, a lit Bob-omb, a POW or a P-Switch
     const std::vector<PSwitchInfo>& pSwitches() const { return pSwitches_; }
     bool yoshiMounted() const {  // Mario rides a Yoshi (Mario state 0x37)
         return b3_.yoshiRider >= 0 && b3_.yoshiRider < static_cast<int>(b3_.yoshis.size()) && b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)].mounted();
@@ -1011,6 +1011,9 @@ private:
     int heldBobomb_ = -1;           // carried lit Bob-omb (index in b3_.bobombs), -1 = none (LevelViewerBatch3.cpp)
     int heldPow_ = -1;              // carried POW block (index in b3_.powBlocks), -1 = none
     int heldPSwitch_ = -1;          // carried P-Switch (index in pSwitches_), -1 = none
+    int heldLight_ = -1;            // carried Light Block (index in b3_.lightBlocks), -1 = none
+    int lightRide_ = -1;            // the Light Block Mario stood on last tick, -1 = none
+    void updateLightBlocks();
     int carryCooldown_ = 0;         // after a release: no pickup for 16 ticks (ControllableObject +0xc = 0x10 [C value])
     int kickPoseTicks_ = 0;         // "Kick" frame after a kick / throw
     int releasedEnemy_ = -1;        // the shell just let go: Mario does not touch it while carryCooldown_ runs
@@ -1224,6 +1227,7 @@ private:
     bool lavaAt(float x, float y) const;          // a placed lava tile or the stage's own lava
     void drawEffects(int cx, int cy);
     void resetBlockTiles();
+    void updateDonuts();
     void updateBlockTiles();  // donut / flip timers, Death Block and Spike Block contact
     void hitFlipBlock(int tx, int ty);  // head hit on tile 152
     bool onIce() const;  // tile 120 under the feet

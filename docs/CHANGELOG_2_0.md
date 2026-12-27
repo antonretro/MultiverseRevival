@@ -51,6 +51,11 @@ Nothing is replaced.
 - Landing on a bumper bounces you higher, and higher still with Jump held, as in Demo 2.1.
 - New sounds in the right places: putting on a helmet, a long bumper jump, Yoshi's egg opening, the end of Mega Mario.
 - After Mega Mario wears off you are safe for 4 seconds.
+- **Light Blocks can be carried.** Pick one up with run, kick it, throw it up, put it down, stack them and climb on them. Before, they
+  only fell. The big kind, which never moves, is there too, and the editor has both kinds and all seven light rhythms.
+- **Donut Blocks come back.** They shake, hold for about a second, carry you down, and grow back once they are out of sight. A light
+  block's weight drops them as well. Before, they fell twice as fast and were gone for good.
+- Pictures an author drew show up in a level's other areas too. Before, some of them were missing there.
 
 ### In the game
 - Dry Bowser has his real skeleton look, flame and bones in every style that has his art. He falls apart when beaten.

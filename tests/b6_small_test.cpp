@@ -550,6 +550,106 @@ void cloudTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
     CHECK(v.player().vy() >= vy - 0.01f, "no second jump in the air");
 }
 
+// Light Blocks (6041): the small one is picked up, kicked, put down and stood on; the big one never moves.
+void lightBlockTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    LevelViewer v(r, dirs);
+    v.newLevel("light", false);
+    v.levelData()["AbilityFlag"] = 691;  // with the CarryObject card
+    v.levelData()["EventObject"] = nlohmann::json::array({{{"Type", 6041}, {"X", 120.0}, {"Y", 208.0}}, {{"Type", 6041}, {"X", 120.0}, {"Y", 192.0}},
+                                                     {{"Type", 6041}, {"X", 320.0}, {"Y", 160.0}, {"SubType", 1}}});
+    v.applySettings();
+    v.startPlaytest(80, 208);
+    v.setPowerState(true, 0);
+    CHECK(v.batch3().lightBlocks.size() == 3, "three light blocks");
+    if (v.batch3().lightBlocks.size() != 3) return;
+    const auto lb = [&](size_t i) -> const LightBlock& { return v.batch3().lightBlocks[i]; };
+    PlayerInput in;
+    const auto step = [&](int n) { for (int i = 0; i < n; ++i) { v.setTestInput(in); v.tick(); } };
+    step(5);
+    in.right = true;
+    step(60);
+    CHECK(v.playerX() < 112.0f && std::fabs(lb(0).x() - 120.0f) < 0.1f, "a light block stops him, and is not pushed");
+    in.run = true;
+    step(3);
+    CHECK(v.holding() && lb(1).isCarried() && !lb(0).isCarried(), "run at its side picks up the top one of the stack");
+    in.right = false;
+    step(5);
+    in.run = false;  // let go: kicked over the one below
+    step(1);
+    CHECK(!v.holding() && !lb(1).isCarried() && lb(1).vx() > 2.0f, "letting go of run kicks it");
+    step(90);
+    CHECK(lb(1).x() > 150.0f && std::fabs(lb(1).y() - 208.0f) < 0.1f && lb(1).vx() == 0.0f, "it flies, bounces and comes to rest on the ground");
+    in.run = in.right = true;
+    step(4);
+    CHECK(lb(0).isCarried(), "the next one can be picked up too");
+    in.right = false;
+    in.run = false;
+    in.down = true;
+    step(1);
+    in.down = false;
+    step(30);
+    CHECK(!v.holding() && std::fabs(lb(0).y() - 208.0f) < 0.1f && lb(0).x() < 130.0f, "down puts it at his feet");
+    for (int i = 0; i < 80 && !(i > 5 && v.player().onGround()); ++i) {
+        const float d = lb(0).x() - (v.playerX() + v.player().vx() * 6.0f);
+        in.jump = i < 14;
+        in.right = d > 2.0f && v.playerY() < 192.0f;
+        in.left = d < -2.0f;
+        step(1);
+    }
+    in.right = in.left = false;
+    step(20);
+    CHECK(std::fabs(v.playerY() - 192.0f) < 0.1f && v.player().onGround(), "he stands on a light block");
+    if (std::getenv("MVR_B6_TRACE")) std::printf("light: mario %.1f %.1f, blocks %.1f %.1f / %.1f %.1f\n", v.playerX(), v.playerY(), lb(0).x(), lb(0).y(), lb(1).x(), lb(1).y());
+    CHECK(lb(2).big() && lb(2).y() == 160.0f && lb(2).right() - lb(2).left() == 32.0f, "Big & Static stays in the air, 32 px wide");
+}
+
+// Donut Blocks (tile 64) in play: the weight of Mario or of a light block drops them, he rides down, and they come back.
+void donutTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    LevelViewer v(r, dirs);
+    v.newLevel("donut", false);
+    v.editTiles({{5, 10, 64}, {12, 10, 64}});
+    v.levelData()["EventObject"] = nlohmann::json::array({{{"Type", 6041}, {"X", 200.0}, {"Y", 160.0}}});
+    v.applySettings();
+    v.startPlaytest(88, 160);
+    const auto tile = [&](int x) { return v.level().tileAt(x, 10); };
+    int gone = 0, blockGone = 0, back = 0;
+    float ridden = 0;
+    for (int i = 1; i < 400; ++i) {
+        v.setTestInput(PlayerInput{});
+        v.tick();
+        if (!gone && tile(5) == 0) gone = i;
+        if (!blockGone && tile(12) == 0) blockGone = i;
+        if (gone && !back && tile(5) == 64) back = i;
+        if (gone && i < gone + 14 && v.player().onGround()) ridden = v.playerY() - 160.0f;
+    }
+    std::printf("donut: gone at %d, under the light block %d, back at %d, rode %.1f px\n", gone, blockGone, back, ridden);
+    CHECK(gone >= 65 && gone <= 70, "a donut falls after 64 ticks under Mario");
+    CHECK(ridden > 10.0f, "he rides down on it");
+    CHECK(blockGone >= 65 && blockGone <= 70, "a light block's weight drops one too");
+    CHECK(back > gone + 40 && back < gone + 130 && tile(12) == 64, "both come back");
+    CHECK(v.batch3().lightBlocks[0].y() == 208.0f && std::fabs(v.playerY() - 208.0f) < 0.1f, "the ground stops what rode down");
+}
+
+// Pixel Art in a sub area uses the main area's pictures when the area has no list of its own (Shadow Puppets, Peppermint Peak).
+void subAreaPictureTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    LevelViewer v(r, dirs);
+    v.newLevel("pictures", false);
+    const std::string file = (fs::temp_directory_path() / "mvr_sub_pictures.sfmb_map").string();
+    v.saveLevelAs(file);
+    nlohmann::json doc = loadLevel(file).raw, sub = doc;
+    sub["Name"] = "Sub1";
+    doc["Texture"] = nlohmann::json::array({{{"ID", "Art1"}, {"Width", 16}, {"Height", 16}, {"DataType", 0}, {"Data", "eJxjYKAc7LM58Z/afGyYGP249CKbga6fWL3o7iBHLzYz0OVEREQw1GMTo5V+Uv0w1PVTGn/USD/EmoFPLyEzsKkFAKbWvZw="}}});
+    doc["SubStage"] = nlohmann::json::array({sub});
+    const std::vector<uint8_t> packed = encodeLevelFile(doc, file);
+    std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
+    LevelViewer w(r, dirs);
+    w.openLevel(w.addLevelFile(file));
+    CHECK(w.batch2().images.size() == 1, "the main area has its picture");
+    CHECK(w.switchStage(1) && w.batch2().images.size() == 1, "a sub area without pictures of its own uses the main area's");
+    std::error_code ec;
+    fs::remove(file, ec);
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> dirs(argv + 1, argv + argc);
     if (dirs.empty())
@@ -564,6 +664,9 @@ int main(int argc, char** argv) {
     editPlacedTest(r, dirs);
     ornamentTest(r, dirs);
     cloudTest(r, dirs);
+    lightBlockTest(r, dirs);
+    donutTest(r, dirs);
+    subAreaPictureTest(r, dirs);
     kit::shutdown();  // its textures go before the renderer
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);

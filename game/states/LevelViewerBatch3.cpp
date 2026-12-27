@@ -636,6 +636,7 @@ void LevelViewer::spawnBatch3() {
                 case 6041:
                     b3_.lightBlocks.emplace_back(x, y);
                     b3_.lightBlocks.back().setCycle(num(o, "LightingCycle", 0));
+                    b3_.lightBlocks.back().setBig(num(o, "SubType", 0) == 1);
                     break;
                 case 6032:
                 case 6052: {
@@ -1616,6 +1617,100 @@ bool LevelViewer::wearableAbsorbHit() {
     return false;
 }
 
+// Light Blocks (6041). The small ones are carried, kicked and thrown like the POW block and the P-Switch, and Mario stands on
+// both kinds (LightBlock.h). N-15: they land on solid and one-way tiles and stack on each other and on crates.
+void LevelViewer::updateLightBlocks() {
+    auto& lbs = b3_.lightBlocks;
+    const float stageH = static_cast<float>(level_.heightTiles * Level::kTileSize);
+    const auto wall = [&](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::Solid; };
+    const auto ground = [&](int tx, int ty) {
+        const TileCollision c = collisionAt(tx, ty);
+        return c == TileCollision::Solid || c == TileCollision::SemiSolid;
+    };
+    const auto over = [](const LightBlock& a, float x, float y, const LightBlock& b) {
+        return x - a.half() < b.right() - 0.01f && x + a.half() > b.left() + 0.01f && y - a.half() * 2 < b.bottom() - 0.01f && y > b.top() + 0.01f;
+    };
+    if (heldLight_ >= static_cast<int>(lbs.size()) || (heldLight_ >= 0 && !lbs[static_cast<size_t>(heldLight_)].isCarried())) heldLight_ = -1;
+    if (heldLight_ >= 0) {
+        LightBlock& hb = lbs[static_cast<size_t>(heldLight_)];
+        float x, y;
+        carryAnchor(x, y);  // the same hand spot for everything he carries [C]
+        if (canCarry()) {
+            hb.setPosition(x, y);
+        } else {
+            const float f = static_cast<float>(player_.facing());
+            x = player_.x() + f * (player_.halfWidth() + 8.0f);
+            if (input_.down) y = player_.y();
+            // Never let go inside a wall: back out to its near side.
+            const auto cell = [](float v) { return static_cast<int>(std::floor(v / T)); };
+            const int side = cell(x + (f > 0 ? 7.99f : -8.0f));
+            if (wall(side, cell(y - 1.0f)) || wall(side, cell(y - 15.0f))) x = f > 0 ? side * T - 8.0f : (side + 1) * T + 8.0f;
+            // ...nor inside another block: on top of it.
+            for (int tries = 0; tries < 4; ++tries)
+                for (const LightBlock& o : lbs)
+                    if (&o != &hb && over(hb, x, y, o)) y = o.top();
+            hb.setPosition(x, y);
+            if (input_.down) hb.release(0.0f, 0.0f);              // 0x6c put down
+            else if (input_.up) hb.release(f * 1.0f, -8.0f);      // 0x6d thrown up
+            else { hb.release(f * 3.3f, -2.0f); kickPoseTicks_ = 8; }  // 0x37 kicked
+            playSE("Kicked");
+            heldLight_ = -1;
+            carryCooldown_ = 16;
+        }
+    }
+    for (size_t i = 0; i < lbs.size(); ++i) {
+        LightBlock& lb = lbs[i];
+        const float prevY = lb.y();
+        if (lb.vx() != 0.0f)  // a kicked block stops against the next one
+            for (size_t j = 0; j < lbs.size(); ++j)
+                if (j != i && !lbs[j].isCarried() && !over(lb, lb.x(), lb.y(), lbs[j]) && over(lb, lb.x() + lb.vx(), lb.y(), lbs[j])) lb.stopX();
+        lb.tick(stageGravity_, stageH, ground, wall);
+        for (size_t j = 0; j < lbs.size(); ++j)
+            if (j != i && !lbs[j].isCarried()) lb.settleOn(prevY, lbs[j].left(), lbs[j].top(), lbs[j].right(), lbs[j].bottom());
+        for (const StageGizmo& g : b3_.gizmos)
+            if (StageGizmo::isCrate(g)) lb.settleOn(prevY, g.left(), g.top(), g.right(), g.bottom());
+        lb.tickLight(static_cast<int64_t>(playClock_));  // 2.1's stage frame counter (+0x36c), from 0 each run
+    }
+    if (dyingTicks_ > 0) return;
+    // Pick up: run held, the block at his side in front of him; the top one of a stack.
+    if (!holding() && carryCooldown_ == 0 && canCarry()) {
+        int best = -1;
+        for (size_t i = 0; i < lbs.size(); ++i) {
+            const LightBlock& lb = lbs[i];
+            const float gap = (lb.x() - player_.x()) * static_cast<float>(player_.facing());
+            if (lb.big() || gap <= 0.0f || gap > player_.halfWidth() + 9.0f) continue;
+            if (player_.y() <= lb.top() + 2.0f || player_.y() - player_.height() >= lb.bottom() - 4.0f) continue;
+            if (best < 0 || lb.y() < lbs[static_cast<size_t>(best)].y()) best = static_cast<int>(i);
+        }
+        if (best >= 0) {
+            heldLight_ = best;
+            LightBlock& lb = lbs[static_cast<size_t>(best)];
+            float x, y;
+            carryAnchor(x, y);
+            lb.setCarried(true);
+            lb.setPosition(x, y);
+        }
+    }
+    int rideNow = -1;
+    for (size_t i = 0; i < lbs.size(); ++i) {
+        const LightBlock& lb = lbs[i];
+        if (lb.isCarried()) continue;
+        const float x = player_.x(), y = player_.y(), hw = player_.halfWidth();
+        const bool above = player_.vy() >= 0.0f && x + hw > lb.left() && x - hw < lb.right();
+        const SolidHit h = resolveAgainstRect(x - hw, y - player_.height(), x + hw, y, player_.vy(), lb.left(), lb.top(), lb.right(), lb.bottom());
+        if (h.landOn || (!h.hit && above && (std::fabs(y - lb.top()) <= 0.01f || (lightRide_ == static_cast<int>(i) && y <= lb.top() && lb.top() - y <= 6.0f)))) {
+            player_.standOn(lb.top());
+            rideNow = static_cast<int>(i);
+        } else if (h.headHit) {
+            player_.bumpHead(h.headY);
+        } else if (h.hit) {
+            player_.shift(h.dx, 0.0f);
+            if (h.dx != 0 && (player_.vx() > 0) == (h.dx < 0)) player_.slide(0.0f);
+        }
+    }
+    lightRide_ = rideNow;
+}
+
 void LevelViewer::updateBatch3() {
     if (dyingTicks_ > 0) return;
     const float px = player_.x(), py = player_.y(), ph = player_.height();
@@ -1936,26 +2031,7 @@ void LevelViewer::updateBatch3() {
         if (pow.tick(stageGravity_, stageH, powSolid)) powQuake(pow.x(), pow.y());
     }
 
-    // Light Blocks (6041).
-    // N-15: they fall like crates (Demo 2.1 factory case 0x1799 gives them the Crate's physics flags [C]): they land on solid
-    // and one-way tiles and stack on each other and on crates (LightBlock::tick / settleOn).
-    {
-        const auto lbSolid = [&](int tx, int ty) {
-            const TileCollision c = collisionAt(tx, ty);
-            return c == TileCollision::Solid || c == TileCollision::SemiSolid;
-        };
-        auto& lbs = b3_.lightBlocks;
-        for (size_t i = 0; i < lbs.size(); ++i) {
-            LightBlock& lb = lbs[i];
-            const float prevY = lb.y();
-            lb.tick(stageGravity_, stageH, lbSolid);
-            for (size_t j = 0; j < lbs.size(); ++j)
-                if (j != i) lb.settleOn(prevY, lbs[j].x() - 8.0f, lbs[j].y() - 16.0f, lbs[j].x() + 8.0f, lbs[j].y());
-            for (const StageGizmo& g : b3_.gizmos)
-                if (StageGizmo::isCrate(g)) lb.settleOn(prevY, g.left(), g.top(), g.right(), g.bottom());
-            lb.tickLight(static_cast<int64_t>(playClock_));  // 2.1's stage frame counter (+0x36c), from 0 each run
-        }
-    }
+    updateLightBlocks();
 
     // Cannons (6024) and Cannon Balls (3037).
     for (Cannon& c : b3_.cannons) {
@@ -2917,10 +2993,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             if (lit < 100) {
                 const SpriteSheet* ds = mo;
                 SDL_Texture* dt = moTex;
-                if (sheetWithFrame("MapObject", 0x83, ds, dt)) drawFrame(ds, dt, 0x83, lb.x(), lb.y(), cx, cy);
+                if (sheetWithFrame("MapObject", 0x83, ds, dt)) drawFrame(ds, dt, 0x83, lb.x(), lb.y(), cx, cy, false, 0, lb.big() ? 2.0f : 1.0f);
                 SDL_SetTextureAlphaMod(t, static_cast<Uint8>(std::min(255, lit * 255 / 100)));
             }
-            drawFrame(s, t, 0x82, lb.x(), lb.y(), cx, cy);
+            drawFrame(s, t, 0x82, lb.x(), lb.y(), cx, cy, false, 0, lb.big() ? 2.0f : 1.0f);
             SDL_SetTextureAlphaMod(t, 255);
         } else if (sheetWithFrame("MapObject", 0x4a, s, t)) drawFrame(s, t, 0x4a, lb.x(), lb.y(), cx, cy);
     }

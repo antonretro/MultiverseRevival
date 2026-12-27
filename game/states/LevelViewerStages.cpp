@@ -193,6 +193,8 @@ void LevelViewer::enterStage(int stage) {
         inheritMainSettings();
     }
     pristineTiles_.clear();
+    donuts_.clear();  // their tiles come back with the stored stage; never written into another one
+    flipBlocks_.clear();
     setupLevel();
 }
 

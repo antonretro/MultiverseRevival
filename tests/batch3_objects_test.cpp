@@ -1078,8 +1078,10 @@ static void expandedBatch3() {
 
     // Stage Tiles (Donut 64, Flip 152, On/Off 176/178/183)
     DonutLiftState donut{5, 10};
-    for (int i = 0; i < 30; ++i) donut.tick(true);
-    CHECK(donut.falling, "DonutBlock: standing for 30 ticks triggers drop");
+    for (int i = 0; i < 64; ++i) donut.tick(true, false);
+    CHECK(!donut.falling(), "DonutBlock: holds for 64 ticks (2.1: more than 0x40)");
+    donut.tick(true, false);
+    CHECK(donut.falling(), "DonutBlock: the 65th tick lets it fall");
     FlipBlockState flip{6, 10};
     CHECK(flip.counter == 0 && FlipBlockState::kSpinTicks == 240, "FlipBlock: a head hit starts the 240-tick spin");
     OnOffSystem onOff;
@@ -3097,15 +3099,17 @@ static void blockTiles() {
 
     DonutLiftState d;
     int standing = 0;
-    while (!d.falling && standing < 100) { d.tick(true); ++standing; }
-    CHECK(standing == DonutLiftState::kStandTicks && d.fallOffset() == 0.0f, "Donut: falls after kStandTicks on top");
-    int falls = 0;
-    while (!d.tick(false)) ++falls;
-    CHECK(falls + 1 == DonutLiftState::kFallTicks, "Donut: the fall is over after kFallTicks (16) ticks [C]");
+    while (!d.falling() && standing < 100) { d.tick(true, false); ++standing; }
+    CHECK(standing == DonutLiftState::kStandTicks && d.drop == 0.0f, "Donut: falls after kStandTicks on top");
+    for (int i = 0; i < 40; ++i) d.tick(false, false);
+    CHECK(d.vy == 4.0f && nearf(d.drop, 34.0f + 24 * 4.0f), "Donut: falls with 0.25 a tick, at most 4 [C]");
+    d.tick(false, true);
+    int grows = 0;
+    while (!d.tick(false, true)) ++grows;
+    CHECK(grows + 1 == DonutLiftState::kGrowTicks, "Donut: out of sight it grows back in 16 ticks [C]");
     DonutLiftState r;
-    for (int i = 0; i < 20; ++i) r.tick(true);
-    r.tick(false);
-    CHECK(r.standTicks == 0 && !r.falling, "Donut: stepping off resets the stand timer");
+    for (int i = 0; i < 20; ++i) r.tick(true, false);
+    CHECK(r.tick(false, false) && !r.falling(), "Donut: stepping off forgets the counter");
 
     CHECK(FlipBlockState::bounceOffset(0) == -1 && FlipBlockState::bounceOffset(3) == -6 && FlipBlockState::bounceOffset(13) == 1 &&
               FlipBlockState::bounceOffset(7) == -7 && FlipBlockState::bounceOffset(16) == 0,

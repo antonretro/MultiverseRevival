@@ -71,7 +71,7 @@ Format: `type name [levels using it] STATUS - evidence`. Built = spawn + update 
 - 5 Taken Item [0 lv] **DONE** - game/states/LevelViewer.cpp:468 (used block)
 - 3 Hidden Block [0 lv] **DONE** - game/states/LevelViewer.cpp:467 (hidden block: revealed from below)
 - 102 Cloud [0 lv] **DONE** - game/physics/TileCollision.cpp:22 (cloud: one-way platform)
-- 64 Donut Block [0 lv] **DONE** - game/states/LevelViewerBlockTiles.cpp:48 (donut block: falls after 30 ticks on top, gone after the 16-tick fall (no respawn))
+- 64 Donut Block [0 lv] **DONE** - game/states/LevelViewerBlockTiles.cpp:48 (donut block: falls after 64 ticks under Mario or a light block, grows back once out of sight)
 - 152 Flip Block [0 lv] **DONE** - game/states/LevelViewerBlockTiles.cpp:28 (flip block: head hit bounces and spins 240 ticks; passable meanwhile)
 - 120 Ice [0 lv] **DONE** - game/states/LevelViewer.cpp:2118 (ice block: ground grip x0.2 under the feet (Player::kIceGrip))
 - 66 Spike [0 lv] **DONE** - game/states/LevelViewerBlockTiles.cpp:82 (spike block: hurts on contact; a Goomba Shoe rider is immune [guess])

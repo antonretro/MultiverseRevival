@@ -155,7 +155,14 @@ void LevelViewer::spawnBatch2() {
     }
     // The level's pictures, for Pixel Art 6040 and the gizmos that show them (Animated Pixel Art 6044, Pixel Art Wall 6063):
     // a level with only 6044 waterfalls had none loaded (placeholders).
-    if (auto it = level_.raw.find("Texture"); it != level_.raw.end() && it->is_array() && !it->empty()) b.setImages(loadPixelArtImages(*it));
+    // A sub area without a list of its own uses the main area's (it used to draw nothing, unless it had a custom enemy).
+    const auto pictures = [&](const nlohmann::json& raw) {
+        const auto it = raw.is_object() ? raw.find("Texture") : raw.end();
+        if (it == raw.end() || !it->is_array() || it->empty()) return false;
+        b.setImages(loadPixelArtImages(*it));
+        return true;
+    };
+    if (!pictures(level_.raw) && stage_ != 0) pictures(mainStage_.raw);
     custom_.load(level_.raw);  // Custom Blocks 900-907 + tile overrides (CustomBlock.h)
 
     if (auto it = level_.raw.find("MapObject"); it != level_.raw.end() && it->is_array()) {

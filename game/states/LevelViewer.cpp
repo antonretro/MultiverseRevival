@@ -4951,6 +4951,8 @@ const std::vector<SolidBox>* LevelViewer::crateBoxes() {
     crateBoxes_.clear();
     for (const StageGizmo& g : b3_.gizmos)
         if (StageGizmo::isCrate(g)) crateBoxes_.push_back(g.solidBox());
+    for (const LightBlock& lb : b3_.lightBlocks)
+        if (lb.big()) crateBoxes_.push_back({lb.left(), lb.top(), lb.right(), lb.bottom()});
     // Conveyor belts (6030) are solid ground for enemies and items too (#99).
     for (const ConveyorBelt& cb : b3_.conveyors) crateBoxes_.push_back({cb.left(), cb.top(), cb.right(), cb.bottom()});
     return crateBoxes_.empty() ? nullptr : &crateBoxes_;

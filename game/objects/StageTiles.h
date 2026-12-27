@@ -8,7 +8,7 @@
 namespace mvr {
 
 // Interactive stage tile behaviors (B15, B16; rules and evidence in docs/object_index.md "B15 B16 block tiles"):
-//   64 (0x40) Donut Block: falls after Mario stands on it for kStandTicks, then is removed.
+//   64 (0x40) Donut Block: falls when stood on for kStandTicks and grows back.
 //   152 (0x98) Flip Block: bounces and spins for 240 ticks when hit from below (passable while spinning).
 //   120 (0x78) Ice Block: low-friction slippery solid surface.
 //   66 (0x42) Spike Block: damages Mario on contact (unless wearing Goomba's Shoe 8004).
@@ -19,31 +19,46 @@ namespace mvr {
 //   176 (0xB0) On/Off Switch, 178 (0xB2) On Block, 183 (0xB7) Off Block: toggled solid/dotted blocks.
 //   85 (0x55) Water, 82 (0x52) Poison Water, 83 (0x53) Lava: liquid tiles.
 //   2026 / 2103 Weird Mushroom: lanky high-jump power-up form (1.25x jump boost, floaty gravity).
-// Donut Block (tile 64; object 0x178f = 6031 in the 2019 event factory [C]). Original: DonutBlock (ctor 005a4e30 [C]).
-// The decomp sets the fall timer to 16 ticks (offset_0x10 = 16.0 [C]) and removes the tile when it runs out
-// (vfunction104 -> FUN_0049c100(x, y, 0x40) and an event 0x76 [C]). No respawn code found [C]. The stand time before
-// the fall (30 ticks) is [guess].
+// Donut Block (tile 64; object 0x178f = 6031). Demo 2.1 [C]:
+//   weight     every tick something stands on the tile its counter goes up (FUN_00597200 / FUN_005972f0); a tick without
+//              anything on it forgets the counter. Past 0x40 = 64 the tile becomes the falling object.
+//   fall       gravity 0.25, at most 4 px a tick (v7.8 vfunction68), and what stands on it rides down with it
+//              (vfunction219 / vfunction44); it shows frame 0x41.
+//   back       once it is out of the object window round the camera (FUN_00545450) it grows back at its old place from
+//              nothing to full size in 16 ticks and is the tile again (vfunction113: tile 0x40 is set).
+// Before (Beta 6 to 1.0.1) it fell after 30 ticks and never came back: the 16 ticks were read as the length of the fall.
+// The shaking before the fall is from a video of SFMB v7.23 [V]. Who counts as weight here: Mario and the loose Light
+// Blocks (seen in that video); that enemies answer the same question is not read.
 struct DonutLiftState {
-    static constexpr int kStandTicks = 30;  // [guess]
-    static constexpr int kFallTicks = 16;   // [C]
+    static constexpr int kStandTicks = 65;  // [C] more than 0x40
+    static constexpr int kGrowTicks = 16;   // [C]
+    enum class Phase { Stood, Falling, Growing };
 
     int tx = 0, ty = 0;
     int standTicks = 0;
-    int fallTicks = 0;
-    bool falling = false;
+    int growTicks = 0;
+    Phase phase = Phase::Stood;
+    float drop = 0, prevDrop = 0, vy = 0;  // how far it has fallen
 
-    // Returns true on the tick the fall is over (remove the entry; the tile was already made passable).
-    bool tick(bool stoodOn) {
-        if (falling) return ++fallTicks >= kFallTicks;
-        if (stoodOn) {
-            if (++standTicks >= kStandTicks) falling = true;
-        } else {
-            standTicks = 0;
+    bool falling() const { return phase == Phase::Falling; }
+    // One tick. True when the entry is over: nobody stands on it any more, or it is a whole tile again.
+    bool tick(bool stoodOn, bool outOfSight) {
+        if (phase == Phase::Stood) {
+            if (!stoodOn) return true;
+            if (++standTicks >= kStandTicks) phase = Phase::Falling;
+            return false;
         }
-        return false;
+        if (phase == Phase::Falling) {
+            prevDrop = drop;
+            vy = std::min(vy + 0.25f, 4.0f);
+            drop += vy;
+            if (outOfSight) phase = Phase::Growing;
+            return false;
+        }
+        return ++growTicks >= kGrowTicks;
     }
-    // How far the falling donut has dropped, in pixels (a [guess] parabola ending two tiles down).
-    float fallOffset() const { return falling ? static_cast<float>(fallTicks * fallTicks) * 0.125f : 0.0f; }
+    float growScale() const { return static_cast<float>(growTicks) / kGrowTicks; }
+    int shake() const { return phase == Phase::Stood && standTicks > 8 ? ((standTicks / 3) % 2 ? 1 : -1) : 0; }
 };
 
 // Flip Block (tile 152; object 0x179a = 6042 [C]). Original: FlipBlock (ctor 005ac8f0, vfunction49 [C]). A head hit

@@ -382,7 +382,8 @@ but no class or constant; those are marked as such.
   pickup sound "DoorKey" is ControllableObject's item case 0x7e9 [C]. The original key flies to a door and unlocks it
   (vfunction46 @00558560); the inventory is our stand-in [I]. Status: partial.
 
-### 6041 Light Block · levels 27 · todo
+### 6041 Light Block · levels 27 · done
+- [C] SubType 0 "Small & Carriable" (16 px, carried / kicked / thrown up / put down like the POW and P-Switch, bounces, Mario stands on it), 1 "Big & Static" (32 px, never moves); LightingCycle 0-6; held it lights 50 px further. `game/objects/LightBlock.h`, `LevelViewer::updateLightBlocks`.
 - Class [C]: `LightBlock` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Event factory `004a0e30` (2019); ctor 2019 005ab4b0, 78 not named; vftable 2019 007d9a28
 - Virtual slots 2019 (first 6, unnamed vfunction): 005ab5e0, 005ab9d0, 005ac350, 005ac380, 005abb30, 005ac660
@@ -2327,7 +2328,7 @@ Lookup for batches B13 (Banzai Bill 3069, Banzai Bill Blaster 6054) and B14 (P B
 Lookup for batches B15 (Donut 64, Flip 152, Ice 120, Spike 66) and B16 (Death 136, Safe 138, Vertical Line 145, Music Block Tuner 6061), 2026-11-10. These are tile ids (palette < 1000), so the decomp side is the EventObject class that the 2019 event factory builds for the same block.
 - [C] Donut 64: class `DonutBlock` (2019 ctor 005a4e30, size 179). Event factory case 0x178f = 6031 at `Mario2019/decomp/_global.c` l.106649. The ctor sets collision flags offset_0x40 [1..3] = 2, 16, 126 and the fall timer offset_0x10 = DAT_0079027c = 16.0 [C].
 - [C] Donut behaviour: vfunction36 (update, 655 bytes) counts the stood-on timer; while falling, vfunction40 draws sprite frame 0x40 scaled by counter / 16; vfunction104 at counter == 16 calls FUN_0049c100(x, y, 0x40) (the tile is cleared) and event 0x76 (remove the object) [C]. No respawn code was found [C].
-- [guess] Stand time before the fall = 30 ticks (the 2019 value was not read); fall drawn as a parabola over 16 ticks, removal at the end. Tile 65 is also named "Donut Block" in tile_names.txt; not wired (only 64 was asked).
+- [C] CORRECTED 2026-12-27 (this said: 30 ticks, never comes back): Demo 2.1 counts every tick something stands on it (FUN_00597200 / FUN_005972f0), more than 0x40 lets it fall (gravity 0.25, max 4, what stands on it rides down), and once out of the object window it grows back in 16 ticks (vfunction113 / 104: the call with 0x40 SETS the tile). Loose Light Blocks are weight too (video of v7.23). Tile 65 is also named "Donut Block" in tile_names.txt; not wired.
 - [C] Donut 64 is in the one-way (SemiSolid) list of TileCollision.cpp, not the solid list as the old TILE_PARTIAL note said. Kept as is.
 - [C] Flip 152: class `FlipBlock` (2019 ctor 005ac8f0, size 160). Event factory case 0x179a = 6042 at `Mario2019/decomp/_global.c` l.106784; collision flags offset_0x40 [1..3] = 3, 16, 126.
 - [C] Flip behaviour: vfunction49 (update, 402 bytes) has a 16-entry Y-offset table (0, 0, 0, 1, -1, -3, -4, -5, -6, -7, -7, -7, -6, -6, -5, -3, -1 indexed by 16 - counter) for the bounce. When counter > 0xf0 (240) and FUN_004322c0 says the block is empty, it calls FUN_0049c100(x, y, 0x98) (tile back to 152) and event 0x76. vfunction223 picks the spin frame 152 + (counter mod 32) / 8 (frames 152..155) [C].

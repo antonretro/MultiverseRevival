@@ -1227,6 +1227,7 @@ Editor::Extent Editor::extentOf(const ObjRef& ref) {
             const int w = std::max(1, o->value("Width", 3)), h = std::max(1, o->value("Height", 3));
             e.box = {x - w * T / 2, y - h * T, w * T, h * T};
         }
+        if (type == 6041 && o->value("SubType", 0) == 1) e.box = {x - T, y - 2 * T, 2 * T, 2 * T};  // Big & Static
     }
     return e;
 }
@@ -2073,6 +2074,10 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     } else if (type == 6056) {
         add({"Index", "", Field::Int, {}, {}, 1, 0, 99});
         add({"TargetIndex", "", Field::Int, {}, {}, 1, 0, 99});
+    } else if (type == 6041) {  // Light Block: Demo 2.1's own two properties and their names [C]
+        add({"SubType", "Kind", Field::Enum, {"Small & Carriable", "Big & Static"}, {0, 1}});
+        add({"LightingCycle", "Light", Field::Enum,
+             {"Forever On", "On-Off", "Off-On", "On-Off-Off-Off", "Off-On-Off-Off", "Off-Off-On-Off", "Off-Off-Off-On"}, {0, 1, 2, 3, 4, 5, 6}});
     } else if (type == 6065) {  // Crate (Demo 2.1 FUN_0041c180 [C])
         add({"SubType", "Kind", Field::Enum, {"Wooden", "Pumpkin", "Metal", "Ice", "Crystal"}, {0, 1, 2, 3, 4}});
         add({"DamageState", "Damage (Ice / Crystal)", Field::Enum, {"None", "Less", "More"}, {0, 1, 2}});

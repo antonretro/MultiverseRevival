@@ -307,6 +307,8 @@ void LevelViewer::dropCarry() {
     heldPow_ = -1;
     if (heldPSwitch_ >= 0 && heldPSwitch_ < static_cast<int>(pSwitches_.size())) pSwitches_[static_cast<size_t>(heldPSwitch_)].release(0, 0);
     heldPSwitch_ = -1;
+    if (heldLight_ >= 0 && heldLight_ < static_cast<int>(b3_.lightBlocks.size())) b3_.lightBlocks[static_cast<size_t>(heldLight_)].release(0, 0);
+    heldLight_ = -1;
 }
 
 void LevelViewer::updateCarry() {
