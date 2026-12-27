@@ -268,8 +268,7 @@ void StageSelectScreen::loadMeta(int i, bool detail) const {
             m.info.theme = lv.theme;
             m.info.pagesW = lv.widthTiles / Level::kPageTiles;
             m.info.pagesH = lv.heightTiles / Level::kPageTiles;
-            const int t = lv.raw.value("Time", 300);
-            m.timeLimit = t > 0 ? t : -1;
+            m.timeLimit = stageTimeLimit(lv.raw);
             m.info.broken = false;
         } catch (const std::exception&) {
             m.info.broken = true;

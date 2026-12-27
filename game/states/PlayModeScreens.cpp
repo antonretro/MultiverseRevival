@@ -1359,7 +1359,7 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 namespace {
 struct CHL {
     Frame f;
-    FRect setup, board, diffRow, modeRow, diffCtl, modeCtl, back, start;
+    FRect setup, board, diffRow, modeRow, hdRow, diffCtl, modeCtl, back, start;
     bool wide = false, diffStep = false, modeStep = false;
     float chipsY = 0;
 };
@@ -1389,7 +1389,9 @@ CHL chLayout(const kit::Canvas& cv) {
     c.modeRow = {in.x - 3, y, in.w + 6, rowH};
     c.modeStep = kit::segmentedWidth({"Lives", "One life"}, 13.0f / 3) > in.w;
     c.modeCtl = {in.x, y + lab + 3, c.modeStep ? in.w : kit::segmentedWidth({"Lives", "One life"}, 13.0f / 3), ctl};
-    y += rowH + 5;
+    y += rowH + 2;
+    c.hdRow = {in.x - 3, y, in.w + 6, kit::kSwitchH + 5};  // one line: the name and its switch
+    y += c.hdRow.h + 4;
     c.chipsY = y;
     const float bh = btnH(cv);
     const float sw = btnW("Play", true);
@@ -1401,11 +1403,12 @@ CHL chLayout(const kit::Canvas& cv) {
 
 // ================================================================ ChallengeScreen
 
-void ChallengeScreen::open(const ChallengeRecords* records) {
+void ChallengeScreen::open(const ChallengeRecords* records, bool noHd) {
     records_ = records;
+    noHd_ = noHd;
     menu_ = UiMenu{};
     menu_.wrap = true;
-    for (int i = 0; i < 4; ++i) menu_.add("");
+    for (int i = 0; i <= kBack; ++i) menu_.add("");
     relabel();
     menu_.setFocus(kStart);
     clicked_ = -1;
@@ -1417,7 +1420,8 @@ void ChallengeScreen::open(const ChallengeRecords* records) {
 }
 
 void ChallengeScreen::relabel() {
-    if (menu_.items.size() < 4) return;
+    if (menu_.items.size() <= kBack) return;
+    menu_.items[kNoHd].label = noHd_ ? "No HD styles: on" : "No HD styles: off";
     menu_.items[kDifficulty].label = std::string("< ") + challengeDifficultyName(diff_) + " >";
     menu_.items[kLifeMode].label = std::string("< ") + challengeLifeModeName(mode_) + " >";
     menu_.items[kStart].label = "Play";
@@ -1427,6 +1431,7 @@ void ChallengeScreen::relabel() {
 void ChallengeScreen::change(int row, int dir) {
     if (row == kDifficulty) diff_ = static_cast<ChallengeDifficulty>((int(diff_) + dir + kChallengeDifficulties) % kChallengeDifficulties);
     else if (row == kLifeMode) mode_ = mode_ == ChallengeLifeMode::Lives ? ChallengeLifeMode::OneLife : ChallengeLifeMode::Lives;
+    else if (row == kNoHd) noHd_ = !noHd_;
     else return;
     relabel();
     sound_ = MenuSound::Move;
@@ -1459,6 +1464,7 @@ void ChallengeScreen::pointer(int x, int y, bool click) {
     else if (c.start.contains(ptrX_, ptrY_)) row = kStart;
     else if (c.diffRow.contains(ptrX_, ptrY_)) row = kDifficulty;
     else if (c.modeRow.contains(ptrX_, ptrY_)) row = kLifeMode;
+    else if (c.hdRow.contains(ptrX_, ptrY_)) row = kNoHd;
     if (row < 0) return;
     if (row == kDifficulty || row == kLifeMode) {
         const FRect ctl = row == kDifficulty ? c.diffCtl : c.modeCtl;
@@ -1499,12 +1505,13 @@ ChallengeScreen::Action ChallengeScreen::update(const UiInput& in) {
             else change(row, 1);
             return Action::None;
         }
+        if (row == kNoHd) { change(row, 1); return Action::None; }
         sound_ = MenuSound::Confirm;
         return row == kStart ? Action::Start : Action::Back;
     }
     sound_ = hover;
     const int f = menu_.focus();
-    if ((in.left || in.right) && (f == kDifficulty || f == kLifeMode)) {
+    if ((in.left || in.right) && (f == kDifficulty || f == kLifeMode || f == kNoHd)) {
         change(f, in.left ? -1 : 1);
         return Action::None;
     }
@@ -1521,7 +1528,7 @@ ChallengeScreen::Action ChallengeScreen::update(const UiInput& in) {
     if (e == UiMenu::Event::Cancelled) return Action::Back;
     cue(e);
     if (e != UiMenu::Event::Activated) return Action::None;
-    if (f == kDifficulty || f == kLifeMode) { change(f, 1); return Action::None; }
+    if (f == kDifficulty || f == kLifeMode || f == kNoHd) { change(f, 1); return Action::None; }
     return f == kStart ? Action::Start : Action::Back;
 }
 
@@ -1563,6 +1570,9 @@ void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     std::vector<FRect> dRects, mRects;
     row(kDifficulty, "DIFFICULTY", c.diffRow, c.diffCtl, c.diffStep, {"Easy", "Normal", "Hard", "Hell"}, static_cast<int>(diff_), dRects);
     row(kLifeMode, "MODE", c.modeRow, c.modeCtl, c.modeStep, {"Lives", "One life"}, mode_ == ChallengeLifeMode::Lives ? 0 : 1, mRects);
+    kit::propRow(r, anim::id("ch.hd"), c.hdRow, {c.hdRow.contains(ptrX_, ptrY_), false, focus == kNoHd, false});
+    kit::textMid(r, "No HD styles", c.hdRow.x + 3, c.hdRow.y, c.hdRow.h, kBody, lk.text, kit::Align::Left, kit::Weight::Bold);
+    kit::toggle(r, anim::id("ch.hdsw"), c.hdRow.r() - 4 - kit::kSwitchW, c.hdRow.cy() - kit::kSwitchH / 2, noHd_);
     hits_.diff = dRects;
     hits_.mode = mRects;
     hits_.valid = true;
@@ -1634,7 +1644,7 @@ void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     // ---- the focus rim
     {
-        FRect target = focus == kDifficulty ? c.diffCtl : focus == kLifeMode ? c.modeCtl : focus == kStart ? c.start : c.back;
+        FRect target = focus == kDifficulty ? c.diffCtl : focus == kLifeMode ? c.modeCtl : focus == kNoHd ? c.hdRow : focus == kStart ? c.start : c.back;
         const float rad = focus == kStart || focus == kBack ? kit::pressR(target) : kit::rCard;  // pills (Modern) / boxes (Classic)
         if (focus == kDifficulty || focus == kLifeMode) target = target.inset(-1.5f);
         rim_.to(target, !rim_.shown());

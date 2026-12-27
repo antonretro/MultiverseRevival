@@ -104,7 +104,7 @@ neoarc's showcase video of February 2025 shows eight stages whose files are gone
   controller. New players see no tags.
 - Level tags, a comment for the level, and your own starting style, theme and ability cards for new levels.
 - A pictures window: favourites, and an easy way to pick the frames of an animation.
-- A window for a style's settings (colours, music, power-ups, copy a theme), for your own copies of a style.
+- A window for a style's settings (colours, music, power-ups, which objects it has, copy a theme), for your own copies of a style.
 
 ### Enemies that were never finished
 Mario Multiverse has numbers and names for these, but no pictures and no code. Now they work, with the real art of the game they come from.
@@ -129,6 +129,21 @@ The original only had their names, so how they work is our own idea.
 - The three best times of a stage after you finish it.
 - 7 more languages: Estonian, Finnish, Hungarian, Polish, Russian, Serbian and Ukrainian.
 - Areas the makers drew but never switched on: Super Mario Bros. 2 Inside Log and Warehouse, Odyssey Overworld Night and Seaside Kingdom.
+
+### From comparing us with the original 7.8 again (2026-12-27)
+- **7-4 from the 7.8 and 2019 versions can be finished.** Its two maze gates always sent you back, even on the right way. The 7-4 in
+  Adventure was never affected.
+- **Yoshi starts as an egg** and hatches when you reach him, in all styles. A new "Already out of the egg" setting skips it.
+- **Clown Car:** its propeller is back, Mario's head looks out of it, and it no longer flips through its hurt and blinking faces.
+- **Fire Clown Car** (new setting): tap Run for a fireball, hold it for a big one that breaks bricks. Fire Mario shoots three.
+- **Bowser's axe:** taking it in the middle of a jump no longer drops Mario into the lava.
+- **The end of a castle:** the view now follows Mario past the axe, and he walks to Toad, and the screen says "THANK YOU MARIO! BUT OUR PRINCESS IS IN ANOTHER CASTLE!". In 8-4 the princess herself waits (every style has its own), the quest is over and the ending song plays. The editor can set who waits and what is said. He used to walk out of the picture and no words came.
+- The clock runs on when Mario goes through a pipe or a door. It used to start again at 300 in every sub-area, so long levels ran out of time (or never did).
+- Levels made without a time limit really have none now. They used to get 300 seconds. A level that says nothing gets 400, like the original.
+- Bowser's and Dry Bowser's flames point the way they fly.
+- About 20 areas in old levels have the right theme again, for example Mario Arcade 3-3 and 4-4.
+- A sideways pipe can have its mouth on the right. A character set to look around now does.
+- **Challenge:** a "No HD styles" switch, and levels tagged Broken, Buggy or Automatic no longer come up.
 
 ### In the browser version (already live)
 - The phone controls no longer select the arrow text, and the D-pad does diagonals.

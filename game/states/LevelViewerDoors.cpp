@@ -271,6 +271,7 @@ bool LevelViewer::enterDoor() {
         b1_.vine = -1;
         b1_.climbMoving = false;
         stats::bump(stats::Doors);
+        const KeepClock clock(*this);
         if (destStage != stage_) {
             const bool big = player_.big();
             const powerup::Form form = form_;

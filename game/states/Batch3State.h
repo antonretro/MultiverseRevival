@@ -47,6 +47,8 @@ struct Batch3State {
     std::vector<YoshiVehicle> yoshis;
     std::vector<GoombaShoe> shoes;
     std::vector<ClownCar> clownCars;
+    struct CarFlame { float px, py, vx, vy; int age = 0; bool alive = true; float x() const { return px; } float y() const { return py; } };
+    std::vector<CarFlame> carFlames;  // a Fire Clown Car's big shots (Demo 2.1 BowserFire 0xfa2, source 0xfae)
     std::vector<ShellHelmet> helmets;
 
     // Bosses
@@ -147,6 +149,7 @@ struct Batch3State {
         yoshis.clear();
         shoes.clear();
         clownCars.clear();
+        carFlames.clear();
         helmets.clear();
         bowserJrs.clear();
         boomBooms.clear();

@@ -82,13 +82,25 @@ int main(int argc, char** argv) {
         c.open(nullptr);
         UiInput up; up.up = true;
         UiInput right; right.right = true;
+        c.update(up);
+        CHECK(!c.noHd(), "No HD styles is off at first");
+        c.update(right);
+        CHECK(c.noHd() && c.difficulty() == ChallengeDifficulty::Normal, "Right on No HD styles switches only that");
         c.update(up); c.update(up);
         c.update(right);
         CHECK(c.difficulty() == ChallengeDifficulty::Hard, "Right on Difficulty steps NORMAL -> HARD");
         UiInput down; down.down = true;
-        c.update(down); c.update(down);
+        c.update(down); c.update(down); c.update(down);
         UiInput ok; ok.confirm = true;
         CHECK(c.update(ok) == ChallengeScreen::Action::Start, "Start starts");
+        {
+            const auto hd = [](const std::string& s) { return s == "NSMBU"; };
+            LevelInfo a, b, sub, bad;
+            a.style = "SMB3"; b.style = "NSMBU"; sub.style = "SMW"; sub.subStyles = {"NSMBU"}; bad.style = "SMB"; bad.tags = {"Buggy"};
+            CHECK(challengeAllows(a, true, hd) && !challengeAllows(b, true, hd) && !challengeAllows(sub, true, hd), "No HD styles leaves HD levels out");
+            CHECK(challengeAllows(b, false, hd) && challengeAllows(sub, false, hd), "with the switch off they are in");
+            CHECK(!challengeAllows(bad, false, hd), "a level tagged Buggy never comes up");
+        }
         CHECK(challengeCourse("Ours / Single stages", "StickmanMeadow"), "Standalone courses still qualify");
         for (const char* n : {"1-1", "3-4", "Classic1-1", "Classic3-4"})
             CHECK(challengeCourse("Base / CandyNights", n), "Numbered Candy Nights course qualifies");
@@ -152,7 +164,7 @@ int main(int argc, char** argv) {
             CHECK(v.lives() == 5 && v.coins() == 42 && v.score() == 12345, "Lives, coins and score carry to the next stage");
             CHECK(fs::path(v.currentFile()).stem() == "1-2", "The next stage is open");
             v.setTimePercent(50);
-            const int full = v.levelData().value("Time", 300) > 0 ? v.levelData().value("Time", 300) : 300;
+            const int full = stageTimeLimit(v.levelData());
             v.openNextStage(v.currentLevel());
             CHECK(v.timeLeft() == std::max(1, full / 2), "The Challenge time rule halves the stage time");
             // Walk the chain to the end: it must end (no loop) on an empty NextStageName.

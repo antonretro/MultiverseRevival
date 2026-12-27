@@ -3,6 +3,7 @@
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
 #include "game/levels/ChallengePool.h"
+#include "engine/assets/StyleCatalog.h"
 
 namespace mvr::screens {
 
@@ -22,12 +23,24 @@ void Challenge::update(const UiInput& in) {
     switch (a.challengeScreen.update(in)) {
         case mvr::ChallengeScreen::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
         case mvr::ChallengeScreen::Action::Start: {
+            const bool noHd = a.challengeScreen.noHd();
+            if (a.config.challengeNoHd != noHd) { a.config.challengeNoHd = noHd; a.saveConfig(); }
+            std::vector<mvr::LevelInfo> all;
+            for (mvr::LevelInfo& lv : mvr::scanGameLevels(a.args.dataDirs))
+                if (challengeCourse(lv.group, lv.name)) all.push_back(std::move(lv));
+            for (mvr::LevelInfo& lv : mvr::scanMyLevels(a.saveDir)) all.push_back(std::move(lv));
+            // What the Levels hub already knows about each file; a file is only opened here for the HD switch.
+            mvr::LevelMetaCache meta;
+            meta.load((std::filesystem::path(a.saveDir) / ".thumbs" / "meta.json").string());
             std::vector<std::string> pool;
-            for (const auto& lv : mvr::scanGameLevels(a.args.dataDirs))
-                if (challengeCourse(lv.group, lv.name)) pool.push_back(lv.path);
-            for (const mvr::LevelInfo& lv : mvr::scanMyLevels(a.saveDir)) pool.push_back(lv.path);
+            for (mvr::LevelInfo& lv : all) {
+                if (!meta.fill(lv) && noHd) mvr::loadMeta(lv);
+                if (challengeAllows(lv, noHd, [&](const std::string& s) { return mvr::StyleCatalog::isHdStyle(a.args.dataDirs, s); }))
+                    pool.push_back(lv.path);
+            }
             if (pool.empty()) {
-                a.gameToasts.push("No levels found. Save or import a level in My Levels first.", true);
+                a.gameToasts.push(all.empty() ? "No levels found. Save or import a level in My Levels first."
+                                              : "No levels left. Turn No HD styles off.", true);
                 break;
             }
             a.challenge.start(std::move(pool), a.challengeScreen.difficulty(), a.challengeScreen.lifeMode(), SDL_GetTicks() ^ static_cast<uint32_t>(std::time(nullptr)));

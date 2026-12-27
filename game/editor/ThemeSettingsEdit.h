@@ -77,6 +77,7 @@ inline std::string powerId(const std::string& who, const std::string& power) { r
 inline std::vector<std::string> listOf(const json& settings, const char* key) {
     if (settings.contains(key) && settings[key].is_string()) return split(settings[key].get<std::string>());
     std::vector<std::string> all;
+    if (std::string(key) == "UnsupportedTypes") return all;  // the one list of what a style does NOT have: missing = nothing left out
     if (std::string(key) == "SupportedCharacters") {
         all = characters();
         all.push_back("Costume");

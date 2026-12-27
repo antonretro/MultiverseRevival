@@ -125,7 +125,7 @@ void LevelViewer::spawnBatch2() {
                 case 6006: b.axes.push_back({x, y, false, static_cast<int>(num(o, "AxeVersion", 0))}); break;
                 case 6007: {
                     Princess p{x, y};
-                    p.isReal = flag(o, "IsReal", true);
+                    p.isReal = flag(o, "IsReal", false);  // files write it only for the real one
                     p.thankWord = str(o, "ThankWord");
                     b.princesses.push_back(p);
                     break;
@@ -315,10 +315,7 @@ void LevelViewer::updateBatch2() {
     // Princess -> rescue.
     for (Princess& p : b.princesses) {
         if (p.rescued || !alive || !p.touches(fl, ft, fr, mb)) continue;
-        p.rescued = true;
-        b.seq = Batch2State::Seq::Rescue;
-        b.seqTicks = 0;
-        b.thanks = p.thankWord;
+        startRescue(p);
         return;
     }
 
@@ -477,6 +474,19 @@ void LevelViewer::updateBatch2() {
     }
 }
 
+// GameStateRescuePrincess::vf3 [C]: her words, and the view's way to the end of her 256 px page.
+void LevelViewer::startRescue(Princess& p) {
+    p.rescued = true;
+    b2_.seq = Batch2State::Seq::Rescue;
+    b2_.seqTicks = 0;
+    if (b2_.walk) player_.slide(0);  // walked here after the axe: he stops beside her like in SMB1, he slid into her [ours]
+    b2_.walk = false;
+    b2_.thanks = p.thankWord;
+    b2_.rescueReal = p.isReal;
+    b2_.rescueAt = 0;
+    b2_.rescuePage = (std::floor(p.x / 256.0f) + 1.0f) * 256.0f;
+}
+
 // The three stage-ending sequences. True while one runs (Mario's physics and the world are frozen but for what the
 // sequence animates).
 bool LevelViewer::runBatch2Sequence() {
@@ -485,7 +495,9 @@ bool LevelViewer::runBatch2Sequence() {
     ++b.seqTicks;
     PlayerInput in;
     in.right = b.walk;
-    player_.tick(in, collide, stageGravity_);
+    // Mario hangs where he took the axe until the castle music starts: GameStateCutBridge::vf4 (2019 = v7.8) only moves the bridge and
+    // who stands on it before that [C]. He used to fall on, so an axe taken in a jump beside its ledge dropped him into the lava.
+    if (b.seq != Batch2State::Seq::Cut || b.walk) player_.tick(in, collide, stageGravity_);
     updateEffects();  // the goal's pops and score signs (goalClearEnemies) move on; play's own tick does not run here
     // `tally`: the remaining time turns into points one unit a tick before the stage clear, like at the flagpole. [C] The goal
     // post (GameStateHitGoalPost::vfunction4 @005095e0), the goal box and the princess rescue (GameStateRescuePrincess) all call
@@ -496,7 +508,7 @@ bool LevelViewer::runBatch2Sequence() {
         goal_ = Goal::Done;
         goalTicks_ = 0;
         goalCd_ = {};
-        if (tally) goalCd_.timeLeft = timeLeft_;
+        if (tally) goalCd_.timeLeft = std::max(0, timeLeft_);
     };
     switch (b.seq) {
         case Batch2State::Seq::Cut: {
@@ -515,12 +527,41 @@ bool LevelViewer::runBatch2Sequence() {
             }
             const auto bowserCollide = collide;
             for (Bowser& w : b.bowsers) w.tick(bowserCollide, stageGravity_, player_.x());
+            // Ours: an axe taken from the bridge, below its ledge, left him over nothing: he fell out of the picture and the castle ended
+            // without him (Classic 8-4). While he hangs there he pulls himself up to the ledge.
+            if (b.emptyAnnounced && !b.walk) {
+                const int foot = static_cast<int>(player_.y()) / T, column = static_cast<int>(player_.x()) / T;
+                const auto solid = [&](int tx, int ty) { return collide(tx, ty) == TileCollision::Solid; };
+                const auto ground = [&](int tx) {
+                    for (int ty = std::max(0, foot - 1); ty < level_.heightTiles; ++ty) if (solid(tx, ty)) return true;
+                    return false;
+                };
+                if (b.emptyAt == b.seqTicks && !ground(column))
+                    for (int tx = column + 1; tx <= column + 2 && b.ledgeX < 0; ++tx)
+                        for (int ty = std::max(2, foot - 3); ty <= foot && b.ledgeX < 0; ++ty)
+                            if (solid(tx, ty) && !solid(tx, ty - 1) && !solid(tx, ty - 2)) { b.ledgeX = tx * T; b.ledgeY = ty * T; }
+                if (b.ledgeX >= 0 && player_.y() > b.ledgeY) player_.shift(0, std::max(-1.0f, b.ledgeY - player_.y()));
+            }
             if (b.emptyAnnounced) {
                 const int dt = b.seqTicks - b.emptyAt;
                 if (dt == BossBridge::kJingleDelay) {
                     if (!demo_ && !scenery_) Audio::get().playBGM("CastleComplete", false);  // not under the title (its demo)  // GameStateCutBridge::vf4 (confirmed name)
                     b.keepJingle = true;
                     b.walk = true;
+                    if (b.ledgeX >= 0) player_.shift(std::max(0.0f, b.ledgeX + 4.0f - player_.x() - player_.halfWidth()), 0);
+                }
+                if (b.walk) {
+                    const float hw = player_.halfWidth();
+                    // In the Classic levels the camera stop beside the axe keeps 16 px ahead of him (Demo 2.1 and v7.8
+                    // GameStateCutBridge::vf4 [C]); he used to walk out of the picture.
+                    if (player_.classicPack()) b.stopPush = std::max<double>(b.stopPush, player_.x() + hw + 16.0f);
+                    // The stage runs on while he walks, so whoever waits there is met as always and says thanks [C].
+                    for (Princess& p : b.princesses)
+                        if (!p.rescued && p.touches(player_.x() - hw, player_.y() - player_.height(), player_.x() + hw, player_.y())) {
+                            startRescue(p);
+                            break;
+                        }
+                    if (b.seq != Batch2State::Seq::Cut) break;
                 }
                 if (dt >= BossBridge::kJingleDelay + BossBridge::kEndDelay) finish(false);
             }
@@ -530,11 +571,37 @@ bool LevelViewer::runBatch2Sequence() {
             if (b.seqTicks >= GoalPost::kEndTicks) finish(true);
             break;
         case Batch2State::Seq::Rescue:
-            if (b.seqTicks >= Princess::kRescueTicks) finish(true);
+            if (!b.thanks.empty()) {
+                if (b.seqTicks >= Princess::kRescueTicks) finish(true);
+                break;
+            }
+            if (b.rescueAt == 0 && (b.seqTicks > 0xff || camX_ + screenLayout().worldW >= std::min<double>(b.rescuePage, level_.widthTiles * T)))
+                b.rescueAt = b.seqTicks;
+            if (!b.rescueReal) {
+                if (b.wordTicks() >= rescuewords::kToadEnd) finish(true);
+            } else {
+                const bool quiet = demo_ || scenery_;
+                if (b.wordTicks() == rescuewords::kEndingSong && !quiet) {
+                    Audio::get().playBGM("Ending", false);
+                    b.keepJingle = true;
+                }
+                if (b.wordTicks() >= rescuewords::kRealEnd && (quiet || !Audio::get().enabled() || Audio::get().bgmPath("Ending").empty() || Audio::get().bgmFinished() || input_.jump ||
+                                                           b.wordTicks() >= rescuewords::kRealLimit))
+                    finish(true);  // Jump goes on as well (ours)
+            }
             break;
         default: finish(false); break;
     }
+    const double before = camX_;
     followCamera();
+    if (b.seq == Batch2State::Seq::Cut && b.stopPush >= 0)  // the view's right edge is that stop: the follow alone lags behind it
+        camX_ = std::max(camX_, std::min<double>(b.stopPush, level_.widthTiles * T) - screenLayout().worldW);
+    // The rescue: one pixel a tick on to the end of her page, never back (GameStateRescuePrincess::vf4 [C]).
+    if (b.seq == Batch2State::Seq::Rescue) {
+        const double end = std::min<double>(b.rescuePage, level_.widthTiles * T) - screenLayout().worldW;
+        camX_ = std::max(before, std::min(before + 1.0, end));
+        b.stopPush = std::max<double>(b.stopPush, camX_ + screenLayout().worldW);
+    }
     return true;
 }
 
@@ -789,6 +856,21 @@ void LevelViewer::drawBatch2Front(int cx, int cy) {
     if (hideObjects_) return;
     { MVR_PROF(20, "pixelartF"); drawPixelArt(cx, cy, DrawPass::Front); }
     drawGizmoArt(cx, cy, DrawPass::Front);
+    // The original's own words when she has none (Princess.h).
+    if (const int t = b2_.wordTicks(); t >= 0) {
+        std::string who = character();
+        if (who == "YellowToad") who = "TOAD";
+        for (char& c : who) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        const auto say = [&](const rescuewords::Line& l) {
+            if (t < l.tick) return;
+            std::string text = l.text;
+            if (const size_t at = text.find("{NAME}"); at != std::string::npos) text.replace(at, 6, who);
+            gridFont().draw(renderer_, *textures_, text, screenLayout().worldW - rescuewords::kPage + l.x, rescuewords::kTop + l.y, 0xFFFFFFFF,
+                            BitmapFont::Align::Left, BitmapFont::Style::Outline);
+        };
+        if (b2_.rescueReal) for (const auto& l : rescuewords::kReal) say(l);
+        else for (const auto& l : rescuewords::kToad) say(l);
+    }
     // The princess's thanks.
     if (b2_.seq == Batch2State::Seq::Rescue && !b2_.thanks.empty()) {
         if (!speechFontTried_) {
@@ -916,7 +998,8 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     // Bullet.sprite things: flames, the hammer in Bowser's hand (projectiles, 70).
     if (const SpriteSheet* bullets = inBand(ObjBand::High) ? objectSheet("Bullet") : nullptr) {
         SDL_Texture* btex = textures_->get(bullets->image);
-        for (const BowserFire& f : b.flames) { const auto lerpHere = lerpScope(b.flames, f); blit(bullets, btex, f.frame(), f.x(), f.y(), f.dir() > 0, false); }
+        // Drawn as in the sheet when it flies right, mirrored to the left (BowserFire::vfunction48, the object's facing [C]).
+        for (const BowserFire& f : b.flames) { const auto lerpHere = lerpScope(b.flames, f); blit(bullets, btex, f.frame(), f.x(), f.y(), f.dir() < 0, false); }
         for (const Bowser& w : b.bowsers)
             if (const auto lerpHere = lerpScope(b.bowsers, w); !w.gone() && w.holdingHammer()) blit(bullets, btex, 6, w.handX(), w.handY(), false, false);
     }

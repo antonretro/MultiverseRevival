@@ -180,6 +180,7 @@ struct GameConfig {
     // "UiAccent" (ours, D1): Options > Accent colour. 0 = follow the game style (docs/ui_design_system.md 1.3), 1..5 the fixed
     // colours of kit::Accent (AntonCut Red, Anton Blue, SMW Gold, Arcade Orange, Studio Purple).
     int uiAccent = 0;
+    bool challengeNoHd = false;  // "ChallengeExcludeHDGameTheme" (v7.8 [C]): Challenge leaves out levels in an HD style
     int uiTheme = 0;  // UI theme for the menus and the editor (edlook::Id; 0 = Dark, the Modern default)
     // GH-55: the old "MenuLook" (the Beta 4 orange-box menus) has no Options row and is never read back; only --classic-menus
     // (screenshots) shows them for one run.

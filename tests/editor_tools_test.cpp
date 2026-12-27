@@ -24,11 +24,13 @@
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/editor/NewThings.h"
+#include "game/editor/Palette.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/editor/StageTools.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/LevelTags.h"
 #include "game/states/LevelViewer.h"
+#include "game/states/StyleRules.h"
 
 using namespace mvr;
 using nlohmann::json;
@@ -531,11 +533,76 @@ static void themeSettingsTest(SDL_Renderer* r, const std::vector<std::string>& d
     ed.themeSettingForTests("Action", 2);
     CHECK(!now().resolve("Overworld 2").known, "a copied one can");
     CHECK(fs::exists(mine / "ThemeSettings.sfmb_theme.original"), "the file as it was is kept");
+    // Objects: leave one out and put it back; the rest of the list stays.
+    const std::string listBefore = now().rawValue<std::string>("UnsupportedTypes", "");
+    ed.themeSettingForTests("Page", 3);
+    ed.themeSettingForTests("Kind", 0);
+    ed.themeSettingForTests("Object", paletteEntry(3001)->name);
+    shoot(r, v, &ed, "theme_settings_objects.png");
+    ed.themeSettingForTests("Has", false);
+    const auto leftOut = [&] { return "," + now().rawValue<std::string>("UnsupportedTypes", "") + ","; };
+    CHECK(leftOut().find(",3001,") != std::string::npos, "an object can be left out of a style");
+    CHECK(StyleRules::from(now().raw()).unsupportedTypes.count(3001) == 1, "and the game's own rules read it");
+    ed.themeSettingForTests("Has", true);
+    CHECK(leftOut().find(",3001,") == std::string::npos && now().rawValue<std::string>("UnsupportedTypes", "") == listBefore, "and put back");
+    ed.themeSettingForTests("Page", 2);
     // Music on hard levels.
     v.setMusicOptions(false, true);
     CHECK(v.bgmMethodForTests() == 0, "music restarts on a normal level");
     v.levelData()["Tags"] = "Extreme hell";
     CHECK(v.bgmMethodForTests() == 2, "and plays on in a hard one");
+}
+
+// The settings the original's 7.8 files have too: put the things down, change them on the panel, save, open again, play.
+static void oldSettingsTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    const fs::path dir = fs::temp_directory_path() / "mvr_editor_oldkeys";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
+    TextureCache tex(r);
+    tex.setSearchPaths({spriteDir});
+    UiSkin skin = UiSkin::load(tex, spriteDir);
+    LevelViewer v(r, dirs);
+    Editor ed(r, v, skin, dir.string());
+    ed.setBackgroundPreviews(false);
+    v.newLevel("oldkeys", false);
+    struct Row { int type; const char *group, *key; bool before; };
+    const Row rows[] = {{8001, "Vehicle", "Hatched", false}, {8003, "Vehicle", "IsFireClownCar", false}, {1009, "MapObject", "LeftToRight", true}};
+    int x = 160;
+    for (const Row& w : rows) {
+        ed.armTypeForTests(w.type);
+        CHECK(ed.placeForTests(x, 184), w.key);
+        x += 96;
+    }
+    const auto find = [](json& level, const Row& w) -> json* {
+        for (json& o : level[w.group])
+            if (o.value("Type", 0) == w.type) return &o;
+        return nullptr;
+    };
+    for (const Row& w : rows) {
+        json* o = find(v.levelData(), w);
+        CHECK(o != nullptr, "placed");
+        if (!o) return;
+        const std::string was = ed.propertyForTests(*o, w.key);
+        const std::string now = ed.propertyForTests(*o, w.key, 1);
+        CHECK(!was.empty() && was != now, "the panel shows it and a step changes it");
+        CHECK(o->value(w.key, w.before) == !w.before, "and the level has the new value");
+    }
+    CHECK(ed.saveAsForTests("oldkeys"), "saved");
+    fs::path file;
+    for (const auto& e : fs::recursive_directory_iterator(dir))
+        if (e.path().filename().string().rfind("oldkeys.", 0) == 0) file = e.path();
+    CHECK(!file.empty(), "the file is there");
+    LevelViewer again(r, dirs);
+    CHECK(again.openLevel(again.addLevelFile(file.string())), "and opens again");
+    for (const Row& w : rows) {
+        const json* o = find(again.levelData(), w);
+        CHECK(o && o->value(w.key, w.before) == !w.before, w.key);
+    }
+    again.startPlaytest();
+    for (int i = 0; i < 5; ++i) again.tick();
+    CHECK(again.batch3().yoshis.size() == 1 && !again.batch3().yoshis[0].hatching(), "in play this Yoshi is out of his egg already");
+    CHECK(again.batch3().clownCars.size() == 1 && again.batch3().clownCars[0].fire(), "and the car is a fire car");
 }
 
 // The NEW tag: what an update added, until it is pointed at.
@@ -614,7 +681,7 @@ int main(int argc, char** argv) {
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("editor tools test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
-    if (levels.empty()) { toolsTest(r, dirs); exitsTest(r, dirs); tagsAndPicturesTest(r, dirs); themeSettingsTest(r, dirs); newTagTest(r, dirs); }
+    if (levels.empty()) { toolsTest(r, dirs); exitsTest(r, dirs); tagsAndPicturesTest(r, dirs); themeSettingsTest(r, dirs); oldSettingsTest(r, dirs); newTagTest(r, dirs); }
     else shippedLevels(levels);
     kit::shutdown();
     SDL_DestroyRenderer(r);

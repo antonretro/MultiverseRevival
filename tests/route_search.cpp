@@ -84,6 +84,7 @@ int main(int argc, char** argv) {
     std::string toward = "right";
     int seconds = 60, seed = 1;
     std::vector<std::tuple<int, float, float, int, float, int>> via;  // stage, x, y, key coins of that stage taken by then, how near (px), ON/OFF switch (0 any, 1 ON, 2 OFF)
+    const auto bigAt = [](int need) { return need == -1 || need >= 100; };
     bool coins = false;
     std::string from;
     std::string script;  // --script FILE: play these steps by hand after the --from game, and print the keys (see below)
@@ -109,7 +110,7 @@ int main(int argc, char** argv) {
             for (std::string one; std::getline(ss, one, ';');) {
                 int st = 0;
                 float x = 0, y = 0;
-                int need = 0;  // "stage:x,y,coins,near": the point only counts with that many key coins (-1: big or wearing a power-up suit, -11: as Cloud Mario, form 11), and that near (a button to stand on)
+                int need = 0;  // "stage:x,y,coins,near": the point only counts with that many key coins (-1: big or wearing a power-up suit, -11: as Cloud Mario, form 11; -21..-23: Boom Boom hit 1..3 times; -XXYYY: a blue wisp waits at tile XX,YYY; 107: 7 key coins and big), and that near (a button to stand on)
                 float close = 28.0f;
                 int sw = 0;  // a sixth number: only with the ON/OFF switch ON (1) or OFF (2)
                 if (std::sscanf(one.c_str(), "%d:%f,%f,%d,%f,%d", &st, &x, &y, &need, &close, &sw) >= 3) via.push_back({st, x * 16.0f, y * 16.0f, need, close, sw});
@@ -123,6 +124,18 @@ int main(int argc, char** argv) {
     SDL_Window* win = SDL_CreateWindow("route search", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     LevelViewer viewer(r, dirs);
+    const auto bossHits = [&] {  // Boom Boom: how often he was hit, 3 = beaten
+        int hits = 3;
+        for (const BoomBoom& b : viewer.batch3().boomBooms)
+            if (!b.gone() && !b.defeated()) hits = std::min(hits, (BoomBoom::kHp - b.hp()) / BoomBoom::kStompDamage);
+        return hits;
+    };
+    const auto wispAt = [&](float tx, float ty) {  // Malicious Mangrove: a blue wisp waits at this tile (the first star made it there)
+        for (const CustomEnemy& e : viewer.batch3().customEnemies)
+            if (e.alive() && e.spec().transformId == "BlueWispHop" && std::abs(e.x() / 16 - tx) < 1.2f && std::abs(e.y() / 16 - ty) < 1.0f) return true;
+        return false;
+    };
+    const auto lacks = [&](int need) { return need <= -1000 ? !wispAt(static_cast<float>(-need / 1000), static_cast<float>(-need % 1000)) : need <= -20 ? bossHits() < -need - 20 : need < -1 && viewer.playerForm() != -need; };
     const auto file = viewer.addLevelFile(argv[1]);
     viewer.openLevel(file);
     viewer.setStopAtGoal(true);
@@ -134,7 +147,7 @@ int main(int argc, char** argv) {
     auto pass = [&] {
         while (passed < via.size()) {
             const auto& [st, x, y, need, close, sw] = via[passed];
-            if (viewer.stage() != st || viewer.keyCoinCount() < need || (need == -1 && !powered()) || (need < -1 && viewer.playerForm() != -need) || std::abs(viewer.playerX() - x) > close || std::abs(viewer.playerY() - y) > close || (sw && viewer.batch3().onOff.isOn != (sw == 1))) break;
+            if (viewer.stage() != st || viewer.keyCoinCount() < (need >= 100 ? need - 100 : need) || (bigAt(need) && !powered()) || lacks(need) || std::abs(viewer.playerX() - x) > close || std::abs(viewer.playerY() - y) > close || (sw && viewer.batch3().onOff.isOn != (sw == 1))) break;
             ++passed;
         }
     };
@@ -142,8 +155,8 @@ int main(int argc, char** argv) {
         if (passed < via.size()) {
             const auto& [st, x, y, need, close, sw] = via[passed];
             float d = viewer.stage() == st ? std::hypot(viewer.playerX() - x, viewer.playerY() - y) : 1500.0f;
-            if (need == -1 && !powered() && (passed == 0 || std::get<3>(via[passed - 1]) == -1)) return static_cast<float>(passed) * 2000.0f - 6000.0f - std::min(d, 1500.0f);  // the suit is lost: a dead end
-            if (need < -1 && viewer.playerForm() != -need && (passed == 0 || std::get<3>(via[passed - 1]) == need)) return static_cast<float>(passed) * 2000.0f - 6000.0f - std::min(d, 1500.0f);  // had it, lost it
+            if (bigAt(need) && !powered() && (passed == 0 || bigAt(std::get<3>(via[passed - 1])))) return static_cast<float>(passed) * 2000.0f - 6000.0f - std::min(d, 1500.0f);  // the suit is lost: a dead end
+            if (need < -1 && need > -20 && lacks(need) && (passed == 0 || std::get<3>(via[passed - 1]) == need)) return static_cast<float>(passed) * 2000.0f - 6000.0f - std::min(d, 1500.0f);  // had it, lost it
             if (passed > 0 && viewer.stage() != st && std::get<0>(via[passed - 1]) == viewer.stage())  // by the door (the point just passed) is best
                 return static_cast<float>(passed) * 2000.0f - 1500.0f - std::min(400.0f, std::hypot(viewer.playerX() - std::get<1>(via[passed - 1]), viewer.playerY() - std::get<2>(via[passed - 1])));
             return static_cast<float>(passed) * 2000.0f - std::min(d, 1500.0f);
@@ -268,8 +281,8 @@ int main(int argc, char** argv) {
                     if (i > 6 && viewer.playerForTests().onGround()) break;
                 }
             }
-            std::printf("%-16s t %zu area %d at %.2f,%.2f %s%s form %d%s coins %d blocks", line.c_str(), played.size(), viewer.stage(), viewer.playerX() / 16, viewer.playerY() / 16,
-                        viewer.playerForTests().onGround() ? "stands" : "in the air", viewer.holding() ? " carrying" : "", viewer.playerForm(), viewer.playerForTests().big() ? "b" : "", viewer.keyCoinCount());
+            std::printf("%-16s t %zu area %d at %.2f,%.2f %s%s form %d%s time %d coins %d blocks", line.c_str(), played.size(), viewer.stage(), viewer.playerX() / 16, viewer.playerY() / 16,
+                        viewer.playerForTests().onGround() ? "stands" : "in the air", viewer.holding() ? " carrying" : "", viewer.playerForm(), viewer.playerForTests().big() ? "b" : "", viewer.timeLeft(), viewer.keyCoinCount());
             for (const LightBlock& b : viewer.batch3().lightBlocks) std::printf(" %.1f,%.1f", b.x() / 16, b.y() / 16);
             std::printf("%s\n", end == 1 ? " DIED" : end == 2 ? " DONE" : "");
         }

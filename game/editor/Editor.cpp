@@ -159,13 +159,14 @@ json fieldDefault(const std::string& key, int type = 0) {
     if (key == "MVRThemeDecorations") return true;  // the theme's decorations show unless a level turns them off (ours)
     if (key == "MaxPage") return 16;
     if (key == "MaxVerticalPage") return 1;
-    if (key == "Time") return 300;
+    if (key == "Time") return 400;  // stageTimeLimit
     if (key == "LiquidLayerHeight") return 1;
     if (key == "Gravity") return 0.33;
     if (key == "Direction") return type == 3045 ? 0 : 1;  // a Skewer without the key is Direction 0 (Down) [C] Demo 2.1 data
     if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
     if (key == "ThrowType") return 12;  // Lakitu: Spinies
+    if (key == "LeftToRight") return true;  // a sideways pipe's mouth is on its left (MapObjectPipe ctor [C])
     if (key == "BallAliveTime") return 10;
     if (key == "VoiceType" || key == "MaxFireCount") return -1;
     if (key == "NextPage") return -1;
@@ -1171,7 +1172,7 @@ json* Editor::objectJson(const ObjRef& ref) {
 
 namespace {
 // Pipes (1001 / 1009): the anchor X / Y is the mouth tile (LevelViewer.cpp). Upright (1) and left-facing (2) pipes grow
-// down / right from it; upside-down (4) and right-facing (3 / 5) 1001 pipes grow up / left. 1009 always runs right.
+// down / right from it; upside-down (4) and right-facing (3 / 5) 1001 pipes grow up / left. 1009 runs right, or left with LeftToRight false.
 bool isPipeObject(const json& o) { const int t = o.value("Type", 0); return t == 1001 || t == 1009; }
 int pipeDirection(const json& o) {
     int dir = o.value("Direction", 0);
@@ -1181,7 +1182,8 @@ int pipeDirection(const json& o) {
 bool pipeHorizontal(const json& o) { const int d = pipeDirection(o); return o.value("Type", 0) == 1009 || d == 2 || d == 3 || d == 5; }
 int pipeGrowSign(const json& o) {  // +1: the body runs right / down from X / Y; -1: left / up (X / Y is its far end)
     const int d = pipeDirection(o);
-    return o.value("Type", 0) != 1009 && (d == 3 || d == 4 || d == 5) ? -1 : 1;
+    if (o.value("Type", 0) == 1009) return pipeplant::runsLeft(o) ? -1 : 1;
+    return d == 3 || d == 4 || d == 5 ? -1 : 1;
 }
 }
 
@@ -1902,7 +1904,8 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     }
     if (type == 1001 || type == 1009 || type == 1010) {
         add({"Length", "", Field::Int, {}, {}, 1, 1, 64});
-        add({"Direction", "", Field::Enum, kPipeDirs, kPipeDirValues});
+        if (type == 1009) add({"LeftToRight", "Mouth on the left", Field::Bool});  // the original's key; a 1009 has no Direction
+        else add({"Direction", "", Field::Enum, kPipeDirs, kPipeDirValues});
         // Colour: a value list with names and swatches (was a plain 0-3 box). The stored value is the same int the original
         // writes (0 green, 1 orange, 2 blue, 3 red: Demo 2.1's Pipe.png order [C]), so old levels and the original game are untouched.
         add({"Color", "", Field::Enum, {pipeart::kColours[0].name, pipeart::kColours[1].name, pipeart::kColours[2].name, pipeart::kColours[3].name}, {0, 1, 2, 3}});
@@ -1964,8 +1967,20 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     } else if (type == 1018) {
         add({"BetterProjectile", "Better shots (red)", Field::Bool});
         add({"MaxFireCount", "Shots (-1 = no end)", Field::Int, {}, {}, 1, -1, 999});
+    } else if (type == 6007) {
+        add({"IsReal", "The real princess", Field::Bool});
+        add({"ThankWord", "Says (empty: the usual)", Field::Text});
     } else if (type == 6015) {
         add({"GateIndex", "Belongs to loop no.", Field::Int, {}, {}, 1, 0, 99});
+    } else if (type == 8001 || type == 8005 || type == 8006 || type == 8007) {  // Yoshi: the original's own two settings
+        add({"Hatched", "Already out of the egg", Field::Bool});
+        add({"IsBaby", "Baby Yoshi", Field::Bool});
+    } else if (type == 8003) {
+        add({"IsFireClownCar", "Fire Clown Car", Field::Bool});
+    } else if (type == 8004) {
+        add({"ShoeType", "Shoe", Field::Enum, {"Goomba's Shoe", "Stiletto"}});
+        add({"Winged", "Wings (slow fall)", Field::Bool});
+        add({"PowerUp", "Down leaps up", Field::Bool});
     } else if (type == 6014) {
         add({"Index", "Loop no.", Field::Int, {}, {}, 1, 0, 99});
         add({"NextPage", "Back to page", Field::Int, {}, {}, 1, -1, 99});

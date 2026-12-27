@@ -160,6 +160,7 @@ std::string GameConfig::toJson() const {
     j["WelcomeBackPending"] = welcomeBackPending;
     j["TextOutline"] = textOutline == 1 ? "On" : "Off";
     j["UiAccent"] = uiAccent;
+    j["ChallengeExcludeHDGameTheme"] = challengeNoHd;
     j["UiTheme"] = uiTheme;
     j["MenuLook"] = "Modern";  // Older clients must not enable legacy submenus.
     j["ClassicHome"] = homeLayout == 1;
@@ -302,6 +303,7 @@ bool GameConfig::fromJson(std::string_view text) {
         else if (it->is_string()) textOutline = it->get<std::string>() == "On" ? 1 : 0;  // "Auto" (old default) and "Off" both mean off
     }
     num("UiAccent", uiAccent, 0, 5);
+    flag("ChallengeExcludeHDGameTheme", challengeNoHd);
     num("UiTheme", uiTheme, 0, 9);
     // Ignore legacy MenuLook values from before the row was removed (#55).
     bool list = false;

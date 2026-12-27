@@ -524,12 +524,21 @@ void LevelViewer::spawnBatch3() {
                     b3_.shoes.emplace_back(x, y, stiletto ? GoombaShoe::Type::Stiletto : GoombaShoe::Type::Goomba, flag("Winged"), flag("PowerUp"));
                     break;
                 }
-                case 8003: b3_.clownCars.emplace_back(x, y); break;
+                case 8003: {
+                    const auto f = o.find("IsFireClownCar");
+                    b3_.clownCars.emplace_back(x, y, f != o.end() && f->is_boolean() && f->get<bool>());
+                    break;
+                }
                 default: break;
             }
             // Yoshi "IsBaby" (Mario78 Yoshi.c [C]): a Baby Yoshi (1-1 Goomba Plains), see YoshiVehicle::baby().
             if ((type == 8001 || type == 8005 || type == 8006 || type == 8007) && o.contains("IsBaby") && o["IsBaby"].is_boolean())
                 b3_.yoshis.back().setBaby(o["IsBaby"].get<bool>());
+            // "Hatched" absent or false: he waits in his egg (YoshiVehicle::tickHatch). The editor shows the Yoshi himself.
+            if (type == 8001 || type == 8005 || type == 8006 || type == 8007) {
+                const auto h = o.find("Hatched");
+                if (!(h != o.end() && h->is_boolean() && h->get<bool>())) b3_.yoshis.back().startAsEgg();
+            }
         }
     }
 
@@ -1270,7 +1279,16 @@ void LevelViewer::updateYoshi() {
         const TileCollision c = collisionAt(tx, ty);
         return c == TileCollision::Solid || c == TileCollision::SemiSolid;
     };
-    for (YoshiVehicle& yv : ys) yv.tick(stageGravity_, stageH, solid);
+    const float winL = camX_ - 128.0f, winR = camX_ + screenLayout().worldW + 32.0f;
+    const float winT = camY_ - 256.0f, winB = camY_ + screenLayout().worldH + 128.0f;
+    for (YoshiVehicle& yv : ys) {
+        // An egg hatches from the object window on (updateEnemies, FUN_00588d40 [C]).
+        if (yv.hatching() && yv.x() > winL && yv.x() < winR && yv.y() > winT && yv.y() < winB && yv.tickHatch()) {
+            playSE("YoshiEggBreak");  // FUN_00506290 [C]
+            scatterEggshell(yv.x(), yv.y());
+        }
+        yv.tick(stageGravity_, stageH, solid);
+    }
     if (b3_.yoshiRider >= static_cast<int>(ys.size())) b3_.yoshiRider = -1;
     placeTongueCatch();  // the caught thing follows the tip; gone (eaten) once the tongue is in
     if (dyingTicks_ > 0) return;
@@ -1425,6 +1443,41 @@ void LevelViewer::placeTongueCatch() {
     for (VariantEnemy& v : tongueVariants_) { v.x = x; v.setFeet(feet); }
 }
 
+// A Yoshi still in his egg (YoshiVehicle::tickHatch) [C]. A V_Yoshi sheet has the names (Demo 2.1 FUN_0050aa70: "Egg" to tick 8,
+// "Hatch" 8 ticks a frame to 28, "BabyIdle" 12 a frame to 44, then "Crouch"); a style with only the Vehicle sheet its frames
+// (v7.8 FUN_005a7c50: 1, 2, 4, 3, then the body 7). False: no such art, the caller draws what it always drew.
+bool LevelViewer::drawYoshiEgg(float x, float y, int t, bool baby, const char* sheetName, int cx, int cy, bool left) {
+    const SpriteSheet* s = nullptr;
+    SDL_Texture* tex = nullptr;
+    bool own = nesYoshiStyle(level_.gameTheme) || nesYoshiStyle(catalog_.real(level_.gameTheme, level_.theme).style);
+    for (const std::string& d : styleSpriteDirs_) own = own || vfs::exists(std::filesystem::path(d) / (std::string(sheetName) + ".sprite"));
+    if (!own && yoshiVehicleArt(s, tex)) {
+        const int fi = t < YoshiVehicle::kCrackAt ? 1 : t < YoshiVehicle::kShellAt ? 2 : t < 36 ? 4 : t < YoshiVehicle::kGrowAt || baby ? 3 : 7;
+        if (fi == 7) {  // crouching: body and head, as he is drawn grown
+            const YoshiParts p = yoshiParts(YoshiPose::Crouch, false, t, t / 6, false, false);
+            drawFrame(s, tex, p.body, x, y, cx, cy, left);
+            drawFrame(s, tex, p.head, x + (left ? -p.hx : p.hx), y + p.hy, cx, cy, left);
+        } else if (fi < static_cast<int>(s->frames.size())) {
+            drawFrame(s, tex, fi, x, y, cx, cy, left);
+        } else {
+            return false;
+        }
+        return true;
+    }
+    s = objectSheet(sheetName);
+    tex = s ? sheetTexture(sheetName, s) : nullptr;
+    if (!s || !tex) return false;
+    const bool idle = t >= YoshiVehicle::kShellAt && (baby || t < YoshiVehicle::kGrowAt);
+    const char* name = t < YoshiVehicle::kCrackAt ? "Egg" : t < YoshiVehicle::kShellAt ? "Hatch" : idle ? "BabyIdle" : "Crouch";
+    const SpriteAnimation* a = s->animation(name);
+    if (!a || a->frames.empty()) return false;
+    const int n = static_cast<int>(a->frames.size());
+    const int fi = t < YoshiVehicle::kCrackAt ? 0 : t < YoshiVehicle::kShellAt ? std::min((t - YoshiVehicle::kCrackAt) / 8, n - 1)
+                   : idle ? (t - YoshiVehicle::kShellAt) / 12 % n : 0;
+    drawFrame(s, tex, a->frames[static_cast<size_t>(fi)], x, y, cx, cy, left);
+    return true;
+}
+
 // Yoshi's tongue (Demo 2.1 YoshiTongue draw FUN_00453eb0 [C]): Bullet.sprite frame 10 (a 4 x 2 strip) every 4 px from the
 // tongue's point out to its length, then frame 11 (the 8 x 6 tip) at the length, all at priority 0x46 = 70 (over Yoshi 61 and
 // his rider 67), mirrored when he faces left. The frames' own offsets (7, 1) / (7, 3) put the root 7 px back, inside his open
@@ -1500,6 +1553,7 @@ void LevelViewer::updateVehicles() {
         for (ShellHelmet& hm : b3_.helmets) hm.fall(at, boxes, stageGravity_, bottom);
         for (Spring& sp : b2_.springs) sp.fall(at, boxes, stageGravity_, bottom);
     }
+    updateCarFlames();
     if (dyingTicks_ > 0) return;
     const float px = player_.x(), py = player_.y();
     const bool dismountInput = (input_.down && runEdge) || (input_.run && downEdge);
@@ -1556,14 +1610,68 @@ void LevelViewer::updateVehicles() {
             const int dx = (input_.right ? 1 : 0) - (input_.left ? 1 : 0);
             const int dy = input_.jump || input_.up ? -1 : input_.down ? 1 : 0;  // Jump rises too (ours)
             const float carX = cc.x(), carY = cc.y();
+            cc.setFacing(dx);
+            fireClownCar(cc);
             cc.tickFlight(dx, dy, stageGravity_);
             if (cc.collide([this](int tx, int ty) { return collisionAt(tx, ty); }, carX, carY)) playSE("HitBlock");
             if (flagX_ >= 0 && !flagCanJumpOver_)  // the invisible walls over the flagpole stop the car too
                 cc.setPosition(goalseq::poleWallX(carX, cc.x(), cc.y(), player_.halfWidth(), flagX_, flagBaseY_ - goalseq::kPoleHeight), cc.y());
-            player_.shift(cc.x() - px, cc.y() - py);  // Mario sits in the car, feet at its feet
+            player_.shift(cc.x() - px, cc.y() - ClownCar::riderUp(player_.height()) - py);  // he looks out over the rim
             player_.push(0.0f, 0.0f);                  // no fall of his own while he is in it
         }
     }
+}
+
+// The Fire Clown Car's shots (Demo 2.1 FUN_0050d260, the same in v7.8) [C]: from 6 px ahead and 10 px up at speed 4, level; with a
+// Fire Mario in it two more, 1 px a tick up and down. The big one (BowserFire 0xfa2 with source 0xfae) is Bowser's flame picture.
+void LevelViewer::fireClownCar(ClownCar& cc) {
+    const int shot = cc.tickFire(input_.run);
+    if (shot == 0) return;
+    const bool three = form_ == powerup::Form::Fire;
+    const int most = ClownCar::kShotsOut * (three ? 3 : 1);
+    const int out = shot == 2 ? static_cast<int>(b3_.carFlames.size())
+                              : static_cast<int>(std::count_if(fireballs_.begin(), fireballs_.end(), [](const Fireball& f) { return f.carShot(); }));
+    if (out >= most) return;
+    const float x = cc.x() + cc.facing() * ClownCar::kShotX, y = cc.y() - ClownCar::kShotY, vx = cc.facing() * ClownCar::kShotSpeed;
+    for (int i = 0; i < (three ? 3 : 1); ++i) {
+        const float vy = i == 1 ? -1.0f : i == 2 ? 1.0f : 0.0f;
+        if (shot == 2) b3_.carFlames.push_back({x, y, vx, vy});
+        else fireballs_.push_back(Fireball::fromCar(x, y, vx, vy));
+    }
+    playSE("ThrowFireball");
+}
+
+// The big shot in flight: goes on through enemies (attack kind 0, FUN_00450680), stops at a wall and there breaks the bricks in the
+// 3 x 3 blocks round it and flips an ON/OFF switch (BowserFire::vfunction60 / FUN_00451150) [C].
+void LevelViewer::updateCarFlames() {
+    auto& fl = b3_.carFlames;
+    if (fl.empty()) return;
+    const float l = camX_ - 32.0f, r = camX_ + screenLayout().worldW + 32.0f, t = camY_ - 32.0f, b = camY_ + screenLayout().worldH + 32.0f;
+    for (Batch3State::CarFlame& f : fl) {
+        ++f.age;
+        f.px += f.vx;
+        f.py += f.vy;
+        if (f.px < l || f.px > r || f.py < t || f.py > b) { f.alive = false; continue; }
+        const float hw = BowserFire::kHalfWidth, h = BowserFire::kHeight;
+        attackEnemies(f.px - hw, f.py - h, f.px + hw, f.py, 0, f.px - f.vx);
+        const auto tile = [](float v) { return static_cast<int>(std::floor(v / T)); };
+        const int front = tile(f.px + (f.vx > 0 ? hw : -hw));
+        const bool wall = collisionAt(front, tile(f.py - 1.0f)) == TileCollision::Solid || collisionAt(front, tile(f.py - h)) == TileCollision::Solid;
+        const bool edge = f.vy != 0.0f && collisionAt(tile(f.px), tile(f.vy > 0 ? f.py : f.py - h)) == TileCollision::Solid;
+        if (!wall && !edge) continue;
+        const int cx = tile(f.px), cy = tile(f.py - 8.0f);
+        for (int ty = cy - 1; ty <= cy + 1; ++ty)
+            for (int tx = cx - 1; tx <= cx + 1; ++tx) {
+                if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
+                const uint16_t id = level_.tileAt(tx, ty);
+                const CustomBlockDef* cb = custom_.def(id);
+                if (id == 1 || (cb && cb->strength == 1)) hitBlock(tx, ty, true);
+                else if (id == 0xB0) pressOnOff();
+            }
+        spawnEffect(FxKind::FireBoom, f.px, f.py);
+        f.alive = false;
+    }
+    fl.erase(std::remove_if(fl.begin(), fl.end(), [](const Batch3State::CarFlame& f) { return !f.alive; }), fl.end());
 }
 
 // Helmets (9001 Buzzy, 9002 Spiny): touching one wears it. Only one helmet is worn at a time [guess].
@@ -2756,7 +2864,7 @@ void LevelViewer::updateBatch3() {
         const std::vector<SolidBox>* npcBoxes = crateBoxes();
         auto npcCollide = [this](int tx, int ty) { return collisionAt(tx, ty); };
         const float npcBottom = static_cast<float>(level_.heightTiles * T);  // fell into a pit: gone (not drawn / talked to)
-        for (NonPlayerCharacter& n : b3_.npcs) n.tickFall(npcCollide, stageGravity_, npcBoxes, npcBottom);
+        for (NonPlayerCharacter& n : b3_.npcs) { n.tickFall(npcCollide, stageGravity_, npcBoxes, npcBottom); n.tickLook(); }
     }
     // After a talk: the gift and the way out (NonPlayerCharacter::tickAfter). New items go in once the loop is done.
     {
@@ -3187,7 +3295,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const BowserFire& f : band(b3_.dryFlames, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.dryFlames, f);
         const SpriteSheet* fx = nullptr;
         SDL_Texture* fxTex = nullptr;
-        if (sheetWithFrame("Bullet", f.frame(), fx, fxTex)) drawFrame(fx, fxTex, f.frame(), f.x(), f.y(), cx, cy, f.dir() > 0, 0.0);
+        if (sheetWithFrame("Bullet", f.frame(), fx, fxTex)) drawFrame(fx, fxTex, f.frame(), f.x(), f.y(), cx, cy, f.dir() < 0, 0.0);
     }
 
     // Ghost House & Extended Enemies.
@@ -3391,6 +3499,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                            : std::fabs(avx) > 0.05f ? "Walk" : ridden ? "Idle" : "IdleWait";
         // Demo FUN_0050aa70 [C]: with no rider (and nothing in the mouth) the walk / jump / fall frames are the "...Panic" ones, a
         // riderless Yoshi stands in "IdleWait" (his head bobs every 8 ticks); a full mouth or a swallow adds "SwallowN".
+        if (yv.hatching() && playing_ && drawYoshiEgg(yv.x(), yv.y(), yv.hatchTicks(), yv.baby(), sheetName, cx, cy, yv.facing() < 0)) continue;
         const char* swallow = yv.swallowSuffix();
         if (!ridden && !*swallow && (anim == "Walk" || anim == "Jump" || anim == "Fall")) anim += "Panic";
         else if (*swallow && anim != "Attack" && anim != "Spit" && ysh && ysh->animation(anim + swallow)) anim += swallow;
@@ -3432,8 +3541,21 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const ClownCar& cc : band(b3_.clownCars, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.clownCars, cc);
         const SpriteSheet* s = vehSheet;
         SDL_Texture* t = vehTex;
-        const int fi = 0x19 + static_cast<int>((tick_ / 6) % 4);
-        if (sheetWithFrame("Vehicle", fi, s, t)) drawFrame(s, t, fi, cc.x(), cc.y(), cx, cy);
+        // Body, then the propeller 4 px under it (v7.8 ClownCar::vfunction48 [C]). It used to run through all four faces, the
+        // blinking and the hurt one too, with no propeller.
+        const int fi = cc.bodyFrame(static_cast<int>(tick_)), rotor = cc.rotorFrame(static_cast<int>(tick_));
+        const float x = cc.x() + cc.shakeX();
+        if (sheetWithFrame("Vehicle", fi, s, t) || (cc.fire() && sheetWithFrame("Vehicle", 0x19, s, t)))
+            drawFrame(s, t, fi < static_cast<int>(s->frames.size()) ? fi : 0x19, x, cc.y(), cx, cy, cc.facing() < 0, 0.0, cc.scale());
+        s = vehSheet;
+        t = vehTex;
+        if (sheetWithFrame("Vehicle", rotor, s, t)) drawFrame(s, t, rotor, x, cc.y() + 4.0f, cx, cy, false, 0.0, cc.scale());
+    }
+    for (const Batch3State::CarFlame& f : band(b3_.carFlames, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.carFlames, f);
+        const SpriteSheet* s = nullptr;
+        SDL_Texture* t = nullptr;
+        const int fi = 4 + (f.age & 3) / 2;  // BowserFire::vfunction238 [C]
+        if (sheetWithFrame("Bullet", fi, s, t)) drawFrame(s, t, fi, f.px, f.py, cx, cy, f.vx < 0, 0.0);
     }
     const SpriteSheet* helmSheet = inBand(ObjBand::High) && !b3_.helmets.empty() ? objectSheet("Helmet") : nullptr;
     SDL_Texture* helmTex = helmSheet ? themedTexture("Helmet", helmSheet) : nullptr;

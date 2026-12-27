@@ -300,7 +300,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     auto press = [&](PlayerInput in) { v.setTestInput(in); v.tick(); v.setTestInput({}); };
     {
         v.newLevel("yoshi shell", false);
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3001}, {"X", 330.0}, {"Y", 208.0}});
         v.startPlaytest(120, 150);
@@ -335,7 +335,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     {
         // Held too long: swallowed after 362 ticks (FUN_00506110 [C]).
         v.newLevel("yoshi shell swallow", false);
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
         v.startPlaytest(120, 150);
         mount(v);
@@ -351,7 +351,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         // spread with a Fire Mario rider (Demo 2.1 wins; v7.8 makes one always). Plain rider: two Goombas in a row (the fire
         // flies on through the first); Fire rider: one on the ground, one on a ledge in the upper fireball's path.
         v.newLevel("yoshi red shell", false);
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3004}, {"X", 160.0}, {"Y", 208.0}});
         if (fireRider) {
             put(v, "Enemy", {{"Type", 3001}, {"X", 360.0}, {"Y", 208.0}});
@@ -395,7 +395,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     {
         // Red Yoshi (8005): any shell comes out as fire [C 0x1f45 test].
         v.newLevel("red yoshi", false);
-        put(v, "Vehicle", {{"Type", 8005}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8005}, {"Hatched", true}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
         v.startPlaytest(120, 150);
         mount(v);
@@ -408,7 +408,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     {
         // Blue Yoshi (8007) holding a shell: Jump flutters (state 0x58) [C].
         v.newLevel("blue yoshi", false);
-        put(v, "Vehicle", {{"Type", 8007}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8007}, {"Hatched", true}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
         v.startPlaytest(120, 150);
         mount(v);
@@ -430,7 +430,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     {
         // Yellow Yoshi (8006) holding a shell: landing sends shock waves that knock out a nearby enemy [C].
         v.newLevel("yellow yoshi", false);
-        put(v, "Vehicle", {{"Type", 8006}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8006}, {"Hatched", true}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3001}, {"X", 175.0}, {"Y", 208.0}});
         v.startPlaytest(120, 150);
@@ -454,7 +454,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     // (installed-build shot), the tongue went through 3051 / 3084: their box sat 24 px above the drawn plant.
     for (const int type : {3003, 3026, 3051, 3084}) {
         v.newLevel("yoshi piranha", false);
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", type}, {"X", 158.0}, {"Y", 208.0}});
         v.startPlaytest(120, 150);
         mount(v);
@@ -488,7 +488,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.editTile(9, 12, 30); v.editTile(10, 12, 31);
         if (ledge) for (int tx = 5; tx <= 8; ++tx) { v.editTile(tx, 11, 1); v.editTile(tx, 12, 1); }
         const float yoshiY = ledge ? 176.0f : 208.0f;
-        put(v, "Vehicle", {{"Type", 8001}, {"X", yoshiX}, {"Y", yoshiY}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", yoshiX}, {"Y", yoshiY}});
         put(v, "Enemy", {{"Type", type}, {"X", 160.0}, {"Y", 176.0}});
         v.startPlaytest(yoshiX, yoshiY - 50.0f);
         mount(v);

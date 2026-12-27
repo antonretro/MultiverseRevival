@@ -26,11 +26,11 @@ int main(int argc, char** argv) {
         list.push_back(std::move(o));
         v.objectsChanged();
     };
-    put({{"Type", 8001}, {"X", 100.0}, {"Y", 208.0}});                       // green, ridden
-    put({{"Type", 8005}, {"X", 190.0}, {"Y", 208.0}});                       // red
-    put({{"Type", 8006}, {"X", 230.0}, {"Y", 208.0}});                       // yellow
-    put({{"Type", 8007}, {"X", 270.0}, {"Y", 208.0}});                       // blue
-    put({{"Type", 8001}, {"X", 320.0}, {"Y", 208.0}, {"IsBaby", true}});     // baby
+    put({{"Type", 8001}, {"Hatched", true}, {"X", 100.0}, {"Y", 208.0}});                       // green, ridden
+    put({{"Type", 8005}, {"Hatched", true}, {"X", 190.0}, {"Y", 208.0}});                       // red
+    put({{"Type", 8006}, {"Hatched", true}, {"X", 230.0}, {"Y", 208.0}});                       // yellow
+    put({{"Type", 8007}, {"Hatched", true}, {"X", 270.0}, {"Y", 208.0}});                       // blue
+    put({{"Type", 8001}, {"Hatched", true}, {"X", 320.0}, {"Y", 208.0}, {"IsBaby", true}});     // baby
     v.startPlaytest(100, 150);
     for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
     std::printf("mounted: %d\n", v.batch3().yoshiRider);

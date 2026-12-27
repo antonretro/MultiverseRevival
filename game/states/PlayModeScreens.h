@@ -174,8 +174,9 @@ private:
 class ChallengeScreen : public MenuScreenBase {
 public:
     enum class Action { None, Start, Back };
-    enum Row { kDifficulty, kLifeMode, kStart, kBack };
-    void open(const ChallengeRecords* records);
+    enum Row { kDifficulty, kLifeMode, kNoHd, kStart, kBack };
+    void open(const ChallengeRecords* records, bool noHd = false);
+    bool noHd() const { return noHd_; }  // leave out levels in an HD style (v7.8 "ChallengeExcludeHDGameTheme" [C])
     Action update(const UiInput& in);
     void pointer(int x, int y, bool click);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
@@ -192,6 +193,7 @@ private:
     const ChallengeRecords* records_ = nullptr;
     ChallengeDifficulty diff_ = ChallengeDifficulty::Normal;
     ChallengeLifeMode mode_ = ChallengeLifeMode::Lives;
+    bool noHd_ = false;
     int clicked_ = -1;        // a Row, or a Row | (option + 1) << 8 for a click on one option
     int lastX_ = -1, lastY_ = -1;
     float ptrX_ = -1, ptrY_ = -1;

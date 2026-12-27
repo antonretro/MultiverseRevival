@@ -136,10 +136,15 @@ void resolveLegacyTheme(Level& lv) {
     const json& j = lv.raw;
     lv.themeSet = 0;
     lv.theme = str(j, "Theme");
-    if (!lv.theme.empty() || !j.contains("Theme")) return;
-    if (std::string custom = str(j, "CustomThemeName"); !custom.empty()) { lv.theme = custom; return; }
-    int theme = integer(j, "Theme", 0);
+    if (!lv.theme.empty()) return;
+    // Demo 2.1's own reader of old files (_global.c l.282312) and v7.8 [C]: ThemeSet 0 = the custom name, 1-8 = a preset, and a
+    // preset never looks at a custom name left in the file. Ours always took the name, so 14 areas had the wrong theme
+    // (MarioArcade 3-3 played as "Night", 4-4's overworld room as "ForestCastle").
     const int set = integer(j, "ThemeSet", 0);
+    if (set <= 0)
+        if (std::string custom = str(j, "CustomThemeName"); !custom.empty()) { lv.theme = custom; return; }
+    if (!j.contains("Theme") && set <= 0) return;
+    int theme = integer(j, "Theme", 0);
     if (set >= 1 && set <= 8) { theme = kSetTheme[set]; lv.themeSet = set; }
     if (theme >= 0 && theme < 12) lv.theme = kNames[theme];
 }
@@ -214,10 +219,29 @@ std::string readLevelVersion(const std::string& path) {
     }
 }
 
+namespace {
+// v7.8 and the 2019 build call a Loop Handler's count "ImmunityFlagCount"; Demo 2.1 renamed it "RequiredCorrectWayCount". Without
+// this Classic 7-4 of those versions could not be finished: its two gates that want 3 flags read as 0, which means "loop every
+// time". The new name wins when a file has both, an explicit 0 stays 0. Done on the level data itself, so the game, the editor, saves and every
+// copy see one name (exportOldMap writes the old one back).
+void renameLoopCounts(json& stage) {
+    if (!stage.is_object()) return;
+    if (auto ev = stage.find("EventObject"); ev != stage.end() && ev->is_array())
+        for (json& o : *ev) {
+            if (!o.is_object() || !o.contains("ImmunityFlagCount")) continue;
+            if (!o.contains("RequiredCorrectWayCount")) o["RequiredCorrectWayCount"] = o["ImmunityFlagCount"];
+            o.erase("ImmunityFlagCount");
+        }
+    if (auto sub = stage.find("SubStage"); sub != stage.end() && sub->is_array())
+        for (json& s : *sub) renameLoopCounts(s);
+}
+}  // namespace
+
 Level levelFromJson(nlohmann::json data, const std::string& path) {
     Level lv;
     lv.path = path;
     lv.raw = std::move(data);
+    renameLoopCounts(lv.raw);
     // Ability cards: "AbilityFlag" is an int bit set (engine/assets/AbilityFlag.h); a float or numeric string from an
     // older file is stored back as that int, and an unreadable value is dropped (the stage then uses the default).
     if (lv.raw.is_object() && lv.raw.contains("AbilityFlag")) {

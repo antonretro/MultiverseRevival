@@ -63,7 +63,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     {
         v.newLevel("yoshi pit run");
         dig(v, 18, 40);  // pit from x 288 to 656
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 200.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3001}, {"X", 230.0}, {"Y", 208.0}});
         v.startPlaytest(200, 150);
         for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
@@ -90,7 +90,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     {
         v.newLevel("yoshi pit ride");
         dig(v, 18, 40);
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 200.0}, {"Y", 208.0}});
         v.startPlaytest(200, 150);
         for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
         CHECK(v.batch3().yoshiRider == 0, "ride pit: mounted");
@@ -111,7 +111,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     // 3. Piranha Plants are edible (Demo FUN_0046cd50: every Piranha but type 0xbcc, the Muncher).
     for (int type : {3003, 3026, 3020}) {
         v.newLevel("yoshi piranha");
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 200.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", type}, {"X", 238.0}, {"Y", 208.0}});
         v.startPlaytest(200, 150);
         for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
@@ -136,7 +136,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     // 3b. Piranha height: the tongue is 10 px above Yoshi's feet; a plant is reachable only when its box crosses that row.
     for (float feet : {208.0f, 200.0f, 192.0f, 160.0f}) {
         v.newLevel("yoshi piranha height");
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 200.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3003}, {"X", 238.0}, {"Y", static_cast<double>(feet)}});
         v.startPlaytest(200, 150);
         for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
@@ -158,7 +158,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     // 4. Ridden stomp (attack kind 4, Yoshi::vfunction236(2)): a Koopa is finished outright (no shell), a Spiny is bounced off unhurt.
     for (int type : {3002, 3018}) {
         v.newLevel("yoshi stomp");
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", type}, {"X", 170.0}, {"Y", 208.0}});  // close: a Spiny throws spikes every 160 ticks
         v.startPlaytest(120, 150);
         for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
@@ -188,7 +188,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     // 5. Idle and walk frame strips: a riderless Yoshi (IdleWait) and a ridden walk.
     {
         v.newLevel("yoshi anim");
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 150.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 150.0}, {"Y", 208.0}});
         v.startPlaytest(50, 208);
         for (int i = 0; i < 40; ++i) v.tick();
         for (int i = 0; i < 6; ++i) { shot(v, "idle_" + std::to_string(i)); for (int k = 0; k < 8; ++k) v.tick(); }

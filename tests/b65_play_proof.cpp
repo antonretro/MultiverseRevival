@@ -562,7 +562,7 @@ int main(int argc, char** argv) {
             for (const char* style : {"SMB3", "SMW", "NSMBU"}) {
                 blank(v, style, "a53yoshi");
                 const int g = groundTop(v);
-                v.levelData()["Vehicle"] = nlohmann::json::array({{{"Type", 8001}, {"X", 10 * 16 + 8}, {"Y", g * 16}}});
+                v.levelData()["Vehicle"] = nlohmann::json::array({{{"Type", 8001}, {"Hatched", true}, {"X", 10 * 16 + 8}, {"Y", g * 16}}});
                 v.applySettings();
                 v.startPlaytest(10 * 16 + 8, static_cast<float>(g * 16 - 48));
                 for (int k = 0; k < 60 && !v.yoshiMounted(); ++k) run(v, PlayerInput{}, 1);

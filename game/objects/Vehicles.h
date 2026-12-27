@@ -157,10 +157,25 @@ public:
     bool baby() const { return baby_; }
     void setBaby(bool b) { baby_ = b; }
 
+    // "Hatched" (default false): a placed Yoshi starts as an egg and hatches once he is on screen (Demo 2.1 FUN_00506290 [C]). His
+    // clock: 8 ticks a whole egg, to 28 a cracking one, then the shell flies off ("YoshiEggBreak") and he is a baby to 44, crouches
+    // to 80 and can be ridden from there on; a Baby Yoshi is done at 36. Nobody can get on before.
+    static constexpr int kCrackAt = 8, kShellAt = 28, kGrowAt = 44, kGrownAt = 80, kBabyGrownAt = 36;
+    void startAsEgg() { hatch_ = 0; }
+    bool hatching() const { return hatch_ >= 0; }
+    int hatchTicks() const { return hatch_; }
+    bool tickHatch() {  // true on the tick the shell breaks
+        if (hatch_ < 0) return false;
+        const bool shell = hatch_ == kShellAt;
+        if (hatch_ >= (baby_ ? kBabyGrownAt : kGrownAt)) hatch_ = -1;
+        else ++hatch_;
+        return shell;
+    }
+
     // TryBoardVehicle geometry: Mario (feet mx, my) falling, feet in the upper half of the box, x inside it.
     bool canMount(float mx, float my, float mvy) const {
         const float top = y_ - kHeight;
-        return !baby_ && !mounted_ && !gone_ && remount_ == 0 && mvy > 0 && mx >= x_ - kHalfWidth && mx <= x_ + kHalfWidth &&
+        return !baby_ && !hatching() && !mounted_ && !gone_ && remount_ == 0 && mvy > 0 && mx >= x_ - kHalfWidth && mx <= x_ + kHalfWidth &&
                my >= top && my - top < kHeight * 0.5f;
     }
 
@@ -326,6 +341,7 @@ private:
     int attackPose_ = 0;
     int flutterTick_ = -1;
     float flutterVy_ = 0.0f;
+    int hatch_ = -1;             // ticks since the egg came on screen, -1 = grown (or never an egg)
 };
 
 // 8004 Shoe (Goomba's Shoe / Kuribo's Shoe): hopping boot vehicle immune to spikes and munchers.
@@ -420,13 +436,48 @@ public:
     static constexpr float kHalfWidth = 16.0f;    // [confirmed] a 32 x 32 body
     static constexpr float kHeight = 32.0f;
     static constexpr float kSeat = 20.0f;         // [guess] foot line of a landing Mario sits this far above the car's feet
+    // Where a rider's feet are, above the car's: 0.7 of its height for a small one (16 px or less), half for a big one, so his head
+    // looks out over the rim (v7.8 FUN_005ad7e0 [C]).
+    static constexpr float riderUp(float riderHeight) { return kHeight * (riderHeight < 17.0f ? 0.7f : 0.5f); }
     // Demo 2.1's flight [C]: Left / Right +0.1 a tick up to 1.5, let go -1/30 a tick; Up -0.2 a tick while over -1.5, Down +0.02
     // while under 1.5, neither 0.02 a tick toward 0; then gravity 0.3 x the stage's up to 1.0; never over 3 either way.
     static constexpr float kAccel = 0.1f, kSpeed = 1.5f, kSlow = 1.0f / 30.0f, kRise = 0.2f, kDrift = 0.02f;
     static constexpr float kGravity = 0.3f, kFallMax = 1.0f, kMaxSpeed = 3.0f;
     static constexpr float kBounce = 2.25f, kWallBounce = -1.2f, kTop = 36.0f;  // off floors, ceilings and walls [C]
 
-    ClownCar(float x, float y) : x_(x), y_(y) {}
+    // "IsFireClownCar" [C] (Demo 2.1 _global.c l.193856 / FUN_0050d260, the same in v7.8): Run held charges, let go shoots: a small
+    // fireball, or after 60 ticks a big one. At most 2 of a kind from one car are out; a Fire Mario rider shoots three (6 out).
+    static constexpr int kCharge = 60, kShotsOut = 2;
+    static constexpr float kShotSpeed = 4.0f, kShotX = 6.0f, kShotY = 10.0f;
+
+    explicit ClownCar(float x, float y, bool fire = false) : x_(x), y_(y), fire_(fire) {}
+
+    bool fire() const { return fire_; }
+    int charge() const { return charge_; }
+    int facing() const { return facing_; }
+    void setFacing(int f) { if (f) facing_ = f < 0 ? -1 : 1; }
+    // One tick of the Run button. 0 nothing, 1 a small shot, 2 a big one.
+    int tickFire(bool run) {
+        if (!fire_) return 0;
+        if (run) { ++charge_; return 0; }
+        const int shot = charge_ <= 0 ? 0 : charge_ >= kCharge ? 2 : 1;
+        charge_ = 0;
+        return shot;
+    }
+    // The face (v7.8 FUN_005ac080 [C]; the "..carried by a boss" faces 0x1b / 0x1c are not used here): it blinks for 9 of 80 ticks;
+    // the fire car opens its mouth while it charges and glows once it is full.
+    int bodyFrame(int t) const {
+        const bool blink = t % 80 > 70;
+        if (!fire_) return blink ? 0x1a : 0x19;
+        if (!mounted_ && blink) return 0x25;
+        if (charge_ >= kCharge) return charge_ % 4 < 2 ? 0x26 : 0x27;
+        return charge_ > 0 && charge_ % 8 < 4 ? 0x24 : 0x23;
+    }
+    // The propeller under it, 4 px down, twice as fast on the way up (ClownCar::vfunction242 [C]).
+    int rotorFrame(int t) const { return (fire_ ? 0x29 : 0x1d) + (vy_ >= 0.0f ? t % 12 / 4 : t % 6 / 2); }
+    // Over-charged it grows (60 ticks more: 12 %) and shakes 1 px every other tick (vfunction240, vfunction48 [C]).
+    float scale() const { return 1.0f + static_cast<float>(std::clamp(charge_ - kCharge, 0, 60)) / 500.0f; }
+    float shakeX() const { return charge_ > kCharge && charge_ % 2 == 0 ? 1.0f : 0.0f; }
 
     float x() const { return x_; }
     float y() const { return y_; }
@@ -443,7 +494,7 @@ public:
 
     void mount() { mounted_ = true; vx_ = vy_ = 0.0f; }
     // Getting out, or a hit: that knocks the rider off, the car stays [C].
-    void dismount() { mounted_ = false; vx_ = vy_ = 0.0f; cooldown_ = 30; }  // [guess] cooldown
+    void dismount() { mounted_ = false; vx_ = vy_ = 0.0f; cooldown_ = 30; charge_ = 0; }  // [guess] cooldown
 
     void tick() { if (cooldown_ > 0) --cooldown_; }
 
@@ -511,6 +562,8 @@ private:
     float vy_ = 0;
     bool mounted_ = false;
     int cooldown_ = 0;
+    bool fire_ = false;
+    int charge_ = 0, facing_ = 1;
 };
 
 // 9001 BuzzyBeetle Shell Helmet, 9002 Spiny Shell Helmet, 9500 Pumpkin Head & 9501 Santa Helmet: wearable head protection.

@@ -524,6 +524,7 @@ void LevelViewer::updateWarpZones() {
         }
         b.used = true;
         if (!b.stage.empty()) {
+            const KeepClock clock(*this);
             if (goToSubStage(b.stage, b.targetIndex)) { warpCooldown_ = 80; return; }
             continue;
         }
@@ -592,8 +593,7 @@ void LevelViewer::drawAreaIcon(SDL_Renderer* r, int type, int x, int y) {
 // Text objects use the fixed-pitch Font grid (8 px a character, spaces included), not the proportional FontPP of the
 // Speech Point bubbles: Demo 2.1's draw queue for "+Let's Go!+" puts "Collect The Red Coins!" at x0 + 8 * i, frame =
 // character code, shadow at (+1, +1) [C, measured 2026-12-09]. Loaded on first use.
-void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
-    if (warpTexts_.empty()) return;
+const BitmapFont& LevelViewer::gridFont() {
     if (!warpTextFontTried_) {
         warpTextFontTried_ = true;
         // The shared Resources/Sprite/Font.png, never a style's own Font.png (SMB's has other lowercase letters): all 3,462
@@ -602,7 +602,12 @@ void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
         const fs::path shared = fs::path(dataDir_) / "Resources" / "Sprite" / "Font";
         warpTextFont_ = BitmapFont::fixedGrid(vfs::exists(fs::path(shared).concat(".png")) ? shared.string() : std::string("Font"));
     }
-    if (!warpTextFont_.loaded()) return;
+    return warpTextFont_;
+}
+
+void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
+    if (warpTexts_.empty()) return;
+    if (!gridFont().loaded()) return;
     const int worldW = screenLayout().worldW, worldH = screenLayout().worldH;
     for (const WarpZoneText& t : warpTexts_) {
         if (t.front != front || !t.visible() || t.text.empty()) continue;

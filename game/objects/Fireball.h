@@ -21,6 +21,13 @@ public:
         f.straight_ = true;
         return f;
     }
+    // A Fire Clown Car's small shot: the same straight flight, counted apart from Mario's own.
+    static Fireball fromCar(float x, float y, float vx, float vy) {
+        Fireball f = straight(x, y, vx, vy);
+        f.car_ = true;
+        return f;
+    }
+    bool carShot() const { return car_; }
 
     void tick(const CollisionFn& c, float stageGravity);
     void pop() { alive_ = false; }
@@ -34,7 +41,7 @@ public:
 private:
     float x_, y_, vx_, vy_;
     bool alive_ = true;
-    bool straight_ = false;
+    bool straight_ = false, car_ = false;
 };
 
 }  // namespace mvr

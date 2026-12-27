@@ -12,6 +12,8 @@
 #include "engine/assets/LevelWriter.h"
 #include "engine/platform/Screen.h"
 #include "engine/assets/Level.h"
+#include "engine/assets/Codec.h"
+#include "engine/assets/OriginalCompat.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
@@ -650,6 +652,190 @@ void subAreaPictureTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
     fs::remove(file, ec);
 }
 
+// One clock for a level and its sub-areas: a door does not start it again; "Time" -1 = no limit.
+void levelClockTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    using J = nlohmann::json;
+    CHECK(stageTimeLimit(J{{"Time", 250}}) == 250 && stageTimeLimit(J::object()) == 400 && stageTimeLimit(J{{"Time", -1}}) == -1 &&
+              stageTimeLimit(J{{"Time", 2000}}) == -1 && stageTimeLimit(J{{"Time", 3}}) == 10,
+          "Time: as written, 400 without one, -1 and 2000 = no limit, 10 at least");
+    for (const int limit : {500, -1}) {
+        LevelViewer made(r, dirs);
+        made.newLevel("clock", false);
+        const std::string file = (fs::temp_directory_path() / "mvr_level_clock.sfmb_map").string();
+        made.saveLevelAs(file);
+        J doc = loadLevel(file).raw, sub = doc;
+        doc["Time"] = limit;
+        sub.erase("Time");
+        sub["Name"] = "Sub1";
+        const auto door = [](const char* to) { return J::array({J{{"Type", 6023}, {"X", 200.0}, {"Y", 208.0}, {"PairIndex", 1}, {"StageName", to}}}); };
+        doc["EventObject"] = door("Sub1");
+        sub["EventObject"] = door("Main");
+        doc["SubStage"] = J::array({sub});
+        const std::vector<uint8_t> packed = encodeLevelFile(doc, file);
+        std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
+        LevelViewer v(r, dirs);
+        v.openLevel(v.addLevelFile(file));
+        v.startPlaytest(200, 208);
+        int ticks = 0;
+        const auto wait = [&](int n) { for (int i = 0; i < n; ++i, ++ticks) v.tick(); };
+        const auto through = [&](int to) {
+            PlayerInput up;
+            up.up = true;
+            v.setTestInput(up);
+            for (int i = 0; i < 200 && v.stage() != to; ++i) wait(1);
+            v.setTestInput({});
+        };
+        CHECK(v.timeLeft() == limit, "the clock starts at the level's time");
+        wait(1200);
+        const int before = v.timeLeft();
+        CHECK(limit < 0 ? before == -1 : before < 460 && before >= 449, "it counts one every 24 ticks, or not at all");
+        through(1);
+        CHECK(v.stage() == 1 && v.timeLeft() <= before && v.timeLeft() >= before - 9, "through a door the clock runs on");
+        wait(480);
+        const int inside = v.timeLeft();
+        CHECK(limit < 0 ? inside == -1 : inside <= before - 19, "and it goes on in there");
+        through(0);
+        CHECK(v.stage() == 0 && v.timeLeft() <= inside && v.timeLeft() >= inside - 9, "and on the way back");
+        CHECK(v.takeEvent() == LevelViewer::Event::None, "nobody ran out of time");
+        std::error_code ec;
+        fs::remove(file, ec);
+    }
+}
+
+// Loop Handlers of v7.8 / 2019 levels ("ImmunityFlagCount"), the old theme numbers, and the way back to an old .map.
+nlohmann::json blankStage() {
+    return {{"MaxPage", 4}, {"MaxVerticalPage", 1}, {"GameTheme", "SMB"}, {"Theme", 0}, {"Version", "Neoarc's Mario Map v1.4"},
+            {"TileData", encodeTileData16(std::vector<uint16_t>(static_cast<size_t>(4 * Level::kPageTiles) * Level::kPageTiles, 0))}};
+}
+void oldKeysTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    nlohmann::json j = blankStage();
+    j["EventObject"] = nlohmann::json::array({{{"Type", 6014}, {"X", 800.0}, {"Y", 208.0}, {"NextPage", 1}, {"ImmunityFlagCount", 3}},
+                                              {{"Type", 6014}, {"X", 900.0}, {"Y", 208.0}, {"NextPage", 1}, {"ImmunityFlagCount", 0}},
+                                              {{"Type", 6014}, {"X", 990.0}, {"Y", 208.0}, {"NextPage", 1}, {"ImmunityFlagCount", 3}, {"RequiredCorrectWayCount", 0}}});
+    nlohmann::json sub = blankStage();
+    sub["Name"] = "Sub1";
+    sub["EventObject"] = nlohmann::json::array({{{"Type", 6014}, {"X", 100.0}, {"Y", 208.0}, {"NextPage", 1}, {"ImmunityFlagCount", 2}}});
+    j["SubStage"] = nlohmann::json::array({sub});
+    const Level lv = levelFromJson(j, "old");
+    const auto& ev = lv.raw["EventObject"];
+    CHECK(ev[0].value("RequiredCorrectWayCount", -9) == 3 && !ev[0].contains("ImmunityFlagCount"), "old gate: 3 markers are read");
+    CHECK(ev[1].value("RequiredCorrectWayCount", -9) == 0, "old gate: 0 stays 0");
+    CHECK(ev[2].value("RequiredCorrectWayCount", -9) == 0, "old gate: the newer name wins, even with 0");
+    CHECK(lv.raw["SubStage"][0]["EventObject"][0].value("RequiredCorrectWayCount", -9) == 2, "old gate: in a sub area too");
+    const std::string file = (fs::temp_directory_path() / "mvr_old_gate.map").string();
+    compat::exportOldMap(lv, file);
+    const std::vector<uint8_t> bytes = codec::readFile(file);
+    const std::string text(bytes.begin(), bytes.end());
+    CHECK(text.find("ImmunityFlagCount") != std::string::npos && text.find("RequiredCorrectWayCount") == std::string::npos,
+          "the file for older versions has the old name");
+    CHECK(loadLevel(file).raw["EventObject"][0].value("RequiredCorrectWayCount", -9) == 3, "and comes back with 3");
+    std::error_code ec;
+    fs::remove(file, ec);
+
+    // In play: three flags, one of them touched twice, then the gate.
+    for (const int flags : {0, 2, 3}) {
+        LevelViewer v(r, dirs);
+        v.newLevel("gate", false);
+        nlohmann::json list = nlohmann::json::array({{{"Type", 6014}, {"X", 800.0}, {"Y", 208.0}, {"NextPage", 1}, {"RequiredCorrectWayCount", 3}}});
+        for (int i = 0; i < flags; ++i) list.push_back({{"Type", 6015}, {"X", 600.0 + 48.0 * i}, {"Y", 208.0}});
+        v.levelData()["EventObject"] = list;
+        v.applySettings();
+        v.startPlaytest(560, 208);
+        PlayerInput in;
+        bool wentBack = false;
+        for (int i = 0; i < 400 && v.batch3().loops == 0 && v.playerX() < 860.0f; ++i) {
+            if (v.playerX() > 700.0f) wentBack = true;  // over the last flag, back over it, and on
+            in.right = !(wentBack && i > 95 && i < 125);
+            in.left = !in.right;
+            v.setTestInput(in);
+            v.tick();
+        }
+        CHECK((v.batch3().loops == 0) == (flags == 3), ("gate wanting 3: " + std::to_string(flags) + " flags").c_str());
+    }
+
+    const auto theme = [](int number, int set, const char* custom) {
+        nlohmann::json t = blankStage();
+        t["Theme"] = number;
+        if (set >= 0) t["ThemeSet"] = set;
+        t["CustomThemeName"] = custom;
+        return levelFromJson(t, "theme").theme;
+    };
+    CHECK(theme(0, 0, "Night") == "Night", "ThemeSet 0: the custom theme");
+    CHECK(theme(0, 1, "Night") == "Overworld" && theme(2, 3, "ForestCastle") == "Castle", "a preset ignores a custom name left behind");
+    CHECK(theme(8, 5, "Dark") == "GhostHouse" && theme(3, -1, "") == "Underwater", "presets and the oldest numbers");
+}
+
+// A placed Yoshi hatches first; a Fire Clown Car shoots; a sideways pipe can look right; the editor shows all three settings.
+void vehicleRulesTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    {
+        LevelViewer v(r, dirs);
+        v.newLevel("egg", false);
+        put(v, "Vehicle", {{"Type", 8001}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"X", 260.0}, {"Y", 208.0}, {"IsBaby", true}});
+        put(v, "Vehicle", {{"Type", 8005}, {"X", 300.0}, {"Y", 208.0}, {"Hatched", true}});
+        put(v, "Vehicle", {{"Type", 8001}, {"X", 900.0}, {"Y", 208.0}});
+        v.startPlaytest(60, 208);
+        const auto& ys = v.batch3().yoshis;
+        CHECK(ys.size() == 4 && ys[0].hatching() && ys[1].hatching() && !ys[2].hatching(), "a Yoshi starts as an egg unless he is \"Hatched\"");
+        int grown = 0, baby = 0;
+        for (int i = 1; i <= 120; ++i) {
+            v.tick();
+            if (!baby && !ys[1].hatching()) baby = i;
+            if (!grown && !ys[0].hatching()) grown = i;
+        }
+        std::printf("egg: grown after %d ticks, baby after %d\n", grown, baby);
+        CHECK(grown == 81 && baby == 37, "Yoshi is out after 80 ticks, a Baby Yoshi after 36");
+        CHECK(ys[3].hatching() && ys[3].hatchTicks() == 0, "an egg off the screen waits");
+        CHECK(!YoshiVehicle(0, 0).hatching(), "egg off by default for a Yoshi made in code");
+    }
+    {
+        LevelViewer v(r, dirs);
+        v.newLevel("firecar", false);
+        std::vector<std::array<int, 3>> wall;
+        for (int y = 5; y <= 12; ++y) wall.push_back({22, y, 1});
+        v.editTiles(wall);
+        put(v, "Vehicle", {{"Type", 8003}, {"X", 100.0}, {"Y", 208.0}, {"IsFireClownCar", true}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 260.0}, {"Y", 208.0}});
+        v.startPlaytest(100, 150);
+        PlayerInput in;
+        const auto step = [&](int n) { for (int i = 0; i < n; ++i) { v.setTestInput(in); v.tick(); } };
+        for (int i = 0; i < 90 && v.batch3().clownRider < 0; ++i) step(1);
+        CHECK(v.batch3().clownRider == 0 && v.batch3().clownCars[0].fire(), "Mario sits in the Fire Clown Car");
+        const auto shots = [&] { return v.testCarShots(); };
+        in.run = true; step(3);
+        CHECK(shots() == 0 && v.batch3().clownCars[0].charge() == 3, "Run held only charges");
+        in.run = false; step(1);
+        CHECK(shots() == 1, "letting go shoots a small fireball");
+        in.run = true; step(2); in.run = false; step(1);
+        in.run = true; step(2); in.run = false; step(1);
+        CHECK(shots() == 2, "never more than two of them");
+        step(100);
+        in.run = true; step(59); in.run = false; step(1);
+        CHECK(v.batch3().carFlames.empty() && shots() == 1, "59 ticks: still a small one");
+        step(100);
+        in.run = true; step(70);
+        CHECK(v.batch3().clownCars[0].bodyFrame(0) >= 0x26 && v.batch3().clownCars[0].scale() > 1.0f, "a full charge glows and grows");
+        in.run = false; step(1);
+        CHECK(v.batch3().carFlames.size() == 1, "60 ticks: the big one");
+        step(80);
+        int left = 0;
+        for (int y = 5; y <= 12; ++y) left += v.level().tileAt(22, y) == 1;
+        std::printf("fire car: %d of 8 bricks left\n", left);
+        CHECK(v.batch3().carFlames.empty() && left <= 6 && left >= 5, "it breaks the bricks where it hits the wall");
+        CHECK(ClownCar(0, 0).bodyFrame(0) == 0x19 && ClownCar(0, 0).bodyFrame(75) == 0x1a && ClownCar(0, 0).rotorFrame(0) == 0x1d, "the plain car: one face, a blink, a propeller");
+        CHECK(ClownCar(0, 0).tickFire(true) == 0 && ClownCar(0, 0).charge() == 0, "the plain car never shoots");
+    }
+    {
+        LevelViewer v(r, dirs);
+        v.newLevel("pipe", false);
+        put(v, "MapObject", {{"Type", 1009}, {"X", 12}, {"Y", 11}, {"Length", 4}, {"LeftToRight", false}});
+        put(v, "MapObject", {{"Type", 1009}, {"X", 18}, {"Y", 11}, {"Length", 4}, {"LeftToRight", true}});
+        const auto solid = [&](int x) { return v.beatCollision(x, 11) == TileCollision::Solid && v.beatCollision(x, 12) == TileCollision::Solid; };
+        CHECK(solid(12) && solid(9) && !solid(8) && !solid(13), "LeftToRight false: the mouth at X, the body to its left");
+        CHECK(solid(18) && solid(21) && !solid(22) && !solid(17), "LeftToRight true: the body to its right, as before");
+    }
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> dirs(argv + 1, argv + argc);
     if (dirs.empty())
@@ -667,6 +853,9 @@ int main(int argc, char** argv) {
     lightBlockTest(r, dirs);
     donutTest(r, dirs);
     subAreaPictureTest(r, dirs);
+    levelClockTest(r, dirs);
+    oldKeysTest(r, dirs);
+    vehicleRulesTest(r, dirs);
     kit::shutdown();  // its textures go before the renderer
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);

@@ -114,6 +114,8 @@ const char* tipFor(const std::string& key) {
         {"IsEmptyShell", "Just the shell: nobody comes out of it."},
         {"IsHomingMode", "The red Bullet Bill: it turns toward Mario."},
         {"BallAliveTime", "How long a thrown ball or rock lasts, in seconds."},
+        {"IsReal", "On: the princess herself, and the ending song. Off: a Toad, the princess is in another castle."},
+        {"ThankWord", "What is said when Mario gets there. Empty: the words of the first game."},
         {"FasterProjectile", "The red cannon: its cannonballs fly faster."},
         {"BetterProjectile", "The red launcher: homing Bullet Bills, everything else flies faster."},
         {"MaxFireCount", "How many shots it has. -1: it never runs out."},

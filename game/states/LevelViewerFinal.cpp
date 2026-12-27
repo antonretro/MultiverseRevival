@@ -52,11 +52,10 @@ void LevelViewer::updateFinal() {
     for (auto& g : fin_.growing)
         if (g.vine.tick() && g.index < b1_.vines.size()) b1_.vines[g.index] = VineLadder(g.vine.x(), g.vine.y(), g.vine.tiles());
     for (YoshiEgg& e : fin_.eggs)
-        if (e.tick()) {  // hatch: FUN_0048c4d0(x, y, 0x1f41, 0) makes Vehicle 8001, a green Yoshi, where the egg is [C]
-            ++fin_.eggsHatched;
-            playSE("YoshiEggBreak");  // FUN_00506290 [C]
-            scatterEggshell(e.x(), e.y());
+        if (e.tick()) {  // FUN_0048c4d0(x, y, 0x1f41, 0) makes Vehicle 8001, a green Yoshi, where the egg is; he is an egg himself
+            ++fin_.eggsHatched;                    // first and breaks out of it in updateYoshi (FUN_00506290) [C]
             b3_.yoshis.emplace_back(e.x(), e.y(), YoshiVehicle::Color::Green);
+            b3_.yoshis.back().startAsEgg();
         }
     fin_.eggs.erase(std::remove_if(fin_.eggs.begin(), fin_.eggs.end(), [](const YoshiEgg& e) { return e.hatched(); }), fin_.eggs.end());
     if (dyingTicks_ > 0) return;
@@ -97,6 +96,7 @@ bool LevelViewer::skyExitFall() {
 void LevelViewer::drawFinal(int cx, int cy) {
     // Yoshi Egg: a white egg with green spots (placed by eye; the original's art is not named).
     for (const YoshiEgg& e : fin_.eggs) { const auto lerpHere = lerpScope(fin_.eggs, e);
+        if (drawYoshiEgg(e.x(), e.y(), 0, false, "V_Yoshi", cx, cy)) continue;  // the style's own egg
         if (playing_) noteFallback("STANDIN", "Yoshi Egg: white box with green spots drawn by us");
         SDL_SetRenderDrawColor(renderer_, 250, 250, 240, 255);
         SDL_Rect r{worldScreenX(e.x() - 5.0, cx), worldScreenY(e.y() - 14.0, cy), 10, 14};

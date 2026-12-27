@@ -1908,7 +1908,7 @@ static void inGame(const std::vector<std::string>& dirs) {
 
         // Yoshi: Mario falls onto him and mounts, Up + Jump gets off (Demo FUN_005e8540 controller option 1 [C]).
         v.newLevel("b3yoshi");
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 200.0}, {"Y", 208.0}});
         v.startPlaytest(200, 150);
         for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
         CHECK(v.batch3().yoshiRider == 0 && v.batch3().yoshis[0].mounted(), "Yoshi in play: Mario falling onto him mounts");
@@ -1928,7 +1928,7 @@ static void inGame(const std::vector<std::string>& dirs) {
 
         // Hurt while mounted: Yoshi runs away, small Mario lives.
         v.newLevel("b3yoshihurt");
-        put(v, "Vehicle", {{"Type", 8005}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8005}, {"Hatched", true}, {"X", 200.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3001}, {"X", 232.0}, {"Y", 208.0}});
         v.startPlaytest(200, 150);
         for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
@@ -1940,7 +1940,7 @@ static void inGame(const std::vector<std::string>& dirs) {
 
         // Tongue eats a Goomba in front of Yoshi.
         v.newLevel("b3yoshitongue");
-        put(v, "Vehicle", {{"Type", 8001}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Vehicle", {{"Type", 8001}, {"Hatched", true}, {"X", 200.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3001}, {"X", 248.0}, {"Y", 208.0}});
         v.startPlaytest(200, 150);
         for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
@@ -1988,8 +1988,8 @@ static void inGame(const std::vector<std::string>& dirs) {
         key(SDLK_z, true);
         ticks(20);
         key(SDLK_z, false);
-        CHECK(v.batch3().clownCars[0].y() < 200.0f && std::fabs(v.batch3().clownCars[0].y() - v.playerY()) < 0.5f,
-              "Clown Car in play: Jump lifts the car and Mario stays in it");
+        CHECK(v.batch3().clownCars[0].y() < 200.0f && std::fabs(v.batch3().clownCars[0].y() - ClownCar::riderUp(v.player().height()) - v.playerY()) < 0.5f,
+              "Clown Car in play: Jump lifts the car and Mario stays in it, his head over the rim");
         key(SDLK_x, true); key(SDLK_DOWN, true);
         ticks(2);
         key(SDLK_x, false); key(SDLK_DOWN, false);
