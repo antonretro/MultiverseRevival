@@ -102,7 +102,7 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, boo
 
 LevelViewer::~LevelViewer() = default;
 
-bool LevelViewer::openLevel(size_t index) {
+bool LevelViewer::openLevel(size_t index, const std::vector<uint8_t>* sessionBytes) {
     // b55: the whole load runs on this thread; a first "Loading level" frame goes up before it (only for the real viewer: the
     // editor's hidden picture viewer and the thumbnail maker open many levels quietly). Fast loads skip it (LoadingScope).
     std::unique_ptr<LoadingScope> wait;
@@ -124,7 +124,7 @@ bool LevelViewer::openLevel(size_t index) {
     resetDoors();
     try {
         if (index >= levelFiles_.size()) throw std::runtime_error("no level number " + std::to_string(index + 1));
-        level_ = loadLevel(levelFiles_[index]);
+        level_ = sessionBytes ? loadLevelBytes(*sessionBytes, levelFiles_[index]) : loadLevel(levelFiles_[index]);
         if (!level_.raw.is_object()) throw std::runtime_error("not a level file");
     } catch (const std::exception& ex) {
         error_ = dynamic_cast<const std::bad_alloc*>(&ex) ? std::string(kOutOfMemoryError) : std::string(ex.what());

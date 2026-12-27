@@ -20,18 +20,24 @@ public:
         std::array<bool,4> ready{};
         bool linked=false, running=false;
         bool lan=false, watching=false, found=false;
-        struct LanHost { uint32_t ip; std::string name, level; };
+        // Only a missing LAN stage is supplied in memory. No peer supplies a filename.
+        std::shared_ptr<const std::vector<uint8_t>> stage;
+        unsigned stageFlags=0;
+        struct LanHost { uint32_t ip; std::string name, level; bool sharesStage=false; };
         std::vector<LanHost> hosts;  // open rooms on this network; found = there is at least one
     };
+    static constexpr unsigned legacyAbilities=1, classicPhysics=2;  // path-dependent rules, never a path
+    static constexpr size_t maxLanStage=16u<<20;  // same limit as a shared level code
     using Frame=std::array<uint16_t,4>;
     FriendRoom();
     ~FriendRoom();
     FriendRoom(const FriendRoom&)=delete;
     void host(std::string url,int size,std::string label,std::string digest);
     void join(std::string url,std::string code);
-    void hostLan(int size,std::string label,std::string digest,std::string name,bool loopback=false);
+    void hostLan(int size,std::string label,std::string digest,std::string name,bool loopback=false,
+                 std::vector<uint8_t> stage={},unsigned stageFlags=0);
     void findLan(bool watch,bool loopback=false);
-    void acceptLan(int which=0);  // joins hosts[which]
+    void acceptLan(int which=0,std::string installedDigest={});  // joins hosts[which]
     View view();
     void ready(const std::string& digest);
     void choose(const std::string& digest,const std::string& name,int hero,bool ready);
@@ -48,9 +54,9 @@ inline FriendRoom::FriendRoom()=default;
 inline FriendRoom::~FriendRoom()=default;
 inline void FriendRoom::host(std::string,int,std::string,std::string) {}
 inline void FriendRoom::join(std::string,std::string) {}
-inline void FriendRoom::hostLan(int,std::string,std::string,std::string,bool) {}
+inline void FriendRoom::hostLan(int,std::string,std::string,std::string,bool,std::vector<uint8_t>,unsigned) {}
 inline void FriendRoom::findLan(bool,bool) {}
-inline void FriendRoom::acceptLan(int) {}
+inline void FriendRoom::acceptLan(int,std::string) {}
 inline FriendRoom::View FriendRoom::view() {
     View v; v.error="This build does not include WebRTC."; return v;
 }

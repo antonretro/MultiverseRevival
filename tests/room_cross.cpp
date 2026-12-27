@@ -1,5 +1,6 @@
 // A minimal physics peer for mixed Windows / Android checks. No assets or save data.
 #include "game/net/FriendRoom.h"
+#include "game/packs/PackCrypto.h"
 #include "game/net/CharacterPicker.h"
 #include "game/player/Character.h"
 #include "game/levels/ClearReplay.h"
@@ -27,10 +28,22 @@ int main(int argc,char** argv) {
     const int count=std::atoi(argv[2]);
     if(count<2 || count>4) return 2;
     FriendRoom room;
-    const std::string digest(64,'b');
+    std::string digest(64,'b');
     const bool lan=std::string(argv[1])=="loopback";
     const bool watch=std::string(argv[3])=="watch";
-    if(lan && std::string(argv[3])=="host") room.hostLan(count,"Motion",digest,"Tester",true);
+    const std::string trouble=lan && argc==5?argv[4]:"";
+    const bool transfer=trouble=="transfer" || trouble=="installed" || trouble=="stale" || trouble=="corrupt";
+    std::vector<uint8_t> stage;
+    if(transfer) {
+        stage.resize(512*1024+37); // binary, multiple sends and a partial final chunk
+        for(size_t i=0;i<stage.size();++i) stage[i]=uint8_t(i);
+        packs::Sha256 sha;
+        sha.update(stage.data(),stage.size());
+        digest=sha.hex();
+        if(trouble=="corrupt") stage.back()^=1;
+    }
+    if(lan && std::string(argv[3])=="host")
+        room.hostLan(count,"Motion",digest,"Tester",true,stage,FriendRoom::classicPhysics);
     else if(lan) room.findLan(watch,true);
     else if(std::string(argv[3])=="host") room.host(argv[1],count,"Motion",digest);
     else room.join(argv[1],argv[3]);
@@ -46,12 +59,15 @@ int main(int argc,char** argv) {
         v=room.view();
         if(v.found) {
             if(v.hosts[0].name!="Tester" || v.hosts[0].level!="Motion") {std::cerr<<"Wrong host card"<<std::endl;return 10;}
-            room.acceptLan();
+            if(v.hosts[0].sharesStage!=transfer) return 11;
+            room.acceptLan(0,trouble=="installed"?digest:trouble=="stale"?std::string(64,'c'):"");
         }
         if(!v.error.empty()) {std::cerr<<v.error<<std::endl;return 3;}
         if(!printed && !v.code.empty()) {std::cout<<v.code<<std::endl;printed=true;}
         if(v.linked) {
             if(v.digest!=digest || v.level!="Motion" || v.size!=count) return 4;
+            const bool needs=transfer && (watch || v.slot!=0) && trouble!="installed";
+            if(bool(v.stage)!=needs || (needs && (*v.stage!=stage || v.stageFlags!=FriendRoom::classicPhysics))) return 12;
             const int me=v.slot;
             auto publish=[&](bool ready){room.choose(digest,name(me),hero,ready);};
             bool joined=true, matched=true, guestsReady=true;
@@ -102,8 +118,7 @@ int main(int argc,char** argv) {
     int jumps=0;
     // "hiccup": everybody freezes for 200 ms once, the guest a second time. "slow": the host runs at 45 FPS.
     // The guests' controls must not stay late in either case.
-    const std::string trouble=lan && argc==5?argv[4]:"";
-    const bool hiccup=!trouble.empty(), slowHost=trouble=="slow" && !v.slot && !watch;
+    const bool hiccup=trouble=="hiccup" || trouble=="slow", slowHost=trouble=="slow" && !v.slot && !watch;
     const int ticks=hiccup?1000:360;
     unsigned worst=0;
     for(int t=0,nap=0;t<ticks;) {

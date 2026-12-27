@@ -1,6 +1,8 @@
 #pragma once
 
 #include "engine/render/RenderTarget.h"
+#include "engine/assets/AbilityFlag.h"
+#include <filesystem>
 #include "game/screens/AppContext.h"
 #include "game/net/LocalCoop.h"
 #include "game/net/Rematch.h"
@@ -57,12 +59,35 @@ class FriendPlay {
             if(const char* test=std::getenv("MVR_ONLINE_SERVER");test && *test) return test;
         return a.onlineCfg.onlineServer;
     }
-    std::string digest(AppContext& a) const {
+    std::string digest(AppContext& a, std::vector<uint8_t>* snapshot=nullptr) const {
         std::vector<uint8_t> bytes;
         if(course>=a.viewer.levelCount() || !vfs::read(a.viewer.levelPath(course),bytes) || bytes.empty()) return {};
         packs::Sha256 sha;
         sha.update(bytes.data(),bytes.size());
+        if(snapshot) *snapshot=std::move(bytes);
         return sha.hex();
+    }
+    static unsigned stageFlags(const std::string& path) {
+        const auto dir=std::filesystem::path(path).parent_path();
+        const bool classic=dir.filename()=="Classic" && dir.parent_path().filename()=="Map" &&
+                           dir.parent_path().parent_path().filename()=="Resources";
+        return (ability::ourLevelFile(path)?FriendRoom::legacyAbilities:0u) | (classic?FriendRoom::classicPhysics:0u);
+    }
+    static std::string sessionPath(unsigned flags) {
+        // The viewer derives legacy abilities and Classic physics from these local folder names.
+        std::string path="LAN/";
+        if(flags&FriendRoom::legacyAbilities) path+="MyLevels/";
+        if(flags&FriendRoom::classicPhysics) path+="Resources/Map/Classic/";
+        return path+"stage.map";
+    }
+    void acceptHost(AppContext& a, int index) {
+        const auto& host=info.hosts[index];
+        std::string installed;
+        if(host.sharesStage) {
+            for(course=0; course<a.viewer.levelCount(); ++course)
+                if(a.viewer.levelLabel(course)==host.level) { installed=digest(a); break; }
+        }
+        room->acceptLan(index,std::move(installed));
     }
     void leave(std::string reason={}) {
         retryRoom = !reason.empty() && room != nullptr;
@@ -78,11 +103,13 @@ class FriendPlay {
         message=std::move(reason);
     }
     void hostRoom(AppContext& a) {
-        const auto hash=digest(a);
+        std::vector<uint8_t> stage;
+        const auto hash=digest(a,lanHost?&stage:nullptr);
         if(hash.empty()){ leave("Cannot read this stage."); return; }
         room=std::make_unique<FriendRoom>();
         if(lanHost) platform::lanHosting(true);
-        if(lanHost) room->hostLan(partySize,a.viewer.levelLabel(course),hash,playerName(0),!a.args.padScript.empty());
+        if(lanHost) room->hostLan(partySize,a.viewer.levelLabel(course),hash,playerName(0),!a.args.padScript.empty(),
+                                 std::move(stage),stageFlags(a.viewer.levelPath(course)));
         else room->host(server(a),partySize,a.viewer.levelLabel(course),hash);
         set(Lobby);
     }
@@ -148,13 +175,13 @@ class FriendPlay {
         if(!info.error.empty()) { leave(info.error); return; }
         if(!info.linked) return;
         if(!stageReady) {
-            if(info.slot || info.watching) {
-                // Never open a guest-supplied path. Only use files already in our stage list.
+            if(!info.stage && (info.slot || info.watching)) {
+                // A downloaded stage stays in the room. Otherwise use only our own stage list.
                 course=0;
                 // Two packs can use one name: the digest decides.
                 while(course<a.viewer.levelCount() && (a.viewer.levelLabel(course)!=info.level || digest(a)!=info.digest)) ++course;
             }
-            if(digest(a)!=info.digest) { leave("Install the same stage pack as your host."); return; }
+            if(!info.stage && digest(a)!=info.digest) { leave("Install the same stage pack as your host."); return; }
             together=true;
             partySize=info.size;
             start(a);
@@ -214,7 +241,7 @@ class FriendPlay {
         case Rematch::Waiting: break;
         case Rematch::Expired: leave("Vote expired. Host or join another room."); break;
         case Rematch::Restart:
-            if (digest(a) != info.digest) { leave("Stage changed. Create a new room."); return; }
+            if (!info.stage && digest(a) != info.digest) { leave("Stage changed. Create a new room."); return; }
             start(a);
             if (!lanes[0]) { leave(message.empty() ? "Cannot reload this stage." : message); return; }
             team.choose(info.characters);
@@ -305,7 +332,7 @@ class FriendPlay {
         return SDL_GetKeyboardState(nullptr)[i && !room ? SDL_SCANCODE_T : SDL_SCANCODE_R];
     }
     void start(AppContext& a) {
-        if (course >= a.viewer.levelCount()) { message = "Install a stage pack to play."; return; }
+        if (!info.stage && course >= a.viewer.levelCount()) { message = "Install a stage pack to play."; return; }
         release();
         auto* r = a.window.renderer();
         const auto& sl = screenLayout();
@@ -316,7 +343,8 @@ class FriendPlay {
                 v = std::make_unique<LevelViewer>(r, a.args.dataDirs, true);
                 v->setStopAtGoal(true);
                 v->newGame();
-                if (!v->openLevel(v->addLevelFile(a.viewer.levelPath(course))) || !v->missingStylePack().empty()) {
+                const auto path=info.stage?sessionPath(info.stageFlags):a.viewer.levelPath(course);
+                if (!v->openLevel(v->addLevelFile(path),info.stage.get()) || !v->missingStylePack().empty()) {
                     message = v->missingStylePack().empty() ? "Could not open this stage." : "Missing style: " + v->missingStylePack();
                     release();
                     return;
@@ -410,7 +438,7 @@ public:
                 const int n=int(info.hosts.size());
                 if(in.left || in.up || pressed==1) lanPick=(lanPick+n-1)%n;
                 if(in.right || in.down || pressed==2) lanPick=(lanPick+1)%n;
-                if(in.confirm || pressed==0) room->acceptLan(std::min(lanPick,n-1));
+                if(in.confirm || pressed==0) acceptHost(a,std::min(lanPick,n-1));
                 if(in.cancel) leave();
                 else updateRoom(a);
                 return true;
@@ -632,12 +660,12 @@ public:
                 pill(i,{x+(i-1.5f)*part+3,top+hh*.52f,part-6,24},title.c_str(),Icon::Friends);
             }
             if (offerLan) pill(3,{x-78,bottom-40,156,18},lanHost?"Network: LAN":"Network: Online",Icon::Door);
-            label(lanHost?"Same Wi-Fi only. Anyone on it can play or watch.":"Options > Server   /   "+serverHost(server(a)),x,bottom-12,5.8f,l.text,w-18);
+            label(lanHost?"Trusted Wi-Fi only. Players and viewers can get this stage.":"Options > Server   /   "+serverHost(server(a)),x,bottom-12,5.8f,l.text,w-18);
         } else if(page==Lobby) {
             if(info.found) {
                 const int n=int(info.hosts.size()), at=std::min(lanPick,n-1);
                 const auto& h=info.hosts[at];
-                label(info.status,x,top+hh*.24f,6.5f,l.text,w-22);
+                label(h.sharesStage?"Join to receive the stage if needed.":info.status,x,top+hh*.24f,6.5f,l.text,w-22);
                 label(h.name,x,top+hh*.40f,12,l.text,w-60);
                 label(h.level,x,top+hh*.53f,7,l.text,w-60);
                 label(n>1?"Game "+std::to_string(at+1)+" of "+std::to_string(n):"Play only on a network you trust.",x,top+hh*.66f,6,l.textDim,w-20);

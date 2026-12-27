@@ -34,9 +34,18 @@ Use the private online mode instead on shared or public networks.
    Up to four spectators can join before the final player connects.
 3. Players select Join a friend → Join LAN and confirm the host address.
    Discovery stops when player slots fill. Pick characters and ready up.
-4. Everyone needs the same stage and compatible packs. Each device simulates
-   the same inputs. Viewers cannot send actions or block a player from moving.
-   Back disconnects the viewer without closing the room.
+4. If a player or viewer is missing the selected stage or has a different version,
+   the host sends a copy over LAN. The game verifies the copy and keeps it in
+   memory for this room and its rematches. Leaving discards the copy. Your own
+   stages stay untouched.
+5. Everyone still needs compatible style packs. Each device simulates the same
+   inputs. Viewers cannot send actions. Back disconnects the viewer without
+   closing the room.
+
+Only host a stage you are comfortable sharing with people on your network.
+The host offers just the selected file, including its embedded sub-stages.
+Separate assets and other files stay local. Stages over 16 MiB and rooms with
+older builds still require a matching installed stage. Online rooms are unchanged.
 
 The host answers IPv4 broadcast discovery and accepts direct connections
 on port 47628 (UDP and TCP). There is no external room service or need to
@@ -46,6 +55,9 @@ place back. Windows may ask to allow the game through its firewall: allow privat
 networks. A guest Wi-Fi that separates its devices blocks LAN play.
 Run `python tests/room_lan.py <mvr_cross_test>` to test loopback. Set
 `MVR_TEST_LAN=1` for the SDL game walkthrough in `tests/room_menu.py`.
+To test a transfer, set `MVR_TEST_LAN_HOST_DIR` to an extra data folder
+with a unique first stage and the usual UI sprites. Only the host loads that
+folder. The guest and spectator should reach gameplay without installing it.
 
 The LAN discovery and spectating ideas were inspired by
 [grayskidevlab's desktop LAN project](https://github.com/grayskidevlab/MultiverseRevival/tree/feature/lan-coop).

@@ -712,7 +712,7 @@ public:
     // False when the file is missing or unreadable (b6-polish3: was a hard crash further on, json type_error.306): the viewer
     // then holds an empty stage (levelData() an empty object, ticks and drawing skipped) and loadError() says why. Callers
     // that show the stage (play, editor) check it and put up openErrorText() as a toast instead.
-    bool openLevel(size_t index);
+    bool openLevel(size_t index, const std::vector<uint8_t>* sessionBytes = nullptr);
     bool loadFailed() const { return !error_.empty(); }
     const std::string& loadError() const { return error_; }
     // The toast for a level that could not be opened: "Level not found: X" (no file) or "Could not open X: ..." (damaged).
