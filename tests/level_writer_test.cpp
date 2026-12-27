@@ -18,6 +18,18 @@ int main(int argc, char** argv) {
         return 2;
     }
     int failures = 0, exact = 0, roundTrips = 0;
+    // The LAN reader has no backing file. Invalid dimensions, runs and oversized compressed data must fail in memory.
+    auto rejects = [&](const nlohmann::json& stage) {
+        const std::string text = stage.dump();
+        try {
+            loadLevelBytes(std::vector<uint8_t>(text.begin(), text.end()), "LAN/stage.map");
+            ++failures;
+            std::printf("FAIL accepted malformed stage bytes\n");
+        } catch (const std::runtime_error&) {}
+    };
+    rejects({{"MaxPage", -1}, {"TileData", "1x0,1x0"}});
+    rejects({{"MaxPage", 1}, {"TileData", "256x0,1x1"}});
+    rejects({{"MaxPage", 1}, {"TileData", codec::base64Encode(codec::zlibDeflate(std::vector<uint8_t>(513, 0)))}});
     const fs::path tmp = fs::temp_directory_path() / "mvr_level_writer_test.sfmb_map";
     for (int a = 1; a < argc; ++a) {
         const fs::path maps = fs::path(argv[a]) / "Resources" / "Map";

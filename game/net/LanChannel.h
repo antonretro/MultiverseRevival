@@ -1,5 +1,5 @@
 // Local-only input rooms. The host answers discovery while waiting for players.
-// No file transfer, web service, port forwarding or remote input from spectators.
+// No web service, port forwarding or gameplay input from spectators.
 #pragma once
 #ifdef _WIN32
 #include <winsock2.h>
@@ -38,7 +38,7 @@ constexpr int port=47628;
 // Asking and answering use packets of one size, so a host never sends back more than it was sent.
 constexpr int packet=160;
 inline const std::string ask="MVR-LAN2?", answer="MVR-LAN2!";
-struct Host { uint32_t ip=0; std::string name, level; };
+struct Host { uint32_t ip=0; std::string name, level; bool sharesStage=false; };
 inline std::string dotted(uint32_t ip){
     return std::to_string(ip>>24)+"."+std::to_string(ip>>16&255)+"."+std::to_string(ip>>8&255)+"."+std::to_string(ip&255);
 }
@@ -115,6 +115,8 @@ struct Socket {
     void reply(const Host& card){
         std::string msg=answer+card.name.substr(0,40)+'\n'+card.level.substr(0,packet-60);
         msg.resize(packet);
+        // The name and stage occupy at most 150 bytes. Older browsers stop at the first NUL.
+        if(card.sharesStage) msg.back()=1;
         each([&](const std::string& got,sockaddr_in& from){
             if(got.compare(0,ask.size(),ask)==0)
                 sendto(fd,msg.data(),packet,0,reinterpret_cast<sockaddr*>(&from),sizeof(from));
@@ -127,7 +129,7 @@ struct Socket {
             text=text.substr(0,text.find('\0'));
             const auto cut=text.find('\n');
             if(cut==std::string::npos) return;
-            found(Host{ntohl(from.sin_addr.s_addr),text.substr(0,cut),text.substr(cut+1)});
+            found(Host{ntohl(from.sin_addr.s_addr),text.substr(0,cut),text.substr(cut+1),got.back()==1});
         });
     }
 private:

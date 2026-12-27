@@ -5,6 +5,7 @@
 #include "engine/platform/Vfs.h"
 #include <cctype>
 #include <filesystem>
+#include <miniz.h>
 #include <stdexcept>
 
 namespace mvr {
@@ -33,7 +34,7 @@ static json parseLevelFile(const std::vector<uint8_t>& bytes) {
 }
 
 // 2019 format: "2696x0,21x121,…" (count x tile id)
-static std::vector<uint16_t> decodeRunLength(const std::string& s) {
+static std::vector<uint16_t> decodeRunLength(const std::string& s, size_t expected) {
     std::vector<uint16_t> out;
     size_t i = 0;
     while (i < s.size()) {
@@ -44,6 +45,7 @@ static std::vector<uint16_t> decodeRunLength(const std::string& s) {
         if (x != std::string::npos) {
             long count = std::stol(part.substr(0, x));
             auto id = static_cast<uint16_t>(std::stoi(part.substr(x + 1)));
+            if (count < 0 || static_cast<size_t>(count) > expected - out.size()) throw std::runtime_error("Tile run exceeds stage size");
             out.insert(out.end(), static_cast<size_t>(count), id);
         }
         i = comma + 1;
@@ -113,7 +115,12 @@ static std::string latin1ToUtf8(const std::string& s) {
 // base64(zlib(ids)). Map v1.x stores one byte per tile, v2.x (Demo 2.1) two bytes little-endian.
 // The width is taken from the inflated size, so either version loads without trusting the version string.
 static std::vector<uint16_t> decodeCompressed(const std::string& s, size_t expected) {
-    std::vector<uint8_t> raw = codec::zlibInflate(codec::base64Decode(s));
+    // A small received file can still describe a very large tile stream. Bound expansion before allocating it.
+    const auto data = codec::base64Decode(s);
+    std::vector<uint8_t> raw(expected * 2);
+    const size_t n = tinfl_decompress_mem_to_mem(raw.data(), raw.size(), data.data(), data.size(), TINFL_FLAG_PARSE_ZLIB_HEADER);
+    if (n != expected && n != raw.size()) throw std::runtime_error("Invalid compressed tile count");
+    raw.resize(n);
     if (raw.size() == expected) return {raw.begin(), raw.end()};
     std::vector<uint16_t> out(raw.size() / 2);
     for (size_t i = 0; i < out.size(); ++i) out[i] = static_cast<uint16_t>(raw[2 * i] | (raw[2 * i + 1] << 8));
@@ -182,11 +189,15 @@ void stampAbilityFlag(Level& lv, const std::string& path) {
 }
 }  // namespace
 
+Level loadLevelBytes(const std::vector<uint8_t>& bytes, const std::string& path) {
+    Level lv = levelFromJson(parseLevelFile(bytes), path);
+    stampAbilityFlag(lv, path);
+    return lv;
+}
+
 Level loadLevel(const std::string& path) {
     try {
-        Level lv = levelFromJson(parseLevelFile(codec::readFile(path)), path);
-        stampAbilityFlag(lv, path);
-        return lv;
+        return loadLevelBytes(codec::readFile(path), path);
     } catch (const std::exception&) {
         // Save safety (ours): a level damaged by a crash or power loss opens from "<path>.bak", the copy before its last
         // save. Only for a file that is there but damaged: a missing (deleted) level never comes back. No backup: the
@@ -194,8 +205,7 @@ Level loadLevel(const std::string& path) {
         const std::string bak = path + ".bak";
         std::error_code ec;
         if (!std::filesystem::exists(path, ec) || !std::filesystem::exists(bak, ec)) throw;
-        Level lv = levelFromJson(parseLevelFile(codec::readFile(bak)), path);
-        stampAbilityFlag(lv, path);
+        Level lv = loadLevelBytes(codec::readFile(bak), path);
         vfs::noteRecovered(path);  // the game says so once (a toast)
         return lv;
     }
@@ -260,12 +270,14 @@ Level levelFromJson(nlohmann::json data, const std::string& path) {
 
     const int pagesX = integer(j, "MaxPage", 16);
     const int pagesY = integer(j, "MaxVerticalPage", 1);
+    // Check before converting pages to pixels or allocating tiles, including embedded sub-stages.
+    if (pagesX < 1 || pagesY < 1 || int64_t(pagesX) * pagesY > 65536) throw std::runtime_error("Invalid stage dimensions");
     lv.widthTiles = pagesX * Level::kPageTiles;
     lv.heightTiles = pagesY * Level::kPageTiles;
 
     std::string td = str(j, "TileData");
     const size_t expected = static_cast<size_t>(lv.widthTiles) * lv.heightTiles;
-    if (td.find('x') != std::string::npos && td.find(',') != std::string::npos) lv.tiles = decodeRunLength(td);
+    if (td.find('x') != std::string::npos && td.find(',') != std::string::npos) lv.tiles = decodeRunLength(td, expected);
     else if (isHexTiles(td, expected)) lv.tiles = decodeHex(td);
     else if (td.rfind("eJ", 0) == 0) lv.tiles = decodeCompressed(td, expected);  // zlib streams start "eJ" in base64
     else if (auto cps = codePoints(td); cps.size() == expected) lv.tiles = decodeCharPerTile(cps);
