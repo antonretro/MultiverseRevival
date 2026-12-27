@@ -75,6 +75,11 @@ neoarc's showcase video of February 2025 shows eight stages whose files are gone
 - **Futuristic Frenzy, Caliente Cavern, Honeycomb Hustle & Buzzle** (TheLBcats), **Emerging Emergency, A Pane in the Glass** and
   **The Pit of 100** (SanS1m0n): playable best interpretations. The look and layout come from the video. The endings are ours,
   because the video never shows them. What is a guess is listed in `tools/showcase/README.md`.
+- Their pictures are now crisp pixel art instead of blurry video pixels, and every jump works with normal moves. We added a few
+  steps and ledges where Mario could not get on, and he starts with three hearts in four of them.
+
+### Super Mario 64 style
+- Real 3D courses: Bob-omb Battlefield and ten more, made from your own ROM. Pipes are round, blocks and ground have depth.
 
 ### In the editor
 - **Creatures shelf:** 27 custom enemies from the rebuilt stages (dinosaurs, glass pokeys, lava columns, bees, laser beams and more).

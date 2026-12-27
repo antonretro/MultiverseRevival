@@ -17,10 +17,14 @@ yes to rebuilding them. These are the tools; the art they produce comes from the
 ## Rules
 1. Only what the video shows. Anything hidden (behind the HUD, off screen) is plain ground, and is listed.
 2. Every stage gets a start, a goal, and a note where the shown part ends. It must be proven that it can be finished.
-3. Art, in this order: the style's own sheets, Construct SMW, then the video. No drawing by hand. Blurry video pixels are cleaned by
-   stacking many frames and cutting the result to a small palette.
+3. Art, in this order: the style's own sheets, Construct SMW, then the video. Blurry video pixels are cleaned by stacking many
+   frames and by `kit/pixel.py`: a small palette, whole pixels, and the common tile where one was seen only once or twice. Where the
+   video stays blurry the piece is drawn new in the same colours (Caliente's cave backdrop `kit/cc_back.py`, Honeycomb's ledges and
+   clouds); Anthony allowed that on 2026-12-26.
 4. No engine hacks for one stage. What a stage needs goes in as a general feature, checked against the original's code.
-5. Title "<name> (recreation)", creator "<maker> (recreated from neoarc's 2025 showcase)".
+5. A normal player must get through: `python kit/reach.py <level>` checks every place with plain jumps (4 tiles up, 5 across). Steps,
+   ledges and hearts added for that are ours: Caliente, Futuristic, Honeycomb and A Pane in the Glass.
+6. Title "<name> (recreation)", creator "<maker> (recreated from neoarc's 2025 showcase)".
 
 ## Steps
 1. `grab.py` reads the video at the game's own 426x240 (block centres of the 4.5x picture) at 10 frames a second.

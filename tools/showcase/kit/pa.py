@@ -48,7 +48,7 @@ def build():
     for x in range(3,5):put((x,0),(6,0));put((x,1),(7+x%2,1));put((x,2),(7+x%2,2))
     un={(x,y) for y in range(15) for x in range(118) if NO[y*16:y*16+16,x*16:x*16+16].mean()>.03 and not(x>=109 and y<4) and (x,y) not in ground|glass and y<12 and x>5}
     heal(A,(coin-W((85,7,87,8)))|q|br|un|W((16,7,17,9),(107,2,109,4)),bad=set(solid)|set(semi))
-    a=Area(A,solid|{(x,-1) for x in range(128)},semi,theme='Glass',dy=1,Time=400);a.scenery();a.tile(2,*q);a.tile(1,*br);a.tile(64,*pane);a.item(2001,*coin)
+    a=Area(A,solid|{(x,-1) for x in range(128)},semi,theme='Glass',dy=1,Time=400,MaxHP=6,InitialHP=3);a.scenery();a.tile(2,*q);a.tile(1,*br);a.tile(64,*pane);a.item(2001,*coin)
     H=dict(AbleToFlip=False,CanBeEaten=False,OnHitFireBall=3,OnHitIceBall=2,OnHitBoomerang=3,OnHitShell=3,OnHitObject=3);T=dict(OnStomp=1,OnHitSpinJump=1,CanHurtPlayer=True)
     a.kind('GlassPokeyHead',[HEAD],Behavior=0,HitBoxWidth=14,HitBoxHeight=14,**T,**H);a.kind('GlassPokeySpikes',[SPK],Behavior=0,HitBoxWidth=14,HitBoxHeight=14,**T,**H);a.kind('GlassPokeyRing',[RING],Behavior=0,HitBoxWidth=12,HitBoxHeight=12,OnStomp=0,OnHitSpinJump=0,CanHurtPlayer=False,**H)
     a.kind('WhitePokeyHead',[WHEAD],Behavior=0,HitBoxWidth=14,HitBoxHeight=15,**T,**H);a.kind('WhitePokeyBall',[WBALL],Behavior=0,HitBoxWidth=14,HitBoxHeight=14,**T,**H)

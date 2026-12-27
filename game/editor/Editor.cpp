@@ -4628,10 +4628,13 @@ void Editor::drawUi() {
     } textFloor(modern() ? screenLayout().editorTextScale : 0.0f);
     if (!modern() || mode_ == Mode::Playtest || mode_ == Mode::Theme) updateResizeCursor(false);  // only the shell sets one
     if (mode_ == Mode::Playtest) {
-        viewer_.renderHud();
+        // MVR_CLEAN=1: only the game itself in the picture, for trailers (--record); 2 = no HUD either
+        static const int clean = std::getenv("MVR_CLEAN") ? std::atoi(std::getenv("MVR_CLEAN")) : 0;
+        if (clean < 2) viewer_.renderHud();
         if (viewer_.dialogue().on)  // the dialogue box (D14, kit), as in the game
             viewer_.setDialogueLayout(drawDialogue(r_, skin_, viewer_.dialogue(), anim::reduceMotion()));
         drawClassicDialogueText(r_, skin_, viewer_.classicDialogueText());  // the Classic box's text, smooth (Beta 6 #29)
+        if (clean) return;
         if (showInputs_) drawInputs();
         if (botBusy() && modern()) drawBotHud();  // "Checking: try 2 of 3, 45%" + Stop
         const std::string back = PadPrompts::active ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) + ": back to editor"

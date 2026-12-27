@@ -67,7 +67,7 @@ class Area:
     def enemy(s,n,x,y,**k):s.en.append(dict(Type=3068,TemplateID=n,X=float(x),Y=float(y+s.dy*16),**k) if isinstance(n,str) else dict(Type=n,X=float(x),Y=float(y+s.dy*16),**k))
     def scenery(s,cw=160,ch=128,alpha=None):
         H,W=s.A.shape[:2];k=dict(PX.get(s.theme,{}))
-        if s.theme=='Futuristic':k['back']=[(x,y) for y in range(H//16) for x in range(W//16) if (x,y) not in s.solid and s.A[y*16:y*16+16,x*16:x*16+16].mean()<34]
+        if s.theme=='Futuristic':k['back']=[(x,y) for y in range(H//16) for x in range(W//16) if (x,y) not in s.solid and s.A[y*16:y*16+16,x*16:x*16+16].mean()<34 and s.A[y*16:y*16+16,x*16:x*16+16].min(2).max()<92]
         s.A,n=pixel.clean(s.A,**k);print(s.theme,s.name or '',n,'tiles')
         if alpha is not None and len(alpha)<H:alpha=np.concatenate([alpha,alpha[-16:]])
         for y in range(0,H,ch):

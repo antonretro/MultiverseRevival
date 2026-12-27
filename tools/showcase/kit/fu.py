@@ -44,7 +44,7 @@ solid|=rects((188,0,207,9),(184,14,207,14))
 def fx(i,cx,cy,w,h,ref,thr=60):
     a=cut(i,cx,cy,w,h);d=np.abs(a-ref).sum(2)>thr;d=nd.binary_closing(np.pad(d,3),np.ones((3,3)))[3:-3,3:-3];lb,n=nd.label(d,np.ones((3,3)));k=nd.sum(d,lb,range(1,n+1)) if n else [];d&=np.isin(lb,[j+1 for j,v in enumerate(k) if v>5]);return np.dstack([a,d*255.])
 def build():
-    a=Area(A,solid,theme='Futuristic',dy=1,pages=13);a.solid|={(x,-1) for x in range(208)};a.scenery()
+    a=Area(A,solid,theme='Futuristic',dy=1,pages=13,MaxHP=6,InitialHP=3);a.solid|={(x,-1) for x in range(208)};a.scenery()
     on=[fx(i,28,9,4,1,O[28,9]) for i in(118,119,120,121)];wr=[fx(i,28,9,4,1,O[28,9]) for i in(158,)]
     safe=dict(Behavior=0,AbleToFlip=False,CanBeEaten=False,OnStomp=1,OnHitSpinJump=1,OnHitFireBall=3,OnHitIceBall=2,OnHitBoomerang=3,OnHitShell=3,OnHitObject=3,CanInteractWithEnemies=False)
     a.art('Beam_none',np.zeros((16,64,4)));a.art('Beam_warn',wr[0])
@@ -57,7 +57,7 @@ def build():
     f=[fx(i,56,5,2,2,A[80:112,56*16:58*16],70) for i in(290,291,292,293)];a.kind('ElectricFace',[tidy(q) for q in f],delay=5,HitBoxWidth=22,HitBoxHeight=22,CanHurtPlayer=True,**safe)
     for x,y in FACE:a.enemy('ElectricFace',x*16+16,y*16+32)
     a.item(2001,*COIN);a.item(2024,*RED);[a.item(t,c) for c,t in BIG.items()]
-    a.tile(64,*WHITE);a.tile(2,*QUEST);a.tile(1,*BRICK);a.tile(152,*FLIP);a.item(2002,(120,6))
+    a.tile(64,*WHITE);a.tile(2,*QUEST);a.tile(1,*BRICK,(148,11),(149,11),(167,7),(168,7));a.tile(152,*FLIP);a.item(2002,(120,6))
     a.obj(6018,126*16+8,13*16);a.obj(6029,200*16,14*16);a.obj(6032,192*16,14*16,NpcType=0,Message='This is a rebuild of Futuristic Frenzy, made from a video. The way from here to the goal was never shown.')
     a.mapobj(1003,4,8);return a
 if __name__=='__main__':

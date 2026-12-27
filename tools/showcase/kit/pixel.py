@@ -42,7 +42,8 @@ def sharpen(rgb, amount):
 
 
 def snap(rgb, C, pal, noise=14):
-    L = lab(rgb.reshape(-1, 3)); k = np.concatenate([np.argmin(((L[i:i + 65536, None] - C[None]) ** 2).sum(2), 1) for i in range(0, len(L), 65536)])
+    q = np.round(np.clip(rgb, 0, 255) / 2).astype(int).reshape(-1, 3) @ [65536, 256, 1]; u, inv = np.unique(q, return_inverse=True)  # each colour once
+    L = lab(np.stack([u >> 16, u >> 8 & 255, u & 255], 1) * 2.); k = np.concatenate([np.argmin(((L[i:i + 16384, None] - C[None]) ** 2).sum(2), 1) for i in range(0, len(L), 16384)])[inv]
     k = k.reshape(rgb.shape[:2]); h, w = k.shape
     for _ in range(2):  # a lone pixel barely different from what surrounds it is noise; a lone bright one is a highlight and stays
         N = np.stack([np.roll(k, s, a) for a in (0, 1) for s in (1, -1)]); alone = (N != k).all(0); best = N[0]; votes = (N == N[0]).sum(0)

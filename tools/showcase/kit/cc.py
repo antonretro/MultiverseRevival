@@ -1,6 +1,7 @@
 """Caliente Cavern: two lava halls and a dark cave, joined by pipes"""
 import sys,copy;sys.path.insert(0,'C:/mvr_video/work/kit')
 from cc_art import *
+import cc_back
 W=rects
 def trim(p,m):
     """each row starts and ends at the bright orange rim: bits of coins, pipes and wall outside it go"""
@@ -49,10 +50,14 @@ def clean(M,no,cols,top,surf,coins,extra,solid,lava,far=(),semi=()):
     c=set(coins)|set(extra)|(unseen(no)-set(lava))
     for x,_ in cols:c|=W((int(x*16-30)//16,top,int(x*16+29)//16,surf-1))
     heal(M,c-set(lava),bad=set(lava)|set(far));ledges(M,semi,c);lavafill(M,lava)
+HA=[(11,6,14,11),(29,6,32,11),(46,4,51,9),(72,4,76,9),(79,4,83,9),(77,4,78,5),(104,4,107,7),(112,5,115,7),(135,4,137,9),(142,4,143,9),(138,4,141,5)]
+HB=[(16,1,19,6),(24,1,27,6),(20,1,23,3),(16,8,17,9),(26,8,27,9)]
 def hallA():
+    drip=A[64:96,29*16:33*16].copy()
     blk=W((20,8,23,8));br=W((122,8,124,8));big=W((115,5,117,6),(150,1,152,2))-{(150,3)};pipe=W((156,10,157,11))
-    clean(A,na,colA,5,13,coinA,blk|br|big|pipe,sA,lavA,semi=semA)
-    a=Area(A,sA|{(x,-1) for x in range(160)},semA,theme='Caliente',dy=1,Time=500);a.scenery();a.tile(152,*blk);a.tile(1,*br);[a.tile(99 if (x,y-1) in lavA else 83,(x,y)) for x,y in lavA];a.item(2001,*coinA);a.item(2039,(116,5));a.item(2037,(151,1))
+    clean(A,na,colA,5,13,coinA,blk|br|big|pipe,sA,lavA,semi=semA);cc_back.paint(A,HA)
+    for x in(11,29):A[64:96,x*16:x*16+64]=drip
+    a=Area(A,sA|{(x,-1) for x in range(160)},semA,theme='Caliente',dy=1,Time=500,MaxHP=6,InitialHP=3);a.scenery();a.tile(152,*blk);a.tile(1,*br);[a.tile(99 if (x,y-1) in lavA else 83,(x,y)) for x,y in lavA];a.item(2001,*coinA);a.item(2039,(116,5));a.item(2037,(151,1))
     common(a,colA,[(56,8),(38,12),(111,4),(131,10),(99,8)],13);a.mapobj(1003,1,9);a.mapobj(1001,156,10,Direction=2,Length=2,PipeType=4,StageName='Sub1',ExitIndex=1);return a
 # ---- hall 2
 sB=W((0,0,1,14),(2,0,9,2),(10,0,13,5),(10,10,13,14),(2,12,9,14),(30,0,33,5),(30,10,33,14),(34,0,41,2),(34,12,41,14),(42,0,47,14));semB=W((14,10,17,10),(26,10,29,10),(18,7,25,7),(20,4,23,4),(21,12,22,12),(6,11,9,11),(34,11,37,11));lavB=W((14,13,29,14));colB=[(16.1,0),(20.1,0),(24.1,0),(28.1,0)]
@@ -62,10 +67,10 @@ def hallB():
         for x in range(44,48):B[y*16:y*16+16,x*16:x*16+16]=B[y*16:y*16+16,43*16:44*16] if y>2 else B[7*16+(y*16):8*16+y*16,43*16:44*16]
     led=[B[4*16:5*16,q*16:q*16+16].copy() for q in(20,21,22,23)];sign=B[142:194,337:367].copy()
     clean(B,nb,colB,6,13,coinB,W((21,1,24,3),(19,0,20,2),(2,10,3,11),(40,10,41,11),(25,6,26,6)),sB,lavB,far=W((20,8,23,12)))
-    B[142:194,337:367]=sign
+    cc_back.paint(B,HB);B[142:194,337:367]=sign
     for x0,x1,y in((14,17,10),(26,29,10),(18,25,7),(21,22,12)):
         for x in range(x0,x1+1):B[y*16:y*16+16,x*16:x*16+16]=led[0 if x==x0 and x>14 else 3 if x==x1 and x<29 else 1+x%2]
-    a=Area(B,sB|{(x,-1) for x in range(48)},semB,theme='Caliente',name='Sub1',dy=1,pages=3);a.scenery();[a.tile(99 if (x,y-1) in lavB else 83,(x,y)) for x,y in lavB];a.item(2001,*coinB)
+    a=Area(B,sB|{(x,-1) for x in range(48)},semB,theme='Caliente',name='Sub1',dy=1,pages=3,MaxHP=6);a.scenery();[a.tile(99 if (x,y-1) in lavB else 83,(x,y)) for x,y in lavB];a.item(2001,*coinB)
     common(a,colB,[(24,7),(11,10)],13);a.obj(6018,22*16+4,4*16);a.mapobj(1001,3,10,Direction=5,Length=2,UseAsExitIndex=1);a.mapobj(1001,40,10,Direction=2,Length=2,PipeType=4,StageName='Sub2',ExitIndex=1);return a
 # ---- the dark cave
 sD=W((0,0,3,11),(0,12,1,30),(2,12,13,15),(4,0,31,3),(48,0,73,3),(6,21,13,24),(10,20,13,30),(2,29,13,30),(24,8,31,11),(24,20,31,30),(28,12,31,30),(48,8,55,11),(48,12,51,30),(52,20,55,30),(66,4,73,7),(66,8,69,11),(66,12,73,15),(66,20,95,30),(34,9,36,11),(43,9,45,11),(74,0,95,3))
@@ -88,8 +93,8 @@ def cave():
     clean(D,nd_,[(19,0),(40.1,1)],5,12,coinD,W((6,8,9,8),(15,8,15,8),(64,8,64,8),(27,16,27,16),(8,27,9,28),(70,11,70,11),(65,19,65,19),(59,14,62,19),(18,12,20,19))|top,sD,lavD,far=W((34,8,36,11),(43,8,45,11),(66,17,73,19),(6,17,9,20)),semi=semD)
     for c0 in(18,60):
         for y in range(10 if c0==18 else 14,20):D[y*16:y*16+16,c0*16:c0*16+48]=SRC[(9+(y-9)%5)*16:(10+(y-9)%5)*16,60*16:63*16]
-    a=Area(D,sD|{(x,-1) for x in range(96)},semD,theme='Caliente',name='Sub2',env=6,dy=1,pages=6);a.scenery();a.tile(152,*W((6,8,9,8),(15,8,15,8),(64,8,64,8)));a.tile(1,(27,16));[a.tile(99 if (x,y-1) in lavD else 83,(x,y)) for x,y in lavD];a.item(2001,*coinD);a.item(2047,(70,11))
-    common(a,[(19,0)],[(12,20),(10,12),(52,8),(65,20)],21);[a.enemy('LavaWait',x*16,s*16+36+128) for x,s in((40.1,12),(61,21))]
+    a=Area(D,sD|{(x,-1) for x in range(96)},semD,theme='Caliente',name='Sub2',env=6,dy=1,pages=6,MaxHP=6);a.scenery();a.tile(152,*W((6,8,9,8),(15,8,15,8),(64,8,64,8)));a.tile(1,(27,16),(37,9),(42,9),(17,14),(18,14));[a.tile(99 if (x,y-1) in lavD else 83,(x,y)) for x,y in lavD];a.item(2001,*coinD);a.item(2047,(70,11))
+    common(a,[],[(12,20),(10,12),(52,8),(65,20)],21);[a.enemy('LavaWait',x*16,s*16+36+128) for x,s in((61,21),)]
     dot=a.art('Glow',np.dstack([np.full((2,2,3),90.),np.full((2,2),255.)]))
     for x,y,r in((16,22,90),(21,22,90),(35,13,110),(40,13,110),(45,13,110),(59,22,90),(63,22,90),(19,16,70),(61,16,70),(80,18,60),(88,17,80)):a.obj(6040,x*16+8,y*16+8,PixelArtID=dot,Scale=1,IsFront=False,Brightness=r)
     a.mapobj(1001,8,27,Direction=2,Length=2,UseAsExitIndex=1);a.obj(6032,80*16,20*16,NpcType=0,Message='This is a rebuild of Caliente Cavern, made from a video. The way from here to the goal was never shown.');a.obj(6029,88*16,20*16);return a

@@ -133,7 +133,8 @@ void Editor::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] i
 #ifndef __3DS__
     a.editor->renderUi();
 #endif
-    if (a.editorTip >= 0 && a.editorTip < static_cast<int>(mvr::tutorial::editorTips().size())) {  // first-time tips (ours)
+    static const bool cleanVideo = std::getenv("MVR_CLEAN") != nullptr;  // trailers: no tips in the picture
+    if (!cleanVideo && a.editorTip >= 0 && a.editorTip < static_cast<int>(mvr::tutorial::editorTips().size())) {  // first-time tips (ours)
         const auto& tip = mvr::tutorial::editorTips()[static_cast<size_t>(a.editorTip)];
         a.menuArea([&] {
             mvr::drawTipBox(r, a.skin, tip.title, tip.text, "Tip " + std::to_string(a.editorTip + 1) + "/" +
