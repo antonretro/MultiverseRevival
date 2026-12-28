@@ -96,7 +96,7 @@ Nothing is replaced.
 ### Closer to the original
 - **Giant Thwomps**: a Thwomp set to big is drawn and works at double size. It smashes bricks and keeps going; hard blocks stop it.
 - Thwomps break bricks, hit ? blocks and press ON/OFF switches when they land, like in the original.
-- An ON/OFF switch stays the way you left it when you walk into another area of the same level.
+- An ON/OFF switch now changes every area of the level you have already been in. An area you enter for the first time starts as it was built.
 - A shell sliding in a one-block gap breaks a brick at every bounce.
 
 ### Lost stages, rebuilt

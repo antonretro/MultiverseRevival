@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <vector>
 
 namespace mvr {
@@ -110,6 +111,7 @@ struct OnOffSystem {
 
     bool isOn = true;     // global flag, true at stage start (decomp +0x344 = 1)
     int busyTicks = 0;    // ticks left before the switch can be pressed again
+    std::map<int, bool> visited;  // the state of every area of the level he has been in (LevelViewer::KeepClock)
 
     // The other form of a block: 178 (On Block solid) <-> 179, 182 (Off Block solid) <-> 183. Other ids: unchanged.
     static uint16_t partner(uint16_t id) {
@@ -130,6 +132,7 @@ struct OnOffSystem {
     bool press() {
         if (!canPress()) return false;
         isOn = !isOn;
+        for (auto& [area, on] : visited) on = !on;  // a press reaches every area he has been in
         busyTicks = kBusyTicks;
         return true;
     }

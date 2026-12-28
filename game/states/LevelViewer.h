@@ -1281,13 +1281,20 @@ private:
     struct KeepClock {
         explicit KeepClock(LevelViewer& viewer)
             : v(viewer), left(viewer.timeLeft_), ticks(viewer.timeTicks_), run(viewer.runClock_), stage(viewer.stage_),
-              file(viewer.current_), off(!viewer.b3_.onOff.isOn), hearts(viewer.hp_) {}
+              file(viewer.current_), areas(viewer.b3_.onOff.visited), hearts(viewer.hp_) { areas[stage] = viewer.b3_.onOff.isOn; }
         ~KeepClock() {
             v.timeLeft_ = left; v.timeTicks_ = ticks; v.runClock_ = run;
             v.hp_.carryOver(hearts);  // HP mode: his hearts go along too (HealthPoint.h)
-            // The On/Off switch goes along to another area of the same level: in TheLBcats' "Ventilation Venture" (his own video) a
-            // switch hit ON -> OFF in one area is blue in the next one he comes to.
-            if (off && v.stage_ != stage && v.current_ == file && v.b3_.onOff.isOn) { v.b3_.onOff.isOn = false; v.swapOnOffTiles(); }
+            // The On/Off switch: a press reaches every area of the level he has been in ("Ventilation Venture": the gates of a room
+            // he comes back to have changed), an area he enters for the first time starts as it was built ("Malicious Mangrove": he
+            // leaves with the blue wall shut, and the next area begins with the red one shut). Both from TheLBcats' own videos.
+            if (v.current_ != file) return;
+            if (v.stage_ != stage) {
+                const auto it = areas.find(v.stage_);
+                if (it != areas.end() && !it->second && v.b3_.onOff.isOn) { v.b3_.onOff.isOn = false; v.swapOnOffTiles(); }
+            }
+            areas[v.stage_] = v.b3_.onOff.isOn;
+            v.b3_.onOff.visited = areas;
         }
         KeepClock(const KeepClock&) = delete;
         KeepClock& operator=(const KeepClock&) = delete;
@@ -1296,7 +1303,7 @@ private:
         uint64_t run;
         int stage;
         size_t file;
-        bool off;
+        std::map<int, bool> areas;
         HealthPoint hearts;
     };
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1

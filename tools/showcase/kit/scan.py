@@ -7,7 +7,7 @@ t=re.search(r'^keys (.*)$',open(f'pr/on-{tag}-best.txt').read(),re.M)[1];via=';'
 def run(w):
     end=re.sub(r'W(\+\d+)?',lambda m:str(w+int(m[1] or 0)),keys);q=[(x,min(y,cut),k) for x,y,k in K(t) if x<=cut]+[(cut+x+1,cut+y+1,k) for x,y,k in K(end)];f=f'pr/sc-{tag}-{w}.txt'
     open(f,'w').write(f'farthest 0\nFINISHED in {q[-1][1]} ticks\nkeys '+';'.join(f'{x}-{y}:{k}' for x,y,k in q)+'\n')
-    o=subprocess.run(['./rs3.exe',lev,'C:/Users/Anthony/Downloads/SFMB-DEMO2.1','C:/mvr_video/dz',*[d for d in os.environ.get('MVR_MORE','').split(';') if d],'C:/mvr_2/data/ours','--seconds','0',*([] if bef=='-' else ['--before',bef]),'--until',until,'--from',f,'--trace','--via',via],capture_output=True,text=True,env=env,timeout=100).stdout
+    o=subprocess.run([os.environ.get('RS','./rs3.exe'),lev,'C:/Users/Anthony/Downloads/SFMB-DEMO2.1','C:/mvr_video/dz',*[d for d in os.environ.get('MVR_MORE','').split(';') if d],'C:/mvr_2/data/ours','--seconds','0',*([] if bef=='-' else ['--before',bef]),'--until',until,'--from',f,'--trace','--via',via],capture_output=True,text=True,env=env,timeout=100).stdout
     T=[l.split() for l in o.splitlines() if l.startswith('  at')];n=q[-1][1];T=T[-(n-cut+4):] if len(T)<n else T[cut:n+4];return w,T
 with ThreadPoolExecutor(3) as p:
     for w,T in p.map(run,range(int(a),int(b),int(st))):

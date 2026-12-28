@@ -85,7 +85,7 @@ def common(a,d):
     for x,y in d['hive']:a.enemy('HiveBarrel',x*16,y*16+18)
 def fly(a,n,*L):
     for x,y in L:a.enemy(n,x*16,y*16+8)
-KW=dict(MaxHP=6,InitialHP=3)
+KW=dict(MaxHP=6,InitialHP=3,AbilityFlag=0x12b3)
 def day():
     B,al,s=prepare('mA',A_,111,26,rects((5,3,6,4),(2,12,2,12),(23,3,23,3),(18,53,18,53),(23,97,23,97),(17,61,18,62),(14,73,15,74),(0,107,1,108),(21,66,22,68),(2,21,2,21),(5,21,5,21),(23,95,23,98)),False,sky_=rects((5,1,6,4),(2,12,2,12),(23,3,23,3),(21,66,22,68),(17,61,18,62),(14,73,15,74),(17,1,23,2)),puts=[((5,1),(10,1)),((22,1),(10,1))])
     a=Area(B,s,A_['semi'],theme='Honeycomb',dy=1,pages=2,vpages=7,Time=500,**KW);a.scenery(alpha=al);common(a,A_);a.item(2002,(2,12));a.item(2034,(20,97))

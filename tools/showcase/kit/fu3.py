@@ -45,7 +45,7 @@ def amps(a,L,glow=0):
 def doors(a,*L):
     for x,y,n in L:
         for k in range(n):a.obj(6025,x*16+16,(y+2+2*k)*16,Direction=0)
-ARROW=[];WHITE=SP['white'][0];KW=dict(MaxHP=6,InitialHP=3)
+ARROW=[];WHITE=SP['white'][0];KW=dict(MaxHP=6,InitialHP=3,AbilityFlag=0x12b3)
 def wallpic(K,solid,w,h,det,lk=None):
     P=Pic(w,h);sol,rn,pl=det;H,B=rn.shape
     R={(x,y) for y in range(h) for x in range(w) if y<H and x<B and rn[y,x] and (x,y) not in solid};nr={(x,y) for y in range(h) for x in range(w)}

@@ -5,7 +5,7 @@ env=dict(os.environ,SDL_AUDIODRIVER='dummy',PATH='C:/mingw64/bin;'+os.environ['P
 via=[x.split('#')[0].strip() for x in re.split(r'[;\n]',open(f'kit/{tag}.via').read()) if x.split('#')[0].strip()]
 SLOW=float(os.environ.get('SLOW','8'));BEST=f'pr/on-{tag}-best.txt';P=[]
 for s in range(N):
-    a=['./rs3.exe',lev,'C:/Users/Anthony/Downloads/SFMB-DEMO2.1','C:/mvr_video/dz',*[d for d in os.environ.get('MVR_MORE','').split(';') if d],'C:/mvr_2/data/ours','--seconds',sec,'--seed',str(random.randrange(1,99999)),'--pull',str((60,120,30)[s%3]),'--via',';'.join(via),'--until',until]
+    a=[os.environ.get('RS','./rs3.exe'),lev,'C:/Users/Anthony/Downloads/SFMB-DEMO2.1','C:/mvr_video/dz',*[d for d in os.environ.get('MVR_MORE','').split(';') if d],'C:/mvr_2/data/ours','--seconds',sec,'--seed',str(random.randrange(1,99999)),'--pull',str((60,120,30)[s%3]),'--via',';'.join(via),'--until',until]
     if bef!='-':a+=['--before',bef]
     if os.path.exists(BEST) and (s!=0 or os.environ.get("KEEP")):a+=['--from',BEST]        # one of them always starts afresh
     f=f'pr/on-{tag}-{s}.txt';P.append((f,subprocess.Popen(a,stdout=open(f,'w'),stderr=subprocess.DEVNULL,env=env)))

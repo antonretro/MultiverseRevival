@@ -44,7 +44,7 @@ solid|=rects((188,0,207,9),(184,14,207,14))
 def fx(i,cx,cy,w,h,ref,thr=60):
     a=cut(i,cx,cy,w,h);d=np.abs(a-ref).sum(2)>thr;d=nd.binary_closing(np.pad(d,3),np.ones((3,3)))[3:-3,3:-3];lb,n=nd.label(d,np.ones((3,3)));k=nd.sum(d,lb,range(1,n+1)) if n else [];d&=np.isin(lb,[j+1 for j,v in enumerate(k) if v>5]);return np.dstack([a,d*255.])
 def build():
-    a=Area(A,solid,theme='Futuristic',dy=1,pages=13,MaxHP=6,InitialHP=3);a.solid|={(x,-1) for x in range(208)};a.scenery()
+    a=Area(A,solid,theme='Futuristic',dy=1,pages=13,MaxHP=6,InitialHP=3,AbilityFlag=0x12b3);a.solid|={(x,-1) for x in range(208)};a.scenery()
     on=[fx(i,28,9,4,1,O[28,9]) for i in(118,119,120,121)];wr=[fx(i,28,9,4,1,O[28,9]) for i in(158,)]
     safe=dict(Behavior=0,AbleToFlip=False,CanBeEaten=False,OnStomp=1,OnHitSpinJump=1,OnHitFireBall=3,OnHitIceBall=2,OnHitBoomerang=3,OnHitShell=3,OnHitObject=3,CanInteractWithEnemies=False)
     a.art('Beam_none',np.zeros((16,64,4)));a.art('Beam_warn',wr[0])

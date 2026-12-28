@@ -780,7 +780,7 @@ void bigThwompTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
     fs::remove(file, ec);
 }
 
-// The On/Off switch's state goes along through a door into another area, and starts at ON again with a new game. A shell in a
+// A press of the On/Off switch reaches every area he has been in; an area he enters for the first time starts as built, and a new game starts ON. A shell in a
 // two block gap (its bumps too close together for a sound each) breaks a brick at every hit.
 void switchAcrossAreasTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
     using J = nlohmann::json;
@@ -825,7 +825,7 @@ void switchAcrossAreasTest(SDL_Renderer* r, const std::vector<std::string>& dirs
     v.hitBlockForTests(12, 9);
     CHECK(v.stage() == 0 && is(false), "On/Off: the switch turns it OFF");
     through(1);
-    CHECK(v.stage() == 1 && is(false), "On/Off: still OFF in the next area");
+    CHECK(v.stage() == 1 && is(false), "On/Off: OFF too in an area he has been in");
     wait(20);
     v.hitBlockForTests(12, 9);
     through(0);
@@ -835,6 +835,13 @@ void switchAcrossAreasTest(SDL_Renderer* r, const std::vector<std::string>& dirs
     v.stopPlaytest();
     v.startPlaytest(200, 208);
     CHECK(is(true), "On/Off: a new game starts ON");
+    wait(20);
+    v.hitBlockForTests(12, 9);
+    CHECK(is(false), "On/Off: OFF before the next area was ever entered");
+    through(1);
+    CHECK(v.stage() == 1 && is(true), "On/Off: an area entered for the first time starts as it was built");
+    through(0);
+    CHECK(v.stage() == 0 && is(false), "On/Off: the first area is still OFF");
     std::error_code ec;
     fs::remove(file, ec);
 
