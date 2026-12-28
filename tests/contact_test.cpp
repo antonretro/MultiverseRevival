@@ -495,15 +495,39 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(clear && fish[0].x() > 180 && fish[1].x() > 295, "GH-30: both swimmers turn clear of tile corners in play");
         }
 
-        // GH-9: the same enemy in the same water must bob in ice but stay put under a Clock.
-        for (bool ice : {true, false}) {
-            v.newLevel(ice ? "ice in water" : "clock in water");
+        // The Clock adds 50 to the stage's clock and gives no points; enemies walk on (Demo 2.1 [C]). No limit: it does nothing.
+        for (int limit : {200, 980, -1}) {
+            v.newLevel("clock");
+            v.levelData()["Time"] = limit;
+            v.applySettings();
+            put(v, "Enemy", {{"Type", 3001}, {"X", 180.0}, {"Y", 208.0}});
+            v.startPlaytest(60, 208);
+            const int score = v.score();
+            v.addPreviewItem(Item::Kind::Clock, 3, 13, 0, 2028);
+            int before = v.timeLeft(), guard = 0;  // the item comes out of the tile first; the clock itself runs on meanwhile
+            while (guard++ < 100) {
+                before = v.timeLeft();
+                v.tick();
+                if (v.timeLeft() > before) break;
+            }
+            const int want = limit < 0 ? before : std::min(before + 50, 999);
+            CHECK(v.timeLeft() == want && v.score() == score && (limit < 0 || guard < 100), "Clock: 50 more time, no points, nothing without a limit");
+            const Enemy* e = enemyOfType(v, 3001);
+            const float x = e ? e->x() : 0;
+            for (int i = 0; i < 30; ++i) v.tick();
+            e = enemyOfType(v, 3001);
+            CHECK(e && e->x() < x - 5 && !e->clockStopped(), "Clock: the enemies walk on");
+        }
+
+        // GH-9: an enemy in ice rises to the water's surface, bobs there and walks on when it has melted.
+        {
+            v.newLevel("ice in water");
             v.levelData()["LiquidLayer"] = 2;
             v.levelData()["LiquidLayerHeight"] = 6;
             v.applySettings();
             put(v, "Enemy", {{"Type", 3001}, {"X", 180.0}, {"Y", 208.0}});
             v.startPlaytest(60, 208);
-            if (ice) {
+            {
                 v.addPreviewItem(Item::Kind::Suit, 3, 13, 0, 2033);
                 // Let the enemy walk into range of the first bounce. Use the real
                 // input edge, projectile and collision path instead of a frozen fixture.
@@ -517,37 +541,28 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 v.tick();
                 v.setTestInput({});
                 shot(r, target, v, shots, "gh9_projectile");
-            } else {
-                v.addPreviewItem(Item::Kind::Clock, 3, 13, 0, 2028);
             }
             for (int i = 0; i < 60; ++i) {
                 v.tick();
-                if (!v.enemies().empty() && (ice ? v.enemies()[0].frozen() : v.enemies()[0].clockStopped())) break;
+                if (!v.enemies().empty() && v.enemies()[0].frozen()) break;
             }
             const Enemy* e = enemyOfType(v, 3001);
-            CHECK(e && e->frozen() == ice && e->clockStopped() == !ice, "GH-9: ice and Clock are distinct states");
-            if (!e) continue;
-            const float x = e->x(), y = e->y();
-            if (ice) shot(r, target, v, shots, "gh9_ice_start");
+            CHECK(e && e->frozen(), "GH-9: the ice ball freezes it");
+            const float x = e ? e->x() : 0, y = e ? e->y() : 0;
+            shot(r, target, v, shots, "gh9_ice_start");
             for (int i = 0; i < 160; ++i) v.tick();
             e = enemyOfType(v, 3001);
             const float surface = (v.level().heightTiles - 6) * 16.0f - 8;
-            if (ice) {
-                CHECK(e && e->frozen() && e->y() < y - 20 && std::fabs(e->y() - e->height() / 2 - surface) < 6,
-                      "GH-9: ice rises from the floor to the waterline");
-            } else {
-                CHECK(e && e->clockStopped() && !e->frozen() && e->x() == x && e->y() == y,
-                      "GH-9: Clock leaves the enemy in place without an ice block");
-            }
-            shot(r, target, v, shots, ice ? "gh9_ice_surface" : "gh9_clock");
+            CHECK(e && e->frozen() && e->y() < y - 20 && std::fabs(e->y() - e->height() / 2 - surface) < 6,
+                  "GH-9: ice rises from the floor to the waterline");
+            shot(r, target, v, shots, "gh9_ice_surface");
             bool melting = false;
-            for (int i = 0; i < 450 && e && (e->frozen() || e->clockStopped()); ++i) {
+            for (int i = 0; i < 450 && e && e->frozen(); ++i) {
                 melting |= e->iceMelting();
                 v.tick();
                 e = enemyOfType(v, 3001);
             }
-            CHECK(melting == ice && e && !e->frozen() && !e->clockStopped(),
-                  "GH-9: both freezes expire and only the ice block melts");
+            CHECK(melting && e && !e->frozen(), "GH-9: the ice block melts");
             for (int i = 0; i < 5; ++i) v.tick();
             e = enemyOfType(v, 3001);
             CHECK(e && e->x() != x, "GH-9: enemy movement resumes after the effect expires");

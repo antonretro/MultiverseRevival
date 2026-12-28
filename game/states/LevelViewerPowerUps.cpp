@@ -137,13 +137,6 @@ bool LevelViewer::stepShapeChange() {
     return true;
 }
 
-// The Clock item: every enemy on the stage stands still. In the original the Clock is a class of its own (frame 0x24)
-// and the enemies stop for a while; the length is ours (10 s).
-void LevelViewer::freezeEnemies(int ticks) {
-    clockTicks_ = ticks;
-    for (Enemy& e : enemies_) e.stopForClock(ticks);  // a stop, not the Ice Ball freeze (Beta 5.1)
-}
-
 // Flight with a full run meter (Demo 2.1 [C] unless marked):
 //  - take-off: the jump state switch (case 7, _global.c l.348516) turns a jump into state 0x58 when the form can fly
 //    (vtable 0x394; Raccoon / Tanooki here [I]) and the meter is 70+; its entry sets vy = -3.0 (l.349468).
@@ -198,7 +191,6 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
     updateFlight();
     if (tailTicks_ > 0) --tailTicks_;
     if (dashTicks_ > 0) --dashTicks_;
-    if (clockTicks_ > 0) --clockTicks_;
     updateMegaSparkle();
     if (giantTicks_ > 0 && --giantTicks_ == 0 && form_ == powerup::Form::Giant) {  // Mega wears off (ours)
         // #65b: shrink back with the NSMB flash between the giant and the big body + the power-down sound (the world holds

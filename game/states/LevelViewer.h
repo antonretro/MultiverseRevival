@@ -1690,7 +1690,6 @@ private:
     int dashTicks_ = 0;    // Penguin slide / Blue Shell dash
     static constexpr int kMegaTicks = 900;
     int giantTicks_ = 0;   // Mega Mushroom time left
-    int clockTicks_ = 0;   // Clock item: enemies stand still
     void updateFormAbilities(bool runPressed);
     // Mega Mushroom (Beta 6.5 row 175): the blocks his sides and head touch break (LevelViewerPowerUps.cpp).
     int megaSmash(float aheadX = 0.0f, float aheadY = 0.0f);
@@ -1728,7 +1727,6 @@ private:
     void drawBubbles(int cx, int cy);
     void updateFormProjectiles();
     void drawFormProjectiles(int cx, int cy);
-    void freezeEnemies(int ticks);  // Clock item
     struct PoisonSkull { float x, y, vy; int t; };  // 5065 EffectPoisonSkull
     std::vector<PoisonSkull> skulls_;
     HealthPoint hp_;

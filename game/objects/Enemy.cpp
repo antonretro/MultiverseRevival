@@ -357,8 +357,10 @@ void Enemy::knockAway(float fromX) {
     stoppedTicks_ = 0;  // so does one the Clock stopped (its death is never held)
 }
 
-void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float marioY, const std::vector<SolidBox>* boxes) {
+void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float marioY, const std::vector<SolidBox>* boxes,
+                 const std::vector<OneWayFace>* faces) {
     boxes_ = boxes && !boxes->empty() ? boxes : nullptr;
+    faces_ = faces && !faces->empty() ? faces : nullptr;
     if (state_ == State::Gone || !active_) return;
     if (frozenTicks_ > 0) {  // frozen: an ice block (Enemy.h freeze); it stands still unless thrown
         if (--frozenTicks_ == 0) {  // thaw: let go of the carrier, resume the original state (including resting/sliding shells)
@@ -660,6 +662,15 @@ void Enemy::moveX(const CollisionFn& c) {
             if (ty == bottom && onSlope(c) && y_ - ty * T <= halfWidth() + std::fabs(vx_) + 2.0f && c(tx, ty - 1) != TileCollision::Solid) continue;
             x_ = vx_ > 0 ? tx * T - halfWidth() : (tx + 1) * T + halfWidth();
             wallTurn(tx, ty);
+            return;
+        }
+    if (faces_ && vx_ != 0)  // a One-Way Wall met from its solid side; from the other side he goes through
+        for (const OneWayFace& f : *faces_) {
+            if (y_ <= f.t || y_ - height() >= f.b || f.stopsLeftward != (vx_ < 0)) continue;
+            const float side = vx_ < 0 ? x_ - halfWidth() : x_ + halfWidth(), was = side - vx_;
+            if (vx_ < 0 ? (was < f.x || side >= f.x) : (was > f.x || side <= f.x)) continue;
+            x_ = vx_ < 0 ? f.x + halfWidth() : f.x - halfWidth();
+            wallTurn(-1, -1);
             return;
         }
     // A crate's side is a wall too (TileCollision.h SolidBox) [C 2.1 crate FUN_00503db0]. Feet within kSolidBoxStep of its top:

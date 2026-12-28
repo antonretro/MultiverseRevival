@@ -36,7 +36,7 @@ public:
     // sideways plant, whose pipe is the wall beside it (Mario level with its row). boxes: solid boxes off the tile grid
     // (crates, TileCollision.h SolidBox): walkers stand on them, turn at their sides and see their tops as ground ahead.
     void tick(const CollisionFn& collisionAt, float stageGravity, float marioX = -1e9f, float marioY = -1e9f,
-              const std::vector<SolidBox>* boxes = nullptr);
+              const std::vector<SolidBox>* boxes = nullptr, const std::vector<OneWayFace>* faces = nullptr);
 
     // Winged (the level's "Winged" key; Demo 2.1 enemy base +0x7d, read by the Goomba / Koopa / RedKoopa key loaders [C]).
     //   Goomba (Paragoomba)  each time it is on the ground it hops (Goomba slot 0x110 FUN_00463de0 -> state 7; state 7 entry
@@ -436,6 +436,7 @@ public:
 
 private:
     const std::vector<SolidBox>* boxes_ = nullptr;  // this tick's solid boxes (tick's argument; only read inside tick)
+    const std::vector<OneWayFace>* faces_ = nullptr;  // this tick's One-Way Wall sides (the same)
     void wallTurn(int tx, int ty);                  // hit a wall (tile or box) this tick: turn / stand boxed in / bump sound
     bool winged_ = false;
     bool propeller_ = false;
@@ -482,7 +483,7 @@ private:
     float thawVx_ = 0;  // the speed it had when it froze: back on thaw (a carried / thrown block moved it)
     bool iceThrown_ = false, iceBreak_ = false;
     int iceBreakDir_ = 1;
-    int stoppedTicks_ = 0;  // Clock item stop (not ice): stands still, keeps its normal sprite and contact
+    int stoppedTicks_ = 0;  // a stop (not ice; no item uses it: the Clock adds time): stands still, keeps its normal sprite and contact
     bool floated_ = false;  // floatFrozen: water has moved this ice block since it froze
     mutable uint64_t heldTick_ = 0;
     mutable bool heldTickSet_ = false;

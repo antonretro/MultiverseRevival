@@ -166,6 +166,24 @@ static void wall() {
     CHECK(!findMapCell(3, 2)->solid && !findMapCell(3, 14)->solid, "Wall: passable scenery (tiles 0x71 / 0x72 are not in the solid table)");
 }
 
+// A sideways One-Way Wall lets a walker through one way and turns it round the other way (the original asks it for every object).
+static void oneWayWallAndEnemies() {
+    const auto floor = [](int, int ty) { return ty >= 10 ? TileCollision::Solid : TileCollision::None; };
+    for (int dir : {0, 2}) {
+        const std::vector<OneWayFace> faces{{dir == 0 ? 116.0f : 84.0f, 128, 160, dir == 0}};
+        const auto walk = [&](bool left, float from) {
+            Enemy e(Enemy::Kind::Goomba, from, 160);
+            e.activate();
+            if (!left) e.turnFromEnemy();
+            for (int i = 0; i < 160; ++i) e.tick(floor, 0.33f, -1e9f, -1e9f, nullptr, &faces);
+            return e.x();
+        };
+        const float leftward = walk(true, 150), rightward = walk(false, 50);
+        CHECK(dir == 0 ? leftward > 116 : leftward < 84, "One-Way Wall: a walker going left is stopped only by the Right kind");
+        CHECK(dir == 0 ? rightward > 116 : rightward < 84, "One-Way Wall: a walker going right is stopped only by the Left kind");
+    }
+}
+
 static void oneWayWall() {
     OneWayWall w(100, 100, 0);  // Facing Right
     CHECK(w.direction() == 0 && w.angle() == 0.0f, "OneWayWall: dir 0 angle 0");
@@ -488,6 +506,7 @@ int main(int argc, char** argv) {
     island();
     wall();
     oneWayWall();
+    oneWayWallAndEnemies();
     lifts();
     afterOnce();
     riders();

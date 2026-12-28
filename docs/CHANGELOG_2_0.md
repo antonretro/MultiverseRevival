@@ -162,6 +162,8 @@ The original only had their names, so how they work is our own idea.
 - About 20 areas in old levels have the right theme again, for example Mario Arcade 3-3 and 4-4.
 - A sideways pipe can have its mouth on the right. A character set to look around now does.
 - **Challenge:** a "No HD styles" switch, and levels tagged Broken, Buggy or Automatic no longer come up.
+- **Clock:** it adds 50 to the stage's time, like the original. It used to freeze the enemies instead.
+- **One-Way Walls:** enemies and kicked shells now stop at the closed side too, not only Mario.
 
 ### In the browser version (already live)
 - The phone controls no longer select the arrow text, and the D-pad does diagonals.

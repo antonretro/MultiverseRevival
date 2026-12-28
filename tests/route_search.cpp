@@ -3,6 +3,7 @@
 // and the like. Proof that a rebuilt stage can be finished (tools/showcase).
 //   build/mvr_route_search <level file> <data folder>... [--seconds N] [--toward right|left|up|down] [--seed N] [--pull PX]
 //       [--via "stage:x,y;stage:x,y;..."] [--from <earlier output>]
+// --before <saved game>: every try starts after that game (the areas so far).
 // --via: points (tiles) to pass one after another, for stages that wind or climb. --from: goes on from the keys of an earlier run.
 // Prints the keys as "from-to:KEYS;..." for the snapshot run's MVR_SHOT_INPUT (L R U D, J = jump, B = run, S = spin jump).
 // How: it remembers, per 24 px cell reached (and number of crates left), the shortest input that got there alive, picks a far one that was not tried often,
@@ -80,6 +81,8 @@ int main(int argc, char** argv) {
     std::string enter;  // --enter "Sub2:1": the game begins as if a pipe had just brought Mario to that area and exit
     int form = -1;      // --form N: he comes in with that power-up (powerup::Form)
     int want = -1;       // --want N: --until only counts when he leaves with power-up N
+    size_t lengthBefore = 0;
+    std::string before;  // --before <saved game>: every try first plays this one (the areas so far), so what is found joins on exactly
     int until = -1;     // --until N: reaching stage N counts as the finish. Both: one area by itself; the areas' keys joined are a whole game
     std::string toward = "right";
     int seconds = 60, seed = 1;
@@ -104,6 +107,7 @@ int main(int argc, char** argv) {
         else if (a == "--enter" && i + 1 < argc) enter = argv[++i];
         else if (a == "--until" && i + 1 < argc) until = std::atoi(argv[++i]);
         else if (a == "--from" && i + 1 < argc) from = argv[++i];
+        else if (a == "--before" && i + 1 < argc) before = argv[++i];
         else if (a == "--script" && i + 1 < argc) script = argv[++i];
         else if (a == "--via" && i + 1 < argc) {
             std::stringstream ss(argv[++i]);
@@ -143,6 +147,7 @@ int main(int argc, char** argv) {
     std::mt19937 rng(static_cast<unsigned>(seed));
     auto roll = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
     auto powered = [&] { return viewer.playerForm() != 0 || viewer.playerForTests().big(); };
+    bool replaying = false;  // the proof: the same keys once more (points are not counted then)
     size_t passed = 0;  // points of --via passed in this game
     auto pass = [&] {
         while (passed < via.size()) {
@@ -202,9 +207,20 @@ int main(int argc, char** argv) {
         pass();
         const LevelViewer::Event ev = viewer.takeEvent();
         if (ev == LevelViewer::Event::Cleared) return 2;
+        if (until >= 0 && viewer.stage() == until && !replaying && passed + 1 < via.size()) return 1;  // back out by the pipe he came from: not a way through
         if (until >= 0 && viewer.stage() == until) return want < 0 || viewer.playerForm() == want ? 2 : 1;
         return viewer.lives() < lives0 || !viewer.playing() ? 1 : 0;
     };
+    Tape earlier;
+    if (!before.empty()) {
+        std::ifstream f(before);
+        for (std::string line; std::getline(f, line);) {
+            if (line.rfind("keys ", 0) == 0) earlier = fromText(line.substr(5));
+            unsigned long long total = 0;  // the text leaves out the last ticks, where no key is down
+            if (std::sscanf(line.c_str(), "FINISHED in %llu", &total) == 1 && total < 1000000) lengthBefore = static_cast<size_t>(total);
+        }
+        if (lengthBefore) earlier.resize(lengthBefore, 0);
+    }
     auto atGoal = [&] { return viewer.goalSequenceRunning() || viewer.batch2().seq != Batch2State::Seq::None; };
     auto start = [&] {
         viewer.stopPlaytest();
@@ -212,6 +228,11 @@ int main(int argc, char** argv) {
         viewer.startPlaytest();
         if (const size_t c = enter.find(':'); c != std::string::npos) pipeTo(viewer, enter.substr(0, c), std::atoi(enter.c_str() + c + 1));
         if (form >= 0) viewer.setPowerState(true, form);
+        for (const uint8_t k : earlier) {
+            viewer.setTestInput(toInput(k));
+            viewer.tick();
+            viewer.takeEvent();
+        }
         lives0 = viewer.lives();
         passed = 0;
     };
@@ -403,8 +424,10 @@ int main(int argc, char** argv) {
             // The proof: the same keys finish the level again after it is loaded anew (red coins taken and the like stay from
             // one try to the next, so a run that needed them does not count and the search goes on).
             fresh();
+            replaying = true;
             int again = 0;
             for (size_t i = 0; i < t.size() && !again; ++i) again = step(t[i]);
+            replaying = false;
             if (again == 2) {
                 std::printf("FINISHED in %zu ticks (%.1f s) after %d games, %.0f s of search, seed %d\nkeys %s\nreplay: finished again\n", t.size(), t.size() / 60.0, games, spent(), seed, toText(t).c_str());
                 return 0;

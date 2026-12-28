@@ -58,5 +58,11 @@ struct SolidBox {
 // A walker / item whose feet are no more than this above a box's top this tick stands on it (moveY) instead of hitting its
 // side (moveX): a crate falls at most 4 px a tick (GizmosBatch4.h kCrateMaxFall) [ours].
 inline constexpr float kSolidBoxStep = 4.0f;
+// The solid side of a sideways One-Way Wall (6025). The original asks the wall "are you solid from this side?" for every
+// object, not only Mario (OneWayWall::vfunction189 @00459430 [C]): a shell or a walker turns there too.
+struct OneWayFace {
+    float x = 0, t = 0, b = 0;
+    bool stopsLeftward = true;  // true: the wall's right edge (Direction 0); false: its left edge (Direction 2)
+};
 
 }  // namespace mvr

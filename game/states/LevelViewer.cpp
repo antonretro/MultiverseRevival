@@ -1267,7 +1267,7 @@ void LevelViewer::respawn() {
     cloud_.made.clear();
     yoshiFires_.clear();
     bubbleHeat_ = 0;
-    tailTicks_ = dashTicks_ = giantTicks_ = clockTicks_ = 0;
+    tailTicks_ = dashTicks_ = giantTicks_ = 0;
     throwTicks_ = 0;
     pipeEnterTicks_ = pipeExitTicks_ = 0;
     pipeShut_ = -1;
@@ -2252,10 +2252,9 @@ void LevelViewer::updateItems() {
             // card ItemBox: what he had goes in the box, before the new item applies. An item made from its kind alone has
             // type 0 (block contents, preview items): its kind's item id stands in (Mushroom 2002, Fire Flower 2004).
             stashForItemBox(it.type() ? it.type() : it.kind() == Item::Kind::Mushroom ? 2002 : it.kind() == Item::Kind::FireFlower ? 2004 : 0);
-        if (it.kind() == Item::Kind::Clock) {  // Clock: enemies stand still (duration ours: 10 s)
+        if (it.kind() == Item::Kind::Clock) {  // Clock: 50 more on the stage's clock, no points (Demo 2.1 _global.c l.359390 [C])
             playSE("Clock");                   // name confirmed (Resources/Sound/Clock)
-            score_ += 1000;
-            freezeEnemies(600);
+            if (timeLeft_ > 0) timeLeft_ = std::min(timeLeft_ + 50, 999);  // a stage without a limit: nothing [C]; 999: what the HUD can show (ours)
             continue;
         }
         if (it.kind() == Item::Kind::Suit) {  // a power-up suit (PowerUp.h)
@@ -5098,11 +5097,15 @@ void LevelViewer::updateEnemies() {
             }
     }
     const std::vector<SolidBox>* crates = crateBoxes();  // crates are solid to enemies (TileCollision.h SolidBox) [C 2.1]
+    std::vector<OneWayFace> oneWayFaces;  // and the solid side of a sideways One-Way Wall (OneWayFace)
+    for (const OneWayWall& w : plat_.oneWayWalls)
+        if (w.direction() == 0 || w.direction() == 2)
+            oneWayFaces.push_back({w.direction() == 0 ? w.x() + 16.0f : w.x() - 16.0f, w.y() - 32.0f, w.y(), w.direction() == 0});
     for (Enemy& e : enemies_) {
         e.showOut(false);  // in motion (play, the title scenery): never the editor's standing-out plant
         if (wokeThisTick.count(&e)) continue;
         if (e.kind() == Enemy::Kind::Piranha) e.setInPipe(plantInPipe(e.plantSpotX(), e.plantSpotY(), e.piranhaDirection()));
-        e.tick(collide, stageGravity_, player_.x(), player_.y(), crates);
+        e.tick(collide, stageGravity_, player_.x(), player_.y(), crates, &oneWayFaces);
         if (Enemy::Shot sh; e.takeShot(sh)) {  // a Fire Piranha spits (moved, drawn and hurting Mario in LevelViewerBatch1.cpp)
             b1_.fireBalls.push_back(Fireball::straight(sh.x, sh.y, sh.vx, sh.vy));
             playSE("ThrowFireball");  // "ThrowFireballByPiranhaPlant" when a style has it [C]; none ships one

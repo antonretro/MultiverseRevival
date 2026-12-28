@@ -2,7 +2,7 @@
 import os,subprocess,glob,sys,concurrent.futures as cf
 from PIL import Image
 os.environ['PATH']=r'C:\mingw64\bin;'+os.environ['PATH']
-DIRS=['C:/Users/Anthony/Downloads/SFMB-DEMO2.1','C:/mvr_video/dz','C:/mvr_2/data/ours']
+DIRS=['C:/Users/Anthony/Downloads/SFMB-DEMO2.1','C:/mvr_video/dz',*[d for d in os.environ.get('MVR_MORE','').split(';') if d],'C:/mvr_2/data/ours']   # MVR_MORE: more data folders, for example the one with the Odyssey style
 def run(level,out,env,size='832x480'):
     os.makedirs(out,exist_ok=True)
     for g in glob.glob(out+'/*.bmp'):os.remove(g)
