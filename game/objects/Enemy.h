@@ -252,6 +252,7 @@ public:
     // sliding; it never breaks a brick, opens a ? block or bumps a note block (Turtle::vfunction46 case 0x37; FUN_0048c560 is not called from
     // Turtle / RedTurtle / BuzzyBeetle / TurtleShell; confirmed v5.22).
     bool takeWallBump() { const bool b = wallBump_; wallBump_ = false; return b; }
+    bool takeQuietBump() { const bool b = quietBump_; quietBump_ = false; return b; }  // hit a tile too soon after the last one for a sound: a brick breaks all the same
     // The tile a sliding shell last bounced off (set with the wall bump), for the shell-hits-block rule.
     // The turn already happened in moveX. Undo it only after the entire contact column broke.
     void plowThroughWall() { vx_ = -vx_; bumpQuiet_ = 0; }
@@ -489,7 +490,7 @@ private:
     mutable bool heldTickSet_ = false;
     bool magnetHeld_ = false;        // holdByMagnet
     State magnetState_ = State::Walk;
-    bool wallBump_ = false;
+    bool wallBump_ = false, quietBump_ = false;
     int wallTx_ = -1, wallTy_ = -1;
     int bumpQuiet_ = 0;  // ticks left before a wall hit makes the bump sound again (wedged shell)
     // Boxed in (a one-block-wide gap, ours): a walker that hits a wall again within kBoxedTurnTicks of its last wall turn stands

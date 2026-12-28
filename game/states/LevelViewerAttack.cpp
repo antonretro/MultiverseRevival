@@ -180,7 +180,7 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     const auto always = [](const auto&) { return true; };
     if (hazards) knockOut(b1_.thwomps, hit::Rule::Thwomp, always,
              [](const Thwomp& o, float& bl, float& bt, float& br, float& bb) { o.box(bl, bt, br, bb); },
-             [&](const Thwomp& o) { spawnDeathGhost(3024, "Idle", o.frame(), o.x(), o.y(), o.direction() != 3, fromX); });
+             [&](const Thwomp& o) { spawnDeathGhost(3024, "Idle", o.frame(), o.x(), o.y(), o.direction() != 3, fromX); b3_.deathGhosts.back().scale = o.scale(); });
     if (hazards) knockOut(b1_.podoboos, hit::Rule::Podoboo, always, feetBox(Podoboo::kHalfWidth, Podoboo::kHeight),
              [&](const Podoboo& o) { spawnDeathGhost(3007, "Idle", o.frame(), o.x(), o.y(), true, fromX); });
     knockOut(b3_.boulders, hit::Rule::Boulder, [](const BoulderEnemy& o) { return !o.gone(); }, feetBox(8.0f, 16.0f),

@@ -9,8 +9,7 @@
 
 namespace mvr {
 
-bool LevelViewer::pressOnOff() {
-    if (!b3_.onOff.press()) return false;
+void LevelViewer::swapOnOffTiles() {
     const int w = level_.widthTiles;
     for (int ty = 0; ty < level_.heightTiles; ++ty)
         for (int tx = 0; tx < w; ++tx) {
@@ -18,6 +17,11 @@ bool LevelViewer::pressOnOff() {
             const uint16_t other = OnOffSystem::partner(id);
             if (other != id) setTile(tx, ty, other);
         }
+}
+
+bool LevelViewer::pressOnOff() {
+    if (!b3_.onOff.press()) return false;
+    swapOnOffTiles();
     playSE("OnOffSwitch");  // sound name from the 2019 preload list (Game.c l.919) [C]; call site [I]
     return true;
 }

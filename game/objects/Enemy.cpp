@@ -374,10 +374,10 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
         vy_ = std::min(vy_ + stageGravity, kMaxFall);
         const float before = vx_;
         moveX(c);
-        wallBump_ = false;
+        wallBump_ = quietBump_ = false;
         if (vx_ != before) { iceBreak_ = true; iceBreakDir_ = before >= 0 ? 1 : -1; vx_ = 0; return; }  // hit a wall: the viewer breaks it [I]
         moveY(c);
-        wallBump_ = false;  // moveY's ceiling check is the shell's (its own height); the block's is below
+        wallBump_ = quietBump_ = false;  // moveY's ceiling check is the shell's (its own height); the block's is below
         if (vy_ < 0) {      // flying up: the ice block's top stops at a solid ceiling (every state, the block's height)
             const float top = y_ - iceHeight();
             const int ty = static_cast<int>(std::floor(top / T));
@@ -705,7 +705,7 @@ void Enemy::wallTurn(int tx, int ty) {
     // One "HitBlock" per contact: a shell wedged in a narrow gap hits a wall every tick or two; it stays quiet
     // until 8 ticks pass with no hit (Revival rule).
     if (state_ == State::ShellSliding) {
-        if (bumpQuiet_ == 0) { wallBump_ = true; wallTx_ = tx; wallTy_ = ty; }
+        if (bumpQuiet_ == 0 || tx >= 0) { (bumpQuiet_ == 0 ? wallBump_ : quietBump_) = true; wallTx_ = tx; wallTy_ = ty; }
         bumpQuiet_ = 8;
     }
 }

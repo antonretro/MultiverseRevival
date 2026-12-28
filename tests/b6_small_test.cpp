@@ -742,6 +742,117 @@ void levelClockTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
     }
 }
 
+// Thwomps and blocks (2019 FUN_005755a0): both sizes break a brick, only the big one goes on through; a hard block breaks under the
+// big one, which rests there; the switch is pressed once per landing.
+void bigThwompTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    using J = nlohmann::json;
+    LevelViewer made(r, dirs);
+    made.newLevel("thwomp", false);
+    const std::string file = (fs::temp_directory_path() / "mvr_level_thwomp.sfmb_map").string();
+    made.saveLevelAs(file);
+    J doc = loadLevel(file).raw;
+    const Level plain = loadLevel(file);
+    auto tiles = plain.tiles;
+    const auto at = [&](int x, int y) -> uint16_t& { return tiles[static_cast<size_t>(y) * plain.widthTiles + x]; };
+    for (int x = 8; x < 12; ++x) { at(x, 6) = 1; at(x, 9) = 6; }
+    for (int x = 20; x < 23; ++x) at(x, 8) = 1;
+    for (int x = 28; x < 31; ++x) at(x, 9) = 176;
+    doc["TileData"] = encodeTileData16(tiles);
+    doc["Enemy"] = J::array({J{{"Type", 3024}, {"X", 160.0}, {"Y", 80.0}, {"PowerUp", true}}, J{{"Type", 3024}, {"X", 344.0}, {"Y", 80.0}}, J{{"Type", 3024}, {"X", 472.0}, {"Y", 80.0}}});
+    const std::vector<uint8_t> packed = encodeLevelFile(doc, file);
+    std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
+    LevelViewer v(r, dirs);
+    v.openLevel(v.addLevelFile(file));
+    const auto run = [&](float x) { v.startPlaytest(x, 208); for (int i = 0; i < 160; ++i) v.tick(); };
+    const auto tile = [&](int x, int y) { return v.level().tileAt(x, y); };
+    run(160);
+    CHECK(v.batch1().thwomps.size() == 3 && v.batch1().thwomps[0].halfWidth() == 24.0f && v.batch1().thwomps[0].height() == 64.0f, "big Thwomp: 48 x 64");
+    CHECK(tile(9, 6) == 0 && tile(10, 6) == 0, "big Thwomp: breaks the bricks and goes on");
+    CHECK(tile(9, 9) == 0 && tile(10, 9) == 0 && tile(9, 12) == plain.tileAt(9, 12), "big Thwomp: the hard blocks break and stop it");
+    run(344);
+    CHECK(tile(20, 8) != 1 || tile(21, 8) != 1, "Thwomp: breaks the bricks it lands on");
+    float low = 0;
+    for (const Thwomp& t : v.batch1().thwomps) if (t.x() == 344.0f) low = t.y();
+    CHECK(low <= 128.5f, "Thwomp: the bricks stop it");
+    run(472);
+    CHECK(!v.batch3().onOff.isOn, "Thwomp: presses the ON/OFF switch once");
+    std::error_code ec;
+    fs::remove(file, ec);
+}
+
+// The On/Off switch's state goes along through a door into another area, and starts at ON again with a new game. A shell in a
+// two block gap (its bumps too close together for a sound each) breaks a brick at every hit.
+void switchAcrossAreasTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    using J = nlohmann::json;
+    LevelViewer made(r, dirs);
+    made.newLevel("switch", false);
+    const std::string file = (fs::temp_directory_path() / "mvr_level_switch.sfmb_map").string();
+    made.saveLevelAs(file);
+    J doc = loadLevel(file).raw, sub = doc;
+    const Level plain = loadLevel(file);
+    auto tiles = plain.tiles;
+    const auto at = [&](int x, int y) -> uint16_t& { return tiles[static_cast<size_t>(y) * plain.widthTiles + x]; };
+    at(12, 9) = 176;
+    at(20, 5) = 178;
+    at(21, 5) = 183;
+    doc["TileData"] = sub["TileData"] = encodeTileData16(tiles);
+    sub["Name"] = "Sub1";
+    const auto door = [](const char* to) { return J::array({J{{"Type", 6023}, {"X", 200.0}, {"Y", 208.0}, {"PairIndex", 1}, {"StageName", to}}}); };
+    doc["EventObject"] = door("Sub1");
+    sub["EventObject"] = door("Main");
+    doc["SubStage"] = J::array({sub});
+    const std::vector<uint8_t> packed = encodeLevelFile(doc, file);
+    std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
+    LevelViewer v(r, dirs);
+    v.openLevel(v.addLevelFile(file));
+    v.startPlaytest(200, 208);
+    const auto wait = [&](int n) { for (int i = 0; i < n; ++i) v.tick(); };
+    const auto through = [&](int to) {
+        PlayerInput up;
+        up.up = true;
+        v.setTestInput(up);
+        for (int i = 0; i < 200 && v.stage() != to; ++i) v.tick();
+        v.setTestInput({});
+        wait(60);
+    };
+    const auto is = [&](bool on) {
+        return v.batch3().onOff.isOn == on && v.level().tileAt(20, 5) == (on ? 178 : 179) && v.level().tileAt(21, 5) == (on ? 183 : 182);
+    };
+    wait(30);
+    through(1);
+    CHECK(v.stage() == 1 && is(true), "On/Off: untouched, the next area is ON too");
+    through(0);
+    v.hitBlockForTests(12, 9);
+    CHECK(v.stage() == 0 && is(false), "On/Off: the switch turns it OFF");
+    through(1);
+    CHECK(v.stage() == 1 && is(false), "On/Off: still OFF in the next area");
+    wait(20);
+    v.hitBlockForTests(12, 9);
+    through(0);
+    CHECK(v.stage() == 0 && is(true), "On/Off: turned ON in there, ON on the way back");
+    wait(20);
+    v.hitBlockForTests(12, 9);
+    v.stopPlaytest();
+    v.startPlaytest(200, 208);
+    CHECK(is(true), "On/Off: a new game starts ON");
+    std::error_code ec;
+    fs::remove(file, ec);
+
+    LevelViewer s(r, dirs);
+    s.newLevel("shell", false);
+    for (int x = 28; x <= 40; ++x) for (int y : {8, 10}) s.editTile(x, y, 121);  // a tunnel one block high: a wall, two free cells, bricks
+    s.editTile(28, 9, 121);
+    for (int x = 31; x <= 38; ++x) s.editTile(x, 9, 1);
+    s.editTile(39, 9, 121);
+    s.levelData()["EventObject"] = J::array({J{{"Type", 6035}, {"X", 480.0}, {"Y", 144.0}, {"GenerateType", 57}, {"EnemyType", -1}, {"Interval", 1}, {"Chance", 100}, {"MaxCount", 1}, {"Range", 0}, {"GeneratePosition", 0}}});
+    s.applySettings();
+    s.startPlaytest(300, 208);
+    for (int i = 0; i < 1500; ++i) s.tick();
+    int left = 0;
+    for (int x = 31; x <= 38; ++x) left += s.level().tileAt(x, 9) == 1;
+    CHECK(left == 0, ("a shell in a two block gap breaks a brick at every hit (" + std::to_string(left) + " of 8 left)").c_str());
+}
+
 // Loop Handlers of v7.8 / 2019 levels ("ImmunityFlagCount"), the old theme numbers, and the way back to an old .map.
 nlohmann::json blankStage() {
     return {{"MaxPage", 4}, {"MaxVerticalPage", 1}, {"GameTheme", "SMB"}, {"Theme", 0}, {"Version", "Neoarc's Mario Map v1.4"},
@@ -894,6 +1005,8 @@ int main(int argc, char** argv) {
     donutTest(r, dirs);
     subAreaPictureTest(r, dirs);
     levelClockTest(r, dirs);
+    switchAcrossAreasTest(r, dirs);
+    bigThwompTest(r, dirs);
     oldKeysTest(r, dirs);
     vehicleRulesTest(r, dirs);
     kit::shutdown();  // its textures go before the renderer

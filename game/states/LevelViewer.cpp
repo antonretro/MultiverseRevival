@@ -1968,6 +1968,20 @@ B3Blocks LevelViewer::blocks3d(int cx, int cy, int w, int h) {
     return out;
 }
 
+// A block goes to pieces: what stands on it is knocked away or bounced, coins on it are collected.
+void LevelViewer::shatterTile(int tx, int ty) {
+    setTile(tx, ty, 0);
+    playSE("BreakBlock");  // ControllableObject::vfunction77 (confirmed name and caller)
+    for (int k = 0; k < 4; ++k)
+        debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
+    knockEnemiesOnBlock(tx, ty);
+    bumpCratesOnBlock(tx, ty);
+    for (Item& it : items_)
+        if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
+            it.bumpFromBelow(tx * T + T / 2.0f);
+    collectCoinsOnBlock(tx, ty);
+}
+
 void LevelViewer::hitBlock(int tx, int ty, bool byShell, int hitterType) {
     hitFlashTx_ = tx; hitFlashTy_ = ty; hitFlashTicks_ = 12;  // hitbox overlay flash (cheap, always recorded)
     // A Solid 1027 cell: 2.1 wrote the Solid's piece over the tile (FUN_0051f430 pass 0x14), so a ? / brick / note block
@@ -2098,16 +2112,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell, int hitterType) {
 
     if (const CustomBlockDef* cb = custom_.def(id)) {  // Custom Block 900-907 (CustomBlock.h) [I]
         if (cb->strength == 1 && (player_.big() || byShell)) {  // Weak Brick: breaks like a brick
-            setTile(tx, ty, 0);
-            playSE("BreakBlock");
-            for (int k = 0; k < 4; ++k)
-                debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
-            knockEnemiesOnBlock(tx, ty);
-            bumpCratesOnBlock(tx, ty);
-            for (Item& it : items_)
-                if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
-                    it.bumpFromBelow(tx * T + T / 2.0f);
-            collectCoinsOnBlock(tx, ty);
+            shatterTile(tx, ty);
         } else if (cb->bounceOnHit) {
             bump();
         }
@@ -2144,16 +2149,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell, int hitterType) {
             spawnItem(type);
             blockContents_.erase(content);
         } else if (player_.big() || byShell) {  // a shell breaks an empty brick whatever Mario's size (ours, SMB3 rule)
-            setTile(tx, ty, 0);  // break
-            playSE("BreakBlock");  // ControllableObject::vfunction77 (confirmed name and caller)
-            for (int k = 0; k < 4; ++k)
-                debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
-            knockEnemiesOnBlock(tx, ty);
-            bumpCratesOnBlock(tx, ty);
-            for (Item& it : items_)
-                if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
-                    it.bumpFromBelow(tx * T + T / 2.0f);
-            collectCoinsOnBlock(tx, ty);
+            shatterTile(tx, ty);
         } else {
             bump();
         }
@@ -5121,6 +5117,11 @@ void LevelViewer::updateEnemies() {
         // SMB3 rule (2026-12-02): the shell also hits the block it slid into, as a head bump would: a brick with contents
         // gives them (coins count for Mario) and turns used, an empty brick breaks, ? blocks pop their item, note and
         // on / off blocks trigger. Plain ground just bounces.
+        // A shell bouncing in a small gap is quiet (Enemy::wallTurn), but it still breaks a brick at every hit: Moonlit Maroon's boss
+        // counts its seconds with one.
+        if (e.takeQuietBump() && e.wallTx() < level_.widthTiles && e.wallTy() >= 0 && e.wallTy() < level_.heightTiles &&
+            level_.tileAt(e.wallTx(), e.wallTy()) == 1 && !solidCovers(e.wallTx(), e.wallTy()))
+            hitBlock(e.wallTx(), e.wallTy(), true, e.type());
         if (e.takeWallBump()) {
             const int tx = e.wallTx(), ty = e.wallTy();
             auto isBlock = [&](int bx, int by) {

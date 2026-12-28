@@ -91,6 +91,12 @@ Nothing is replaced.
 
 - Online levels and theme downloads work on Mac. Fix by **Grayski** (grayskidevlab).
 
+### Closer to the original
+- **Giant Thwomps**: a Thwomp set to big is drawn and works at double size. It smashes bricks and keeps going; hard blocks stop it.
+- Thwomps break bricks, hit ? blocks and press ON/OFF switches when they land, like in the original.
+- An ON/OFF switch stays the way you left it when you walk into another area of the same level.
+- A shell sliding in a one-block gap breaks a brick at every bounce.
+
 ### Lost stages, rebuilt
 neoarc's showcase video of February 2025 shows eight stages whose files are gone. With the makers' OK we rebuild them from the video.
 - **Cinnamon Timbers** by TheLBcats: done. It lines up with the video, and it can be finished from start to goal.

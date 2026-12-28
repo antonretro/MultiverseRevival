@@ -1279,13 +1279,23 @@ private:
     // A pipe or a door does not touch the clock: the original sets it only in GameStateStageIntro (Demo 2.1 @ 0x62f1c0) [C].
     // Ours sets the new area up with respawn(), which starts it again; this puts it back at the end of the change.
     struct KeepClock {
-        explicit KeepClock(LevelViewer& viewer) : v(viewer), left(viewer.timeLeft_), ticks(viewer.timeTicks_), run(viewer.runClock_) {}
-        ~KeepClock() { v.timeLeft_ = left; v.timeTicks_ = ticks; v.runClock_ = run; }
+        explicit KeepClock(LevelViewer& viewer)
+            : v(viewer), left(viewer.timeLeft_), ticks(viewer.timeTicks_), run(viewer.runClock_), stage(viewer.stage_),
+              file(viewer.current_), off(!viewer.b3_.onOff.isOn) {}
+        ~KeepClock() {
+            v.timeLeft_ = left; v.timeTicks_ = ticks; v.runClock_ = run;
+            // The On/Off switch goes along to another area of the same level: in TheLBcats' "Ventilation Venture" (his own video) a
+            // switch hit ON -> OFF in one area is blue in the next one he comes to.
+            if (off && v.stage_ != stage && v.current_ == file && v.b3_.onOff.isOn) { v.b3_.onOff.isOn = false; v.swapOnOffTiles(); }
+        }
         KeepClock(const KeepClock&) = delete;
         KeepClock& operator=(const KeepClock&) = delete;
         LevelViewer& v;
         int left, ticks;
         uint64_t run;
+        int stage;
+        size_t file;
+        bool off;
     };
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
@@ -1588,7 +1598,10 @@ private:
     // byShell: a sliding shell's side hit (breaks bricks at any Mario size). hitterType: the map type of what hit it (picks a
     // Music Block's instrument, N-5; 7001 = the player, and the default where the caller does not know).
     void hitBlock(int tx, int ty, bool byShell = false, int hitterType = 7001);
+    void shatterTile(int tx, int ty);
+    Thwomp::Hit thwompHits(int tx, int ty, bool big, bool& pressed);  // LevelViewerBatch1.cpp
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
+    void swapOnOffTiles();  // the blocks of the open area take their other form
     bool pressOnOff();  // swaps every 178/179 and 182/183 tile when the switch is idle; false if busy
     void updateOnOff();  // busy timer and the 6062 button landing check
     void updateItems();

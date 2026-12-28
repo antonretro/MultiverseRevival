@@ -26,6 +26,35 @@ bool LevelViewer::isBatch1Object(const std::string& group, int type) {
     return false;
 }
 
+// 2019 FUN_005755a0 [C], tile classes FUN_0048ed90: class 1 (brick 1, flip block 0x98) breaks and only a big Thwomp goes on through it;
+// class 2 (used 5, hard 6) breaks under a big one, which stops; the ON/OFF switch 0xb0 is pressed once; class 4 ("?") is hit;
+// the cloud block 0x66 breaks, a big one goes through. Everything else stops it. A brick with something in it gives that and stays.
+Thwomp::Hit LevelViewer::thwompHits(int tx, int ty, bool big, bool& pressed) {
+    using Hit = Thwomp::Hit;
+    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles || solidCovers(tx, ty)) return Hit::Stop;
+    const uint16_t id = level_.tileAt(tx, ty);
+    switch (id) {
+        case 1:
+            hitBlock(tx, ty, true, 3024);
+            return big && level_.tileAt(tx, ty) == 0 ? Hit::Through : Hit::Stop;
+        case 0x98:
+        case 0x66:
+            shatterTile(tx, ty);
+            return big ? Hit::Through : Hit::Stop;
+        case 5:
+        case 6:
+            if (big) shatterTile(tx, ty);
+            return Hit::Stop;
+        case 0xb0:
+            if (!pressed) hitBlock(tx, ty, true, 3024);
+            pressed = true;
+            return Hit::Stop;
+        case 2:
+        case 4: hitBlock(tx, ty, true, 3024); return Hit::Stop;
+        default: return Hit::Stop;
+    }
+}
+
 void LevelViewer::spawnBatch1() {
     b1_ = Batch1State{};
     // Rebuild after the batch reset so editor refreshes cannot duplicate a cloud.
@@ -54,7 +83,7 @@ void LevelViewer::spawnBatch1() {
                                               static_cast<float>(num(o, "InitialAngle", 45)));
                     break;
                 case 3007: b1_.podoboos.emplace_back(x, y, classic, seed++); break;
-                case 3024: b1_.thwomps.emplace_back(x, y, static_cast<int>(num(o, "Direction", 0))); break;
+                case 3024: b1_.thwomps.emplace_back(x, y, static_cast<int>(num(o, "Direction", 0)), o.contains("PowerUp") && (o["PowerUp"].is_boolean() ? o["PowerUp"].get<bool>() : num(o, "PowerUp", 0) != 0)); break;
                 case 3025:
                     b1_.dryBones.emplace_back(x, y);
                     b1_.dryBones.back().setLevelBottom(bottom);
@@ -315,7 +344,8 @@ void LevelViewer::updateBatch1() {
     }
     for (Thwomp& t : b.thwomps) {
         if (t.x() < nearL - 4 * T || t.x() > nearR + 4 * T) continue;
-        t.tick(collide, stageGravity_, fl, ft, fr, mb);
+        bool pressed = false;
+        t.tick(collide, stageGravity_, fl, ft, fr, mb, [&](int tx, int ty) { return thwompHits(tx, ty, t.big(), pressed); });
         float l, tp, r, bt;
         t.box(l, tp, r, bt);
         if (alive && boxesOverlap(ml, mt, mr, mb, l, tp, r, bt) && hazard()) return;
@@ -726,7 +756,7 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     // so an animation starts on its first frame when its state starts; -1 = the global tick. `fy`: upside down, the flag
     // 7.8 sets when a shell / fireball / star knocks an enemy away (EnemyObjectBase.c:1839, state 0x2e [C]).
     auto enemyAnim = [&](int type, const char* anim, float x, float y, bool fx = false, bool fy = false, int64_t at = -1,
-                         bool once = false) {
+                         bool once = false, float scale = 1.0f) {
         const ESheet* es = enemySheet(type);
         const SpriteAnimation* a = es ? es->sheet.animation(anim) : nullptr;
         if ((!a || a->frames.empty()) && es) { a = es->sheet.animation("Idle"); once = false; at = -1; }
@@ -735,7 +765,7 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
         const uint64_t t = at >= 0 ? static_cast<uint64_t>(at) : tick_;
         const size_t idx = static_cast<size_t>(once ? std::min<uint64_t>(t / delay, n - 1) : (t % (n * delay)) / delay);
         if (fy) blit(&es->sheet, es->tex, a->frames[idx], x, y, fx, true);
-        else drawFrame(&es->sheet, es->tex, a->frames[idx], x, y, cx, cy, fx);
+        else drawFrame(&es->sheet, es->tex, a->frames[idx], x, y, cx, cy, fx, 0, scale);
         return true;
     };
 
@@ -748,7 +778,11 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
         // Mirrored unless it slams right: Thwomp update sets the facing flag (+0xf0) to Direction != 3 every tick (Demo 2.1
         // _vtables/Thwomp.c:750 [C]; draw check: all 59 Thwomps of direction 0 / 2 drawn flipped, the 3 of direction 3 not).
         const bool fx = t.direction() != 3;
-        if (!enemyAnim(3024, anim.c_str(), t.x(), t.y(), fx)) sprite("Enemy", t.frame(), t.x(), t.y(), fx);
+        if (enemyAnim(3024, anim.c_str(), t.x(), t.y(), fx, false, -1, false, t.scale())) continue;
+        const SpriteSheet* sh = nullptr;
+        SDL_Texture* tex = nullptr;
+        if (!t.big()) sprite("Enemy", t.frame(), t.x(), t.y(), fx);
+        else if (sheetWithFrame("Enemy", t.frame(), sh, tex)) drawFrame(sh, tex, t.frame(), t.x(), t.y(), cx, cy, fx, 0, t.scale());
     }
     // Always mirrored across x as well (the facing flag +0xf0 the shared enemy draw passes; draw check: all 56 Podoboo
     // frames in 2.1's first frames have flip x, 48 falling = x + y, 8 rising = x only [I]).

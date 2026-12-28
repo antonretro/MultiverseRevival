@@ -806,6 +806,7 @@ void crateObjPlace(HeavyBrothers& o, float x, float y) { o.body.setPosition(x, y
 void crateObjBox(const HeavyBrothers& o, float& l, float& t, float& r, float& b) {
     l = o.body.x() - 8.0f; r = o.body.x() + 8.0f; t = o.body.y() - 16.0f; b = o.body.y();
 }
+void crateObjBox(const Thwomp& o, float& l, float& t, float& r, float& b) { o.box(l, t, r, b); }
 void crateObjBox(const CustomEnemy& o, float& l, float& t, float& r, float& b) {
     l = o.x() - o.halfWidth(); r = o.x() + o.halfWidth() - 1.0f; t = o.y() - o.height() + 1.0f; b = o.y();
 }
