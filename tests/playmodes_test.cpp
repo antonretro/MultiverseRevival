@@ -9,6 +9,7 @@
 #include <fstream>
 #include <string>
 #include "game/levels/PlayModes.h"
+#include "game/net/LanRace.h"
 #include "game/levels/ChallengePool.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/PlayModeScreens.h"
@@ -75,6 +76,74 @@ int main(int argc, char** argv) {
         again.load((tmp / "challenge.json").string());
         CHECK(again.best(ChallengeDifficulty::Hard, ChallengeLifeMode::Lives).cleared == 3 &&
               again.best(ChallengeDifficulty::Easy, ChallengeLifeMode::Lives).cleared == 0, "Records load back per difficulty");
+    }
+    // LAN races consume the same ordered room frames on every device.
+    {
+        using R = LanRace;
+        R race;
+        race.start(LanMode::Royale, 2, 1);
+        race.advance({R::Death});
+        race.advance({R::Death});
+        CHECK(!race.complete && race.runners[0].lives == 1, "Royale always starts with three lives");
+        race.advance({R::Death});
+        CHECK(race.final && race.winner() == 1 && race.rank(0) == 0, "Last standing wins Royale");
+        race.restart(true);
+        race.advance({R::Goal, R::Goal});
+        CHECK(race.final && race.winner() == -1 && race.runners[0].lives == 3, "Same tick is a draw on replay");
+        race.restart(true);
+        race.advance({R::Nothing, R::Goal});
+        CHECK(race.final && race.winner() == 1, "Guest can win Royale immediately");
+        race.start(LanMode::Challenge, 4, 2);
+        race.advance({R::Goal, R::Death, R::Death, R::Leave});
+        CHECK(!race.complete && race.runners[0].split == 1, "Challenge waits for other racers");
+        race.advance({R::Nothing, R::Goal, R::Death});
+        CHECK(race.complete && !race.final && race.rank(0) == 1 && !race.rank(2) && !race.rank(3),
+              "Out and disconnected racers do not block the next planet");
+        race.restart(false);
+        CHECK(race.runners[1].lives == 1 && !race.runners[2].active() && race.clock == 0, "Lives carry between planets");
+        race.advance({R::Nothing, R::Goal});
+        race.advance({});
+        race.advance({R::Goal});
+        CHECK(race.complete && !race.final && race.winner() == 1, "Fastest total can change");
+        race.restart(false);
+        race.advance({R::Goal, R::Goal});
+        CHECK(race.final && race.winner() == 1 && race.runners[1].total == 4, "Three planets decide the winner");
+        race.restart(true);
+        CHECK(race.planet == 0 && race.runners[1].total == 0 && race.runners[2].active() && !race.runners[3].active(),
+              "Replay resets the course and restores eliminated racers");
+        race.start(LanMode::Challenge, 2, 1);
+        race.advance({R::Death, R::Death});
+        CHECK(race.final && race.winner() == -1, "No survivors is a draw");
+        CHECK(R::time(3661) == "1:01.01", "The timer counts game ticks");
+    }
+    {
+        RaceCourse course, copy;
+        course.difficulty = 3;
+        course.oneLife = true;
+        for (unsigned i = 0; i < 3; ++i) course.stages[i] = {{uint8_t(i), 7}, i};
+        const auto bytes = course.pack(26);
+        CHECK(bytes.size() == 26 && copy.unpack(bytes, 26) && copy.oneLife && copy.difficulty == 3 &&
+              copy.stages[2].flags == 2 && copy.stages[1].bytes == course.stages[1].bytes, "Challenge course round trip");
+        CHECK(course.pack(25).empty() && !copy.unpack(bytes, 25), "Whole course respects the transfer cap");
+        auto bad = bytes;
+        bad.pop_back();
+        CHECK(!copy.unpack(bad, 26), "Reject truncated course");
+        bad = bytes;
+        bad.push_back(0);
+        CHECK(!copy.unpack(bad, 27), "Reject trailing data");
+        bad = bytes;
+        bad[5] = 4;
+        CHECK(!copy.unpack(bad, 26), "Reject invalid stage flags");
+        course.stages[0].bytes.clear();
+        CHECK(course.pack(26).empty(), "Reject missing planet");
+    }
+    {
+        ChallengeScreen c;
+        UiInput left, ok;
+        left.left = ok.confirm = true;
+        c.open(nullptr, false, true);
+        c.update(left);
+        CHECK(c.update(ok) == ChallengeScreen::Action::Lan, "LAN races are accessible beside Play");
     }
     // --- Screens (input only) ---
     {

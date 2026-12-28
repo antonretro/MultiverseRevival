@@ -390,6 +390,8 @@ public:
     bool event(SDL_Event& e) override;
     bool pad(const PadEvent& p) override;  // Y update notice, X stats, Back workshop (keys U, F8, F6)
     std::shared_ptr<FriendPlay> friends;
+    static bool lanAvailable();
+    void challengeRace(std::vector<std::string> pool, std::vector<std::string> personal);
     void update(const UiInput& in) override;
     void music() override;
     const MenuScreenBase* menu() override;

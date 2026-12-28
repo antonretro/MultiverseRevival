@@ -1,5 +1,6 @@
 #pragma once
 #include "game/net/PeerHello.h"
+#include "game/net/LanRace.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -19,15 +20,17 @@ public:
         std::array<std::string,4> names{};
         std::array<bool,4> ready{};
         bool linked=false, running=false;
+        LanMode mode=LanMode::Coop;
         bool lan=false, watching=false, found=false;
         // Only a missing LAN stage is supplied in memory. No peer supplies a filename.
         std::shared_ptr<const std::vector<uint8_t>> stage;
         unsigned stageFlags=0;
-        struct LanHost { uint32_t ip; std::string name, level; bool sharesStage=false; };
+        struct LanHost { uint32_t ip; std::string name, level; bool sharesStage=false; LanMode mode=LanMode::Coop; };
         std::vector<LanHost> hosts;  // open rooms on this network; found = there is at least one
     };
     static constexpr unsigned legacyAbilities=1, classicPhysics=2;  // path-dependent rules, never a path
     static constexpr size_t maxLanStage=16u<<20;  // same limit as a shared level code
+    static constexpr uint16_t departed=512;  // race host only, outside the client button mask
     using Frame=std::array<uint16_t,4>;
     FriendRoom();
     ~FriendRoom();
@@ -35,7 +38,7 @@ public:
     void host(std::string url,int size,std::string label,std::string digest);
     void join(std::string url,std::string code);
     void hostLan(int size,std::string label,std::string digest,std::string name,bool loopback=false,
-                 std::vector<uint8_t> stage={},unsigned stageFlags=0);
+                 std::vector<uint8_t> stage={},unsigned stageFlags=0,LanMode mode=LanMode::Coop);
     void findLan(bool watch,bool loopback=false);
     void acceptLan(int which=0,std::string installedDigest={});  // joins hosts[which]
     View view();
@@ -54,7 +57,7 @@ inline FriendRoom::FriendRoom()=default;
 inline FriendRoom::~FriendRoom()=default;
 inline void FriendRoom::host(std::string,int,std::string,std::string) {}
 inline void FriendRoom::join(std::string,std::string) {}
-inline void FriendRoom::hostLan(int,std::string,std::string,std::string,bool,std::vector<uint8_t>,unsigned) {}
+inline void FriendRoom::hostLan(int,std::string,std::string,std::string,bool,std::vector<uint8_t>,unsigned,LanMode) {}
 inline void FriendRoom::findLan(bool,bool) {}
 inline void FriendRoom::acceptLan(int,std::string) {}
 inline FriendRoom::View FriendRoom::view() {
