@@ -140,6 +140,11 @@ def bill_frames():
     return [Image.open(os.path.join(d, f)).convert('RGBA') for f in sorted(os.listdir(d))]
 
 
+@lru_cache(None)
+def clown_car(name):
+    return Image.open(os.path.join(HERE, '..', 'out', 'ep06_assets', 'clown', name + '.png')).convert('RGBA')
+
+
 def build(portrait=False):
     ep = core.Episode(TITLE, view=(384, 216), out=(1920, 1080), fps=30)
     ep.hud_label = 'PIPES'
@@ -822,11 +827,13 @@ def build(portrait=False):
     pa.front(ep, TK, t); pb.front(ep, TK, t)
     prop('gantry', V1.gantry(), line + 56, G, t, z=4)
     karts = []
-    for i, (who, cup) in enumerate((('koopa', 25), ('bowserjr', 35), ('hammerbro', 26))):
+    for i, (who, cup) in enumerate((('koopa', 'white'), ('bowserjr', 'fire'), ('hammerbro', 'white'))):
         x = 296 + i * 52
         frames, _ = core.ENEMY.get(who, ([115, 116], 8))
         r = extra(f'racer{i}', 'koopa', x, y=G - 20, z=8 + i * 2, anim=(frames, 10))
-        c = core.Actor(ep, f'kart{i}', 'image', x=x, y=G - 3, image=A.sheet('Vehicle', TK).frame(cup)[0], z=9 + i * 2, visible=False)
+        pic = clown_car(cup)                                       # the real 3D car (art/wonder_clown.py), as wide as the game's sprite (37)
+        c = core.Actor(ep, f'kart{i}', 'image', x=x, y=G - 3, image=pic, z=9 + i * 2, visible=False)
+        c.grow(-9, 0.01, 37 / pic.size[0], 37 / pic.size[0], 'linear')
         ep.stage.append(c)
         r.show(t); c.show(t)
         karts.append((r, c))
