@@ -130,6 +130,8 @@ Anthony's rules, collected from his feedback. Follow all of them; the glitch che
 - [ ] **Pickups are reachable:** coins and power-ups sit where that character can actually touch them (Small Mario is
       16 px tall: coins at his height, not above his head); the character visibly touches what they collect.
 - [ ] **Nobody walks through scenery;** leave ledges from the edge while rising; hop over people.
+- [ ] **A carried item sits on top of the carrier's head when going into or out of a pipe** (`ride` with dx = 0), never at
+      the side: it sticks out through the pipe wall (Anthony, ep06, the Goomba's star). Check the frames of each entry.
 - [ ] Characters **face** where they should (check the contact sheet).
 - [ ] **Bubbles are pixel art** in the game's own font, riding on the speaker's head; they only show on camera.
 - [ ] Camera close enough for character comedy (`Z = 1.6-1.8`); ground never cut off by a zoom.
