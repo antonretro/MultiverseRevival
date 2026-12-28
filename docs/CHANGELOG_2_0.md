@@ -107,6 +107,8 @@ neoarc's showcase video of February 2025 shows eight stages whose files are gone
 - **Gravity Insanity** by TheLBcats: done. Upside-down space rooms full of electric Amps. It can be finished.
 - **Moonlit Maroon** by TheLBcats: done. Dark caves lit by moons, a tower climb and a boss you survive for nine counts. It can be finished.
 - **Ventilation Venture** by TheLBcats: done. Press up at a vent to crawl into the dark side of every room. It can be finished.
+- **Boney Badlands** by TheLBcats: done. A long desert of bones, with a clock of 800. It can be finished.
+- **Entangled Citadel** by TheLBcats: done. Every upside-down vine marks a floor you can't see. Three red coins make the key to the goal. It can be finished.
 - **Futuristic Frenzy, Caliente Cavern, Honeycomb Hustle & Buzzle** (TheLBcats), **Emerging Emergency, A Pane in the Glass** and
   **The Pit of 100** (SanS1m0n): playable best interpretations. The look and layout come from the video. The endings are ours,
   because the video never shows them. What is a guess is listed in `tools/showcase/README.md`.

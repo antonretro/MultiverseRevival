@@ -134,7 +134,7 @@ The wisps must not be stomped (OnStomp 1): a Mario who landed on a flying star u
 `kit/gi.py`, `kit/mm.py` and `kit/bb.py` write the levels, `kit/gi_notes.md` and `kit/mm_notes.md` hold what the video shows. Proofs: `routes/gravity_insanity.txt`
 (8980 ticks), `routes/moonlit_maroon.txt` (9889 ticks). Moonlit's boss room counts nine numbers with a real shell that breaks one brick under the floor at every
 bounce; the shell then takes the key coin and the key opens the door. That needed one engine fix: a shell in a gap one block high still breaks the brick it hits.
-Boney Badlands has a clock of 800 (500 in the video).
+Boney Badlands has a clock of 800 (500 in the video). Proof: `routes/boney_badlands.txt`, 12,668 ticks.
 
 ### Ventilation Venture and Entangled Citadel ("4 SMB3 Levels")
 - `kit/vv.py`: light rooms and their dark twins inside the vents. The fire gates are ON/OFF blocks, and the switch keeps its state from room to room.
@@ -143,5 +143,6 @@ Boney Badlands has a clock of 800 (500 in the video).
   The trick of the level is that one block under every upside-down vine runs a floor nobody sees. Half-block ledges are still Lifts whose deck the theme hides.
 - Ours in Entangled Citadel: the three red coins give the key (in the video a Koopa's shell leaves one in the goal room, which our enemies can't do), and the left
   pipe of the goal room leads back to the first area, so nobody gets stuck without the coins.
+- Entangled Citadel has a clock of 800 (500 in the video). Proof: `routes/entangled_citadel.txt`, 12,321 ticks.
 - How to search: `kit/onward.py` plays on from a saved game, `kit/where.sh` shows where the best game stands. Way points on ledges need a small radius
   (`stage:x,y,0,10`) a little above the ledge, or a jump that only brushes it counts.

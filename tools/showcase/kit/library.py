@@ -47,6 +47,8 @@ SHELF = {
     'Rising Cannon': ('Boney Badlands', 'Cannon 44-76 5.5'), 'Giant Blaster Head': ('Boney Badlands', 'Giant Blaster Head'),
     'Bullet Blaster': ('Boney Badlands', 'Bullet Blaster 64-96 5.8'),
     'Smiling Amp': ('Gravity Insanity', 'Amp'), 'Giant Smiling Amp': ('Gravity Insanity', 'Giant Amp'),
+    'Gliding Fire Bar': ('Ventilation Venture', 'Standing Fire Bar 5 80 50'), 'Tall Gliding Fire Bar': ('Ventilation Venture', 'Standing Fire Bar 19 38 50'),
+    'Rising Fire Bar': ('Ventilation Venture', 'Rising Fire Bar 11'), 'Lying Fire Bar': ('Ventilation Venture', 'Lying Fire Bar 11 up and down'),
     'Angry Red Goomba': ('The Pit of 100', 'PitRedGoomba')}
 
 
@@ -98,7 +100,7 @@ def main(src, data):
         if 'Ornament' in shown:
             pics = {k: short_string(t) if k in art else t for k, t in pics.items()}
         blob = lambda o: o.decode('ascii')
-        if st == 'Boney Badlands':                                   # its names carry measures: the creature gets the shown name
+        if st in ('Boney Badlands', 'Ventilation Venture'):                                   # its names carry measures: the creature gets the shown name
             def clean(o): return {k: v.replace(first, shown) if isinstance(v, str) and k != 'Data' else v for k, v in o.items()}
             kinds, pics, take, art = {k.replace(first, shown): clean(kinds[k]) for k in take}, {p.replace(first, shown): clean(pics[p]) for p in art}, [k.replace(first, shown) for k in take], [p.replace(first, shown) for p in art]
         (out / f'{shown}.json').write_text(json.dumps({'Maker': d.get('Creator', ''), 'Templates': [kinds[k] for k in take], 'Texture': [pics[p] for p in art]}, default=blob), encoding='utf-8')
