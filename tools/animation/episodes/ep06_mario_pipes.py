@@ -694,10 +694,14 @@ def build(portrait=False):
     goomba.face(t, 1)
     # over Mario to the Star, back with it, into the pipe
     j = goomba.jump(t, x=350, y=G, h=34, dur=0.55, sfx=None)
-    star.ride(j, j + 30, goomba, 13, -2); ep.sfx(j, 'PowerUp')
+    # the Star floats up in a small arc and settles on the Goomba's head, so it goes down the pipe with it (never at the side)
+    ep.sfx(j, 'PowerUp')
+    up = star.move(j + 0.05, 0.5, x=350, y=G - 15, kind='inout', arc=9)
+    star.ride(up, up + 30, goomba, 0, -15)
     ep.music(j, 'Starman', theme='SMB3', vol=0.5)
     ep.sparkles(j, goomba)
-    e = ep.emote(goomba, j + 0.1, j + 0.9, 'AGAIN!')
+    e = ep.emote(goomba, up + 0.05, up + 0.85, 'AGAIN!')
+    next(b for b in reversed(ep.actors) if b.name == 'bubble:AGAIN!').above = star       # above the Star, not over it
     j = goomba.jump(e, x=292, y=G, h=36, dur=0.6, sfx=None)
     g1 = dive(j + 0.02, goomba, pH, h=26); ep.count(g1 - 0.3); star.hide(g1)
     b1 = boo.move(boo.move(e + 0.1, 0.35, y=pH.y - 14, kind='out'), 0.35, x=pH.x); boo.move(b1, 0.35, y=pH.y + DEEP, kind='in'); boo.hide(b1 + 0.36); travel_ok(e, b1 + 0.4)
