@@ -134,6 +134,12 @@ def bubble_over(img, ep, tt, a, text, dy=4):
     img.alpha_composite(b, (int(min(max(bx - b.width / 2, 8), img.width - b.width - 8)), int(max(110, by - b.height))))
 
 
+@lru_cache(None)
+def bill_frames():
+    d = os.path.join(HERE, '..', 'out', 'ep06_assets', 'bill')
+    return [Image.open(os.path.join(d, f)).convert('RGBA') for f in sorted(os.listdir(d))]
+
+
 def build(portrait=False):
     ep = core.Episode(TITLE, view=(384, 216), out=(1920, 1080), fps=30)
     ep.hud_label = 'PIPES'
@@ -875,11 +881,16 @@ def build(portrait=False):
         ep.effect(hit + 0.05, 'debris', 344 + dx / 4, 124, dur=0.6, log=False).move(hit + 0.05, 0.6, x=344 + dx * 1.6, y=150, arc=up_y)
     ep.sfx(hit + 0.05, 'ItemPop')
     t = j + 0.1
+    # the real 3D Bullet Bill (art/wonder_bill.py): the game's sprite is 32 px wide and went blurry this big
+    fly = bill_frames(); S = 17 / fly[0].size[0]                    # S: as wide as the sprite was
     bill = extra('bill', 'bullet', 344, y=112, z=12); bill.show(hit + 0.05)
+    bill.kind = 'image'; bill.image = fly[0]
+    bill.sprite = lambda tt: (lambda im: (im, im.size[0] / 2, im.size[1]))(fly[int(tt * 20) % len(fly)])
+    bill.grow(-9, 0.01, S, S, 'linear')
     bill.move(hit + 0.05, 0.3, y=100, kind='out'); bill.move(hit + 0.5, 0.45, x=392, y=G - 8, arc=10, face=1)
     ep.cam_move(hit + 0.4, 0.5, cx=360)
     t = max(t, hit + 1.0)
-    ep.sfx(t, 'PowerUpMega'); bill.grow(t, 0.7, 1.0, 3.4, 'inout'); ep.shake(t + 0.2, 0.5, 3)
+    ep.sfx(t, 'PowerUpMega'); bill.grow(t, 0.7, S, 3.4 * S, 'inout'); ep.shake(t + 0.2, 0.5, 3)
     t += 0.8
     e = ep.emote(mario, t, t + 0.8, 'WOW!')
     t = e
