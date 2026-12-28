@@ -146,7 +146,7 @@ Legend: [x] done · [~] started, not finished · [ ] to do
 - [~] World maps: node/path editor, local stage progression, SMB1/SMB3/SMW color presets; full overworld art, terrain and secrets remain.
 - [~] Ghost runs: local per-stage best silhouette replay; multi-substage races and sprite ghosts remain.
 - [~] Spike Top: surface crawler type 3049 in the palette; original sprite/guide variants remain.
-- [~] Tracks: waypoint authoring, loop/ping-pong, player-carrying platforms; object carriers and editor undo remain.
+- [x] Tracks (2.0): lines, curves, corners, circles and stops drawn in the editor (type 6049, game/objects/TrackRail.h); Lifts and Grinders ride them; undo, handles, properties. The older waypoint page (MVRTracks) still loads. Other enemies as riders remain.
 - [~] Frozen objects: enemy authoring, safe standing, Run shatter, thaw-state preservation; arbitrary objects remain.
 - [~] Galleries: enemy icons and first-theme style previews; full themes, user and PixelArt galleries remain.
 - [~] Playable Wario / Yoshi: separate character visuals plus initial charge/flutter/eat abilities; full character systems remain.

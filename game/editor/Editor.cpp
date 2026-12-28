@@ -170,6 +170,9 @@ json fieldDefault(const std::string& key, int type = 0) {
     if (key == "BallAliveTime") return 10;
     if (key == "VoiceType" || key == "MaxFireCount") return -1;
     if (key == "NextPage") return -1;
+    if (key == "MVRTrackSpeed") return rail::kDefaultSpeed;
+    if (type == rail::kType && key == "DX") return 3;
+    if (type == rail::kType && key == "Radius") return 3;
     if (key == "RespawnTime") return Lift::kDefaultRespawnSeconds;  // falling lifts' on-screen timer (ours, Lift.h)
     if (key == "InitialHP") return 3;  // LevelViewer: hp_.setup
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
@@ -1147,11 +1150,17 @@ bool Editor::lockedType(int type) const {
 Editor::ObjRef Editor::objectAt(int wx, int wy) const {
     if (lockObjects_ || hideObjects_) return {};
     const json& raw = const_cast<LevelViewer&>(viewer_).levelData();
+    ObjRef track;  // a track gives way to what rides on it, not to the platforms behind it
     for (const char* group : kObjectGroups) {
+        if (track.valid() && usesTiles(group)) return track;
         auto it = raw.find(group);
         if (it == raw.end() || !it->is_array()) continue;
         for (int i = static_cast<int>(it->size()) - 1; i >= 0; --i) {
             const json& o = (*it)[i];
+            if (isTrack(o)) {  // on its line, not in its box
+                if (!track.valid() && !lockedType(rail::kType) && onTrack(o, wx, wy)) track = {group, i};
+                continue;
+            }
             if (!o.is_object() || lockedType(o.value("Type", 0)) || (LevelViewer::hideKindOf(o.value("Type", 0)) & hideKinds_)) continue;
             // The whole box the object covers (sized map objects: every tile of their Width x Height, pipes their
             // length, lifts their Length), not only its anchor tile (Anthony: "kind of weird").
@@ -1159,7 +1168,7 @@ Editor::ObjRef Editor::objectAt(int wx, int wy) const {
             if (wx >= b.x && wx < b.x + std::max(1, b.w) && wy >= b.y && wy < b.y + std::max(1, b.h)) return {group, i};
         }
     }
-    return {};
+    return track;
 }
 
 json* Editor::objectJson(const ObjRef& ref) {
@@ -1215,6 +1224,11 @@ Editor::Extent Editor::extentOf(const ObjRef& ref) {
         const int x = static_cast<int>(ref.group == "Enemy" ? pipeplant::centredX(viewer_.levelData(), *o) : o->value("X", 0.0)),
                   y = static_cast<int>(o->value("Y", 0.0));
         e.box = {x - T / 2, y - T, T, T};
+        if (type == rail::kType) {
+            e.box = trackBox(*o);
+            e.resizable = true;
+            return e;
+        }
         if (type == 6003 || type == 6010) {
             // The lift's own rect, as the game draws and collides it (Lift.h): centred on X, Length pieces of 16 px (8 when
             // IsShortSize), the deck's bottom row at Y, 9 px tall (8 for the Sky Lift).
@@ -1222,6 +1236,7 @@ Editor::Extent Editor::extentOf(const ObjRef& ref) {
             const int piece = type == 6003 && o->value("IsShortSize", false) ? T / 2 : T;
             const int h = type == 6010 ? 8 : 9;
             e.box = {x - len * piece / 2, y - h + 1, len * piece, h};
+            liftOntoTrack(*o, e.box);
             e.horizontal = true;
             e.resizable = true;
         }
@@ -1256,6 +1271,8 @@ std::array<int, 2> pathDir(const json& o) {
 bool Editor::onBodyBorder(const ObjRef& ref, int wx, int wy) {
     const Extent e = extentOf(ref);
     if (!e.resizable) return false;
+    if (const json* o = objectJson(ref); o && isTrack(*o))  // the line grabs, unless the brush is something that goes on it
+        return groupOfType(current_.type) == ObjectGroup::Tile || groupOfType(current_.type) == ObjectGroup::Item;
     const Box b = e.box;
     // ~3 screen pixels, but never more than a quarter of the body (zoomed out, a 9 px lift would be all border)
     const int tol = std::max(1, std::min(static_cast<int>(3 / screenLayout().worldPx), std::min(b.w, b.h) / 4));
@@ -1281,6 +1298,7 @@ std::vector<std::pair<int, std::array<int, 2>>> Editor::handlePoints(const ObjRe
     const Extent e = extentOf(ref);
     if (!e.resizable) return out;
     const json* o = objectJson(ref);
+    if (o && isTrack(*o)) return trackHandles(*o);
     const bool box = o && usesTiles(ref.group) && (o->contains("Width") || o->contains("Height"));
     const bool pipe = o && usesTiles(ref.group) && isPipeObject(*o);  // pipes: the far end too, but no corners
     const int l = e.box.x, r = e.box.x + e.box.w - 1, t = e.box.y, b = e.box.y + e.box.h - 1;
@@ -1324,6 +1342,10 @@ int Editor::handleEdges(const ObjRef& ref, int wx, int wy) {
 }
 
 bool Editor::handleAt(const ObjRef& ref, int wx, int wy) {
+    // With a track tile in hand, a press on a track's end draws on from there; a Lift or Grinder goes onto it.
+    if (const json* o = objectJson(ref); o && isTrack(*o) && tool_ == Tool::Draw &&
+                                         (rail::isTrackTile(current_.type) || current_.type == 6003 || current_.type == 3048 || current_.type == 3027))
+        return false;
     const int e = handleEdges(ref, wx, wy);
     if (e) resizeEdge_ = e;
     return e != 0;
@@ -1332,6 +1354,7 @@ bool Editor::handleAt(const ObjRef& ref, int wx, int wy) {
 bool Editor::resizeTo(int wx, int wy) {
     json* o = objectJson(selected_);
     if (!o) return false;
+    if (isTrack(*o)) return resizeTrack(*o, resizeEdge_, wx, wy);
     const Extent e = extentOf(selected_);
     const int type = o->value("Type", 0);
     const bool lengthKey = type == 1001 || type == 1009 || type == 6003 || type == 6010;
@@ -1407,6 +1430,7 @@ bool Editor::onTestFlag(int wx, int wy) const {
 bool Editor::iconMissing(const PaletteEntry& e) const {
     if (e.type == 6055 || e.type == 6058) return false;  // our own marks
     if (e.type == 6046) return false;  // the editor draws the flake itself
+    if (rail::isTrackTile(e.type)) return false;  // and the tracks
     if (groupOfType(e.type) == ObjectGroup::Tile)  // a tile the style's sheet leaves blank (e.g. NSMBU's P Block); ground
         return e.type != 121 && e.type > 0 && e.type < 256 && !viewer_.tileHasArt(e.type);  // (auto-shaped) and ours (256+) always show
     if (e.type == 1027) return !const_cast<Editor*>(this)->viewer_.solidArtAvailable();  // Solid: its icon is blank everywhere; shown when the style can draw it (own cells, Wall or Semi body)
@@ -1461,6 +1485,7 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         }
         return true;
     }
+    if (rail::isTrackTile(current_.type)) return drawTrack(wx, wy, startOfStroke);
     // Items paint along a drag, one per tile (Anthony, Beta 6): a tile that already holds any item (or an enemy inside a block)
     // is skipped, so holding still or crossing a tile twice never stacks and a drag never wipes existing block contents.
     // Objects and enemies stay one per click, like the original.
@@ -1516,6 +1541,7 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     if (current_.type == 1021)
         list.back()["SubType"] = viewer_.semiSolidIconSubType();  // always written: an absent SubType is 1 in 2.1 (Platforms.h)
     viewer_.objectsChanged();
+    if (ridesTrack(list.back())) toast(std::string(current_.name) + " on the track: it follows it (speed, direction: Properties)");
     extraSel_.clear();
     selected_ = {group, static_cast<int>(list.size()) - 1};
     panelFocus_ = 0;
@@ -1538,7 +1564,7 @@ void Editor::eraseAt(int wx, int wy) {
         clearSelection();
     };
     const ObjRef ref = objectAt(wx, wy);
-    const bool body = ref.valid() && extentOf(ref).resizable;
+    const bool body = ref.valid() && extentOf(ref).resizable && !isTrack(*objectJson(ref));
     if (ref.valid() && !body) { removeObject(ref); return; }  // a point object (enemy, spring, lift...)
     const int tx = wx / T, ty = wy / T;
     if (!lockItems_ && !hideItems_ && viewer_.itemAt(tx, ty)) {
@@ -1621,7 +1647,8 @@ void Editor::fillAt(int tx, int ty) {
 void Editor::pick(int wx, int wy) {
     int type = 0;
     std::string tpl;
-    if (ObjRef ref = objectAt(wx, wy); ref.valid()) type = objectJson(ref)->value("Type", 0), tpl = objectJson(ref)->value("TemplateID", std::string());
+    if (ObjRef ref = objectAt(wx, wy); ref.valid() && isTrack(*objectJson(ref))) type = rail::tileOf(*objectJson(ref));
+    else if (ref.valid()) type = objectJson(ref)->value("Type", 0), tpl = objectJson(ref)->value("TemplateID", std::string());
     else if (int item = viewer_.itemAt(wx / T, wy / T)) type = item;
     else type = viewer_.level().tileAt(wx / T, wy / T);
     if (type == 0) return;
@@ -1993,6 +2020,10 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"PowerUp", "", Field::Bool});
         add({"Direction", "", Field::Int, {}, {}, 1, 0, 3});
         if (type == 3002 || type == 3004 || type == 3062 || type == 3063 || type == 3017 || type == 3018) add({"IsEmptyShell", "Empty shell", Field::Bool});
+        if (ridesTrack(o)) {  // a Grinder on a track (ours: TrackRail.h)
+            add({"MVRTrackSpeed", "Track: speed", Field::Float, {}, {}, 0.25, rail::kMinSpeed, rail::kMaxSpeed});
+            add({"MVRTrackBack", "Track: starts the other way", Field::Bool});
+        }
         if (type == 3019) add({"IsHomingMode", "Homing (red)", Field::Bool});
         if (type == 3031) add({"BallAliveTime", "Ball lasts (seconds)", Field::Int, {}, {}, 1, 3, 60});
         if (type == 3016)
@@ -2019,6 +2050,19 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         const int bt = o.value("BridgeType", 0);
         if (type == 6003 && (bt == 9 || bt == 10) && o.value("RespawnMode", 0) == 0)
             add({"RespawnTime", "Respawn time (s)", Field::Float, {}, {}, 0.5, Lift::kMinRespawnSeconds, Lift::kMaxRespawnSeconds});
+        if (ridesTrack(o)) {  // ours: TrackRail.h
+            add({"MVRTrackSpeed", "Track: speed", Field::Float, {}, {}, 0.25, rail::kMinSpeed, rail::kMaxSpeed});
+            add({"MVRTrackBack", "Track: starts the other way", Field::Bool});
+            add({"MVRTrackWait", "Track: waits until stood on", Field::Bool});
+        }
+    } else if (type == rail::kType) {
+        const int shape = rail::shapeOf(o);
+        if (shape == rail::Circle) add({"Radius", "Radius (tiles)", Field::Int, {}, {}, 1, 1, rail::kMaxRadius});
+        if (shape == rail::Line || shape == rail::Curve) {
+            add({"DX", "Across (tiles)", Field::Int, {}, {}, 1, -rail::kMaxSpan, rail::kMaxSpan});
+            add({"DY", "Down (tiles)", Field::Int, {}, {}, 1, -rail::kMaxSpan, rail::kMaxSpan});
+        }
+        if (shape == rail::Curve) add({"Bend", "Bend", Field::Enum, {"Sideways first", "Up / down first"}});
     } else if (type == 6001) {
         add({"PlayerCanJumpOver", "Player can jump over", Field::Bool});
     } else if (type == 6044 || type == 6063) {
@@ -2113,6 +2157,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     for (auto it = o.begin(); it != o.end(); ++it) {
         if (it.key() == "Type" || it.key() == "X" || it.key() == "Y") continue;
         if ((type == 6012 || type == 6035) && (it.key() == "EnemyType" || it.key() == "GenerateType")) continue;
+        if (type == rail::kType && it.key() == "Shape") continue;  // the object's name says it
         if (std::any_of(f.begin(), f.end(), [&](const Field& x) { return x.key == it.key(); })) continue;
         Field x{it.key(), it.key()};
         if (it->is_boolean()) x.kind = Field::Bool;
@@ -2589,6 +2634,7 @@ std::vector<Editor::ListEntry> Editor::listEntries() const {
             e.ref = {group, i};
             e.type = o.value("Type", 0);
             const PaletteEntry* p = editorEntryOf(o);
+            if (p && isTrack(o)) e.type = p->type;
             if (p && p->type == kFallingLiftType) e.type = kFallingLiftType;  // #106: listed (and iconed) as the Falling Lift
             e.name = p ? p->name : "Type " + std::to_string(e.type);
             e.tx = usesTiles(group) ? o.value("X", 0) : static_cast<int>(o.value("X", 0.0)) / T;

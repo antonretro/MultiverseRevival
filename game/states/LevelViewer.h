@@ -1944,6 +1944,7 @@ private:
     std::vector<struct PlatformCell> platformCellsOf(const nlohmann::json& o, bool blankGrid = false) const;
     void spawnPlatforms();
     void updatePlatforms();  // after Mario's tick: lifts move, carry him and catch him from above
+    void drawTracks(int cx, int cy);  // 6049 tracks (ours, game/objects/TrackRail.h)
     void drawPlatforms(int cx, int cy);
     // Note Block, Music Block, Marimba Block, Music Block Tuner (game/states/LevelViewerNotes.cpp, rules in game/objects/NoteBlock.h).
     NoteState notes_;

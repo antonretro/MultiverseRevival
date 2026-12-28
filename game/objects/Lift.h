@@ -3,6 +3,7 @@
 #include <cmath>
 #include <vector>
 #include "game/objects/OneWayWall.h"
+#include "game/objects/TrackRail.h"
 
 namespace mvr {
 
@@ -99,9 +100,18 @@ public:
     int riders = 0;  // set by the viewer before step() (Mario + carried enemies / items)
 
     // Speed from the type (vf110 / FUN_00592xxx), then the move (vf36). `others` is the whole list, for pulley pairs.
-    void step(std::vector<Lift>& others) {
+    void step(std::vector<Lift>& others, const rail::Network* rails = nullptr) {
         ++age_;
         if (grow_ < kGrowTicks) ++grow_;
+        if (track_.on && rails) {  // on a track (ours, TrackRail.h): it goes where the track goes
+            const float ox = x_, oy = y_;
+            track_.step(*rails, riders > 0);
+            x_ = track_.pos.x;
+            y_ = track_.pos.y + kTrackY;
+            dx_ = x_ - ox;
+            dy_ = y_ - oy;
+            return;
+        }
         if (kind_ == Kind::SkyLift) {
             vx_ = 1.0f;
         } else if (!fallen_) {
@@ -125,6 +135,17 @@ public:
         dy_ = y_ - oy;
     }
 
+    // A Static lift placed on a track follows it (ours). It starts, and comes back, centred on the track.
+    static constexpr float kTrackY = 4.0f;  // the deck's middle row runs on the track; Y is its bottom row
+    bool takeTrack(const rail::Network& n, const nlohmann::json& o) {
+        if (kind_ != Kind::Lift || p_.type != 0 || !track_.attach(n, {x_, y_ - kTrackY}, o)) return false;
+        x_ = startX_ = track_.pos.x;
+        y_ = startY_ = track_.pos.y + kTrackY;
+        trackStart_ = track_;
+        return true;
+    }
+    const rail::Rider& track() const { return track_; }
+
     // Both ends of a broken rope fall (vf45(9)); riders are released by the viewer.
     void drop() { fallen_ = true; partner_ = -1; }
     // Falling lifts (type 9 / blue type 10) respawn cleanly so backtracking never soft-locks (Anthony):
@@ -132,7 +153,7 @@ public:
     //   respawnMode 1: off-screen respawn (once original spawn spot scrolls offscreen)
     //   respawnMode 2: never respawn
     void tryRespawn(float camL, float camR) {
-        if (kind_ != Kind::Lift || (p_.type != 9 && p_.type != 10) || p_.respawnMode == 2) return;
+        if (kind_ != Kind::Lift || (p_.type != 9 && p_.type != 10 && !track_.on) || p_.respawnMode == 2) return;
         if (y_ <= stageH_ + 32.0f) { respawnTicks_ = 0; return; }
         bool ready = false;
         if (p_.respawnMode == 0) {
@@ -149,7 +170,8 @@ public:
             fallSpeed_ = 0;
             fallen_ = false;
             respawnTicks_ = 0;
-            if (p_.type == 9 || p_.type == 10) grow_ = 0;  // both respawning fallers grow back in (Anthony's design choice, b55): no collision until full size
+            track_ = trackStart_;
+            if (p_.type == 9 || p_.type == 10 || track_.on) grow_ = 0;  // both respawning fallers grow back in (Anthony's design choice, b55): no collision until full size
         }
     }
     // Growing back in after a respawn (blue type 10): kGrowTicks = 16 ticks = 0.27 s, an ease-out with a small overshoot "pop".
@@ -222,6 +244,7 @@ private:
     bool fallen_ = false;
     bool started_ = false;  // types 10-14: triggered once (Demo +0x161)
     float fallSpeed_ = 0;   // type 10: accumulated fall speed
+    rail::Rider track_, trackStart_;  // on a track (ours, TrackRail.h); the second is how it began, for the respawn
     static constexpr float kFallAccel = 0.1f, kFallMax = 3.0f;  // vfunction(0.1, 3.0) [C]
 
 public:
@@ -282,10 +305,13 @@ void carryRiders(const std::vector<Lift>& lifts, std::vector<T>& objs, const std
 struct PlatformState {
     std::vector<Lift> lifts;
     std::vector<OneWayWall> oneWayWalls;
+    rail::Network rails;                          // the level's tracks (ours, TrackRail.h)
+    std::vector<std::vector<rail::Run>> railRuns;  // their pixels, one list per track, then the stops
+    bool railThin = false;                         // drawn as SMW's 1 px lines
     int standing = -1;
     float prevFeet = 0;
     std::vector<int> enemyOwner, itemOwner, blasterOwner, bossOwner, boomOwner, shoesOwner, helmetsOwner, rugbyBallsOwner, bouldersOwner, pokeysOwner, springsOwner;  // per frame: the lift each enemy / item / blaster / Bowser Jr. rides (-1 none)
-    void reset() { lifts.clear(); oneWayWalls.clear(); standing = -1; prevFeet = 0; enemyOwner.clear(); itemOwner.clear(); blasterOwner.clear(); bossOwner.clear(); }  // the rest are assigned every frame
+    void reset() { lifts.clear(); oneWayWalls.clear(); rails.clear(); railRuns.clear(); standing = -1; prevFeet = 0; enemyOwner.clear(); itemOwner.clear(); blasterOwner.clear(); bossOwner.clear(); }  // the rest are assigned every frame
 };
 
 }  // namespace mvr

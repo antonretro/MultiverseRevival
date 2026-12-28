@@ -41,6 +41,12 @@ std::vector<PaletteTab>& paletteTabsMutable() {
                 {{{1016, "River Bridge", 22}}},
                 {{{6005, "Boss Bridge", 92}}},
             }},
+            {"Tracks", {
+                {{{6049, "Track", -1}}},
+                {{{6105, "Track Curve", -1}}},
+                {{{6106, "Track Circle", -1}}},
+                {{{6107, "Track Stop", -1}}},
+            }},
             {"Etc", {
                 {{{145, "Vertical Line", 7}}},
                 {{{1026, "Wall", 26}}},

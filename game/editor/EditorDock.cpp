@@ -442,6 +442,7 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
         return true;
     if (groupOfType(e.type) == ObjectGroup::Tile && e.type > 0 && viewer_.drawTile(static_cast<uint16_t>(e.type), x, y)) return true;
     const bool off = !placeable(e.type);
+    if (!off && drawTrackIcon(e.type, static_cast<float>(x), static_cast<float>(y), 16.0f)) return true;
     if ((e.type == 6055 || e.type == 6058) && !off) { LevelViewer::drawAreaIcon(r_, e.type, x, y); return true; }
     if (e.type == 6046 && !off) {
         // The old palette has no snow cell. Draw a flake in the 16px picker.

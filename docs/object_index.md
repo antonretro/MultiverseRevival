@@ -2675,3 +2675,11 @@ Sources: `recovery/export/Mario2019/decomp/Bridge.c` (v5.22, vf110 switch on typ
 - `MVR_Glow` (template): light radius in px in dark stages. `MVR_Blast` (template): as it appears it flips the ON/OFF blocks and hits the creatures around it like an explosion; Mario is not hurt.
 - `MVRKeyCoinsAllAreas` (level): the key coins of all areas count together, one key for the last one.
 - Theme add-on `GradationLightInDarkStage`: soft light rings in dark stages. Silhouette stages: pipes are drawn black too.
+
+### Tracks (6049, ours, 2.0)
+- "Track" is only a name in the original [C: no class in any decompile, 0 uses in 537 levels]; the design is ours. Rules, saved keys and
+  numbers: header of `game/objects/TrackRail.h`. Editor: `game/editor/EditorTracks.cpp`. Drawing: `LevelViewer::drawTracks`.
+- Palette tiles 6105 Track Curve, 6106 Track Circle, 6107 Track Stop are saved as 6049 with `Shape` 1 / 2 / 3.
+- Riders: a Static Lift (6003, BridgeType 0) and the Grinders (3048, 3027), within 12 px of a track. Keys `MVRTrackSpeed`, `MVRTrackBack`, `MVRTrackWait`.
+- Super Mario World's line guides are 1 px black lines [C: GFX file 16 of the ROM]; its speeds were not read: ours are placed by eye.
+- Tests: `tests/track_test.cpp`. Demo level: `tools/make_track_demo.py`.

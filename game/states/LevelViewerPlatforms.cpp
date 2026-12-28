@@ -17,7 +17,7 @@ static constexpr int T = Level::kTileSize;
 
 bool LevelViewer::isPlatformObject(const std::string& group, int type) {
     if (group == "MapObject") return type == 1021 || type == 1016 || type == 1027 || type == 1019 || type == 1013;
-    return group == "EventObject" && (type == 6003 || type == 6010 || type == 6025);
+    return group == "EventObject" && (type == 6003 || type == 6010 || type == 6025 || type == rail::kType);
 }
 
 // The cells of one 1021 / 1016 / 1027 / 1019 / 1013 object (no side effects; buildStructures' pipe pre-pass reads them too).
@@ -273,6 +273,11 @@ void LevelViewer::spawnPlatforms() {
         return f != o.end() && f->is_number() ? f->get<double>() : def;
     };
     const float stageH = static_cast<float>(level_.heightTiles * T);
+    // Tracks first (6049, ours: TrackRail.h): the lifts below look for one under them.
+    plat_.rails.build(*it);
+    plat_.railThin = level_.gameTheme.find("SMW") != std::string::npos;
+    for (const rail::Piece& p : plat_.rails.pieces()) plat_.railRuns.push_back(rail::rasterize(p.pts, plat_.railThin));
+    for (const rail::P& s : plat_.rails.stops()) plat_.railRuns.push_back(rail::rasterStop(s, plat_.railThin));
     for (const auto& o : *it) {
         if (!o.is_object()) continue;
         const int type = o.value("Type", 0);
@@ -293,7 +298,9 @@ void LevelViewer::spawnPlatforms() {
             p.respawnSeconds = static_cast<float>(num(o, "RespawnTime", Lift::kDefaultRespawnSeconds));  // ours (Revival-only key)
         }
         Lift l(type == 6003 ? Lift::Kind::Lift : Lift::Kind::SkyLift, static_cast<float>(num(o, "X", 0)), static_cast<float>(num(o, "Y", 0)), p, stageH);
-        if (l.exists()) plat_.lifts.push_back(l);
+        if (!l.exists()) continue;
+        l.takeTrack(plat_.rails, o);
+        plat_.lifts.push_back(l);
     }
     linkPulleys(plat_.lifts);
 }
@@ -315,7 +322,7 @@ void LevelViewer::updatePlatforms() {
         claimRiders(v, b3_.boulders, plat_.bouldersOwner);
         claimRiders(v, b3_.pokeys, plat_.pokeysOwner);
         claimRiders(v, b2_.springs, plat_.springsOwner);
-        for (Lift& l : v) l.step(v);
+        for (Lift& l : v) l.step(v, &plat_.rails);
         const float camL = static_cast<float>(camX_), camR = camL + screenLayout().worldW;
         for (Lift& l : v) l.tryRespawn(camL, camR);
         const float hw = player_.halfWidth(), px = player_.x(), feet = player_.y();
@@ -382,6 +389,36 @@ void LevelViewer::updatePlatforms() {
     }
 }
 
+// Tracks (ours, TrackRail.h): their pixels, made once per edit. Super Mario World's line guides are 1 px black lines (GFX
+// file 16 of the ROM [C]); on a dark stage ours turn light so they can be seen. Every other style: a light line with a dark
+// edge (no original track art exists for them).
+void LevelViewer::drawTracks(int cx, int cy) {
+    if (plat_.railRuns.empty()) return;
+    static const char* const kDark[] = {"Underground", "Cave", "Castle", "Fortress", "Night", "Ghost", "Space", "Sewer", "Volcano", "Factory", "Dark"};
+    bool dark = false;
+    for (const char* k : kDark) dark = dark || level_.theme.find(k) != std::string::npos;
+    const int viewW = static_cast<int>(screenLayout().worldW), viewH = static_cast<int>(screenLayout().worldH);
+    for (int core = 0; core < 2; ++core) {
+        if (plat_.railThin) {
+            const uint8_t c = (core == 0) == dark ? 248 : 0;  // the knob's edge is the line's colour, its middle the other
+            SDL_SetRenderDrawColor(renderer_, c, c, c, 255);
+        } else if (core) {
+            SDL_SetRenderDrawColor(renderer_, 240, 240, 248, 255);
+        } else {
+            SDL_SetRenderDrawColor(renderer_, 40, 44, 64, 255);
+        }
+        for (size_t i = 0; i < plat_.railRuns.size(); ++i) {
+            const bool line = i < plat_.rails.pieces().size();
+            for (const rail::Run& r : plat_.railRuns[i]) {
+                // A thin line is all "core" pixels and takes the edge colour's pass.
+                const int pass = plat_.railThin && line ? 0 : r.core;
+                if (pass != core || r.y < cy - 2 || r.y > cy + viewH + 2 || r.x > cx + viewW + 2 || r.x + r.w < cx - 2) continue;
+                drawWorldRect(renderer_, r.x, r.y, r.w, 1, cx, cy, true);
+            }
+        }
+    }
+}
+
 // The deck art is what the editor's palette icon shows (Anthony's rule): the object sheet "MapObject" of the style,
 // not tile cells. Lift (Bridge::vfunction40 @005932d0 -> FUN_00593330): pieces 8 px apart, frame 8 left cap, 9 middle,
 // 10 right cap (9 when only one piece); Sky Lift (SkyBridge::vfunction40 -> FUN_00598670): frame 11 every 16 px.
@@ -393,6 +430,7 @@ void LevelViewer::updatePlatforms() {
 // Y as the deck TOP; if the level files store the original Y, our deck sits 8 px too low [open, not changed here]. A pulley
 // pair also draws its rope and pulley.
 void LevelViewer::drawPlatforms(int cx, int cy) {
+    drawTracks(cx, cy);
     if (!plat_.lifts.empty()) {
         {
             const SpriteSheet* mo = objectSheet("MapObject");

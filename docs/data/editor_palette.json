@@ -226,6 +226,43 @@
           ]
         },
         {
+          "panel": "Tracks",
+          "buttons": [
+            [
+              {
+                "type": 6049,
+                "name": "Track",
+                "icon": -1,
+                "cmd": 0
+              }
+            ],
+            [
+              {
+                "type": 6105,
+                "name": "Track Curve",
+                "icon": -1,
+                "cmd": 0
+              }
+            ],
+            [
+              {
+                "type": 6106,
+                "name": "Track Circle",
+                "icon": -1,
+                "cmd": 0
+              }
+            ],
+            [
+              {
+                "type": 6107,
+                "name": "Track Stop",
+                "icon": -1,
+                "cmd": 0
+              }
+            ]
+          ]
+        },
+        {
           "panel": "Etc",
           "buttons": [
             [

@@ -479,6 +479,17 @@ private:
     bool onTestFlag(int wx, int wy) const;               // the TEST start flag (Design.PlayBot) is under the point
     bool iconMissing(const PaletteEntry& e) const;       // no art for it in the style's DesignPalette (hidden)
     bool resizeTo(int wx, int wy);  // true when the size changed
+    // Tracks (6049, ours: EditorTracks.cpp)
+    static constexpr int kTrackEnd = 32, kTrackStart = 64, kTrackSize = 128;  // their handles (beside kL.. kPath)
+    static bool isTrack(const nlohmann::json& o);
+    static Box trackBox(const nlohmann::json& o);
+    static bool onTrack(const nlohmann::json& o, int wx, int wy);  // the point is on its line
+    static std::vector<std::pair<int, std::array<int, 2>>> trackHandles(const nlohmann::json& o);
+    bool resizeTrack(nlohmann::json& o, int handle, int wx, int wy);
+    bool drawTrack(int wx, int wy, bool startOfStroke);
+    bool drawTrackIcon(int type, float x, float y, float size);
+    void liftOntoTrack(const nlohmann::json& o, Box& box) const;
+    bool ridesTrack(const nlohmann::json& o) const;  // a lift or grinder that sits on a track
     bool applyDraw(int wx, int wy, bool startOfStroke);  // true when something was placed
     // Erases what is under a point, layer by layer: a point object (enemy, item object...), else the item, else the
     // tile, else a sized body only at its anchor tile (a tile inside a Semi Solid / Wall / Water never takes the body).
@@ -1072,6 +1083,8 @@ private:
     bool skipSlash_ = false;                // "/" opened the search: drop its own text event
     int midWX_ = 0, midWY_ = 0;
     Drag drag_ = Drag::None;
+    rail::Pen pen_;                         // the track being drawn
+    int trackBase_ = -1, trackBend_ = -1;   // where its pieces start in the EventObject list; a curve's side
     int dragStartX_ = 0, dragStartY_ = 0;  // world px
     int moveDX_ = 0, moveDY_ = 0;          // region move: tiles
     bool grid_ = true;

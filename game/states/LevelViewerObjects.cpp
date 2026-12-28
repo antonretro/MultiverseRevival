@@ -131,7 +131,10 @@ void LevelViewer::spawnV78Objects() {
                                             static_cast<float>(num(o, "InitialAngle", 45)));
                     break;
                 case 3027:  // Grinder V1: same saw (GrinderV1.h)
-                case 3048: grinders_.emplace_back(x, y); break;
+                case 3048:
+                    grinders_.emplace_back(x, y);
+                    grinders_.back().takeTrack(plat_.rails, o);  // on a track it rides it (ours, TrackRail.h)
+                    break;
                 default: break;
             }
         }
@@ -425,7 +428,7 @@ void LevelViewer::updateV78Objects() {
         attackEnemies(player_.x() - player_.halfWidth() - 1.0f, player_.y() - player_.height() - 1.0f, player_.x() + player_.halfWidth() + 1.0f,
                       player_.y() + 1.0f, hit::Giant, player_.x(), AttackLists::Hazards);
     for (Grinder& g : grinders_) {
-        g.tick();
+        g.tick(&plat_.rails, static_cast<float>(level_.heightTiles * T));
         if (alive && g.touches(ml, mt, mr, mb) && hazard()) return;
     }
 

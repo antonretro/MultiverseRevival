@@ -60,6 +60,15 @@ Nothing is replaced.
   block's weight drops them as well. Before, they fell twice as fast and were gone for good.
 - Pictures an author drew show up in a level's other areas too. Before, some of them were missing there.
 
+### Tracks for lifts and saws
+- **Draw a track and a Lift follows it**, like in Super Mario World. The editor has a new Tracks group: Track, Track Curve, Track Circle
+  and Track Stop. Hold and drag to draw. Turns go in by themselves, and one undo takes the whole stroke back.
+- Straight lines, slants, round bends, square corners and circles from 2 to 48 tiles wide.
+- Put a Lift or a Grinder on a track and it rides. Each one has its own speed and direction. A Lift can wait until you stand on it.
+- A stop turns the rider around. An open end lets it fly off, fall, and land on the next track.
+- Super Mario World styles draw the thin line of the real game. Other styles get a light rail with a dark edge that we made.
+- Demo 2.1 and Revival 1.0 skip tracks they don't know. The level still opens there and the Lift stands still.
+
 ### In the game
 - Dry Bowser has his real skeleton look, flame and bones in every style that has his art. He falls apart when beaten.
 - Boom Boom turns the way each style says.
@@ -207,8 +216,8 @@ They are listed above. What is left of them:
 ### 6. Unfinished in 8.3.2 too
 - **No official picture exists, so we leave them out:** Cooligan, Thunder Flower, Mini and Wide Mushroom, Item Block helmet, Nyle Luigi
   (only his small size is drawn).
-- **Only a name:** Track and Custom Object. Nothing was ever built behind them and none of the old levels use them. Our custom enemies,
-  blocks and items already cover Custom Object.
+- **Only a name:** Track and Custom Object. Nothing was ever built behind them and none of the old levels use them. We built our own
+  Track (see above). Our custom enemies, blocks and items already cover Custom Object.
 - **Unused backgrounds left out:** NSMB Retro Volcano Cave (no blocks were drawn for it) and Graya (the same as Gray).
 
 ### Left out on purpose

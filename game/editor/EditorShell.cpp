@@ -864,7 +864,9 @@ void Editor::drawEntryIconAt(const PaletteEntry& e, float x, float y, float size
     setWorldHdScale(2);
     SDL_Texture* tex = nullptr;
     SDL_Rect src{};
-    if (e.type == kFallingLiftType && drawFallingLiftIcon(x, y, size)) {
+    if (drawTrackIcon(e.type, x, y, size)) {
+        // (a piece of track: EditorTracks.cpp)
+    } else if (e.type == kFallingLiftType && drawFallingLiftIcon(x, y, size)) {
         // (the blue deck, two caps: #106)
     } else if (customBlockEmpty(e.type)) {
         // Row 153: an empty Custom Block slot is a "+" in a frame (click: Custom blocks on this slot)
@@ -1656,7 +1658,7 @@ void Editor::drawCanvasChrome() {
             const bool hot = std::abs(mouseX_ - hx) < 5 && std::abs(mouseY_ - hy) < 5;
             kit::circle(r_, hx, hy, hot ? 3.4f : 2.6f, 0xFFFFFFFF);
             kit::ring(r_, hx, hy, hot ? 3.4f : 2.6f, 0.8f, K().accent);
-            if (hot) hoverName_ = edges == 16 ? "Drag: how far it travels" : "Drag to resize";
+            if (hot) hoverName_ = edges == 16 ? "Drag: how far it travels" : edges == kTrackEnd || edges == kTrackStart ? "Drag this end of the track" : edges == kTrackSize ? "Drag: how big the circle is" : "Drag to resize";
         }
     // Stage size handles on the level's right and top edges (drag: more / fewer pages).
     {

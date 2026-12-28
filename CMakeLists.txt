@@ -158,6 +158,7 @@ add_library(mvr_game STATIC
     game/packs/PackCrypto.cpp
     game/packs/PackDownload.cpp
     game/states/UpdateScreen.cpp
+    game/editor/EditorTracks.cpp
     game/editor/EditorCostumes.cpp
     game/editor/PixelArtEditor.cpp
     game/editor/EditorDock.cpp
@@ -1022,6 +1023,12 @@ add_executable(mvr_platforms_tests tests/platforms_test.cpp)
 target_link_libraries(mvr_platforms_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_platforms_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Tracks that lifts and grinders follow (6049, ours: game/objects/TrackRail.h): build/mvr_track_tests [game data folder ...]
+add_executable(mvr_track_tests tests/track_test.cpp)
+target_link_libraries(mvr_track_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_track_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Blue falling lift respawn time (default 1 s, Revival-only key RespawnTime, editor field): build/mvr_blue_plat_tests [game data folder ...]
 add_executable(mvr_blue_plat_tests tests/blue_plat_test.cpp)

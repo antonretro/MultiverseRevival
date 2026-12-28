@@ -52,6 +52,7 @@ const PaletteEntry* editorEntryOf(const nlohmann::json& o) {
         const int bt = o.value("BridgeType", 0);
         if (bt == 9 || bt == 10) return editorEntry(kFallingLiftType);
     }
+    if (type == rail::kType) return editorEntry(rail::tileOf(o));  // a curve, circle or stop shows as its own tile
     return editorEntry(type);
 }
 

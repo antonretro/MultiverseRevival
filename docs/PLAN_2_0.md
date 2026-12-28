@@ -115,7 +115,7 @@ TheLBcats are being rebuilt from the video. Method, tools and rules: tools/showc
 - Card game (`game/objects/PictureMatch.h`, `LevelViewerCardGame.cpp`): 8.3.2 has only its screen, picture and two sounds, no game inside; the
   rules are SMB3's Spade Panel. Offered by a character (`MVRCardGame`).
 - Wind leaves (`updateWindLeaves`, FUN_004f1ef0 / FUN_004cb370 [C]).
-- Left out: Track 6049 and Custom Object 6051 are names only (no class in any decompile, 0 uses in the 537 old levels). No official art: Cooligan, Thunder Flower, Mini / Wide
+- Left out: Track 6049 and Custom Object 6051 are names only (no class in any decompile, 0 uses in the 537 old levels). Track is now our own design (`game/objects/TrackRail.h`). No official art: Cooligan, Thunder Flower, Mini / Wide
   mushroom, Item Block helmet, NyleLuigi big.
 
 Before the style packs are built (never in git, all from Anthony's own files):
