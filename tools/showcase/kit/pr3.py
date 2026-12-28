@@ -209,7 +209,7 @@ def river():
     a=Area(B,D_solid,D_semi,theme='PrehistoricRiver',name='Sub3',dy=1,pages=7,**KW);a.pil=pil;a.scenery(alpha=al);kinds(a)
     a.tile(2,*D_q);a.tile(1,*D_brick);a.item(2001,*D_coin);a.item(2024,*D_pink);a.item(2022,(51,7))
     for x,by,lo,hi in D_plant:plant(a,x,by,lo,hi)
-    flowers(a,*D_flower)
+    flowers(a,*D_flower,(89.5,7,'p'))      # the last one is ours: in our game the bounce to the ledge is half a tile shorter than in the video
     a.kind('FloatingFlower',[SP['orange0']],Behavior=3,FlyStyle=7,FlyAngle=180.,FlySpeed=.7,FlyDistance=64.,HitBoxWidth=28,HitBoxHeight=24,OnStomp=2,OnHitSpinJump=2,CanHurtPlayer=False,HP=9999,**HIT);a.kind('FloatingFlowerPink',[SP['pink0']],Behavior=3,FlyStyle=7,FlyAngle=180.,FlySpeed=.7,FlyDistance=64.,HitBoxWidth=28,HitBoxHeight=24,OnStomp=2,OnHitSpinJump=2,CanHurtPlayer=False,HP=9999,**HIT)
     for x in(*range(17,44,4),*range(54,88,4)):a.enemy('FloatingFlower',x*16+8,13*16+3);a.enemy('FloatingFlowerPink',x*16+40,13*16+11)
     flies(a,(7.6,5.3,'g'),(6.6,9.2,'b'),(24,9.9,'g'),(21,8.8,'b'),(34.8,9.6,'b'),(43.4,12.2,'b'),(48.2,10,'g'),(55.4,3,'g'),(66.3,7,'b'),(73.5,8.3,'g'),(78.5,1.2,'g'),(84.5,2.2,'g'),(91.6,.4,'g'),(95.5,5.3,'g'),(108.5,10.2,'b'))

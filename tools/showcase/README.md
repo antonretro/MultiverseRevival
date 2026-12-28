@@ -85,6 +85,9 @@ sprites, creature paths). What the sections above say about guesses in these thr
   the last key coin), and the bonus door's key comes from the area's red key coins.
 
 ## Prehistoric Panic, the first version: what is not from the video
+
+- The last pink flower of the river, right before the high ledge (89.5, 7), is ours: a bounce in our game is half a tile too short
+  for the ledge the video's player reaches from the flower before it.
 - Everything right of column 80: the far side of the last rock, the floor, the goal, the talking man's text.
 - The six rows above the picture: the ceiling, walls and pipe simply go on.
 - One stomp beats a dinosaur, its baby or an egg; the plants can't be stomped. The video never shows either.
@@ -103,7 +106,7 @@ sprites, creature paths). What the sections above say about guesses in these thr
 
 ## Finish proofs
 Each of the three levels has a saved game that reaches the goal, checked against the finished file with `kit/check.sh`: Honeycomb 21852 ticks (clock 999: the clock goes along through pipes now),
-Futuristic 9839, Prehistoric 12050. The Prehistoric search found a real mistake: the river's last pipe stood one row lower than in the video, so nobody
+Futuristic 9839, Prehistoric 11692. The Prehistoric search found a real mistake: the river's last pipe stood one row lower than in the video, so nobody
 could enter it.
 
 ## TheLBcats' other levels (asked for on 2026-12-26: all stages and themes)
@@ -123,7 +126,7 @@ Goomba, the Bowser ornaments (hanging, and going up or down), the glowing snowfl
 The finish search works one area at a time: `kit/area.py` (way points `kit/pp0.via` .. `pp4.via`), `kit/join.py` joins the areas' games,
 `kit/check_join.sh` plays the joined game on the whole level.
 `kit/lite.py` writes the same level without pictures (searches about 3x faster), `kit/chain.py` searches the next room from the real joined game, and
-`kit/winshots.py` plays a finishing game in the real program and takes pictures. Proof for this level: `kit/peppermint_win.txt` (9659 ticks, start to goal).
+`kit/winshots.py` plays a finishing game in the real program and takes pictures. Proof for this level: `routes/peppermint_peak.txt` (7970 ticks, start to goal). He needs the cloud in area four.
 
 ### Shadow Puppets and Malicious Mangrove
 `kit/sh.py` and `kit/mm3.py` write the levels. Whole games, start to goal, on the finished level files: `routes/shadow_puppets.txt` (19215 ticks,
