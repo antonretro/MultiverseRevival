@@ -478,7 +478,7 @@ def build(portrait=False):
         a = extra(f'crowd{i}', 'boo', max(116, x - 40), y=y, z=7); a.set_anim(e, 'boo'); crowd.append(a)
         creep(a, e + 0.5 + rnd.uniform(0, 1.2), x, y, 0.8)
     for i, a in enumerate(few):
-        a.hide(e + 0.9)
+        a.fade(e + 0.5, 0.5, 1.0, 0.0); a.hide(e + 1.0)
     huge = extra('hugeboo', 'boo', 150, y=G - 34, z=6); huge.set_anim(e, 'boo'); huge.grow(-9, 0.01, 5.2, 5.2, 'linear')
     creep(huge, e + 1.5, 176, G - 30, 0.9)
     for k in range(6):
@@ -869,7 +869,10 @@ def build(portrait=False):
     w = goomba.walk(w, 344, speed=190)
     goomba.z = 13
     mario.walk(t + 0.3, 300, speed=120); boo.move(t + 0.3, 0.7, x=262, y=HOVER, kind='inout')
-    hit, j = bonk(w + 0.1, goomba, box, 0.6)
+    hit, j = bonk(w + 0.1, goomba, box, 0.6, to=None)
+    box.hide(hit + 0.05); ep.sfx(hit + 0.04, 'BreakBlock')         # item boxes shatter
+    for dx, up_y in ((-26, 20), (26, 20), (-15, 38), (15, 38)):
+        ep.effect(hit + 0.05, 'debris', 344 + dx / 4, 124, dur=0.6, log=False).move(hit + 0.05, 0.6, x=344 + dx * 1.6, y=150, arc=up_y)
     ep.sfx(hit + 0.05, 'ItemPop')
     t = j + 0.1
     bill = extra('bill', 'bullet', 344, y=112, z=12); bill.show(hit + 0.05)
@@ -911,7 +914,7 @@ def build(portrait=False):
             y_ = a.xy(launch)[1]
             a.at(launch, x=xp - 150 * (tp - launch))
             a.move(launch, tp - launch, x=xp)
-            a.move(tp, 1.3, x=xp - 60, y=y_ - 150, kind='out'); a.spin(tp, 1.2, 3); a.hide(tp + 1.25)
+            a.move(tp, 0.8, x=xp + 380, y=y_ - 210, kind='out'); a.spin(tp, 0.8, 2); a.hide(tp + 0.8)       # up and away, ahead of the riders
         place.append((tp + 0.05, 3 - i))
         ep.sfx(tp, 'Kicked'); ep.sfx(tp + 0.05, 'BreakBlock', vol=0.8); ep.shake(tp, 0.35, 5); ep.effect(tp, 'boom', xp - 8, G - 18, dur=0.3)
     ep.voice('Koopa', pass_t[0] + 0.05, 'scream')
