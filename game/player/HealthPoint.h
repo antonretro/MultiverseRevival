@@ -37,6 +37,13 @@ struct HealthPoint {
         hp = max = std::clamp(initialHP, 1, stageMax);
         meter = false;
     }
+    // Through a pipe or a door to another area of the same level: the hearts he has and the ones he earned stay his. In TheLBcats'
+    // "Until Death Do Us Part" (his own video) the second heart he found is still open, not a locked slot, in the next area.
+    void carryOver(const HealthPoint& was) {
+        if (!enabled || !was.enabled || meter != was.meter || was.hp <= 0) return;
+        max = std::clamp(was.max, 1, stageMax);
+        hp = std::clamp(was.hp, 1, max);
+    }
     // A style with a power meter: HP mode whatever the level says, `wedges` full (ours).
     void setupMeter(int wedges) {
         enabled = meter = true;

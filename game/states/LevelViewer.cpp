@@ -2008,7 +2008,15 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell, int hitterType) {
     };
     auto spawnItem = [&](int itemType) {
         if (itemType == 2019) { spawnYoshiEgg(tx, ty); return; }  // Yoshi Egg (YoshiEgg.h)
-        if (itemType == 2017) { growVine(tx, ty); return; }  // Vine item: grows a climbable vine (GrowingVine.h)
+        if (itemType == 2017) {  // Vine item: grows a climbable vine, as many tiles as its entry's "Length" says (GrowingVine.h)
+            int len = -1;
+            if (const auto it = level_.raw.find("Item"); it != level_.raw.end() && it->is_array())
+                for (const auto& o : *it)
+                    if (o.is_object() && o.value("Index", -1) == index)
+                        if (const auto l = o.find("Length"); l != o.end() && l->is_number()) len = std::max(1, l->get<int>());
+            growVine(tx, ty, len);
+            return;
+        }
         // Beta 5.2 (#53): Enemies, Kuribo's Shoe (8004), Vehicles, and Helmets placed inside ?/Brick blocks.
         const float cx = tx * T + T / 2.0f, topY = static_cast<float>(ty * T);
         if (itemType == 2020) {

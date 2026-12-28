@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
             if (e.alive() && e.spec().transformId == "BlueWispHop" && std::abs(e.x() / 16 - tx) < 1.2f && std::abs(e.y() / 16 - ty) < 1.0f) return true;
         return false;
     };
-    const auto lacks = [&](int need) { return need <= -1000 ? !wispAt(static_cast<float>(-need / 1000), static_cast<float>(-need % 1000)) : need <= -20 ? bossHits() < -need - 20 : need < -1 && viewer.playerForm() != -need; };
+    const auto lacks = [&](int need) { return need <= -1000 ? !wispAt(static_cast<float>(-need / 1000), static_cast<float>(-need % 1000)) : need <= -990 ? viewer.testHearts() < -need - 990 /* -992 = two hearts */ : need <= -20 ? bossHits() < -need - 20 : need < -1 && viewer.playerForm() != -need; };
     const auto file = viewer.addLevelFile(argv[1]);
     viewer.openLevel(file);
     viewer.setStopAtGoal(true);
@@ -203,7 +203,7 @@ int main(int argc, char** argv) {
         lastX = viewer.playerX();
         lastY = viewer.playerY();
         viewer.tick();
-        if (trace) std::printf("  at %d %.1f %.1f keys %d point %zu form %d%s %.1f %s\n", viewer.stage(), viewer.playerX(), viewer.playerY(), viewer.keyCount(), passed, viewer.playerForm(), viewer.playerForTests().big() ? "b" : "", viewer.playerX() - lastX, viewer.batch3().onOff.isOn ? "ON" : "OFF");
+        if (trace) std::printf("  at %d %.1f %.1f keys %d point %zu form %d%s %.1f %s hearts %d\n", viewer.stage(), viewer.playerX(), viewer.playerY(), viewer.keyCount(), passed, viewer.playerForm(), viewer.playerForTests().big() ? "b" : "", viewer.playerX() - lastX, viewer.batch3().onOff.isOn ? "ON" : "OFF", viewer.testHearts());
         pass();
         const LevelViewer::Event ev = viewer.takeEvent();
         if (ev == LevelViewer::Event::Cleared) return 2;
@@ -395,6 +395,33 @@ int main(int argc, char** argv) {
                     end = step(now);
                     if (!end && i % 6 == 5) note(t);
                     if (!end && j > 14 && viewer.batch1().vine >= 0) break;  // on the next one
+                }
+                continue;
+            }
+            // A big walking creature to stomp again and again (the Giant Dry Bones over the spikes): get above it and stay over it from
+            // bounce to bounce, then jump on from there.
+            const auto mount = [&]() -> const CustomEnemy* {
+                const CustomEnemy* near = nullptr;
+                for (const CustomEnemy& e : viewer.batch3().customEnemies) {
+                    const float dy = e.y() - viewer.playerY();
+                    if (!e.alive() || dy < -8.0f || dy > 130.0f || std::fabs(e.x() - viewer.playerX()) > 72.0f) continue;
+                    if (!near || std::fabs(e.x() - viewer.playerX()) < std::fabs(near->x() - viewer.playerX())) near = &e;
+                }
+                return near;
+            };
+            if (mount() && roll(3) == 0) {
+                const int ticks = 40 + roll(roll(2) ? 120 : 460), hold = 10 + roll(34), high = roll(4) ? 0 : 4 + roll(20), off = roll(21) - 10;
+                int rise = 0;
+                for (int i = 0; i < ticks && !end && !atGoal(); ++i) {
+                    const CustomEnemy* e = mount();
+                    if (!e) break;
+                    const float dx = e->x() + static_cast<float>(off) - viewer.playerX() - viewer.playerForTests().vx() * 7.0f;
+                    rise = viewer.playerForTests().vy() < 0.0f ? rise + 1 : 0;
+                    const bool jump = i < hold || (rise > 0 && rise < high);
+                    const uint8_t now = static_cast<uint8_t>((dx > 2.0f ? R : dx < -2.0f ? L : 0) | (jump ? J : 0));
+                    t.push_back(now);
+                    end = step(now);
+                    if (!end && i % 6 == 5) note(t);
                 }
                 continue;
             }

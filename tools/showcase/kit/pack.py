@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 from autotile import P1,P2,BASE
 OUT='C:/mvr_video/out/SMW/';SM='C:/mvr_video/dz/Resources/GameThemes/SMW/'
+SRC=''                                                                             # the style's own sheets, when they are not in SM (SMB3)
 C3=[(-1,-1),(0,-1),(1,-1),(-1,0),(0,0),(1,0),(-1,1),(0,1),(1,1)];C5=[(-1,-1),(0,-1),(1,-1),(-2,0),(-1,0),(0,0),(1,0),(2,0),(-1,1),(0,1),(1,1)]
 def rules():
     R=collections.defaultdict(list)
@@ -58,9 +59,9 @@ def dim(t,k,to=(0,0,0)):return t*k+np.array(to,np.float32)*(1-k)
 def far(src,name,drift=0.,ratio=.5):
     """the far background the stage itself uses"""
     return dict(Name=name,AutoScrollH=float(drift),AutoScrollV=0.0,FixedTo=1,ScrollRatio=ratio,ScrollRatioY=1.0,UseSameScrollRatioForXY=False,pic=np.asarray(Image.open(OUT+f'Sprite/FarBackground{src}Stage.png').convert('RGBA')))
-def make(name,area,shown,layers,bg,env=0,platform=None,extra={},edge=None,order=42,sheet='TileOverworld',skin={},base={},**more):
+def make(name,area,shown,layers,bg,env=0,platform=None,extra={},edge=None,remake=None,order=42,sheet='TileOverworld',skin={},base={},**more):
     """platform: 3 pictures (left, middle, right) of a one-way ledge"""
-    T,how=ground(area if isinstance(area,list) else [area],edge);A=np.asarray(Image.open(SM+f'Sprite/{sheet}.png').convert('RGBA')).copy()
+    T,how=ground(area if isinstance(area,list) else [area],edge);T=remake(T) if remake else T;A=np.asarray(Image.open((SRC or SM+'Sprite/')+f'{sheet}.png').convert('RGBA')).copy()
     def put(i,p):
         p=np.clip(p,0,255);p=p if p.shape[2]==4 else np.dstack([p,np.full(p.shape[:2],255.)]);A[i//16*16:i//16*16+16,i%16*16:i%16*16+16]=p.astype(np.uint8)
     R=rules();clear={}
@@ -100,7 +101,7 @@ def make(name,area,shown,layers,bg,env=0,platform=None,extra={},edge=None,order=
     th={k:'' for k in('BGM','BulletSprite','EffectSprite','EnemySprite','HelmetSprite','HudSprite','ItemSprite','LiquidSprite','MapObjectSprite','NPCSprite','PipeSprite','TileSprite','VehicleSprite','CrateSprite')}
     th.update(Name=name,DisplayName=shown,Background='',BgColor=name,DisplayOrder=order,Environment=env,FixBumpyGroundContactPoints=True,Layers=','.join(l['Name'] for l in layers),**more)
     for k,pics in skin.items():                                      # {sheet: {frame: picture}}: the pack's own look for objects
-        th[k+'Sprite']=k+name;I=np.asarray(Image.open(SM+f'Sprite/{base.get(k,k)}.png').convert('RGBA')).copy();F=json.load(open(SM+f'Sprite/{k}.sprite',encoding='utf-8-sig'))['Frames']
+        th[k+'Sprite']=k+name;I=np.asarray(Image.open((SRC or SM+'Sprite/')+f'{base.get(k,k)}.png').convert('RGBA')).copy();F=json.load(open((SRC or SM+'Sprite/')+f'{k}.sprite',encoding='utf-8-sig'))['Frames']
         for f,p in pics.items():x0,y0,x1,y1=map(int,F[f]['Rect'].split());I[y0:y1+1,x0:x1+1]=0;p=np.clip(p[:y1-y0+1,:x1-x0+1],0,255);I[y0:y0+p.shape[0],x0:x0+p.shape[1]]=p.astype(np.uint8)
         for B in(OUT,SM):Image.fromarray(I).save(B+f'Sprite/{k}{name}.png')
     d=dict(BgColorDefinition=[dict(Name=name,Color=int(bg[0])<<16|int(bg[1])<<8|int(bg[2]))],BgLayerDefinition=[{k:v for k,v in l.items() if k!='pic'} for l in layers],ThemeDefinition=[th])

@@ -233,6 +233,38 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 80; ++i) v.tick();
         CHECK(v.pairUnlockedForTest(0, 3) && v.pairUnlockedForTest(1, 3), "Door: a key opens a StageName-less Main door and its locked Sub1 return door");
 
+        // HP mode: the hearts he has, and the second one he found, go along through a door to another area (HealthPoint.h carryOver);
+        // starting the level again starts with InitialHP.
+        {
+            const auto hearts = [&] { v.levelData()["AbilityFlag"] = 0x1000; v.levelData()["InitialHP"] = 1; v.levelData()["MaxHP"] = 2; };
+            v.newLevel("hearts");
+            hearts();
+            const int w = v.level().widthTiles;
+            put(v, "Item", {{"Type", 2041}, {"Index", 12 * w + 9}});
+            put(v, "EventObject", {{"Type", 6023}, {"X", 200.0}, {"Y", 208.0}, {"PairIndex", 5}, {"StageName", "Sub1"}});
+            v.switchStage(1);
+            hearts();
+            put(v, "EventObject", {{"Type", 6023}, {"X", 200.0}, {"Y", 208.0}, {"PairIndex", 5}, {"StageName", "Main"}});
+            v.switchStage(0);
+            v.startPlaytest(100, 208);
+            CHECK(v.health().enabled && v.health().hp == 1 && v.health().max == 1, "Hearts: the level starts with one");
+            PlayerInput right;
+            right.right = true;
+            v.setTestInput(right);
+            for (int i = 0; i < 240 && v.playerX() < 200; ++i) v.tick();
+            v.setTestInput({});
+            for (int i = 0; i < 60; ++i) v.tick();
+            CHECK(v.health().hp == 2 && v.health().max == 2, "Hearts: the Heart Container gives the second one");
+            v.setTestInput(up);
+            v.tick();
+            v.setTestInput({});
+            for (int i = 0; i < 80; ++i) v.tick();
+            CHECK(v.stage() == 1 && v.health().hp == 2 && v.health().max == 2, "Hearts: both go along through the door");
+            v.switchStage(0);
+            v.startPlaytest(100, 208);
+            CHECK(v.health().hp == 1 && v.health().max == 1, "Hearts: a new start has one again");
+        }
+
         // A sub-stage with a value of the wrong kind (a damaged or hand-edited file): the player stays in the stage that works,
         // with a message, and the sub-stage's data is kept. It used to end the game (an uncaught json type error).
         {

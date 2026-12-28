@@ -23,7 +23,8 @@ def smooth(n):                                                                  
     for y in range(I[n].shape[0]//16):
         for x in range(I[n].shape[1]//16):
             a=I[n][c(x,y)]
-            if 0<(np.abs(a.astype(int)-W).max(2)>40).mean()<.075:a[...]=W
+            q=np.abs(a.astype(int)-W).max(2)>12;r=q.any(1)
+            if 0<(np.abs(a.astype(int)-W).max(2)>40).mean()<.075 or (r.any() and r.sum()<=2 and (r[0] or r[15] or r[:2].any() or r[14:].any())) or ((q>0).any() and (q>0).mean()<.45 and (a[...,0].astype(int)-a[...,2]).max()<160 and (a[...,:3].max(2)<130).any(1).sum()<=1):a[...]=W
 def raw(n,m,dy,*C):                                                                 # the portraits: straight from the video, eight colours each
     A=np.asarray(Image.open(D+f'map/{m}.png').convert('RGB')).astype(float)[dy:]
     for x,y in C:
@@ -68,6 +69,16 @@ black('hall',(88,11,88,12),(93,11,93,12),(89,5,90,5),(84,8,85,8),(94,5),(87,11,8
 for y in range(0,4):cp('thw',0,y,'thw',0,4+y%2,1,4+y%2);cp('thw',24,y,'thw',24,4+y%2,25,4+y%2)
 for x in(*range(0,11),*range(15,26)):cp('thw',x,0,'thw',7+x%4,0,None,1)
 black('thw',(0,11,2,12),(12,7),(13,7)) if False else black('thw',(0,11,2,12))
+# leftovers seen in the game
+clean=O['hall'][c(24,0,31,1)].copy()
+for x in range(2,70):I['hall'][c(x,0,x,1)]=clean[:,(x-24)%8*16:(x-24)%8*16+16]
+for x in(3,10,15,22,33,38,49,56,61,68):I['hall'][c(x-1,2,x-1,3)][:,:10]=np.concatenate([W,W])[:,:10]
+for x in range(70,77):
+    for y in range(0,3):I['hall'][c(x,y)]=O['hall'][c(78+x%6,y)]
+    I['hall'][c(x,3)]=O['hall'][c(78+x%4,3)]
+for x in(70,71):
+    for y in(2,3):I['hall'][c(x,y)]=O['hall'][c(78+x%4,3)] if y==3 else B
+wall('h2',(4,2),(5,2),(9,2),(10,2),(87,27),(88,27),(95,27),(96,27));wall('h2d',(4,2),(5,2),(9,2),(10,2),(101,26),(100,26));cp('h2',58,19,'h2d',58,19,59,19);black('h2',(63,27,64,27),(66,13));black('h2d',(66,13));cp('h1d',58,26,'h1',58,26,59,26)
 for n in('h1','h1d','h2','h2d','hall'):smooth(n)
 for y in(1,2):cp('h1',36,y,'h1',38,4,39,4);cp('h1',35,1,'h1',35,3);cp('h1',37,1,'h1',42,1,43,2);cp('h1',34,1,'h1',36,4,None,6)
 ceiling('h1',34,63);ceiling('h1d',5,63)

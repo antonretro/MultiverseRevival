@@ -54,4 +54,23 @@ def specks(x0,x1):
 for x0,x1 in((32,1648),):specks(x0,x1)
 for x,y,x1,y1 in((54.5,2.5,57,4),(59,6,61.5,8.3)):                                    # what is left of two coins on black
     a[int(y*16):int(y1*16),int(x*16):int(x1*16)][a[int(y*16):int(y1*16),int(x*16):int(x1*16),0]>90]=[0,0,0,255]
+near=np.zeros((H,W),bool)
+for x,y in C:near|=np.abs(X-x)+np.abs(Y-y)<36
+for x,y in((1081,32),(671,17)):near|=np.abs(X-x)+np.abs(Y-y)<35
+def band(x0,y0,x1,y1):                                                                # a ghost's smear: along a tilted wall everything is the same, so look further down the slope
+    b=(X>=x0*16)&(X<x1*16)&(Y>=y0*16)&(Y<y1*16)&~near;yy,xx=np.nonzero(b);sky=np.zeros(len(yy))
+    for k in(70,78,86,94,102):sky+=o2[np.clip(yy+k,0,H-1),np.clip(xx+k,0,W-1),3]==0
+    a[yy,xx]=np.where((sky>2)[:,None],[0,0,0,0],[0,0,0,255])
+o2=a.copy();band(63.6,0,67.4,6);band(39.6,0,41.6,1.7)
+for x0,y0,x1,y1 in((54,2.2,57.3,4.3),(58.8,5.6,62,8.5)):
+    b=(X>=x0*16)&(X<x1*16)&(Y>=y0*16)&(Y<y1*16)&~near&(a[...,3]>0)&(a[...,:3].max(2)<125)&(a[...,:3].max(2)>8);a[b]=[0,0,0,255]
+q=a[0:76,495-45:495+45].copy();m=(np.abs(np.mgrid[:76,:90][1]-45)+np.abs(np.mgrid[:76,:90][0]-31))<41;t=a[1:77,1081-45:1081+45];t[m]=q[m]
+from scipy import ndimage as nd
+for x0,y0,x1,y1 in((886,112,918,146),(974,200,1006,234)):                                  # two ghosts left in the big window: everything loose on the sky side of the slanted wall
+    b=(X>=x0)&(X<x1)&(Y>=y0)&(Y<y1)&(X-800-Y<-8)&~((a[...,0]>100)&(a[...,1]<80)&(a[...,2]<60));a[b]=0;l,n=nd.label((a[...,3]>0)&(X>=x0)&(X<x1)&(Y>=y0)&(Y<y1)&(X-800-Y<-8));z=np.bincount(l.ravel())
+    for q in range(1,n+1):
+        if z[q]<60:a[l==q]=0
+b=(X>=992)&(X<1026)&(Y>=82)&(Y<100)&(a[...,3]>0)&(a[...,1]>60)&(a[...,1].astype(int)>=a[...,0].astype(int)-34);a[b]=0
+b=(X>=800+130+(Y*.957).astype(int)+2)&(X<982)&(Y<34)&(a[...,3]==0);a[b]=[0,0,0,255]          # the tilted window's ragged edge
+for x0,y0,x1,y1 in((1056,46,1080,68),):b=(X>=x0)&(X<x1)&(Y>=y0)&(Y<y1)&(a[...,:3].min(2)>90);a[b]=[0,0,0,255]
 F.I['brk']=a;Image.fromarray(a).save(D+'art/brk_.png');F.look('brk')

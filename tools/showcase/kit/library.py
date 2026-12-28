@@ -49,6 +49,7 @@ SHELF = {
     'Smiling Amp': ('Gravity Insanity', 'Amp'), 'Giant Smiling Amp': ('Gravity Insanity', 'Giant Amp'),
     'Gliding Fire Bar': ('Ventilation Venture', 'Standing Fire Bar 5 80 50'), 'Tall Gliding Fire Bar': ('Ventilation Venture', 'Standing Fire Bar 19 38 50'),
     'Rising Fire Bar': ('Ventilation Venture', 'Rising Fire Bar 11'), 'Lying Fire Bar': ('Ventilation Venture', 'Lying Fire Bar 11 up and down'),
+    'Giant Boo': ('Mirrored Mansion', 'Giant Boo'), 'Giant Dry Bones': ('Until Death Do Us Part', 'Giant Dry Bones'),
     'Angry Red Goomba': ('The Pit of 100', 'PitRedGoomba')}
 
 

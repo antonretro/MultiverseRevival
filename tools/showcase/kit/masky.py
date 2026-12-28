@@ -22,7 +22,7 @@ a[32:48,368:400]=np.asarray(raw('out',30))[64:48:-1,368:400] if False else a[32:
 # --- the roof with the goal
 a=raw('goal',30);R,G,B=(a[...,i].astype(int) for i in range(3));dark=a[...,:3].max(2)<60;inside=((np.abs(X-191.5)<64)&(Y>np.abs(X-191.5)+2)&(Y<160))|((X<130)&(Y>=96)&(Y<160))|((X<128)&(Y>=167)&(Y<208))
 steps=((X>=144)&(X<240)&(Y>=144)&(Y<160))|((X>=160)&(X<224)&(Y>=128)&(Y<160));orange=(R>200)&(G>90)&(G<190)&(B<110)&inside&~steps
-lb,n=nd.label(nd.binary_dilation(orange,iterations=1));z=nd.sum(orange,lb,range(1,n+1));orange&=np.isin(lb,1+np.nonzero(z>60)[0]);keep=~inside|steps|outline(orange,dark)|outline((R>170)&(G>80)&(G<140)&(B>70)&(B<130)&(X>=172)&(X<212)&(Y>=126)&(Y<160),dark)
+lb,n=nd.label(nd.binary_dilation(orange,iterations=1));z=nd.sum(orange,lb,range(1,n+1));orange&=np.isin(lb,1+np.nonzero(z>60)[0]);keep=~inside|steps|outline((R>170)&(G>80)&(G<140)&(B>70)&(B<130)&(X>=172)&(X<212)&(Y>=126)&(Y<160),dark)
 a[Y>=208]=np.where(((X<128)&(Y>=208))[Y>=208][:,None],[0,0,0,255],a[Y>=208]);a[c(2,2,5,3)]=[0,0,0,255];a[~keep]=0;F.I['goal']=a
 # --- the broken wing
 a=raw('brk',40);H,W=a.shape[:2];Y,X=np.mgrid[:H,:W];R,G,B=(a[...,i].astype(int) for i in range(3));wood=(R>B*1.7+20)&(R>G*1.35)&(R<215);dark=a[...,:3].max(2)<70

@@ -1281,9 +1281,10 @@ private:
     struct KeepClock {
         explicit KeepClock(LevelViewer& viewer)
             : v(viewer), left(viewer.timeLeft_), ticks(viewer.timeTicks_), run(viewer.runClock_), stage(viewer.stage_),
-              file(viewer.current_), off(!viewer.b3_.onOff.isOn) {}
+              file(viewer.current_), off(!viewer.b3_.onOff.isOn), hearts(viewer.hp_) {}
         ~KeepClock() {
             v.timeLeft_ = left; v.timeTicks_ = ticks; v.runClock_ = run;
+            v.hp_.carryOver(hearts);  // HP mode: his hearts go along too (HealthPoint.h)
             // The On/Off switch goes along to another area of the same level: in TheLBcats' "Ventilation Venture" (his own video) a
             // switch hit ON -> OFF in one area is blue in the next one he comes to.
             if (off && v.stage_ != stage && v.current_ == file && v.b3_.onOff.isOn) { v.b3_.onOff.isOn = false; v.swapOnOffTiles(); }
@@ -1296,6 +1297,7 @@ private:
         int stage;
         size_t file;
         bool off;
+        HealthPoint hearts;
     };
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
@@ -1982,12 +1984,14 @@ public:
     bool playerOnGround() const { return player_.onGround(); }                          // read-only, for tests/beat_bot.cpp
     bool playerInWater() const { return player_.inWater(); }
     // Tests (tests/emerge_clip_test.cpp): a block holding `content` (2xxx item type) at (tx, ty), and hitting it from below.
-    void testPlaceBlock(int tx, int ty, uint16_t tile, int content) {
+    void testPlaceBlock(int tx, int ty, uint16_t tile, int content, int length = 0) {
         setTile(tx, ty, tile);
+        if (length) level_.raw["Item"].push_back({{"Type", content}, {"Index", ty * level_.widthTiles + tx}, {"Length", length}});
         blockContents_[ty * level_.widthTiles + tx] = content;
         if (content == 2024) ++keyCoinMax_;  // the real count is made when the stage loads
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
+    int testHearts() const { return hp_.hp; }  // hearts left (tests/route_search.cpp)
     int testCarShots() const { int n = 0; for (const Fireball& f : fireballs_) n += f.carShot(); return n; }
     void testAddCloud(float x, float y) { b1_.clouds.emplace_back(x, y); }
     void testWingBlockItem(int tx, int ty) { wingedBlockItems_[ty * level_.widthTiles + tx] = true; }

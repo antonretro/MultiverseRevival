@@ -144,5 +144,27 @@ Boney Badlands has a clock of 800 (500 in the video). Proof: `routes/boney_badla
 - Ours in Entangled Citadel: the three red coins give the key (in the video a Koopa's shell leaves one in the goal room, which our enemies can't do), and the left
   pipe of the goal room leads back to the first area, so nobody gets stuck without the coins.
 - Entangled Citadel has a clock of 800 (500 in the video). Proof: `routes/entangled_citadel.txt`, 12,321 ticks.
+
+### Mirrored Mansion ("4 SMB3 Levels")
+- Five areas: outside, House 1, the hall, House 2, the wing. Steps: `mastitch.py`, `maart.py`, then `bash kit/ma_all.sh` (`mafix`, `masky`, `mabrk`, `ma`).
+- The houses are walked twice. The dark way back is a second, darkened copy further right in the same area, with the face blocks turned round.
+- Ours: the tops of the sofa and the plant pots can be stood on, and the clock is 999. The Giant Boo is a custom creature; the ring of Boos is the game's own.
+- Proof: `routes/mirrored_mansion.txt`, 19,657 ticks. It was found leg by leg with `kit/maseq.sh`, `kit/hand.py` (hand-made ends) and `kit/keep.py`.
 - How to search: `kit/onward.py` plays on from a saved game, `kit/where.sh` shows where the best game stands. Way points on ledges need a small radius
   (`stage:x,y,0,10`) a little above the ledge, or a jump that only brushes it counts.
+
+### Until Death Do Us Part ("4 SMB3 Levels")
+- Two areas: the graveyard with the crypt under it, and the long crypt. Steps: `udstitch.py`, `udart.py`, `udbones.py`, `udfix.py`, then `ud.py`.
+- Hearts mode: he starts with one, at most two. A grave with a heart tells a joke (Up), then blows up: it takes a heart and the orange
+  blocks next to it, or makes a vine grow. So a Heart Container comes before every grave that has to go.
+- Heart Containers float where they are put (`MVRStill`, ours), as in the video.
+- Ours: the giants are custom creatures that are already there (in the video one climbs out of a grave), the title is lighter (nearly black in
+  the video) and the clock is 900. The container over the first spike field hangs one tile lower, so a normal jump reaches it.
+- `ud2h.py` makes a test copy for search tools built before hearts went along through pipes.
+- After a hit he is safe for 240 ticks: long enough to run over a field of spikes, or for the blast of a grave to cost nothing more.
+- Proof: `routes/until_death_do_us_part.txt`, 14,826 ticks. `kit/ud_all.sh` runs every step after the stitching.
+- `kit/scan.py` tries one hand-made end with many waiting times, for a jump or a talk that has to come at the right moment.
+
+### Themes for the editor out of these stages
+- `pack.make` (all styles): `gi.py` Gravity Station, Gravity Shaft; `bb.py` Badlands, Badlands Cave; `udpack.py` Space Station, Castle Ruins, Haunted
+  Mansion, Haunted Mansion Night, Crypt, Graveyard. `remake=` builds every shape of ground from a few pieces by rule, for stages that never show most shapes.

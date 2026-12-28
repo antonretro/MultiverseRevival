@@ -88,6 +88,10 @@ int main(int argc, char** argv) {
         v.testPlaceBlock(bx + 3, by, 2, 2017);
         v.testHitBlock(bx + 3, by);
         CHECK(!v.finalObjects().growing.empty() && v.finalObjects().growing.back().vine.y() <= by * 16.0f, "Vine grows from the block's top");
+        CHECK(v.finalObjects().growing.back().vine.maxTiles() == std::min(by, GrowingVine::kDefaultTiles), "a vine without a Length keeps the default");
+        v.testPlaceBlock(bx + 5, by, 2, 2017, 3);  // the Item entry's own Length (Until Death Do Us Part: 38 and 45 tiles)
+        v.testHitBlock(bx + 5, by);
+        CHECK(v.finalObjects().growing.size() == 2 && v.finalObjects().growing.back().vine.maxTiles() == 3, "a vine grows as long as its Length says");
     }
     std::printf("%zu block contents x 3 styles x 2 blocks = %d hits drawn\n", contents.size(), checked);
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

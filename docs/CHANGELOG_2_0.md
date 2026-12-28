@@ -39,6 +39,8 @@ Nothing is replaced.
   newer Super Mario Bros. 3 ones, and so on. The styles we already had look the same as before.
 
 ### Fixed, from the original's own code (found with the new Check level tool)
+- Hearts stay with you through pipes and doors. Before, a level with hearts set them back in every new area.
+- A vine in a block grows to the length its maker chose. Before, every vine from a block had the same length.
 - Exits without a number now count in order, like the original. World 8-4's pipe maze works: the right pipes lead on, the wrong ones
   lead back. Before, two pipes did nothing and the wrong ones jumped to the end.
 - Coming out of a bonus room puts you at the exit the pipe names. In World 1-1 the room skips ahead again.
@@ -109,17 +111,22 @@ neoarc's showcase video of February 2025 shows eight stages whose files are gone
 - **Ventilation Venture** by TheLBcats: done. Press up at a vent to crawl into the dark side of every room. It can be finished.
 - **Boney Badlands** by TheLBcats: done. A long desert of bones, with a clock of 800. It can be finished.
 - **Entangled Citadel** by TheLBcats: done. Every upside-down vine marks a floor you can't see. Three red coins make the key to the goal. It can be finished.
+- **Mirrored Mansion** by TheLBcats: done. Walk through two haunted houses in the light, then back in the dark, where every face block is the other way round. It can be finished.
+- **Until Death Do Us Part** by TheLBcats: done. A crypt played with hearts: graves tell a joke, then blow up, and only a second heart gets you through. It can be finished.
 - **Futuristic Frenzy, Caliente Cavern, Honeycomb Hustle & Buzzle** (TheLBcats), **Emerging Emergency, A Pane in the Glass** and
   **The Pit of 100** (SanS1m0n): playable best interpretations. The look and layout come from the video. The endings are ours,
   because the video never shows them. What is a guess is listed in `tools/showcase/README.md`.
 - Their pictures are now crisp pixel art instead of blurry video pixels, and every jump works with normal moves. We added a few
   steps and ledges where Mario could not get on, and he starts with three hearts in four of them.
 
+- **New themes from TheLBcats' worlds**, for your own levels: Badlands, Badlands Cave, Gravity Station and Gravity Shaft (Super Mario
+  World style); Space Station, Castle Ruins, Haunted Mansion, Haunted Mansion Night, Crypt and Graveyard (Super Mario Bros. 3 style).
+
 ### Super Mario 64 style
 - Real 3D courses: Bob-omb Battlefield and ten more, made from your own ROM. Pipes are round, blocks and ground have depth.
 
 ### In the editor
-- **Creatures shelf:** 46 custom enemies from the rebuilt stages (dinosaurs, glass pokeys, lava columns, bees, laser beams and more).
+- **Creatures shelf:** 61 custom enemies from the rebuilt stages (dinosaurs, glass pokeys, lava columns, bees, laser beams and more).
   They sit next to "My library" in the enemy tab, and you can place them in any level and any style.
 - **Stage tools** (Stage > Stage tools), after the right-click tools of the original's editor:
   - Check level: lists pipes and doors that lead nowhere, half a balanced lift, a missing goal or start, and takes you there.
