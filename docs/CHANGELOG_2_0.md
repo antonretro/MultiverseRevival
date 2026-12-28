@@ -104,6 +104,9 @@ neoarc's showcase video of February 2025 shows eight stages whose files are gone
 - **Peppermint Peak** by TheLBcats: done. The Christmas level, five areas with snowfall and candy canes, plus three themes for your own levels.
 - **Shadow Puppets** by TheLBcats: done. Four rooms of pure silhouettes, ten coins, Boom Boom and the goal box, finished within its 800 time.
 - **Malicious Mangrove** by TheLBcats: done. Wisps turn into stars, stars open the buds, and the red and blue walls trade places. It can be finished.
+- **Gravity Insanity** by TheLBcats: done. Upside-down space rooms full of electric Amps. It can be finished.
+- **Moonlit Maroon** by TheLBcats: done. Dark caves lit by moons, a tower climb and a boss you survive for nine counts. It can be finished.
+- **Ventilation Venture** by TheLBcats: done. Press up at a vent to crawl into the dark side of every room. It can be finished.
 - **Futuristic Frenzy, Caliente Cavern, Honeycomb Hustle & Buzzle** (TheLBcats), **Emerging Emergency, A Pane in the Glass** and
   **The Pit of 100** (SanS1m0n): playable best interpretations. The look and layout come from the video. The endings are ours,
   because the video never shows them. What is a guess is listed in `tools/showcase/README.md`.

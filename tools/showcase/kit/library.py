@@ -42,6 +42,11 @@ SHELF = {
     'Curly Vine': ('Malicious Mangrove', 'CurlyVine'), 'Blue Wisp': ('Malicious Mangrove', 'BlueWisp'),
     'Orange Wisp': ('Malicious Mangrove', 'OrangeWisp'), 'Night Bud': ('Malicious Mangrove', 'NightBud'),
     'Sleeping Wisp': ('Malicious Mangrove', 'SleepingWisp'),
+    'Big Fire Face': ('Boney Badlands', 'Big Fire Face'), 'Ceiling Flame': ('Boney Badlands', 'Ceiling Flame'),
+    'Rising Blaster': ('Boney Badlands', 'Blaster 47-78 5.6'), 'Giant Rising Blaster': ('Boney Badlands', 'Giant Blaster 0-127 5.3'),
+    'Rising Cannon': ('Boney Badlands', 'Cannon 44-76 5.5'), 'Giant Blaster Head': ('Boney Badlands', 'Giant Blaster Head'),
+    'Bullet Blaster': ('Boney Badlands', 'Bullet Blaster 64-96 5.8'),
+    'Smiling Amp': ('Gravity Insanity', 'Amp'), 'Giant Smiling Amp': ('Gravity Insanity', 'Giant Amp'),
     'Angry Red Goomba': ('The Pit of 100', 'PitRedGoomba')}
 
 
@@ -93,6 +98,9 @@ def main(src, data):
         if 'Ornament' in shown:
             pics = {k: short_string(t) if k in art else t for k, t in pics.items()}
         blob = lambda o: o.decode('ascii')
+        if st == 'Boney Badlands':                                   # its names carry measures: the creature gets the shown name
+            def clean(o): return {k: v.replace(first, shown) if isinstance(v, str) and k != 'Data' else v for k, v in o.items()}
+            kinds, pics, take, art = {k.replace(first, shown): clean(kinds[k]) for k in take}, {p.replace(first, shown): clean(pics[p]) for p in art}, [k.replace(first, shown) for k in take], [p.replace(first, shown) for p in art]
         (out / f'{shown}.json').write_text(json.dumps({'Maker': d.get('Creator', ''), 'Templates': [kinds[k] for k in take], 'Texture': [pics[p] for p in art]}, default=blob), encoding='utf-8')
     for f in out.glob('*.json'):
         if f.stem not in SHELF and f.stem != 'index': f.unlink()         # made here earlier, no longer on the shelf

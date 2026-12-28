@@ -1,4 +1,4 @@
-"""area.py <tag> <level file> <enter, e.g. Sub1:1, or -> <until stage number, or -1 for the goal> <seconds> [seeds]
+"""area.py <tag> <level file> <enter, e.g. Sub1:1, or - or a saved game of the areas before> <until stage number, or -1 for the goal> <seconds> [seeds]
 The finish search of one area of the whole level: Mario comes in as the pipe drops him and is done when he enters the next area.
 Way points kit/<tag>.via (stage:x,y...). Goes on from pr/<tag>-best.txt. A win is kept in pr/<tag>-win.txt."""
 import sys,os,re,subprocess
@@ -9,7 +9,8 @@ far=lambda t:int((re.findall(r'farthest (-?\d+)',t) or [-99999])[-1]);b=f'pr/{ta
 import random
 for s in range(1,seeds+1):
     a=['./rs.exe',lev,'C:/Users/Anthony/Downloads/SFMB-DEMO2.1','C:/mvr_video/dz','C:/mvr_2/data/ours','--seconds',sec,'--seed',str(random.randrange(1,9999)),'--pull',str((60,120,30)[s%3]),'--via',';'.join(via),'--until',until]
-    if enter!='-':a+=['--enter',enter]
+    if enter.endswith('.txt'):a+=['--before',enter]            # the areas so far, played for real before every try
+    elif enter!='-':a+=['--enter',enter]
     a+=os.environ.get('AREA_ARGS','').split()                 # e.g. --form 11 (comes in as Cloud Mario) or --want 11 (must leave as one)
     if best:open(f'pr/{tag}-{s}.in','w').write(best);a+=['--from',f'pr/{tag}-{s}.in']
     P.append((s,subprocess.Popen(a,stdout=open(f'pr/{tag}-{s}.txt','w'),stderr=subprocess.DEVNULL,env=env)))

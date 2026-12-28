@@ -1,0 +1,4 @@
+# where.sh <level> <before or -> <until> <tag> [more data]: the best game so far of a leg: when each way point was reached, and what came after the last
+cd /c/mvr_video/work; export SDL_AUDIODRIVER=dummy PATH=/c/mingw64/bin:$PATH; cp pr/on-$4-best.txt pr/w-$4.txt; B=(); [ "$2" != - ] && B=(--before $2)
+timeout 50 ./rs3.exe "$1" C:/Users/Anthony/Downloads/SFMB-DEMO2.1 C:/mvr_video/dz ${5:+"$5"} C:/mvr_2/data/ours --seconds 0 "${B[@]}" --until $3 --from pr/w-$4.txt --via "$(grep -v '^#' kit/$4.via | tr '\n' ';')" --check --trace 2>/dev/null > pr/w-$4.trace
+awk '/^  at/{n++;a[n]=sprintf("%d:%d:%.1f,%.1f p%s",n,$2,$3/16,$4/16,$8); if($8!=q){last=n;q=$8;s=s sprintf("p%s@%d ",$8,n)}}END{print substr(s,length(s)-200);for(i=last-60;i<=last+400&&i<=n;i+=10)printf "%s| ",a[i];print ""}' pr/w-$4.trace

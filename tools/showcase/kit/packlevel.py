@@ -3,7 +3,7 @@ import sys;sys.path[:0]=['C:/mvr_2/tools/showcase']
 from autotile import shape
 import numpy as np,base64,zlib,msgpack
 W,H=32,16
-for th in ('Futuristic','FuturisticDark','Honeycomb','HoneycombNight','Prehistoric','PrehistoricHill','PrehistoricSky','PrehistoricRiver'):
+for th in sys.argv[1:] or ('Futuristic','FuturisticDark','Honeycomb','HoneycombNight','Prehistoric','PrehistoricHill','PrehistoricSky','PrehistoricRiver'):
     t=[0]*(W*H)
     def r(x0,y0,x1,y1,v=121):
         for y in range(y0,y1+1):

@@ -4,9 +4,10 @@ The search bot (route_search) proves that a level can be finished at all; this p
 import sys,zlib,base64,msgpack,collections
 import numpy as np
 from PIL import Image,ImageDraw
-SOLID={25,1,2,178,160,161,162,163,33,3,4};SEMI={59};DEAD={83,85,99,101};UP,SIDE=4,5
+SOLID={25,1,2,178,160,161,162,163,33,3,4};SEMI={59};DEAD={83,85,99,101,82,98};UP,SIDE=4,5
+RISE={}                                                              # creatures that rise and sink and can be stood on
 def areas(f):
-    m=msgpack.unpackb(open(f,'rb').read().split(b'|',1)[1],raw=False);L=[m]+(m.get('SubStage') or []);o={}
+    m=msgpack.unpackb(open(f,'rb').read().split(b'|',1)[1],raw=False);RISE.clear();RISE.update({q.get('ID'):q for q in m.get('CustomEnemyTemplate') or [] if q.get('FlyStyle')==7 and q.get('FlyAngle') in(90,270) and q.get('CanPlayerStandOn')});L=[m]+(m.get('SubStage') or []);o={}
     for k,j in enumerate(L):
         W,H=j['MaxPage']*16,(j.get('MaxVerticalPage') or 1)*16;t=np.frombuffer(zlib.decompress(base64.b64decode(j['TileData'])),'<u2').reshape(H,W);o['' if k==0 else j['Name']]=(j,t)
     return o
@@ -19,6 +20,12 @@ class Grid:
             if 'Lift' in q:                                        # a lift: a floor anywhere along its rail
                 top=o['Y']-14-(64 if 'Down' not in q else 0)
                 for a in range(int(o['X']-20)//16,int(o['X']+20)//16+1):s.lift|={(a,int(top+k*16)//16-1) for k in range(5)}
+            if q in RISE:                                          # blasters that rise and sink: a floor anywhere their top goes
+                r=RISE[q];y=o['Y']-r['HitBoxHeight']-(r['FlyDistance'] if r['FlyAngle']==90 else 0);w=r['HitBoxWidth']/2-1
+                for a in range(int(o['X']-w)//16,int(o['X']+w)//16+1):
+                    for k in range(int(r['FlyDistance'])//16+1):
+                        b=int(y+k*16)//16-1
+                        if 0<=b<t.shape[0] and t[min(b+1,t.shape[0]-1),a] not in(82,98) and t[b,a]==0:s.lift|={(a,b)}
             if 'Barrel' in q or 'Flower' in q:
                 x,y=o['X'],o['Y']-(36 if 'Barrel' in q else 14);w=64 if 'Floating' in q else 0
                 for a in range(int(x-14)//16,int(x+14+w)//16+1):s.hive|={(a,int(y-1)//16),(a,int(y-1)//16+1)}   # its upper half throws
@@ -61,7 +68,7 @@ def run(f,pic=None,**k):                                       # leaf=3: floats 
     for n,(j,t) in A.items():
         for o in j.get('EventObject') or []:
             X,Y=o['X']/16,o['Y']/16-1
-            if o['Type'] in(6018,6029,6001):pts[n].append(({6018:'checkpoint',6029:'GOAL',6001:'GOAL'}[o['Type']],int(X),int(Y),None))
+            if o['Type'] in(6018,6029,6001,6028):pts[n].append(({6018:'checkpoint',6028:'GOAL',6029:'GOAL',6001:'GOAL'}[o['Type']],int(X),int(Y),None))
             if o['Type']==6056:pts[n].append(('fall',int(X),int(Y),(o.get('StageName'),o.get('TargetIndex'),o.get('Index'),o.get('Width',2)/2)))
             if o['Type']==6062:pts[n].append(('button',int(X),int(Y),None))
             if o['Type']==6023:pts[n].append(('door',int(X),int(Y),(o.get('StageName') or n,o.get('PairIndex'))))
@@ -78,7 +85,7 @@ def run(f,pic=None,**k):                                       # leaf=3: floats 
             if q in reach[N]:continue
             reach[N].add(q);Q+=[h for h in G[N].hops(*q) if h not in reach[N]]
         for i,(kind,X,Y,l) in enumerate(pts[n]):
-            if (N,i) in got or not any((abs(X-a)<=l[3]+3 and b>4) if kind=='fall' else abs(X-a)<=1 and abs(Y-b)<=(3 if kind=='pipe' else 1) for a,b in reach[N]):continue
+            if (N,i) in got or not any((abs(X-a)<=l[3]+3 and b>4) if kind=='fall' else abs(X-a)<=1 and abs(Y-b)<=(3 if kind in('pipe','GOAL') else 1) for a,b in reach[N]):continue
             got.add((N,i));got.add((n,i))
             if kind=='button':
                 for a,b in list(reach[N]):
