@@ -46,7 +46,7 @@ tiles = b"".join(v.to_bytes(2, "little") for r in rows for v in r)
 ev.append(dict(Type=6029, X=104 * 16.0, Y=TOP * 16.0))
 level = dict(Version="Neoarc's Mario Map v2.4", Title="Track Ride", Creator="Multiverse Revival",
              GameTheme=sys.argv[2] if len(sys.argv) > 2 else "SMW", Theme=sys.argv[3] if len(sys.argv) > 3 else "Overworld",
-             MaxPage=PAGES, MaxVerticalPage=1, Time=300, TileData=base64.b64encode(zlib.compress(tiles, 9)).decode(),
+             MaxPage=PAGES, MaxVerticalPage=1, AbilityFlag=0, Time=300, TileData=base64.b64encode(zlib.compress(tiles, 9)).decode(),
              Item=item, Enemy=en, EventObject=ev, MapObject=[dict(Type=1003, X=3, Y=TOP - 1)])
 open(sys.argv[1], "wb").write(b"Neoarc's bJson v0.1|" + msgpack.packb(level))
 print(len(ev), "objects,", len(item), "coins")
