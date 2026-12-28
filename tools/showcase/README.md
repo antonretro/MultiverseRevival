@@ -23,7 +23,9 @@ yes to rebuilding them. These are the tools; the art they produce comes from the
    clouds); Anthony allowed that on 2026-12-26.
 4. No engine hacks for one stage. What a stage needs goes in as a general feature, checked against the original's code.
 5. A normal player must get through: `python kit/reach.py <level>` checks every place with plain jumps (4 tiles up, 5 across). Steps,
-   ledges and hearts added for that are ours: Caliente, Futuristic, Honeycomb and A Pane in the Glass.
+   ledges and hearts added for that are ours: Caliente, Futuristic, Honeycomb and A Pane in the Glass. Hearts need the original's
+   mode switch, AbilityFlag bit 0x1000: "InitialHP" / "MaxHP" alone do nothing (`kit/hearts.py` sets it).
+   After an engine change run `kit/proofs.sh` (replays every route) and `kit/renew.py` for a route that no longer finishes.
 6. Title "<name> (recreation)", creator "<maker> (recreated from neoarc's 2025 showcase)".
 
 ## Steps
@@ -100,8 +102,8 @@ sprites, creature paths). What the sections above say about guesses in these thr
 - Abilities: the original editor's "SFMB" preset. The video shows its item box and ground pound, and no wall slide.
 
 ## Finish proofs
-Each of the three levels has a saved game that reaches the goal, checked against the installed file with `kit/check.sh`: Honeycomb 17478 ticks,
-Futuristic 11159, Prehistoric 12050. The Prehistoric search found a real mistake: the river's last pipe stood one row lower than in the video, so nobody
+Each of the three levels has a saved game that reaches the goal, checked against the finished file with `kit/check.sh`: Honeycomb 21852 ticks (clock 999: the clock goes along through pipes now),
+Futuristic 9839, Prehistoric 12050. The Prehistoric search found a real mistake: the river's last pipe stood one row lower than in the video, so nobody
 could enter it.
 
 ## TheLBcats' other levels (asked for on 2026-12-26: all stages and themes)
@@ -132,13 +134,13 @@ The wisps must not be stomped (OnStomp 1): a Mario who landed on a flying star u
 
 ### Gravity Insanity, Moonlit Maroon, Boney Badlands ("3 Levels From Me")
 `kit/gi.py`, `kit/mm.py` and `kit/bb.py` write the levels, `kit/gi_notes.md` and `kit/mm_notes.md` hold what the video shows. Proofs: `routes/gravity_insanity.txt`
-(8980 ticks), `routes/moonlit_maroon.txt` (9889 ticks). Moonlit's boss room counts nine numbers with a real shell that breaks one brick under the floor at every
+(9,189 ticks, three hearts for the whole level), `routes/moonlit_maroon.txt` (9889 ticks). Moonlit's boss room counts nine numbers with a real shell that breaks one brick under the floor at every
 bounce; the shell then takes the key coin and the key opens the door. That needed one engine fix: a shell in a gap one block high still breaks the brick it hits.
 Boney Badlands has a clock of 800 (500 in the video). Proof: `routes/boney_badlands.txt`, 12,668 ticks.
 
 ### Ventilation Venture and Entangled Citadel ("4 SMB3 Levels")
-- `kit/vv.py`: light rooms and their dark twins inside the vents. The fire gates are ON/OFF blocks, and the switch keeps its state from room to room.
-  Proof: `routes/ventilation_venture.txt` (19717 ticks of its clock of 999). `kit/vvseq2.sh` searches it leg by leg.
+- `kit/vv.py`: light rooms and their dark twins inside the vents. The fire gates are ON/OFF blocks, and the switch changes every room he has been in.
+  Proof: `routes/ventilation_venture.txt` (19,086 ticks of its clock of 999). `kit/vvseq2.sh` searches it leg by leg.
 - `kit/ec.py`: the art is measured pixel by pixel from the 1080p video, the sky towers are redrawn from one clean tower, the clouds are the style's own.
   The trick of the level is that one block under every upside-down vine runs a floor nobody sees. Half-block ledges are still Lifts whose deck the theme hides.
 - Ours in Entangled Citadel: the three red coins give the key (in the video a Koopa's shell leaves one in the goal room, which our enemies can't do), and the left

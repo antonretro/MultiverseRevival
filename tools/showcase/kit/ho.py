@@ -72,7 +72,7 @@ def build():
     for x,y,*n in LEDGE:ledge(x,y,n[0] if n else 3)
     semi.update((x+i,y) for x,y,*n in LEDGE for i in range(n[0] if n else 3))
     global B;B=np.concatenate([A,A[-16:]]);S=set(solid)|{(x,95) for x,y in solid if y==94}|{(x,y) for x in range(26,32) for y in range(96)}
-    a=Area(B,S,semi|W((12,0,15,0),(12,2,15,2)),theme='Honeycomb',pages=2,vpages=6,Time=500,MaxHP=6,InitialHP=3,AbilityFlag=0x12b3);a.scenery(after=specks)
+    a=Area(B,S,semi|W((12,0,15,0),(12,2,15,2)),theme='Honeycomb',pages=2,vpages=6,Time=999,MaxHP=6,InitialHP=3,AbilityFlag=0x12b3);a.scenery(after=specks)
     a.tile(64,*donut);a.tile(152,*flip);a.tile(178,*red);a.tile(183,*blue);a.item(2001,*coin);a.item(2024,*key);a.item(2039,(22,10+UP));a.item(2037,(22,78+UP))
     H=dict(AbleToFlip=False,CanBeEaten=False,OnHitFireBall=3,OnHitIceBall=2,OnHitBoomerang=3,OnHitShell=3,OnHitObject=3)
     hv=hive(140,165,191);a.kind('HiveBarrel',[hv],Behavior=0,HitBoxWidth=28,HitBoxHeight=37,OnStomp=2,OnHitSpinJump=2,CanHurtPlayer=False,HP=9999,**H)
