@@ -32,6 +32,7 @@ enum class Form : uint8_t {
     Weird,
     Giant,
     Bubble,
+    SuperBall,
     Count
 };
 

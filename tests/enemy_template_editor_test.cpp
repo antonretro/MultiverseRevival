@@ -110,7 +110,12 @@ int main(int argc, char** argv) {
     CHECK(et::setTyped(*et::findField("PixelArtID-Walk"), tplA, pics[0] + " , " + pics[1]) && tplA["PixelArtID-Walk"] == pics[0] + "," + pics[1],
           "a picture list is typed as a comma list");
     CHECK(et::appendNextPicture(level, pics[0]) == pics[0] + "," + pics[1], "the next picture is appended");
-    et::setTemplateField(tplA, "TransformCondition", 2);
+    et::setTemplateField(tplA, "Weapon", int(Weapon::FanBurst));
+    et::setTemplateField(tplA, "TransformCondition", int(TransformCondition::PlayerAbove));
+    CHECK(resolveCustomTemplate(tplA).weapon == Weapon::FanBurst &&
+          resolveCustomTemplate(tplA).transformCondition == TransformCondition::PlayerAbove, "fan and player-above options resolve");
+    et::setTemplateField(tplA, "Weapon", int(Weapon::Ricochet));
+    et::setTemplateField(tplA, "TransformCondition", int(TransformCondition::PlayerBelow));
     et::setTemplateField(tplA, "TransformConditionValue", 90.5);
     level["CustomEnemyTemplate"][0] = tplA;
 
@@ -121,6 +126,7 @@ int main(int argc, char** argv) {
     CHECK(saved && *saved == tplA, "the template reloads from the .sfmb_map with every key intact (unknown key too)");
     if (saved) {
         const CustomEnemySpec a = resolveCustomTemplate(tplA), b = resolveCustomTemplate(*saved);
+        CHECK(b.weapon == Weapon::Ricochet && b.transformCondition == TransformCondition::PlayerBelow, "new weapon and vertical trigger survive save");
         CHECK(a.hp == b.hp && a.hp == 250 && a.walkSpeed == b.walkSpeed && a.behavior == b.behavior && a.onStomp == b.onStomp &&
                   a.gravity == b.gravity && a.soundStomp == b.soundStomp && a.soundShoot == b.soundShoot && a.transformId == "Enemy2" &&
                   a.transformConditionValue == b.transformConditionValue && a.walkIds == b.walkIds && a.halfWidth == 64.0f,

@@ -22,6 +22,7 @@ constexpr Info kInfo[] = {
     {"Weird", "MarioWeird", "Weird", 0x1e, false},            // 30
     {"Mega", "MarioBig", "Mega", 0x36, false},                // 54; drawn 2x (the MarioGiant sheet is 4x, ours scales)
     {"Bubble", "MarioBubble", "Bubble", 0x51, true},          // Demo 2.1 item-frame lookup (2052 and 2112)
+    {"Super Ball", "MarioFire", "Fire", 4, true},
 };
 static_assert(sizeof(kInfo) / sizeof(kInfo[0]) == static_cast<size_t>(Form::Count), "Info table out of step with Form");
 
@@ -34,7 +35,7 @@ constexpr Entry kDirect[] = {
     {2021, Form::Shell}, {2022, Form::Raccoon}, {2026, Form::Weird}, {2027, Form::Propeller},
     {2029, Form::Frog},  {2030, Form::Hammer},  {2031, Form::Tanooki}, {2032, Form::Penguin},
     {2033, Form::Ice},   {2034, Form::Cloud},   {2018, Form::Giant},   {2052, Form::Bubble},
-    {2042, Form::Boomerang},
+    {2042, Form::Boomerang}, {2991, Form::SuperBall},
 };
 // "X or Mushroom" (2101-2112): each id is the progressive version of the direct id 100 lower, except 2112 (Bubble).
 constexpr Entry kProgressive[] = {

@@ -182,7 +182,12 @@ void Player::airControl(const PlayerInput& in, bool water) {
 // Swim state, horizontal part and speed caps (005de020). Confirmed (frog: max 1.75 / accel 0.1, the original's frog
 // values named in Physics.h WaterRules; the frog form is set by LevelViewer).
 void Player::swimControl(const PlayerInput& in) {
-    const float max = frog_ ? 1.75f : water_.swimMax, a = frog_ ? 0.1f : water_.swimAccel;
+    const float max = swimExpert_ ? 2.25f : frog_ ? 1.75f : water_.swimMax;
+    const float a = swimExpert_ ? 0.16f : frog_ ? 0.1f : water_.swimAccel;
+    if (swimExpert_ && in.up != in.down) {
+        const float target = in.up ? -2.0f : 2.0f;
+        vy_ += std::clamp(target - vy_, -0.22f, 0.22f);
+    }
     if (facing_ < 0) {
         if (in.left) { if (vx_ > -max) vx_ -= a; }
         else if (in.right) { facing_ = 1; if (vx_ < max) vx_ += a * water_.turnFromLeft; }

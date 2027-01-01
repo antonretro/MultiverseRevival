@@ -864,7 +864,12 @@ void Editor::drawEntryIconAt(const PaletteEntry& e, float x, float y, float size
     setWorldHdScale(2);
     SDL_Texture* tex = nullptr;
     SDL_Rect src{};
-    if (drawTrackIcon(e.type, x, y, size)) {
+    if (e.type == 3991 || e.type == 2991 || e.type == 6991) {
+        const float scale = size / 16;
+        SDL_RenderSetScale(r_, sx * scale, sy * scale);
+        LevelViewer::drawAreaIcon(r_, e.type, int(x / scale), int(y / scale));
+        SDL_RenderSetScale(r_, sx, sy);
+    } else if (drawTrackIcon(e.type, x, y, size)) {
         // (a piece of track: EditorTracks.cpp)
     } else if (e.type == kFallingLiftType && drawFallingLiftIcon(x, y, size)) {
         // (the blue deck, two caps: #106)

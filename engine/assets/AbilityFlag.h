@@ -35,6 +35,9 @@ enum Bit : int {
     SlopeSlide = 0x4000,        // Revival card: hold Down on a slope to slide and bowl through enemies
     DoubleJump = 0x8000,        // Revival card (SM64): a second jump within a few ticks of landing is higher
     LongJump = 0x10000,         // Revival card (SM64): run, crouch and jump = a fast, low, long jump
+    MagnetStar = 0x40000,
+    NoSlide = 0x80000,
+    SwimExpert = 0x100000,
     TripleJump = 0x20000,       // Revival card (SM64): a third chained jump is the highest, with a flip
 };
 
@@ -68,6 +71,9 @@ inline constexpr Info kAll[] = {
     {DoubleJump, "DoubleJump", "Double jump", "Jump again right after landing for a higher second jump (SM64)", true},
     {LongJump, "LongJump", "Long jump", "Run, crouch and jump for a fast, long jump (SM64)", true},
     {TripleJump, "TripleJump", "Triple jump", "A third jump in a row is the highest, with a flip (SM64)", true},
+    {MagnetStar, "MagnetStar", "Magnet Star", "A star pulls nearby coins toward you", true},
+    {NoSlide, "NoSlide", "No Slide", "Disable wall, slope and belly slides", true},
+    {SwimExpert, "SwimExpert", "Swim Expert", "Swim faster and steer up or down underwater", true},
 };
 inline constexpr int kCount = static_cast<int>(sizeof kAll / sizeof kAll[0]);
 
@@ -80,6 +86,8 @@ inline bool has(int flags, int bit) { return (flags & bit) == bit; }  // FUN_005
 inline int toggleCard(int flags, int bit) {
     flags ^= bit;
     if (!has(flags, bit)) return flags;  // turning a card off never touches the others
+    if (bit == SlopeSlide) flags &= ~NoSlide;
+    if (bit == NoSlide) flags &= ~SlopeSlide;
     if (bit == DoubleJump) flags &= ~TripleJump;
     if (bit == TripleJump) flags &= ~DoubleJump;
     if (bit == NoJump) flags &= ~(DoubleJump | LongJump | TripleJump);

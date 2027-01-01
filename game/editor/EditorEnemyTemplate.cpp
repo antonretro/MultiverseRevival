@@ -839,9 +839,23 @@ void EnemyTemplateEditor::tick() {
     CustomEnemyEvents ev = enemy_->takeEvents();
     if (soundOn_)
         for (const std::string& s : ev.sounds) playSE(s);
-    for (const FireRequest& f : ev.fires) shots_.push_back({f.x, f.y, 2.0f * static_cast<float>(f.dir), 50});
+    for (const FireRequest& f : ev.fires) {
+        if (f.weapon == Weapon::FanBurst) {
+            for (int dy : {-1, 0, 1}) shots_.push_back({f.x, f.y, 2.5f * f.dir, 50, 1.2f * dy});
+        } else if (f.weapon == Weapon::Ricochet) {
+            shots_.push_back({f.x, f.y, 4.0f * f.dir, 180, 4.0f, true});
+        } else shots_.push_back({f.x, f.y, 2.0f * f.dir, 50});
+    }
     if (ev.transformed) status_ = "Transformed";
-    for (Shot& s : shots_) { s.x += s.vx; --s.life; }
+    for (Shot& s : shots_) {
+        if (s.bounce) {
+            if (s.x + s.vx < 16 || s.x + s.vx >= 144) s.vx = -s.vx;
+            if (s.y + s.vy < 0 || s.y + s.vy >= 80) s.vy = -s.vy;
+        }
+        s.x += s.vx;
+        s.y += s.vy;
+        --s.life;
+    }
     shots_.erase(std::remove_if(shots_.begin(), shots_.end(), [](const Shot& s) { return s.life <= 0; }), shots_.end());
     const bool lost = enemy_->x() < -24 || enemy_->x() > kRoomW + 24 || enemy_->y() < -60 || enemy_->y() > kRoomH + 60;
     if (resetIn_ < 0 && (enemy_->gone() || lost)) resetIn_ = lost ? 20 : 45;

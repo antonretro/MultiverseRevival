@@ -667,6 +667,23 @@ static void newTagTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
 }
 
 int main(int argc, char** argv) {
+    {
+        UiMenu menu;
+        menu.add("first");
+        menu.add("second");
+        menu.setFocus(1);
+        menu.items.clear();
+        menu.add("new");
+        CHECK(menu.focus() == 0, "Reopening a shorter menu cannot keep an invalid focus");
+        LevelViewer::Snapshot s;
+        s.tiles = {1, 121, 1, 770, 771};
+        s.raw = {{"Item", {{{"Index", 1}, {"Type", 2001}, {"Legacy", 44}}}}, {"OldEditor", 91}};
+        CHECK(stagetools::replaceType(s, 1, 6) == 2 && s.tiles[1] == 121, "Replace only matching tiles");
+        CHECK(stagetools::replaceType(s, 770, 6) < 0 && s.tiles[3] == 770, "Protect paired slopes");
+        CHECK(stagetools::replaceType(s, 2001, 3991) < 0, "Do not move items into enemy storage");
+        CHECK(stagetools::replaceType(s, 2001, 2991) == 1 && s.raw["Item"][0]["Legacy"] == 44 &&
+              s.raw["OldEditor"] == 91 && s.raw["Item"][0]["Index"] == 1, "Replace item and keep old map metadata");
+    }
     std::vector<std::string> dirs;
     std::string levels;
     for (int i = 1; i < argc; ++i) {

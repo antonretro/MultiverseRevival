@@ -98,7 +98,7 @@ void fill(SDL_Renderer* r, const SDL_Rect& b, Uint8 R, Uint8 G, Uint8 B, Uint8 A
 CardKind kindOf(int bit) {
     switch (bit) {
         case ability::ItemBox: case ability::GetItemByShell: case ability::HealthPoint:
-        case ability::NoJump: case ability::NoAccel: return CardKind::Rule;
+        case ability::MagnetStar: case ability::NoSlide: case ability::NoJump: case ability::NoAccel: return CardKind::Rule;
         default: return CardKind::Movement;
     }
 }
@@ -238,7 +238,21 @@ void drawCartridge(SDL_Renderer* r, const Card& c, int x, int y, float s) {
                 fill(r, box(x, y, 24 - k, cy - k, 2, 2, s), R, G, B);
             }
         };
-        if (c.id == ability::DoubleJump) { chevron(32); chevron(40); }
+        if (c.id == ability::MagnetStar) {
+            for (int u : {10, 24}) {
+                fill(r, box(x,y,u,19,6,16,s), R,G,B);
+                fill(r, box(x,y,u,18,6,4,s), 56,101,206);
+            }
+            fill(r, box(x,y,12,34,16,5,s), R,G,B);
+        } else if (c.id == ability::NoSlide) {
+            for (int i=0; i<18; ++i) {
+                fill(r,box(x,y,10+i,19+i,3,3,s),R,G,B);
+                fill(r,box(x,y,27-i,19+i,3,3,s),R,G,B);
+            }
+        } else if (c.id == ability::SwimExpert) {
+            for (int row : {22,29,36})
+                for (int i=0; i<24; ++i) fill(r,box(x,y,8+i,row+std::abs(4-i%8),2,2,s),R,G,B);
+        } else if (c.id == ability::DoubleJump) { chevron(32); chevron(40); }
         else if (c.id == ability::TripleJump) { chevron(28); chevron(35); chevron(42); }
         else if (c.id == ability::LongJump) {
             fill(r, box(x, y, 8, 29, 20, 3, s), R, G, B);  // shaft

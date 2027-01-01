@@ -91,7 +91,7 @@ const std::vector<DockItem> kMenuItems[] = {
      {"look4", "Retro Orange", ""}, {"look5", "Midnight Blue", ""}, {"look6", "Navy", ""}, {"look7", "Red", ""},
      {"look8", "Green", ""}, {"look9", "Purple", ""}},
     // kToolsMenu: Stage > Stage tools, the batch tools of the original's right-click menu (StageTools.cpp).
-    {{"tool:check", "Check level", ""}, {"tool:page", "Insert empty page here", ""}, {"tool:lift", "Add balanced lift", ""},
+    {{"tool:check", "Check level", ""}, {"tool:replace", "Find & Replace...", "Ctrl+H"}, {"tool:page", "Insert empty page here", ""}, {"tool:lift", "Add balanced lift", ""},
      {"tool:plants", "Piranha Plants on all pipes", ""}, {"tool:flowers", "Mushrooms to Mushroom/Flower", ""},
      {"tool:bonus", "Build bonus room", ""}, {"tool:copy", "Copy to a new sub-stage", ""}, {"tool:ground", "Remove all ground", ""},
      {"tool:clear", "Clear this stage", ""}, {"tool:delete", "Delete this sub-stage...", ""},
@@ -443,7 +443,7 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
     if (groupOfType(e.type) == ObjectGroup::Tile && e.type > 0 && viewer_.drawTile(static_cast<uint16_t>(e.type), x, y)) return true;
     const bool off = !placeable(e.type);
     if (!off && drawTrackIcon(e.type, static_cast<float>(x), static_cast<float>(y), 16.0f)) return true;
-    if ((e.type == 6055 || e.type == 6058) && !off) { LevelViewer::drawAreaIcon(r_, e.type, x, y); return true; }
+    if ((e.type == 6055 || e.type == 6058 || e.type == 6991 || e.type == 3991 || e.type == 2991) && !off) { LevelViewer::drawAreaIcon(r_, e.type, x, y); return true; }
     if (e.type == 6046 && !off) {
         // The old palette has no snow cell. Draw a flake in the 16px picker.
         fill(r_, {x + 1, y + 1, 14, 14}, 0x2878AA, 255);

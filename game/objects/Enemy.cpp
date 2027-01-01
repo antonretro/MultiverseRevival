@@ -260,6 +260,12 @@ bool Enemy::stomp(float marioX) {
                 hopFace_ = 0;
                 return true;
             }
+            if (type_ == 3991 && !angryCrab_) {
+                angryCrab_ = true;
+                faceLeft_ = !faceLeft_;
+                vx_ = faceLeft_ ? -walkSpeed() : walkSpeed();
+                return true;
+            }
             if (galoomba()) { state_ = State::Shell; vx_ = 0; shellAge_ = 0; }
             else if (kind_ == Kind::Goomba) { state_ = State::Squashed; timer_ = kSquashTicks; vx_ = 0; stoppedTicks_ = 0; }
             else if (hasShell()) { state_ = State::Shell; vx_ = 0; }

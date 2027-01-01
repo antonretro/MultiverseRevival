@@ -876,7 +876,7 @@ void LevelViewer::setupLevel() {
 
 bool enemyKind(int type, Enemy::Kind& kind) {
     switch (type) {
-        case 3001: case 3043: kind = Enemy::Kind::Goomba; return true;      // Goomba, Galoomba
+        case 3991: case 3001: case 3043: kind = Enemy::Kind::Goomba; return true;      // Goomba, Galoomba
         case 3002: case 3009: case 3063: kind = Enemy::Kind::GreenKoopa; return true;  // Turtle; the yellow Koopa
         case 3004: case 3005: case 3062: kind = Enemy::Kind::RedKoopa; return true;    // RedTurtle; the blue Koopa turns at edges too
         case 3017: kind = Enemy::Kind::Buzzy; return true;                  // BuzzyBeetle
@@ -939,6 +939,22 @@ void LevelViewer::spawnAllObjects() {
     emergingEnemies_.clear();
     tongueEnemies_.clear();
     tongueVariants_.clear();
+    // Match the first placement at each coordinate once instead of rescanning
+    // all JSON entries for every walker on each editor change and respawn.
+    std::map<std::tuple<int,double,double>, const nlohmann::json*> byPosition;
+    if (auto list = level_.raw.find("Enemy"); list != level_.raw.end() && list->is_array()) {
+        for (const auto& raw : *list) {
+            if (!raw.is_object()) continue;
+            Enemy::Kind kind;
+            const auto number = [&](const char* key) {
+                const auto it = raw.find(key);
+                return it != raw.end() && it->is_number() ? it->get<double>() : 0.0;
+            };
+            const int type = static_cast<int>(number("Type"));
+            if (!enemyKind(type, kind)) continue;
+            byPosition.try_emplace(std::make_tuple(type, number("X"), number("Y")), &raw);
+        }
+    }
     for (const PlacedObject& o : level_.objects) {
         Enemy::Kind kind;
         if (o.group == "Enemy" && enemyKind(o.type, kind)) {
@@ -950,30 +966,28 @@ void LevelViewer::spawnAllObjects() {
                 const float walk = costume::headHeight(es->sheet, "Walk", styleSpriteDirs_);
                 if (walk > 14.0f && walk <= 32.0f) enemies_.back().setWalkHeight(walk);
             }
-            if (auto es = level_.raw.find("Enemy"); es != level_.raw.end() && es->is_array())
-                for (const auto& raw : *es) {
-                    if (!raw.is_object() || raw.value("Type", 0) != o.type || raw.value("X", 0.0) != o.x || raw.value("Y", 0.0) != o.y) continue;
-                    if (raw.value("MVRFrozen", false)) enemies_.back().freeze(raw.value("MVRFreezeTicks", 600));
-                    enemies_.back().setPiranhaDirection(raw.value("Direction", 0));
-                    enemies_.back().shiftBy(static_cast<float>(pipeplant::centredX(level_.raw, raw) - o.x), 0.0f);  // on its pipe (PipePlant.h)
-                    enemies_.back().setArtFlip(raw.value("FlipH", false), raw.value("FlipV", false));
-                    // Winged (Paragoomba, Parakoopa, flying Red Koopa ...; Enemy.h setWinged) [C keys]. Stored as a bool or a
-                    // number by the different editors.
-                    const auto key = [&](const char* k, double dflt) {
-                        const auto it = raw.find(k);
-                        if (it == raw.end()) return dflt;
-                        if (it->is_boolean()) return it->get<bool>() ? 1.0 : 0.0;
-                        return it->is_number() ? it->get<double>() : dflt;
-                    };
-                    enemies_.back().setWinged(key("Winged", 0) != 0);
-                    enemies_.back().setPropeller(key("MVRPropeller", 0) != 0);
-                    if (key("IsEmptyShell", 0) != 0) enemies_.back().setEmptyShell();
-                    if (key("IsHomingMode", 0) != 0) enemies_.back().setHoming(true);
-                    enemies_.back().setBig(key("PowerUp", 0) != 0);  // bug #75: the big (2x) enemy (Enemy.h setBig)
-                    enemies_.back().setFlight(static_cast<int>(key("MoveDistance", Enemy::kDefaultMoveDistance)),
-                                              static_cast<int>(key("FlyMode", 0)));
-                    break;
-                }
+            if (auto match = byPosition.find({o.type,o.x,o.y}); match != byPosition.end()) {
+                const auto& raw = *match->second;
+                if (raw.value("MVRFrozen", false)) enemies_.back().freeze(raw.value("MVRFreezeTicks", 600));
+                enemies_.back().setPiranhaDirection(raw.value("Direction", 0));
+                enemies_.back().shiftBy(static_cast<float>(pipeplant::centredX(level_.raw, raw) - o.x), 0.0f);  // on its pipe (PipePlant.h)
+                enemies_.back().setArtFlip(raw.value("FlipH", false), raw.value("FlipV", false));
+                // Winged (Paragoomba, Parakoopa, flying Red Koopa ...; Enemy.h setWinged) [C keys]. Stored as a bool or a
+                // number by the different editors.
+                const auto key = [&](const char* k, double dflt) {
+                    const auto it = raw.find(k);
+                    if (it == raw.end()) return dflt;
+                    if (it->is_boolean()) return it->get<bool>() ? 1.0 : 0.0;
+                    return it->is_number() ? it->get<double>() : dflt;
+                };
+                enemies_.back().setWinged(key("Winged", 0) != 0);
+                enemies_.back().setPropeller(key("MVRPropeller", 0) != 0);
+                if (key("IsEmptyShell", 0) != 0) enemies_.back().setEmptyShell();
+                if (key("IsHomingMode", 0) != 0) enemies_.back().setHoming(true);
+                enemies_.back().setBig(key("PowerUp", 0) != 0);  // bug #75: the big (2x) enemy (Enemy.h setBig)
+                enemies_.back().setFlight(static_cast<int>(key("MoveDistance", Enemy::kDefaultMoveDistance)),
+                                          static_cast<int>(key("FlyMode", 0)));
+            }
             enemies_.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
             enemies_.back().showOut(!playing_);  // the editor view: a plant stands out of its pipe, where it can be seen
         }
@@ -2199,6 +2213,22 @@ void LevelViewer::updateItems() {
         it.setLevelBottom(static_cast<float>(level_.heightTiles * T));  // tall stages: not the old fixed y 4096 (bug #71)
         it.tick(collide, stageGravity_, crates);
         if (!it.collectable()) continue;
+        if (it.kind() == Item::Kind::Coin && it.type() != 2024) {
+            for (const auto& ball : fireballs_) {
+                if (ball.alive() && ball.ricochets() && std::fabs(it.x() - ball.x()) < 10 && std::fabs(it.y() - 7 - ball.y()) < 11) {
+                    it.carry(player_.x() - it.x(), player_.y());
+                    break;
+                }
+            }
+        }
+        if (starTicks_ > 0 && hasAbility(ability::MagnetStar) && it.kind() == Item::Kind::Coin && it.type() != 2024) {
+            const float dx = player_.x() - it.x(), dy = player_.y() - player_.height() * .5f + 7 - it.y();
+            const float d2 = dx * dx + dy * dy;
+            if (d2 < 96 * 96) {
+                const float step = 4.0f / std::max(4.0f, std::sqrt(d2));
+                it.carry(dx * step, it.y() + dy * step);
+            }
+        }
         const bool touch = std::fabs(it.x() - player_.x()) < 7 + player_.halfWidth() &&
                            it.y() > player_.y() - player_.height() && it.y() - 14 < player_.y();
         // Card GetItemByShell 0x80 (Demo FUN_005b7830 [C]): coins 2001 / 2023, KeyCoin 2024, key 2025, 2028 and 2037-2039 are Mario's
@@ -2388,6 +2418,10 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
     }
     for (const Item& it : items_) { const auto lerpHere = lerpScope(items_, it);
         if ((it.state() == Item::State::Emerging) != emergingOnly) continue;
+        if (it.type() == 2991) {
+            drawAreaIcon(renderer_, 2991, int(it.x())-cx-8, int(it.y())-cy-16);
+            continue;
+        }
         // v7.8 items (frames 67-84) in levels whose Item.sprite ends sooner: the newer sheet (sheetWithFrame).
         const SpriteSheet* wsh = nullptr;
         SDL_Texture* wtex = nullptr;
@@ -2486,12 +2520,24 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
     if (const SpriteSheet* bullets = objectSheet("Bullet"))
         if (SDL_Texture* btex = textures_->get(bullets->image))
             for (const Fireball& fb : fireballs_) { const auto lerpHere = lerpScope(fireballs_, fb);
+                if (fb.ricochets()) continue;
                 const int fi = fb.frame(tick_);
                 if (fi >= static_cast<int>(bullets->frames.size())) continue;
                 const SpriteFrame& f = bullets->frames[fi];
                 SDL_Rect src{f.x, f.y, f.w, f.h};
                 drawTexture(renderer_, btex, &src, worldDst(fb.x() - f.w / 2.0f, fb.y() - f.h / 2.0f, f.w, f.h, cx, cy));
             }
+    for (const auto& ball : fireballs_) if (ball.ricochets()) {
+        const int x = int(ball.x())-cx, y = int(ball.y())-cy;
+        SDL_Rect core{x-3,y-3,7,7};
+        SDL_SetRenderDrawColor(renderer_,255,204,37,255);
+        SDL_RenderFillRect(renderer_,&core);
+        core = {x-2,y-2,5,5};
+        SDL_SetRenderDrawColor(renderer_,46,36,91,255);
+        SDL_RenderFillRect(renderer_,&core);
+        SDL_SetRenderDrawColor(renderer_,255,255,255,255);
+        SDL_RenderDrawPoint(renderer_,x-1,y-1);
+    }
     drawFormProjectiles(cx, cy);
     drawBubbles(cx, cy);
     drawClouds(cx, cy);
@@ -2536,9 +2582,12 @@ void LevelViewer::updateFireballs(bool runPressed) {
     // Nor in a Fire Clown Car, where Run is the car's own shot.
     const bool fireCar = b3_.clownRider >= 0 && b3_.clownRider < static_cast<int>(b3_.clownCars.size()) &&
                          b3_.clownCars[static_cast<size_t>(b3_.clownRider)].fire();
-    if (form_ == powerup::Form::Fire && runPressed && fireballs_.size() < 2 && dyingTicks_ == 0 && !yoshiMounted() && !fireCar) {
+    const bool superBall = form_ == powerup::Form::SuperBall;
+    if ((superBall || form_ == powerup::Form::Fire) && runPressed && fireballs_.size() < (superBall ? 1u : 2u) && dyingTicks_ == 0 && !yoshiMounted() && !fireCar) {
         const float dir = static_cast<float>(player_.facing());
-        fireballs_.emplace_back(player_.x() + dir * 8.0f, player_.y() - player_.height() * 0.6f, player_.facing());
+        const float x = player_.x() + dir * 8.0f, y = player_.y() - player_.height() * 0.6f;
+        if (superBall) fireballs_.push_back(Fireball::superBall(x, y, player_.facing()));
+        else fireballs_.emplace_back(x, y, player_.facing());
         stats::bump(stats::Fireballs);
         throwTicks_ = 8;
         playSE("ThrowFireball");  // name confirmed (FireBrothers throw + preload); Mario's call point inferred
@@ -5410,6 +5459,15 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
     if (!tex) return;
     for (const Enemy& e : enemies_) { const auto lerpHere = lerpScope(enemies_, e);
         if (passFor(e.layer(), e.behindScenery() ? DrawPass::Back : DrawPass::Mid) != pass) continue;
+        if (e.type() == 3991 && e.state() != Enemy::State::Gone && !e.frozen()) {
+            const int x = int(e.x()) - cx - 8, y = int(e.y()) - cy;
+            if (e.state() == Enemy::State::Squashed) {
+                SDL_Rect flat{x+1,y-4,14,4};
+                SDL_SetRenderDrawColor(renderer_, 226, 65, 51, 255);
+                SDL_RenderFillRect(renderer_, &flat);
+            } else drawAreaIcon(renderer_, e.angryCrab() ? -3991 : 3991, x, y-16 + ((tick_/6)&1));
+            continue;
+        }
         if (e.kind()==Enemy::Kind::SpikeTop && e.state()!=Enemy::State::Gone) {
             // Procedural shell artwork (ours); points follow the contact surface.
             if (playing_) noteFallback("STANDIN", "Enemy SpikeTop shell drawn by us (no original sprite)");
@@ -6287,7 +6345,7 @@ void LevelViewer::tick() {
             }
             // Down + Run starts on the ground. Holding through a jump keeps the
             // belly hitbox. Releasing either button returns control immediately.
-            const bool belly = form_ == powerup::Form::Penguin && in.down && in.run &&
+            const bool belly = !hasAbility(ability::NoSlide) && form_ == powerup::Form::Penguin && in.down && in.run &&
                                !player_.swimming() && !yoshiMounted() && (player_.onGround() || dashTicks_ > 0);
             if (belly && player_.onGround() && in.left != in.right)
                 player_.setFacing(in.right ? 1 : -1);
@@ -6537,7 +6595,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
         if (look.animation(own)) return own;
         return pipeEnterTicks_ > 0 && pipeWarp_.dir == Warp::Down ? "Crouch" : "Idle";
     }
-    if (throwTicks_ > 0 && form_ == powerup::Form::Fire) {  // a sheet may have its own throw in the air / while swimming (ours, Wonder)
+    if (throwTicks_ > 0 && (form_ == powerup::Form::Fire || form_ == powerup::Form::SuperBall)) {  // a sheet may have its own throw in the air / while swimming (ours, Wonder)
         const char* own = player_.onGround() ? "ThrowFire" : player_.swimming() ? "ThrowFireSwim" : "ThrowFireJump";
         return look.animation(own) ? own : "ThrowFire";
     }
@@ -6852,7 +6910,23 @@ void LevelViewer::render(double alpha) {
                            ? ((b3_.quakeTimer >> 1) & 1 ? 1 : -1) * std::max(1, static_cast<int>(std::lround(2.0 * shakeStrength_ / 50.0)))
                            : 0;
     cy += shakeY;
-    const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha + shakeY;
+    // Scale only the world. Keep the player inside the cropped camera at stage edges.
+    const float zoom = playing_ && !preview_ ? areaZoom_ : 1.f;
+    float sx = 1, sy = 1;
+    int cropX = 0, cropY = 0;
+    if (zoom > 1) {
+        SDL_RenderGetScale(renderer_, &sx, &sy);
+        const auto crop = [zoom](int size, int pos) {
+            const int shown = int(size / zoom);
+            return std::clamp(pos - shown/2, 0, size-shown);
+        };
+        cropX = crop(screenLayout().worldW, int(player_.x()) - cx);
+        cropY = crop(screenLayout().worldH, int(player_.y()-player_.height()/2) - cy);
+        cx += cropX;
+        cy += cropY;
+        SDL_RenderSetScale(renderer_, sx * zoom, sy * zoom);
+    }
+    const double camFX = cropX + prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = cropY + prevCamY_ + (camY_ - prevCamY_) * alpha + shakeY;
     camDrawX_ = camFX;
     camDrawY_ = camFY;
     const bool freeCam = worldFree() && playing_;
@@ -7180,8 +7254,12 @@ void LevelViewer::render(double alpha) {
     if (shadows) endShadowLayer(renderer_);  // the shadows, then everything since the 16 point over them
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
+    if (zoom > 1) {
+        if (showHitboxes()) drawHitboxes(cx, cy);
+        SDL_RenderSetScale(renderer_, sx, sy);
+    }
     drawInputDisplay(cx, cy);  // Options > Show inputs: above the darkness, like the original's HUD-layer pad
-    if (showHitboxes()) drawHitboxes(cx, cy);
+    if (zoom == 1 && showHitboxes()) drawHitboxes(cx, cy);
     drawCardGame();
     flushLevelMessage();  // NPC / Message Block / princess box: above every layer and sprite
 }

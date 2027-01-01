@@ -147,7 +147,7 @@ public:
 
 private:
     struct Row { bool header = false; int field = -1; std::string text; };
-    struct Shot { float x, y, vx; int life; };
+    struct Shot { float x, y, vx; int life; float vy = 0; bool bounce = false; };
     struct Btn { UiRect rc; std::string label; int id; };
 
     void buildRows();

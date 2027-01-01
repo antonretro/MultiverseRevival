@@ -31,6 +31,20 @@ static TileCollision shelf(int tx, int ty) {
 }
 
 int main() {
+    {
+        Enemy crab(Enemy::Kind::Goomba, 150, 160);
+        crab.setType(3991);
+        crab.activate();
+        crab.tick(room, 0.33f);
+        const float speed = crab.walkSpeed();
+        CHECK(crab.stomp(150) && crab.angryCrab() && crab.walkSpeed() > speed, "First hit enrages Sidestepper");
+        CHECK(crab.stomp(150) && crab.state() == Enemy::State::Squashed, "Second hit defeats Sidestepper");
+        auto ball = Fireball::superBall(474, 152, 1);
+        ball.tick(room, 0.33f);
+        CHECK(ball.alive() && ball.vx() < 0, "Super Ball bounces from a wall");
+        for (int i = 1; i < 180; ++i) ball.tick(room, 0.33f);
+        CHECK(!ball.alive(), "Ricochets expire even in a closed room");
+    }
     const float g = 0.33f;
 
     {

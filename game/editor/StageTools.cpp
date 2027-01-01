@@ -1,6 +1,8 @@
 #include "game/editor/StageTools.h"
 #include <algorithm>
 #include <cmath>
+#include <cctype>
+#include "game/editor/Palette.h"
 #include <set>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/assets/LevelWriter.h"
@@ -108,6 +110,37 @@ int mushroomsToFlowers(json& stage) {
     for (json& o : *it)
         if (o.is_object() && integer(o, "Type", 0) == 2002) { o["Type"] = 2100; ++n; }
     return n;
+}
+
+int replaceType(LevelViewer::Snapshot& s, int from, int to) {
+    const auto group = groupOfType(from);
+    // Paired ramps and special brushes need placement logic. Never leave half a ramp.
+    const auto safe = [](int id) {
+        return id > 0 && id < 10000 && !(id >= 770 && id <= 773) && paletteEntry(id);
+    };
+    if (!safe(from) || !safe(to) || group != groupOfType(to) ||
+        (group != ObjectGroup::Tile && group != ObjectGroup::Enemy && group != ObjectGroup::Item)) return -1;
+    if (from == to) return 0;
+    int count = 0;
+    if (group == ObjectGroup::Tile) {
+        for (auto& tile : s.tiles) if (tile == from) {
+            tile = static_cast<uint16_t>(to);
+            ++count;
+        }
+    } else {
+        const auto replaceList = [&](const char* key) {
+            auto list = s.raw.find(key);
+            if (list == s.raw.end() || !list->is_array()) return;
+            for (auto& obj : *list) {
+                if (!obj.is_object() || integer(obj, "Type", 0) != from) continue;
+                obj["Type"] = to;
+                ++count;
+            }
+        };
+        replaceList(groupName(group));
+        if (group == ObjectGroup::Enemy && LevelViewer::enemyCanHide(to)) replaceList(LevelViewer::kEnemyBlockKey);
+    }
+    return count;
 }
 
 int clearGround(LevelViewer::Snapshot& s) {
@@ -284,7 +317,54 @@ bool Editor::stageTool(const std::string& id) {
         for (int s = 1; s < LV::kStageCount; ++s) if (!viewer_.stageExists(s)) return s;
         return -1;
     };
-    if (id == "tool:page") {
+    if (id == "tool:replace") {
+        const int to = current_.type;
+        const auto group = groupOfType(to);
+        if (lockedType(to) || (group == ObjectGroup::Enemy && lockItems_) || *current_.tpl ||
+            (group != ObjectGroup::Tile && group != ObjectGroup::Item && group != ObjectGroup::Enemy)) {
+            toast("Pick an unlocked tile, item or enemy as the replacement");
+            return true;
+        }
+        const std::string target = current_.name;
+        prompt("Replace with " + target + " - find name or ID", "", [this,to,target,group](const std::string& term) {
+            if (term.empty()) return;
+            const auto lower = [](std::string s) {
+                for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+                return s;
+            };
+            const auto key = lower(term);
+            int from = -1;
+            for (const auto& tab : paletteTabs())
+                for (const auto& panel : tab.panels)
+                    for (const auto& button : panel.buttons)
+                        for (const auto& entry : button.variants)
+                            if (groupOfType(entry.type) == group && !*entry.tpl &&
+                                (std::to_string(entry.type) == key || lower(entry.name) == key)) {
+                                if (from >= 0 && from != entry.type) { toast("Several matches. Use the type ID"); return; }
+                                from = entry.type;
+                            }
+            if (from < 0 || lockedType(from)) { toast("Use an exact palette name or ID of the same kind"); return; }
+            auto preview = viewer_.snapshot();
+            const int n = stagetools::replaceType(preview, from, to);
+            if (n <= 0) { toast(n < 0 ? "This brush needs manual placement" : "No changes in this area"); return; }
+            const std::string detail = std::string(paletteEntry(from)->name) + " to " + target + " in this area";
+            ask_ = {true, "Replace " + std::to_string(n) + (n == 1 ? " match?" : " matches?"), detail, {"Replace","Cancel"},
+                [this, from, to](int choice) {
+                    if (choice != 0) return;
+                    auto s = viewer_.snapshot();
+                    const int changed = stagetools::replaceType(s, from, to);
+                    if (changed <= 0) return;
+                    undoWhat_ = "Find and replace";
+                    pushUndo();
+                    viewer_.restore(s);
+                    clearSelection();
+                    region_ = {};
+                    selItemCell_ = -1;
+                    markDirty();
+                    toast(std::to_string(changed) + " replaced. Undo to revert");
+                }, 1};
+        });
+    } else if (id == "tool:page") {
         LV::Snapshot s = viewer_.snapshot();
         if (!stagetools::insertPage(s, middle)) { toast("The stage is already at its widest"); return true; }
         apply(std::move(s), "Insert page");

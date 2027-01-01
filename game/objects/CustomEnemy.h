@@ -44,25 +44,25 @@ inline constexpr std::array<const char*, 9> kFlyStyleNames{"None", "Straight", "
 inline constexpr std::array<const char*, 3> kWingPositionNames{"None", "Single", "Double"};
 inline constexpr std::array<const char*, 5> kRollingStyleNames{"Never", "On ground (constant)", "On ground (dynamic)",
                                                                "Air + fixed on ground", "Always"};
-inline constexpr std::array<const char*, 7> kWeaponNames{"None", "Hammer", "FireBall", "IceBall", "Bobomb", "Shell", "FlyingFireBall"};
+inline constexpr std::array<const char*, 9> kWeaponNames{"None", "Hammer", "FireBall", "IceBall", "Bobomb", "Shell", "FlyingFireBall", "Fan burst", "Ricochet"};
 inline constexpr std::array<const char*, 7> kOnStompNames{"None", "Hurt attacker", "Paralyzed", "Squashed", "Damaged", "Die w/ smoke", "Flip over"};
 inline constexpr std::array<const char*, 4> kOnHitNames{"Damaged", "Pushed", "Paralyzed", "Immune"};  // fireball, boomerang, shell, object
 inline constexpr std::array<const char*, 3> kOnHitIceNames{"Frozen", "Evaporate", "Immune"};
 inline constexpr std::array<const char*, 3> kOnDieNames{"Normal", "Smoke", "Bobomb"};
-inline constexpr std::array<const char*, 7> kTransformConditionNames{"None", "After certain HP", "After certain frame", "Nearer than pixel",
-                                                                     "Farther than pixel", "Face each other", "Look away"};
+inline constexpr std::array<const char*, 9> kTransformConditionNames{"None", "After certain HP", "After certain frame", "Nearer than pixel",
+                                                                     "Farther than pixel", "Face each other", "Look away", "Player above by pixels", "Player below by pixels"};
 
 enum class Behavior : int { Static, Stand, Walk, Fly };
 enum class WalkStyle : int { Stupid, NoFall, Chase, ChaseSmooth };
 enum class JumpStyle : int { None, Goomba, Koopa, GoombaWinged, KoopaWinged, BowserJr, HammerBro, CopyPlayer };
 enum class FlyStyle : int { None, Straight, Wave, ChaseSmoothHorz, ChaseRough, ChaseSmooth, ChaseHoming, Patrol, ChaseHomingRolling };
 enum class RollingStyle : int { Never, GroundConstant, GroundDynamic, AirOnly, Always };
-enum class Weapon : int { None, Hammer, FireBall, IceBall, Bobomb, Shell, FlyingFireBall };
+enum class Weapon : int { None, Hammer, FireBall, IceBall, Bobomb, Shell, FlyingFireBall, FanBurst, Ricochet };
 enum class StompAction : int { None, HurtAttacker, Paralyzed, Squashed, Damaged, DieSmoke, FlipOver };  // OnStomp, OnHitSpinJump
 enum class HitAction : int { Damaged, Pushed, Paralyzed, Immune };                                    // fire, boomerang, shell, object
 enum class IceAction : int { Frozen, Evaporate, Immune };
 enum class DieAction : int { Normal, Smoke, Bobomb };
-enum class TransformCondition : int { None, AfterHP, AfterFrame, Nearer, Farther, FaceEachOther, LookAway };
+enum class TransformCondition : int { None, AfterHP, AfterFrame, Nearer, Farther, FaceEachOther, LookAway, PlayerAbove, PlayerBelow };
 
 // ---- the resolved template -------------------------------------------------------------------------------------------------
 struct CustomEnemySpec {

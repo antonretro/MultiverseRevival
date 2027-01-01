@@ -63,6 +63,7 @@ public:
     // Power-up form abilities (game/player/PowerUp.h). Each is set by LevelViewer when the form changes.
     //   Frog: swim state horizontal max 1.75 and accel 0.1 instead of 1.0 / 0.05 (005de020; confirmed values in
     //         Physics.h WaterRules).
+    void setSwimExpert(bool on) { swimExpert_ = on; }
     void setFrog(bool on) { frog_ = on; }
     //   Raccoon / Tanooki float: while the jump button is held and Mario falls, the fall speed is capped (ours: 1.0;
     //         the original's RaccoonFloat animation exists, its cap was not read) -> inferred.
@@ -277,6 +278,7 @@ private:
     bool swimming_ = false;   // the swim state (005de020)
     bool inWater_ = false;
     bool classicPack_ = false, invincible_ = false;
+    bool swimExpert_ = false;
     bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false, weird_ = false;
     bool weirdJump_ = false, weirdTop_ = false;  // in the Weird jump state 0x1e (until landing); its top sound is due
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
