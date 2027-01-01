@@ -6,11 +6,11 @@ Use **Boss practice** for a quick review. Pick up the dark orb just to the right
 
 | Brass · walking phase | Aurora · flying phase |
 | --- | --- |
-| ![Orange owl on the striped floor, with the player on the left firing ledge](stage-tools/brass.png) | ![Flying teal owl firing a pink ricochet as a gold Super Ball approaches](stage-tools/aurora.png) |
+| ![Mario jumps onto the striped ledge facing Brass, the orange walking owl](stage-tools/brass.png) | ![Aurora flies above Mario with a ricochet shot to his left](stage-tools/aurora.png) |
 
 ## Run the maps
 
-Both maps use **Super Mario World → Snow** from the separate Graphics Pack. The owl, drone, custom tiles and signs are embedded in each map. The screenshots below show the same encounters with the built-in Stickman artwork, which is available to anyone testing a source checkout without the pack. See [Regenerate the demo](#regenerate-the-demo) for that option.
+Both maps use **Super Mario World → Snow** from the separate Graphics Pack. The owl, drone, custom tiles and signs are embedded in each map. The gameplay screenshots show Mario in the Snow theme on Windows. Without the pack, [regenerate the maps with the built-in style](#regenerate-the-demo).
 
 Copy both maps into **MyLevels** beside the executable. Use the level list to play, or **File → Open** in the editor. Save an editing copy under a new name. **F5** toggles playtest, **F6** tests from the start, and **Ctrl+Enter** starts at the cursor.
 
@@ -35,17 +35,33 @@ Start with six hearts. Use the movement, jump and run controls configured in the
 | Frostcoil | Collect **Super Ball**, tap Run, then jump onto the upright pipe. | One shot at a time bounces for up to three seconds and collects ordinary coins. The five-tile jet lifts you through the arc. The camera eases to 125% while the HUD stays put. |
 | No Slide | Stand on a ramp and hold Down. For comparison, enable Slope Slide in a copy and try again. Stomp the **Sidestepper** twice. | No slope slide. The first stomp reverses and accelerates the crab. The second defeats it. The blue snowflake ledge uses custom block 900. |
 | Swim | Enter the pool. Hold Up, then Down without tapping Jump. Swim across the low pipe mouth. | Swim Expert lets you steer vertically. The horizontal jet pushes right for nine tiles. The water area requests the Underwater track. |
-| Jump to arm | Jump past the drone, then stand beneath it. | The blue Scout changes to gold Flare, fires a three-shot fan and eventually turns blue again. The camera zooms to 120%. |
+| Jump to arm | Jump beside the blue drone, then stay on the ground. | Scout turns into Flare, fires a three-shot fan and turns blue again. See [Jump to Arm](#jump-to-arm) to repeat the test. The camera zooms to 120%. |
 | Boss | Cross the checkpoint, grab a fresh orb and enter the striped arena. | The camera reaches 135%. The Castle music area starts. Defeat the two-phase owl before trying the goal. A spare orb sits beyond the right ledge. |
 | Magnet | Hit the block under the sign from below and catch the star. Go through the coin rows and watch for the diving sun. | Magnet Star pulls ordinary coins from within six tiles while the star lasts. Key coins stay put. The star can knock away the sun. The flag finishes the course when the objective is met. |
 
-| Vertical jet and ZoomArea | Swim Expert and horizontal jet |
+| Vertical jet and ZoomArea | No Slide |
 | --- | --- |
-| ![The first jet lifts the player through the coin arc](stage-tools/jet.png) | ![The submerged pipe blows bubbles to the right](stage-tools/pool.png) |
-| **Fan burst** | **Goal** |
-| ![Three orange projectiles spread from the drone](stage-tools/fan.png) | ![Stage Clear at the flag with the sun diving behind the player](stage-tools/clear.png) |
+| ![Mario rises above the pipe into an arc of coins](stage-tools/jet.png) | ![Mario reaches the snowflake blocks between two slopes under the Hold Down sign](stage-tools/slope.png) |
+| **Swim Expert and horizontal jet** | **Jump to Arm** |
+| ![Mario swims above the submerged pipe as bubbles travel to the right](stage-tools/pool.png) | ![Mario jumps higher than the drone, turning it gold](stage-tools/arm.png) |
+| **Magnet Star** | **Stage Clear** |
+| ![Coins curve down toward Mario as he walks beneath the rows](stage-tools/magnet.png) | ![Mario passes the flag and reaches the snowy castle with Stage Clear on screen](stage-tools/clear.png) |
 
-The screenshots were captured on Windows. The Graphics Pack changes the player, terrain, HUD and effects. Audio cues resolve against installed assets. To check playback, enable sound, listen at the pool and arena boundaries, and compare **Sounds → Shoot sound** between the two owl templates.
+### Jump to Arm
+
+This optional encounter after the pool tests whether Mario's height can change an enemy's behavior. You can walk past the drone. Defeat the owl in the arena to complete the objective.
+
+1. **Reset the drone.** Stand on the ground beside it for about 1.6 seconds. It should turn blue and stop firing. If it's already gold when you arrive, you may have triggered it while leaving the pool.
+2. **Activate it.** Jump straight up beside the blue drone so Mario's feet rise above its base. It turns gold. You don't need to land on it or press an attack button.
+3. **Watch the shots.** The gold drone fires three projectiles in a fan once per second while armed. Stay on the ground to reset it, or jump again to keep it armed.
+
+| Scout · idle | Flare · firing |
+| --- | --- |
+| ![Mario stands beside the blue Scout under the Jump to Arm sign](stage-tools/scout.png) | ![The same drone is now gold and fires three orange shots at different angles](stage-tools/fan.png) |
+
+### Check the audio
+
+Audio cues resolve against installed assets. To check playback, enable sound, listen at the pool and arena boundaries, and compare **Sounds → Shoot sound** between the two owl templates.
 
 ## Inspect or change an enemy
 
