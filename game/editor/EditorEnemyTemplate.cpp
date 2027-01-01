@@ -1297,7 +1297,15 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
         if (tex) {
             if (ce.frozen()) SDL_SetTextureColorMod(tex, 150, 200, 255);
             SDL_SetTextureAlphaMod(tex, ce.flashing() ? 110 : 255);
-            SDL_RenderCopyEx(r, tex, nullptr, &dst, ce.rotation(), nullptr,
+            // Match drawCustomEnemyArt. The yellow hitbox can be narrower than the artwork.
+            int w = 0, h = 0;
+            SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
+            const int scale = ce.spec().powerUp ? 2 : 1;
+            const int height = std::max(1, int(std::lround(h * scale * ce.squashScale())));
+            const SDL_Rect art{room.x + int(std::lround(ce.x())) - w * scale / 2,
+                               room.y + int(std::lround(ce.y() + ce.spec().pictureDrop * scale)) - height,
+                               w * scale, height};
+            SDL_RenderCopyEx(r, tex, nullptr, &art, ce.rotation(), nullptr,
                              static_cast<SDL_RendererFlip>((ce.flipX() ? SDL_FLIP_HORIZONTAL : 0) | (ce.flipY() ? SDL_FLIP_VERTICAL : 0)));
             SDL_SetTextureColorMod(tex, 255, 255, 255);
             SDL_SetTextureAlphaMod(tex, 255);

@@ -2,11 +2,19 @@
 // (new template, set / step / type a field, rename with references, save an object as a template), a template saved through
 // LevelWriter and loaded again with every field intact (resolveCustomTemplate reads the same values), and the editor screen
 // driven by keys (focus, typing, picture list, Ctrl+S) with its live preview running.
+// Demo mode: --frostcoil <map> <data/ours> (optionally set MVR_SHOT_DIR for editor captures)
 // Run: build/mvr_enemy_template_editor_tests <game data folder> [more folders]   (writes only to the temp folder)
 #include <SDL.h>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <stdexcept>
+#include "engine/render/TextureCache.h"
+#include "engine/ui/UiKit.h"
+#include "engine/ui/Kit.h"
+#include "engine/ui/Anim.h"
+#include "engine/platform/Screen.h"
+#include "game/editor/PixelArtEditor.h"
 #include <string>
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
@@ -46,13 +54,94 @@ static SDL_Event clickEv(int x, int y, Uint8 button = SDL_BUTTON_LEFT) {
     return e;
 }
 
+// Exercise the shipped example through the real template resolver and tick path.
+static void frostcoil(const json& stage, const std::string& data) {
+    const auto templates = std::make_shared<const json>(stage.at("CustomEnemyTemplate"));
+    const auto solid = [](int x, int y) { return y >= 13 || x < 1 || x > 14; };
+    auto spawn = [&](const std::string& name) {
+        const auto& enemies = stage.at("Enemy");
+        for (const auto& obj : enemies)
+            if (obj.value("Type", 0) == 3068 && obj.value("TemplateID", "") == name)
+                return CustomEnemy(128, 208, resolveCustomEnemy(obj, templates.get()), templates);
+        throw std::runtime_error("Missing placement " + name);
+    };
+    auto run = [&](CustomEnemy& enemy, int ticks, float feet) {
+        for (int i = 0; i < ticks; ++i) enemy.tick(solid, 256, 48, feet, 1);
+        return enemy.takeEvents();
+    };
+    auto fired = [](const CustomEnemyEvents& events, Weapon weapon) {
+        return events.fires.size() == 1 && events.fires.front().weapon == weapon && !events.sounds.empty();
+    };
+    auto boss = spawn("Brass");
+    const auto first = boss.currentPictureId();
+    run(boss, 8, 208);
+    CHECK(boss.currentPictureId() != first, "Brass advances its walk cycle");
+    CHECK(fired(run(boss, 172, 208), Weapon::Hammer), "Brass throws a hammer with sound at three seconds");
+    CHECK(boss.hit(HitKind::FireBall) == HitResult::Damaged && boss.hp() == 100, "Brass survives the threshold hit");
+    CHECK(run(boss, 1, 208).transformed && boss.hp() == 150 && boss.spec().templateId == "Aurora", "Aurora starts with fresh HP");
+    CHECK(fired(run(boss, 60, 208), Weapon::Ricochet) && boss.y() < 208, "Aurora lifts off and fires a ricochet");
+    CHECK(boss.hit(HitKind::FireBall) == HitResult::Damaged, "Aurora survives one hit");
+    run(boss, 30, 208);
+    CHECK(boss.hit(HitKind::FireBall) == HitResult::Killed, "the second separated hit defeats Aurora");
+
+    auto drone = spawn("Scout");
+    CHECK(!run(drone, 1, 200).transformed && run(drone, 1, 199).transformed, "Scout arms above eight pixels");
+    CHECK(fired(run(drone, 60, 226), Weapon::FanBurst), "Flare fires before reverting");
+    CHECK(!run(drone, 35, 226).transformed && run(drone, 1, 226).transformed &&
+          drone.spec().templateId == "Scout", "Scout returns on tick 96 below the threshold");
+
+    const char* dir = std::getenv("MVR_SHOT_DIR");
+    if (!dir) return;
+    fs::create_directories(dir);
+    SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, 1248, 720, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(surface);
+    if (!r) throw std::runtime_error(SDL_GetError());
+    {
+        TextureCache cache(r);
+        const std::string sprites = data + "/Resources/Sprite";
+        cache.setSearchPaths({sprites});
+        UiSkin skin = UiSkin::load(cache, sprites);
+        kit::setFontSearchDirs({data});
+        screenLayout().update(surface->w, surface->h);
+        auto shot = [&](auto& screen, const std::string& name) {
+            SDL_RenderSetScale(r, screenLayout().uiScale, screenLayout().uiScale);
+            SDL_RenderSetViewport(r, nullptr);
+            SDL_SetRenderDrawColor(r, 21, 32, 57, 255);
+            SDL_RenderClear(r);
+            for (int i = 0; i < 24; ++i) { anim::tick(1.0f / 60); screen.draw(r, skin); }
+            const auto path = fs::path(dir) / (name + ".bmp");
+            CHECK(SDL_SaveBMP(surface, path.string().c_str()) == 0, "editor screenshot saved");
+        };
+        PixelArtEditor painter;
+        CHECK(painter.open(stage.at("Texture"), 0), "the first owl frame opens in the painter");
+        shot(painter, "painter");
+        EnemyTemplateEditor editor;
+        editor.open(r, stage, 0);
+        editor.handleEvent(clickEv(120, 51), stage);  // Transform tab
+        shot(editor, "transform");
+        editor.open(r, stage, 1);
+        editor.handleEvent(clickEv(180, 33), stage);  // Attack tab
+        shot(editor, "attack");
+        editor.close();
+        kit::shutdown();
+    }
+    SDL_DestroyRenderer(r);
+    SDL_FreeSurface(surface);
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::printf("usage: mvr_enemy_template_editor_tests <game data folder> [more folders]\n");
+        std::printf("usage: mvr_enemy_template_editor_tests <game data folder> [more folders] | --frostcoil <map> <data/ours>\n");
         return 2;
     }
     SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
     SDL_Init(SDL_INIT_VIDEO);
+
+    if (argc == 4 && std::string(argv[1]) == "--frostcoil") {
+        frostcoil(loadLevel(argv[2]).raw, argv[3]);
+        SDL_Quit();
+        return failures ? 1 : 0;
+    }
 
     // A shipped level that has pictures: its Texture list is the picture list the editor offers.
     fs::path src;
