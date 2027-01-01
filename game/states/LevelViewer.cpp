@@ -6500,6 +6500,9 @@ void LevelViewer::tick() {
         if (flagX_ >= 0 && std::fabs(player_.x() - flagX_) < player_.halfWidth() + 1 &&
             player_.y() > flagBaseY_ - 10 * T && goalAllowed()) {
             playSE("FlagDown");  // name confirmed (preload list); played on touching the pole: inferred
+            // The slide and walk skip the play timers. End star power and its blink
+            // on the accepted grab so an invisible frame cannot last until the door.
+            starTicks_ = invincibleTicks_ = 0;
             goal_ = Goal::Slide;
             stats::bump(stats::StagesCleared);
             goalTicks_ = 0;
