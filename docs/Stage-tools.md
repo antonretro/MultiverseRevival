@@ -10,7 +10,7 @@ Use **Boss practice** for a quick review. Pick up the dark orb just to the right
 
 ## Run the maps
 
-Use a build from this branch with the repository's `data/ours` folder available. Packaged builds normally see it as `Ours` beside the executable. Keep your installed graphics pack for shared effects and audio. The maps embed their own pictures and templates. No generator, audio download or server is required to play them.
+Both maps use **Super Mario World → Snow** from the separate Graphics Pack. The owl, drone, custom tiles and signs are embedded in each map. The screenshots below show the same encounters with the built-in Stickman artwork, which is available to anyone testing a source checkout without the pack. See [Regenerate the demo](#regenerate-the-demo) for that option.
 
 Copy both maps into **MyLevels** beside the executable. Use the level list to play, or **File → Open** in the editor. Save an editing copy under a new name. **F5** toggles playtest, **F6** tests from the start, and **Ctrl+Enter** starts at the cursor.
 
@@ -33,11 +33,11 @@ Start with six hearts. Use the movement, jump and run controls configured in the
 | Stop | What to try | Expected result |
 | --- | --- | --- |
 | Frostcoil | Collect **Super Ball**, tap Run, then jump onto the upright pipe. | One shot at a time bounces for up to three seconds and collects ordinary coins. The five-tile jet lifts you through the arc. The camera eases to 125% while the HUD stays put. |
-| No Slide | Hold Down on the ramps. Stomp the **Sidestepper** twice. | No slope slide. The first stomp reverses and accelerates the crab. The second defeats it. The blue snowflake ledge uses custom block 900. |
+| No Slide | Stand on a ramp and hold Down. For comparison, enable Slope Slide in a copy and try again. Stomp the **Sidestepper** twice. | No slope slide. The first stomp reverses and accelerates the crab. The second defeats it. The blue snowflake ledge uses custom block 900. |
 | Swim | Enter the pool. Hold Up, then Down without tapping Jump. Swim across the low pipe mouth. | Swim Expert lets you steer vertically. The horizontal jet pushes right for nine tiles. The water area requests the Underwater track. |
 | Jump to arm | Jump past the drone, then stand beneath it. | The blue Scout changes to gold Flare, fires a three-shot fan and eventually turns blue again. The camera zooms to 120%. |
 | Boss | Cross the checkpoint, grab a fresh orb and enter the striped arena. | The camera reaches 135%. The Castle music area starts. Defeat the two-phase owl before trying the goal. A spare orb sits beyond the right ledge. |
-| Magnet | Hit the block under the sign from below and catch the star. Go through the coin rows and watch for the diving sun. | Magnet Star pulls ordinary coins from within six tiles while the star lasts. The star can knock away the sun. The flag finishes the course when the objective is met. |
+| Magnet | Hit the block under the sign from below and catch the star. Go through the coin rows and watch for the diving sun. | Magnet Star pulls ordinary coins from within six tiles while the star lasts. Key coins stay put. The star can knock away the sun. The flag finishes the course when the objective is met. |
 
 | Vertical jet and ZoomArea | Swim Expert and horizontal jet |
 | --- | --- |
@@ -45,7 +45,7 @@ Start with six hearts. Use the movement, jump and run controls configured in the
 | **Fan burst** | **Goal** |
 | ![Three orange projectiles spread from the drone](stage-tools/fan.png) | ![Stage Clear at the flag with the sun diving behind the player](stage-tools/clear.png) |
 
-The screenshots use the repository assets on Windows. Shared graphics can change the look of the hero's effects, water, sun and projectiles. Audio cues resolve against installed assets. To check playback, enable sound, listen at the pool and arena boundaries, and compare **Sounds → Shoot sound** between the two owl templates.
+The screenshots were captured on Windows. The Graphics Pack changes the player, terrain, HUD and effects. Audio cues resolve against installed assets. To check playback, enable sound, listen at the pool and arena boundaries, and compare **Sounds → Shoot sound** between the two owl templates.
 
 ## Inspect or change an enemy
 
@@ -110,7 +110,7 @@ For a manual compatibility check, open a legacy map, save a separate copy and co
 
 ### Regenerate the demo
 
-Python 3 with the `msgpack` package is only needed to rebuild the two small map files. The generator produces the pictures from pixel patterns, with no external graphics or music embedded.
+Python 3 with the `msgpack` package is only needed to rebuild the two small map files. For a repository-only test, append `--stickman` to either command and choose a separate output filename. This selects Stickman Overworld and keeps all encounters and abilities. The generator produces the pictures from pixel patterns, with no external graphics or music embedded.
 
 ```sh
 python tools/make_frostcoil.py docs/stage-tools/Frostcoil-Foundry.mmr

@@ -200,22 +200,28 @@ GLYPHS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789>",
                    "55711 74617 46757 71222 75757 75711 42124").split()))
 
 
-def sign(text):
-    w = 4 * len(text) + 9
-    art = Art(w, 13)
-    art.box(2, 0, w-4, 13, "K")
-    art.box(0, 2, w, 9, "K")
+def sign(text, hint=""):
+    # Keep each two-line sign editable on the 64-pixel canvas.
+    w = 4 * max(len(text), len(hint)) + 9
+    h = 21 if hint else 13
+    assert w <= 64
+    art = Art(w, h)
+    art.box(2, 0, w-4, h, "K")
+    art.box(0, 2, w, h-4, "K")
     art.box(2, 1, w-4, 1, "G")
-    art.box(2, 11, w-4, 1, "O")
-    for i, c in enumerate(text):
-        for y, row in enumerate(GLYPHS.get(c, "")):
-            for x in range(3):
-                if int(row) & (4 >> x):
-                    art.box(5+4*i+x, 4+y, 1, 1, "Y" if c.isdigit() or c == ">" else "W")
+    art.box(2, h-2, w-4, 1, "O")
+    for line, words in enumerate((text, hint)):
+        left = (w - 4*len(words) + 1)//2
+        for i, c in enumerate(words):
+            for y, row in enumerate(GLYPHS.get(c, "")):
+                for x in range(3):
+                    if int(row) & (4 >> x):
+                        color = "Y" if line or c.isdigit() or c == ">" else "W"
+                        art.box(left+4*i+x, 4+8*line+y, 1, 1, color)
     return art
 
 
-def make_stage(practice=False):
+def make_stage(practice=False, stickman=False):
     width = 144
     textures, events, enemies, items, templates = [], [], [], [], []
     tiles = [[0] * width for _ in range(13)] + [[121] * width for _ in range(3)]
@@ -237,8 +243,8 @@ def make_stage(practice=False):
     def area(x, span, zoom):
         event(6991, x, 13, Width=span, Height=14, Zoom=zoom)
 
-    def label(x, y, text):
-        pic = art("Sign" + text.replace(" ", "").replace(">", ""), sign(text))
+    def label(x, y, text, hint=""):
+        pic = art("Sign" + text.replace(" ", "").replace(">", ""), sign(text, hint))
         event(6040, x, y, PixelArtID=pic, Scale=2, Layer=1)
 
     def frames(name, count, painter):
@@ -293,10 +299,10 @@ def make_stage(practice=False):
             tiles[y][x] = 121
         tiles[13-h][x] = 768 if x < 22 else 769 if x >= 28 else 900
     enemy(3991, 26, 10)
-    label(25, 5.5, "NO SLIDE")
+    label(24, 6, "NO SLIDE", "HOLD DOWN")
 
     # A shallow tile pool with a right-facing jet and an easy, flat exit.
-    label(39, 6.25, "SWIM >")
+    label(39, 6.75, "SWIM EXPERT", "UP OR DOWN")
     art("Glacier", glacier())
     for x in (36.5, 43.5):
         event(6040, x, 13, PixelArtID="Glacier", Scale=2, Layer=1, Opacity=78)
@@ -324,12 +330,13 @@ def make_stage(practice=False):
         tiles[12][x] = 901
     for x in range(82, 94):
         tiles[13][x] = 901
-    label(88, 7, "OWL 1 > 2")
+    label(88, 7.75, "OWL 1 > 2")
     area(87.5, 19, 135)
     event(6050, 88, 14, Width=22, Height=16, BGM="Castle")
     enemy(3068, 89, 13, TemplateID="Brass")
     # Keep the optional star inside a block past the arena so it cannot drift into the fight.
-    label(111, 6.25, "MAGNET")
+    label(110.5, 6.5, "MAGNET STAR", "HIT BLOCK")
+    label(119, 6.5, "GET STAR", "PULL IN COINS")
     tiles[9][110] = 2
     item(110, 9, 2005)
     for x in range(113, 126):
@@ -341,7 +348,8 @@ def make_stage(practice=False):
     data = b"".join(v.to_bytes(2, "little") for row in tiles for v in row)
     return dict(MMR=dict(Format=1), Version="Neoarc's Mario Map v2.4", Creator="Multiverse Revival",
                 Title="Frostcoil Foundry" + (" - Boss practice" if practice else ""),
-                GameTheme="Stickman", Theme="Overworld", MaxPage=width//16, MaxVerticalPage=1,
+                GameTheme="Stickman" if stickman else "SMW", Theme="Overworld" if stickman else "Snow",
+                MaxPage=width//16, MaxVerticalPage=1,
                 AbilityFlag=0x40000 | 0x80000 | 0x100000 | 0x1000, InitialHP=6, MaxHP=6,
                 Time=500, MVRSnow=True, RestartBGMMethod=0, TileData=zipped(data),
                 Texture=textures, MVRCustomBlocks=blocks, CustomEnemyTemplate=templates,
@@ -353,6 +361,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--practice", action="store_true", help="Start near the owl with a fresh power-up")
+    parser.add_argument("--stickman", action="store_true", help="Use the built-in style without a Graphics Pack")
     args = parser.parse_args()
-    doc = make_stage(args.practice)
+    doc = make_stage(args.practice, args.stickman)
     args.output.write_bytes(b"Multiverse Revival Map|" + msgpack.packb(doc, use_bin_type=True))
