@@ -301,11 +301,26 @@ public:
         return colors[slot];
     }
     void draw(LevelViewer& v, SDL_Renderer* r) {
-        for(int i=0;i<count;++i) if(i!=leader) drawMember(v,r,i);
+        for(int i=0;i<count;++i) if(i!=leader) drawMember(v,r,i,members[i].body,members[i].bubble);
+    }
+    // Other runners are drawn in this view but keep their own physics, camera and terrain.
+    void drawRacer(LevelViewer& v,SDL_Renderer* r,int slot,const LevelViewer& other,int camera) {
+        if(v.stage()!=other.stage()) return;
+        leader=camera;
+        drawMember(v,r,slot,other.player_,0);
+    }
+    static void raceLives(LevelViewer& v,int lives) {
+        v.infiniteLives_=false;
+        v.lives_=lives;
+    }
+    static bool finishLine(const LevelViewer& v) {
+        if(!v.goalSequenceRunning()) return false;
+        auto next=v.level_.raw.value("NextStageName",std::string{});
+        if(next.empty() && v.stage_!=0 && v.mainStage_.raw.is_object()) next=v.mainStage_.raw.value("NextStageName",std::string{});
+        return !v.isOwnStage(next);
     }
 private:
-    void drawMember(LevelViewer& v,SDL_Renderer* r,int slot) {
-        const auto& [partner,bubble,grace]=members[slot];
+    void drawMember(LevelViewer& v,SDL_Renderer* r,int slot,const Player& partner,int bubble) {
         const int cx=int(std::lround(v.camX_)), cy=int(std::lround(v.camY_));
         SDL_BlendMode blend;
         Uint8 red,green,blue,alpha;

@@ -7,6 +7,20 @@
 
 namespace mvr::screens {
 
+bool Title::lanAvailable() {
+#ifdef MVR_FRIEND_ROOMS
+    return true;
+#else
+    return false;
+#endif
+}
+
+void Title::challengeRace(std::vector<std::string> pool, std::vector<std::string> personal) {
+    friends = std::make_shared<FriendPlay>();
+    friends->openChallengeRace(std::move(pool), std::move(personal));
+    a.screen = ScreenId::Title;
+}
+
 bool Title::event(SDL_Event& e) {
     if (friends) {
         if (friends->browsing()) {

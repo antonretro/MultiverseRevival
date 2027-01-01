@@ -191,6 +191,7 @@ void AppContext::tick() {
             if(session && session->foundLan()) over="LanFound";
             if(session && session->watchingLan()) over="LanWatching";
             if(session && session->onlinePlaying()) over="FriendPlaying";
+            if(session && session->raceResult()) over=session->nextPlanet()?"LanNext":"LanResult";
         }
         if (padScript.step(screen, over)) quit = true;
     }

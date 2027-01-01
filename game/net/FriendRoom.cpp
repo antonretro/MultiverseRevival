@@ -132,6 +132,11 @@ struct FriendRoom::State {
     std::atomic<uint32_t> accepted{0};  // the address of the room the player picked
     std::string hostName, installedDigest;
     bool requestStage=false;
+    static std::string greeting(LanMode mode,bool watch) {
+        std::string role=watch?"MVR-LAN2-watch":"MVR-LAN2-play";
+        if(mode!=LanMode::Coop) role+="/race1/"+std::to_string(int(mode));
+        return role;
+    }
     std::vector<uint8_t> hostedStage;
 
     // A slow download must not block discovery, other joins or the game thread. Reserve
@@ -168,7 +173,7 @@ struct FriendRoom::State {
         lan::Socket discovery, listener;
         discovery.open(false,true,loopback);
         listener.open(true,true,loopback);
-        const lan::Host card{0,hostName,data.level,!hostedStage.empty()};
+        const lan::Host card{0,hostName,data.level,!hostedStage.empty(),data.mode};
         std::vector<Download> downloads;
         const auto admit=[&](int slot,std::unique_ptr<lan::Channel> ch) {
             if(slot) links[slot].channel=std::move(ch);
@@ -214,12 +219,14 @@ struct FriendRoom::State {
                 // Unextended LAN2 clients keep the original installed-stage handshake.
                 const auto sep=hello.find(':');
                 const auto role=hello.substr(0,sep);
-                const bool watch=role=="MVR-LAN2-watch";
-                if(!watch && role!="MVR-LAN2-play") continue;
+                const bool watch=role==greeting(data.mode,true);
+                if(!watch && role!=greeting(data.mode,false)) continue;
+                if(data.mode==LanMode::Challenge && sep==std::string::npos) continue;
                 if(watch && viewers.size()+std::count_if(downloads.begin(),downloads.end(),[](auto& d){return !d.slot;})>=4) continue;
                 const int assigned=watch?0:slot;
                 const bool send=sep!=std::string::npos && !hostedStage.empty() && hello.substr(sep+1)!=data.digest;
                 Json welcome{{"v",2},{"level",data.level},{"hash",data.digest},{"size",data.size},{"slot",assigned}};
+                if(data.mode!=LanMode::Coop) welcome["race"]=int(data.mode);
                 if(send) {
                     welcome["bytes"]=hostedStage.size();
                     welcome["flags"]=data.stageFlags;
@@ -245,7 +252,7 @@ struct FriendRoom::State {
             std::erase_if(seen,[&](auto& e){return now-e.second.second>4s;});  // closed or full
             { std::lock_guard guard(lock);
               data.hosts.clear();
-              for(auto& [ip,e]:seen) data.hosts.push_back({ip,nameFor(e.first.name,0),e.first.level,e.first.sharesStage});
+              for(auto& [ip,e]:seen) data.hosts.push_back({ip,nameFor(e.first.name,0),e.first.level,e.first.sharesStage,e.first.mode});
               data.found=!data.hosts.empty();
               data.code=data.found?lan::dotted(data.hosts[0].ip):"";
               data.status=data.found?"Pick a game on your network":"Looking for games. Use the same Wi-Fi as the host."; }
@@ -256,12 +263,14 @@ struct FriendRoom::State {
         const char* late="The host did not answer. Its firewall may block the game.";
         auto ch=std::make_unique<lan::Channel>();
         ch->dial(accepted,[&]{wait(until,late);});
-        std::string role=data.watching?"MVR-LAN2-watch":"MVR-LAN2-play";
+        std::string role=greeting(data.mode,data.watching);
         if(requestStage) role+=":"+installedDigest;
         ch->write(role);
         std::string hello;
         while((hello=ch->read()).empty()) wait(until,late);
         const auto j=Json::parse(hello);
+        require(j.value("race",0)==int(data.mode),"Room mode changed. Choose the room again.");
+        require(data.mode!=LanMode::Challenge || j.contains("bytes"),"Missing Challenge course.");
         const int size=j.at("size"), slot=j.at("slot");
         require(j.at("v")==2 && size>=2 && size<=4 && slot<size && (data.watching?slot==0:slot>0));
         const auto level=j.at("level").get<std::string>(), digest=j.at("hash").get<std::string>();
@@ -512,7 +521,7 @@ struct FriendRoom::State {
             require(get(s,4)==local.check,"Game state diverged. Rejoin the room.");
             for(int i=0;i<data.size;++i) {
                 auto mask=get(s,8+4*i);
-                require(mask<=511);
+                require(mask<=511 || (data.mode!=LanMode::Coop && i>0 && mask==departed));
                 out[i]=uint16_t(mask);
             }
             if(!data.watching) require(out[data.slot]==local.buttons);
@@ -521,16 +530,27 @@ struct FriendRoom::State {
             bool all=true;
             for(int i=1;i<data.size;++i) {
                 auto& queue=received[i];
-                while(queue.size()<12) {
-                    auto s=links[i].read();
-                    if(s.empty()) break;
-                    queue.push_back(std::move(s));
+                // In a race each runner owns an independent world. Report a departure on the
+                // ordered stream so all remaining players eliminate that lane on the same tick.
+                if(data.mode!=LanMode::Coop && !links[i].channel) continue;
+                try {
+                    while(queue.size()<12) {
+                        auto s=links[i].read();
+                        if(s.empty()) break;
+                        queue.push_back(std::move(s));
+                    }
+                } catch(const std::runtime_error&) {
+                    if(data.mode==LanMode::Coop) throw;
+                    links[i].channel.reset();
+                    queue.clear();
+                    continue;
                 }
                 if(queue.empty()) { late[i]=true; all=false; }
             }
             if(!all) return false;
             uint32_t hints=0;
             for(int i=1;i<data.size;++i) {
+                if(data.mode!=LanMode::Coop && !links[i].channel) { out[i]=departed; continue; }
                 const auto s=std::move(received[i].front());
                 received[i].pop_front();
                 require(s.size()==12 && get(s,0)==frame && get(s,4)<=511);
@@ -543,7 +563,14 @@ struct FriendRoom::State {
             put(s,frame); put(s,local.check);
             for(int i=0;i<data.size;++i) put(s,out[i]);
             put(s,hints);
-            for(int i=1;i<data.size;++i) links[i].send(s);
+            for(int i=1;i<data.size;++i) {
+                if(out[i]==departed) continue;
+                try { links[i].send(s); }
+                catch(const std::runtime_error&) {
+                    if(data.mode==LanMode::Coop) throw;
+                    links[i].channel.reset(); // announce the departure on the next frame
+                }
+            }
             share(s);
         }
         ++frame;
@@ -569,9 +596,13 @@ void FriendRoom::join(std::string url,std::string code) {
     std::thread([s=state]{s->connect(false);}).detach();
 }
 void FriendRoom::hostLan(int size,std::string label,std::string digest,std::string name,bool loopback,
-                         std::vector<uint8_t> stage,unsigned stageFlags) {
+                         std::vector<uint8_t> stage,unsigned stageFlags,LanMode mode) {
     auto& v=state->data;
     if(size<2 || size>4) {v.error="Choose two to four players.";return;}
+    if(mode==LanMode::Challenge && (stage.empty() || stage.size()>maxLanStage)) {
+        v.error="Choose a Challenge course of at most 16 MiB."; return;
+    }
+    v.mode=mode;
     v.lan=true;v.size=size;v.connected=1;v.level=std::move(label);v.digest=std::move(digest);
     state->hostName=State::nameFor(std::move(name),0);
     if(stage.size()<=maxLanStage) state->hostedStage=std::move(stage);
@@ -587,8 +618,9 @@ void FriendRoom::acceptLan(int which,std::string installedDigest) {
     std::lock_guard guard(state->lock);
     const auto& hosts=state->data.hosts;
     if(!state->accepted && which>=0 && which<int(hosts.size())) {
+        state->data.mode=hosts[which].mode;
         state->requestStage=hosts[which].sharesStage;
-        state->installedDigest=std::move(installedDigest);
+        if(hosts[which].mode!=LanMode::Challenge) state->installedDigest=std::move(installedDigest);
         state->accepted=hosts[which].ip;
     }
 }

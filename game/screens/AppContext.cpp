@@ -1768,7 +1768,7 @@ void AppContext::openChallenge() {
             break;
         }
     }
-    challengeScreen.open(&records, config.challengeNoHd);
+    challengeScreen.open(&records, config.challengeNoHd, screens::Title::lanAvailable());
     screen = ScreenId::Challenge;
 }
 // --- Classic Adventure (1.0 Beta 4, ours) ---

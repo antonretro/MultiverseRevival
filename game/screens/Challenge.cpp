@@ -20,8 +20,10 @@ bool Challenge::event(SDL_Event& e) {
 }
 
 void Challenge::update(const UiInput& in) {
-    switch (a.challengeScreen.update(in)) {
+    const auto action = a.challengeScreen.update(in);
+    switch (action) {
         case mvr::ChallengeScreen::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
+        case mvr::ChallengeScreen::Action::Lan:
         case mvr::ChallengeScreen::Action::Start: {
             const bool noHd = a.challengeScreen.noHd();
             if (a.config.challengeNoHd != noHd) { a.config.challengeNoHd = noHd; a.saveConfig(); }
@@ -32,11 +34,17 @@ void Challenge::update(const UiInput& in) {
             // What the Levels hub already knows about each file; a file is only opened here for the HD switch.
             mvr::LevelMetaCache meta;
             meta.load((std::filesystem::path(a.saveDir) / ".thumbs" / "meta.json").string());
-            std::vector<std::string> pool;
+            std::vector<std::string> pool, personal;
             for (mvr::LevelInfo& lv : all) {
                 if (!meta.fill(lv) && noHd) mvr::loadMeta(lv);
                 if (challengeAllows(lv, noHd, [&](const std::string& s) { return mvr::StyleCatalog::isHdStyle(a.args.dataDirs, s); }))
-                    pool.push_back(lv.path);
+                    // LAN never picks from a personal library without the host selecting it.
+                    (action == mvr::ChallengeScreen::Action::Lan && lv.source != LevelSource::Game ? personal : pool).push_back(lv.path);
+            }
+            if (action == mvr::ChallengeScreen::Action::Lan) {
+                // Joining does not require any local stages. Only the host draws the course.
+                static_cast<Title*>(a.screens.get(ScreenId::Title))->challengeRace(std::move(pool), std::move(personal));
+                return;
             }
             if (pool.empty()) {
                 a.gameToasts.push(all.empty() ? "No levels found. Save or import a level in My Levels first."

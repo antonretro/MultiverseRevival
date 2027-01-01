@@ -1,6 +1,7 @@
 // Local-only input rooms. The host answers discovery while waiting for players.
 // No web service, port forwarding or gameplay input from spectators.
 #pragma once
+#include "game/net/LanRace.h"
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -38,7 +39,7 @@ constexpr int port=47628;
 // Asking and answering use packets of one size, so a host never sends back more than it was sent.
 constexpr int packet=160;
 inline const std::string ask="MVR-LAN2?", answer="MVR-LAN2!";
-struct Host { uint32_t ip=0; std::string name, level; bool sharesStage=false; };
+struct Host { uint32_t ip=0; std::string name, level; bool sharesStage=false; LanMode mode=LanMode::Coop; };
 inline std::string dotted(uint32_t ip){
     return std::to_string(ip>>24)+"."+std::to_string(ip>>16&255)+"."+std::to_string(ip>>8&255)+"."+std::to_string(ip&255);
 }
@@ -90,6 +91,7 @@ struct Socket {
     void query(bool loopback){
         std::string msg=ask;
         msg.resize(packet);
+        msg[packet-2]='R'; // understands race cards in the reserved padding
         auto a=address(loopback?INADDR_LOOPBACK:INADDR_BROADCAST);
         sendto(fd,msg.data(),packet,0,reinterpret_cast<sockaddr*>(&a),sizeof(a));
 #ifdef _WIN32
@@ -117,8 +119,9 @@ struct Socket {
         msg.resize(packet);
         // The name and stage occupy at most 150 bytes. Older browsers stop at the first NUL.
         if(card.sharesStage) msg.back()=1;
+        msg[packet-2]=char(card.mode);
         each([&](const std::string& got,sockaddr_in& from){
-            if(got.compare(0,ask.size(),ask)==0)
+            if(got.compare(0,ask.size(),ask)==0 && (card.mode==LanMode::Coop || got[packet-2]=='R'))
                 sendto(fd,msg.data(),packet,0,reinterpret_cast<sockaddr*>(&from),sizeof(from));
         });
     }
@@ -129,7 +132,9 @@ struct Socket {
             text=text.substr(0,text.find('\0'));
             const auto cut=text.find('\n');
             if(cut==std::string::npos) return;
-            found(Host{ntohl(from.sin_addr.s_addr),text.substr(0,cut),text.substr(cut+1),got.back()==1});
+            const auto mode=uint8_t(got[packet-2]);
+            if(mode>uint8_t(LanMode::Challenge)) return;
+            found(Host{ntohl(from.sin_addr.s_addr),text.substr(0,cut),text.substr(cut+1),got.back()==1,LanMode(mode)});
         });
     }
 private:

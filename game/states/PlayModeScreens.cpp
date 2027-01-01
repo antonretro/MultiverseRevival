@@ -1359,7 +1359,7 @@ void ThemePacksScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 namespace {
 struct CHL {
     Frame f;
-    FRect setup, board, diffRow, modeRow, hdRow, diffCtl, modeCtl, back, start;
+    FRect setup, board, diffRow, modeRow, hdRow, diffCtl, modeCtl, back, start, lan;
     bool wide = false, diffStep = false, modeStep = false;
     float chipsY = 0;
 };
@@ -1397,18 +1397,21 @@ CHL chLayout(const kit::Canvas& cv) {
     const float sw = btnW("Play", true);
     c.back = kit::backRect(c.f.compact);  // the shared Back (top-left corner)
     c.start = {c.f.foot.r() - kEdge - sw, c.f.foot.cy() - bh / 2, sw, bh};
+    const float lw = btnW("LAN race", true) + 6;
+    c.lan = {c.start.x - lw - 6, c.start.y, lw, bh};
     return c;
 }
 }  // namespace
 
 // ================================================================ ChallengeScreen
 
-void ChallengeScreen::open(const ChallengeRecords* records, bool noHd) {
+void ChallengeScreen::open(const ChallengeRecords* records, bool noHd, bool lan) {
+    lan_ = lan;
     records_ = records;
     noHd_ = noHd;
     menu_ = UiMenu{};
     menu_.wrap = true;
-    for (int i = 0; i <= kBack; ++i) menu_.add("");
+    for (int i = 0; i <= (lan_ ? kLan : kBack); ++i) menu_.add("");
     relabel();
     menu_.setFocus(kStart);
     clicked_ = -1;
@@ -1425,6 +1428,7 @@ void ChallengeScreen::relabel() {
     menu_.items[kDifficulty].label = std::string("< ") + challengeDifficultyName(diff_) + " >";
     menu_.items[kLifeMode].label = std::string("< ") + challengeLifeModeName(mode_) + " >";
     menu_.items[kStart].label = "Play";
+    if (lan_) menu_.items[kLan].label = "LAN race";
     menu_.items[kBack].label = "Back";
 }
 
@@ -1462,6 +1466,7 @@ void ChallengeScreen::pointer(int x, int y, bool click) {
     int row = -1, code = 0;
     if (c.back.contains(ptrX_, ptrY_)) row = kBack;
     else if (c.start.contains(ptrX_, ptrY_)) row = kStart;
+    else if (lan_ && c.lan.contains(ptrX_, ptrY_)) row = kLan;
     else if (c.diffRow.contains(ptrX_, ptrY_)) row = kDifficulty;
     else if (c.modeRow.contains(ptrX_, ptrY_)) row = kLifeMode;
     else if (c.hdRow.contains(ptrX_, ptrY_)) row = kNoHd;
@@ -1507,7 +1512,7 @@ ChallengeScreen::Action ChallengeScreen::update(const UiInput& in) {
         }
         if (row == kNoHd) { change(row, 1); return Action::None; }
         sound_ = MenuSound::Confirm;
-        return row == kStart ? Action::Start : Action::Back;
+        return row == kStart ? Action::Start : row == kLan ? Action::Lan : Action::Back;
     }
     sound_ = hover;
     const int f = menu_.focus();
@@ -1515,8 +1520,9 @@ ChallengeScreen::Action ChallengeScreen::update(const UiInput& in) {
         change(f, in.left ? -1 : 1);
         return Action::None;
     }
-    if ((in.left || in.right) && (f == kStart || f == kBack)) {  // Back and Start sit side by side in the footer
-        const int to = in.left ? kBack : kStart;
+    if ((in.left || in.right) && (f == kStart || f == kBack || f == kLan)) {
+        const bool stepToLan = lan_ && ((f == kStart && in.left) || (f == kBack && in.right));
+        const int to = stepToLan ? kLan : in.left ? kBack : kStart;
         if (to != f) {
             menu_.setFocus(to);
             sound_ = MenuSound::Move;
@@ -1529,7 +1535,7 @@ ChallengeScreen::Action ChallengeScreen::update(const UiInput& in) {
     cue(e);
     if (e != UiMenu::Event::Activated) return Action::None;
     if (f == kDifficulty || f == kLifeMode || f == kNoHd) { change(f, 1); return Action::None; }
-    return f == kStart ? Action::Start : Action::Back;
+    return f == kStart ? Action::Start : f == kLan ? Action::Lan : Action::Back;
 }
 
 void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
@@ -1634,18 +1640,19 @@ void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
 
     // ---- footer
+    if (lan_) kit::button(r, anim::id("ch.lan"), c.lan, "LAN race", false, bi(c.lan.contains(ptrX_, ptrY_), focus == kLan), Icon::Friends);
     kit::button(r, anim::id("ch.start"), c.start, "Play", true, bi(c.start.contains(ptrX_, ptrY_), focus == kStart), Icon::Play);
     {
         const std::string hint = cv.pixel ? "Left/Right change, " + Prompt::label(Prompt::Confirm) + " start" : "Left / Right changes a setting, " + Prompt::label(Prompt::Confirm) + " starts";
         const float hw = kit::textW(hint, kSmall, kit::Weight::Bold);
-        const float left = c.f.foot.x + kEdge, right = c.start.x - 8;
+        const float left = c.f.foot.x + kEdge, right = (lan_ ? c.lan.x : c.start.x) - 8;
         if (right - left >= hw) kit::textMid(r, hint, left, c.f.foot.y, c.f.foot.h, kSmall, lk.textDim, kit::Align::Left, kit::Weight::Bold);
     }
 
     // ---- the focus rim
     {
-        FRect target = focus == kDifficulty ? c.diffCtl : focus == kLifeMode ? c.modeCtl : focus == kNoHd ? c.hdRow : focus == kStart ? c.start : c.back;
-        const float rad = focus == kStart || focus == kBack ? kit::pressR(target) : kit::rCard;  // pills (Modern) / boxes (Classic)
+        FRect target = focus == kDifficulty ? c.diffCtl : focus == kLifeMode ? c.modeCtl : focus == kNoHd ? c.hdRow : focus == kStart ? c.start : focus == kLan ? c.lan : c.back;
+        const float rad = focus == kStart || focus == kLan || focus == kBack ? kit::pressR(target) : kit::rCard;  // pills (Modern) / boxes (Classic)
         if (focus == kDifficulty || focus == kLifeMode) target = target.inset(-1.5f);
         rim_.to(target, !rim_.shown());
         rim_.draw(r, rad, cv.pixel);

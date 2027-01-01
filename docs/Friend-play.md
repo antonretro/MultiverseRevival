@@ -43,7 +43,8 @@ Use the private online mode instead on shared or public networks.
    closing the room.
 
 Only host a stage you are comfortable sharing with people on your network.
-The host offers just the selected file, including its embedded sub-stages.
+For co-op and Royale the host offers just the selected file, including its
+embedded sub-stages.
 Separate assets and other files stay local. Stages over 16 MiB and rooms with
 older builds still require a matching installed stage. Online rooms are unchanged.
 
@@ -62,6 +63,48 @@ folder. The guest and spectator should reach gameplay without installing it.
 The LAN discovery and spectating ideas were inspired by
 [grayskidevlab's desktop LAN project](https://github.com/grayskidevlab/MultiverseRevival/tree/feature/lan-coop).
 This implementation uses the Revival room input protocol.
+
+### LAN races
+
+Use a build with friend rooms and race support on every device. Races appear
+in the same **Join LAN** and **Watch LAN** lists as co-op. Older builds can
+still play co-op. The player count includes the host.
+
+- **Royale** — In Multiplayer choose **Host a room**, pick a stage, switch
+  **Network** to **LAN**, change **Mode** to **Royale**, then choose 2–4 players.
+  Each racer has three lives, even on an unlimited-lives stage. Reach the goal
+  first or be the last racer standing. Finishing on the same tick is a draw.
+- **Challenge** — Choose the difficulty, life mode and No HD filter in
+  **Challenge**, then choose **LAN race** beside **Play**. Pick the number of
+  players to host. The host draws three random stages from **Game levels**.
+  Select **My levels** only if you want to share three of your own levels.
+  The host transfers the whole course to players and spectators before the
+  start. The three maps and their metadata must fit in 16 MiB together.
+  Guests need the styles used on all three planets.
+
+Each racer has a separate camera, enemies, items and checkpoints. Nearby
+racers appear in your view. After finishing or running out of lives, use
+Left and Right to follow a racer. Back leaves the room. If the host leaves,
+the room closes.
+
+Challenge carries lives between planets. Easy gives five lives, Normal three,
+Hard two and Hell one. One Life ends a run on the first death. Hard uses 75%
+of the stage time and Hell uses 50%. Survivors vote **Next planet** between
+stages. The fastest total time over three planets wins, or the last survivor
+wins early. Only gameplay ticks count, so transfers, loading, countdowns and
+votes add no time. Connected racers can vote **Replay** to race the same course
+again with fresh lives. Spectators never have to vote.
+
+For an end-to-end test, build with `MVR_FRIEND_ROOMS=ON` and run these commands
+one at a time on Windows. The scripts launch separate clients with test stages
+installed only on the host.
+
+```powershell
+python tests/room_race.py build/MultiverseRevival.exe royale --spectator
+python tests/room_race.py build/MultiverseRevival.exe royale --players 3 --drop
+python tests/room_race.py build/MultiverseRevival.exe knockout
+python tests/room_race.py build/MultiverseRevival.exe challenge --players 4 --spectator
+```
 
 ## Private co-op rooms
 
