@@ -33,7 +33,7 @@ unsigned LevelViewer::objRand() {
 bool LevelViewer::isV78Object(const std::string& group, int type) {
     if (group == "Enemy") return type == 3054 || type == 3056 || type == 3064 || type == 3048 || type == 3027;
     if (group == "EventObject")
-        return type == 6045 || type == 6034 || type == 6046 || type == 6050 || type == 6043 || type == 6009 ||
+        return type == 6045 || type == 6034 || type == 6046 || type == 6991 || type == 6050 || type == 6043 || type == 6009 ||
                type == 6016 || type == 6056 || type == 6055 || type == 6058;
     return false;
 }
@@ -59,6 +59,36 @@ void LevelViewer::spawnV78Objects() {
     spawnDoors();  // EventObject 6023 doors, 6020 P-switches (LevelViewerDoors.cpp)
     bumpers_.clear();
     snows_.clear();
+    auto num = [](const nlohmann::json& o, const char* key, double def) {
+        auto it = o.find(key);
+        return it != o.end() && it->is_number() ? it->get<double>() : def;
+    };
+    auto flag = [](const nlohmann::json& o, const char* key, bool def) {
+        auto it = o.find(key);
+        return it != o.end() && it->is_boolean() ? it->get<bool>() : def;
+    };
+    snowy_ = flag(level_.raw, "MVRSnow", false);
+    if (snowy_) snows_.emplace_back(0, 0);
+    zoomAreas_.clear();
+    areaZoom_ = 1;
+    jets_.clear();
+    if (auto pipes = level_.raw.find("MapObject"); pipes != level_.raw.end() && pipes->is_array()) {
+        for (const auto& pipe : *pipes) {
+            if (!pipe.is_object()) continue;
+            const double type = num(pipe, "Type", 0);
+            if (type != 1001 && type != 1009) continue;
+            const float length = float(std::clamp(num(pipe, "MVRBubbleJet", 0), 0.0, 32.0)) * T;
+            if (!length) continue;
+            int d = type == 1009 ? (flag(pipe, "LeftToRight", true) ? 2 : 5) : int(num(pipe, "Direction", 0));
+            if (!d) d = flag(pipe,"UpToDown",true) ? 1 : 4;
+            const float dx = d == 2 ? -1.f : d == 5 || d == 3 ? 1.f : 0.f;
+            const float dy = dx ? 0.f : d == 4 ? 1.f : -1.f;
+            // Pipe positions are tile coordinates of the top-left mouth cell.
+            const float x = float(num(pipe,"X",0)) * T + (dx < 0 ? 0 : T);
+            const float y = float(num(pipe,"Y",0)) * T + (dy < 0 ? 0 : T);
+            jets_.push_back({x, y, dx, dy, length});
+        }
+    }
     bgmAreas_.clear();
     speechPoints_.clear();
     warpTexts_.clear();
@@ -82,14 +112,6 @@ void LevelViewer::spawnV78Objects() {
     hp_.setup(level_.raw.value("AbilityFlag", 0), level_.raw.value("InitialHP", 3), level_.raw.value("MaxHP", 3));
     if (const int wedges = themeSettings_.rawValue("PowerMeter", 0); wedges > 0) hp_.setupMeter(wedges);  // SM64 style (ours)
 
-    auto num = [](const nlohmann::json& o, const char* key, double def) {
-        auto it = o.find(key);
-        return it != o.end() && it->is_number() ? it->get<double>() : def;
-    };
-    auto flag = [](const nlohmann::json& o, const char* key, bool def) {
-        auto it = o.find(key);
-        return it != o.end() && it->is_boolean() ? it->get<bool>() : def;
-    };
     auto str = [](const nlohmann::json& o, const char* key) {
         auto it = o.find(key);
         return it != o.end() && it->is_string() ? it->get<std::string>() : std::string();
@@ -149,6 +171,10 @@ void LevelViewer::spawnV78Objects() {
             switch (type) {
                 case 6045: bumpers_.emplace_back(x, y, false); break;
                 case 6034: bumpers_.emplace_back(x, y, true); break;
+                case 6991:
+                    zoomAreas_.push_back({x, y, std::clamp(w,1,256)*8.f, std::clamp(h,1,256)*16.f,
+                        float(std::clamp(double(num(o,"Zoom",150)),100.0,200.0) / 100.0)});
+                    break;
                 case 6046: snows_.emplace_back(x, y, w, h); break;
                 case 6050: {
                     BgmArea a(x, y, w, h, str(o, "BGM"), flag(o, "WholeStage", false));
@@ -455,8 +481,25 @@ void LevelViewer::updateV78Objects() {
     }
 
     // Weather and music areas.
+    const float mid = py - ph * 0.5f;
+    float zoom = 1;
+    for (const auto& zone : zoomAreas_) {
+        if (zone.contains(px, mid)) { zoom = zone.scale; break; }
+    }
+    areaZoom_ += std::clamp(zoom - areaZoom_, -0.025f, 0.025f);
+    for (const auto& j : jets_) {
+        const float dist = (px-j.x)*j.dx + (mid-j.y)*j.dy;
+        const float side = (px-j.x)*j.dy - (mid-j.y)*j.dx;
+        if (dist < 0 || dist > j.length || std::fabs(side) > 13) continue;
+        const float along = player_.vx()*j.dx + player_.vy()*j.dy;
+        if (along < 3.5f) {
+            const float impulse = std::min(3.5f-along, .65f);
+            player_.push(player_.vx()+j.dx*impulse, player_.vy()+j.dy*impulse);
+        }
+        break;
+    }
     for (Snow& s : snows_)
-        s.tick(s.contains(px, py - ph * 0.5f), tick_, static_cast<float>(camX_), static_cast<float>(camY_),
+        s.tick((snowy_ && &s == &snows_.front()) || s.contains(px, mid), tick_, static_cast<float>(camX_), static_cast<float>(camY_),
                static_cast<float>(screenLayout().worldW), static_cast<float>(screenLayout().worldH));
     std::string area;
     for (const BgmArea& a : bgmAreas_)
@@ -576,6 +619,31 @@ void LevelViewer::drawAreaIcon(SDL_Renderer* r, int type, int x, int y) {
         const SDL_Rect rc{x + bx, y + by, w, h};
         SDL_RenderFillRect(r, &rc);
     };
+    if (type == 6991) {
+        box(1,1,14,14,0x112946);
+        box(2,2,10,10,0x64eada); box(3,3,8,8,0x194765);
+        box(6,4,2,6,0xffffff); box(4,6,6,2,0xffffff);
+        box(11,11,3,3,0x64eada); box(13,13,3,3,0x64eada);
+        return;
+    }
+    if (type == 2991) {
+        box(3,1,10,14,0x132030); box(1,3,14,10,0x132030);
+        box(4,2,8,12,0xffbe30); box(2,4,12,8,0xffbe30);
+        box(5,3,6,10,0x34305e); box(3,5,10,6,0x34305e);
+        box(5,5,3,2,0xffffff); box(9,10,2,1,0xed65a1);
+        return;
+    }
+    if (type == 3991 || type == -3991) {
+        const uint32_t c = type < 0 ? 0xff482d : 0x17b7b0;
+        box(2,6,12,7,0x142338); box(3,5,10,7,c);
+        for (int i : {0,1}) {
+            box(i*12,3,4,5,c); box(i*14,3,2,2,0x142338);
+            box(4+i*5,3,3,5,0xffffdb); box(5+i*5,5,1,2,0x142338);
+            box(2+i*9,12,3,2,0x142338); box(1+i*11,14,3,1,c);
+        }
+        box(6,9,4,1,0x142338);
+        return;
+    }
     if (type == 6055) {
         box(1, 1, 7, 14, 0x58B0F8); box(8, 1, 7, 14, 0x182048);
         box(5, 5, 3, 6, 0xF8D038); box(4, 6, 1, 4, 0xF8D038);
@@ -683,6 +751,12 @@ void LevelViewer::drawWarpZoneMarkers(int cx, int cy) {
         SDL_RenderDrawRect(renderer_, &r);
         drawAreaIcon(renderer_, type, static_cast<int>(a.x) - T / 2 - cx, static_cast<int>(a.y) - T - cy);
     };
+    for (const auto& z : zoomAreas_) {
+        const SDL_Rect r{int(z.x-z.halfWidth)-cx,int(z.y-z.height)-cy,int(z.halfWidth*2),int(z.height)};
+        SDL_SetRenderDrawColor(renderer_, 112, 241, 207, 255);
+        SDL_RenderDrawRect(renderer_, &r);
+        drawAreaIcon(renderer_, 6991, int(z.x)-8-cx, int(z.y)-16-cy);
+    }
     for (const EnvironmentSwitch& s : environmentSwitches_) area(s, 6055);
     for (const Teleporter& t : teleporters_) area(t, 6058);
     SDL_SetRenderDrawColor(renderer_, 120, 220, 255, 255);
@@ -952,6 +1026,20 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
 // The original's flake is a 32x32 white six-armed snowflake embedded in the exe (EffectSnow::vf8); it is not copied.
 // This draws a stand-in of the same size and shape once (placed by eye).
 void LevelViewer::drawSnow(int cx, int cy) {
+    for (const auto& j : jets_) {
+        if (std::fabs(j.x-cx) > screenLayout().worldW+j.length || std::fabs(j.y-cy) > screenLayout().worldH+j.length) continue;
+        for (int i=0; i<10; ++i) {
+            const float d = std::fmod(float(tick_ % 100000)*2 + i*j.length/10, j.length);
+            const float side = float((i*7)%19 - 9);
+            const int x = int(j.x+j.dx*d+j.dy*side)-cx, y = int(j.y+j.dy*d-j.dx*side)-cy;
+            const int r = 1 + i%3;
+            SDL_Rect bubble{x-r,y-r,2*r+1,2*r+1};
+            SDL_SetRenderDrawColor(renderer_, 58,202,255,220);
+            SDL_RenderDrawRect(renderer_, &bubble);
+            SDL_SetRenderDrawColor(renderer_, 236,255,255,255);
+            SDL_RenderDrawPoint(renderer_, x-r+1,y-r);
+        }
+    }
     bool any = false;
     for (const Snow& s : snows_) any = any || !s.flakes().empty();
     if (!any) return;

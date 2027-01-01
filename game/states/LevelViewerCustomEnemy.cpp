@@ -142,6 +142,13 @@ void LevelViewer::updateCustomEnemies() {
                 case Weapon::FlyingFireBall:  // Bowser's flame: flies straight, a little toward the target height [closest existing thing]
                     b3_.dryFlames.emplace_back(f.x, f.y, f.dir, f.targetY);
                     break;
+                case Weapon::FanBurst:
+                    for (int dy : {-1, 0, 1})
+                        b1_.fireBalls.push_back(Fireball::straight(f.x, f.y, f.dir * 2.5f, dy * 1.2f));
+                    break;
+                case Weapon::Ricochet:
+                    b1_.fireBalls.push_back(Fireball::superBall(f.x, f.y, f.dir));
+                    break;
                 case Weapon::None: break;
             }
         }

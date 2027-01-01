@@ -19,7 +19,7 @@ static constexpr int T = Level::kTileSize;
 // on the camera, and empties the box; "ItemStackRelease" [C]. The item falls like a placed item (ours).
 static int itemForForm(powerup::Form f) {
     if (f == powerup::Form::Fire) return 2004;
-    for (const int id : {2021, 2022, 2026, 2027, 2029, 2030, 2031, 2032, 2033, 2034, 2042, 2052})
+    for (const int id : {2021, 2022, 2026, 2027, 2029, 2030, 2031, 2032, 2033, 2034, 2042, 2052, 2991})
         if (powerup::formForItem(id) == f) return id;
     return -1;
 }
@@ -379,9 +379,10 @@ void LevelViewer::applyAbilities() {
     // Wall slide / jump: the bit, and a Mario sheet newer than the first generation (v7.8 FUN_0068e9e0 / FUN_0068e8e0:
     // FUN_00505250(0x40) && vfunc+0x4d4 (= ThemeSettings MarioSpriteVersion) > 1). Confirmed. The GameConfig
     // "WallJump" option (ours) can still turn it off.
-    player_.setWallJump(wallJumpOption_ && hasAbility(ability::WallJump) && marioSpriteVersion_ > 1);
+    player_.setWallJump(wallJumpOption_ && !hasAbility(ability::NoSlide) && hasAbility(ability::WallJump) && marioSpriteVersion_ > 1);
     player_.setHighWaterJump(hasAbility(ability::HighJumpOutOfWater));
-    player_.setSlopeSlide(hasAbility(ability::SlopeSlide));
+    player_.setSlopeSlide(hasAbility(ability::SlopeSlide) && !hasAbility(ability::NoSlide));
+    player_.setSwimExpert(hasAbility(ability::SwimExpert));
 }
 
 bool LevelViewer::alwaysRunActive() const { return alwaysRun_ && !hasAbility(ability::NoAccel); }

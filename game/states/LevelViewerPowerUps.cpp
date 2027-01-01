@@ -35,6 +35,9 @@ void LevelViewer::setPowerState(bool big, int form) {
 
 const SpriteSheet* LevelViewer::formSheet() const {
     if (form_ == powerup::Form::None) return nullptr;
+    // Stickman has no Fire sheet. Installing a shared pack must not switch the
+    // player to a different character when picking up Super Ball.
+    if (form_ == powerup::Form::SuperBall && level_.gameTheme == "Stickman") return nullptr;
     const size_t fi = static_cast<size_t>(form_);
     if (!(formLoaded_ >> fi & 1u)) {  // first time this form is worn since the style / character changed
         formLoaded_ |= 1u << fi;

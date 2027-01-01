@@ -34,13 +34,13 @@ static int failures = 0;
     } while (0)
 
 static void table() {
-    CHECK(ability::kCount == 18, "18 ability bits (13 in v7.8 + SuperJump in Demo 2.1 + our SlopeSlide 0x4000, DoubleJump 0x8000, LongJump 0x10000, TripleJump 0x20000)");
+    CHECK(ability::kCount == 21, "All original and extension cards are registered");
     std::set<int> bits;
     for (int i = 0; i < ability::kCount; ++i) {
         bits.insert(ability::kAll[i].bit);
         if (ability::kAll[i].bit != 1 << i) { CHECK(false, "table is in bit order (bit i -> card i)"); return; }
     }
-    CHECK(bits.size() == 18, "every bit once, in bit order");
+    CHECK(bits.size() == 21, "every bit once, in bit order");
     CHECK(ability::kAll[6].bit == 0x40 && std::string(ability::kAll[6].anim) == "WallJump", "0x40 = WallJump card");
     CHECK(ability::kAll[12].bit == 0x1000 && std::string(ability::kAll[12].anim) == "HealthPoint", "0x1000 = HealthPoint (HP mode)");
     CHECK(ability::has(0x6d3, ability::WallJump) && !ability::has(0x6d3 & ~0x40, ability::WallJump), "has(): (f & bit) == bit");
@@ -56,6 +56,8 @@ static void table() {
     CHECK(ability::effective(nlohmann::json::object(), false) == ability::defaultFlags(false), "effective: missing -> default");
     // Editor toggles (ours, b6 #25): Double / Triple one at a time; No jump clears the jump cards and they clear No jump.
     using namespace ability;
+    CHECK(toggleCard(NoSlide, SlopeSlide) == SlopeSlide && toggleCard(SlopeSlide, NoSlide) == NoSlide, "Mutually exclusive slide rules");
+    CHECK((kPresetSFMB & (SwimExpert | NoSlide | MagnetStar)) == 0, "Existing presets leave new abilities off");
     CHECK(toggleCard(DoubleJump, TripleJump) == TripleJump && toggleCard(TripleJump, DoubleJump) == DoubleJump, "Double and Triple jump are exclusive");
     CHECK(toggleCard(DoubleJump | LongJump | TripleJump | SpinJump, NoJump) == (NoJump | SpinJump), "No jump clears Double / Long / Triple only");
     CHECK(toggleCard(NoJump | CarryObject, LongJump) == (LongJump | CarryObject), "a jump card clears No jump");
@@ -103,6 +105,23 @@ static void introCards() {
 }
 
 static void waterJump() {
+    auto swim = [](bool expert, bool up) {
+        Player p;
+        p.setSwimExpert(expert);
+        p.setWater([](float, float) { return true; });
+        p.spawn(100, 110);
+        PlayerInput in;
+        in.right = true;
+        in.up = up;
+        in.down = !up;
+        for (int i = 0; i < 35; ++i) p.tick(in, [](int, int) { return TileCollision::None; }, 0.33f);
+        return std::make_pair(p.x(), p.y());
+    };
+    CHECK(swim(true, true).first > swim(false, true).first, "Swim Expert increases swimming speed");
+    CHECK(swim(true, true).second < 110 && swim(true, false).second > 110, "Swim Expert steers vertically without a jump press");
+    CHECK(!(ability::toggleCard(ability::NoSlide, ability::SlopeSlide) & ability::NoSlide), "Slope slide replaces No Slide");
+    CHECK(!(ability::toggleCard(ability::SlopeSlide, ability::NoSlide) & ability::SlopeSlide), "No Slide replaces Slope slide");
+
     // Mario swims up to the surface (water below y = 100) and leaves it: the jump out is stronger with bit 0x10.
     auto exitSpeed = [](bool high) {
         Player p;
@@ -199,6 +218,66 @@ static void inGame(const std::vector<std::string>& dirs) {
             v.applyAbilities();
         };
 
+        stage("ab_collect", ability::MagnetStar);
+        v.setItemAt(6,12,2005);
+        v.setItemAt(10,12,2001);
+        v.startPlaytest(104,208);
+        const int before = v.coins();
+        ticks(30);
+        CHECK(v.starTicks() > 0 && v.coins() == before + 1, "Magnet Star pulls an ordinary coin from four tiles away");
+        v.stopPlaytest();
+
+        stage("ab_ricochet", 0);
+        v.setItemAt(6,12,2991);
+        v.startPlaytest(104,208);
+        ticks(80);
+        CHECK(v.playerForm() == int(powerup::Form::SuperBall), "Collecting Super Ball gives its own form");
+        v.stopPlaytest();
+
+        stage("ab_jet", 0);
+        v.levelData()["MapObject"].push_back({{"Type",1001},{"X",6},{"Y",12},{"Length",2},{"Direction",1},{"MVRBubbleJet",6}});
+        v.levelData()["EventObject"].push_back({{"Type",6991},{"X",112},{"Y",208},{"Zoom",160}});
+        v.levelData()["MVRSnow"] = true;
+        v.objectsChanged();
+        v.startPlaytest(112,192);
+        ticks(24);
+        CHECK(v.playerY() < 166, "Upright bubble jet lifts a player from the pipe mouth");
+        float sx,sy,afterX,afterY;
+        SDL_RenderGetScale(r,&sx,&sy);
+        v.render(1);
+        SDL_RenderGetScale(r,&afterX,&afterY);
+        CHECK(sx == afterX && sy == afterY, "ZoomArea restores the renderer for HUD and menus");
+        v.stopPlaytest();
+
+        stage("ab_side_jet", 0);
+        v.levelData()["MapObject"].push_back({{"Type",1009},{"X",6},{"Y",11},{"Length",2},{"LeftToRight",false},{"MVRBubbleJet",6}});
+        v.objectsChanged();
+        v.startPlaytest(120,208);
+        ticks(16);
+        CHECK(v.playerX() > 140, "A reversed sideways jet pushes out of the right mouth");
+        v.stopPlaytest();
+
+        // An editor-created stage with all three extension IDs and the original flagpole.
+        const int extraFlags = ability::MagnetStar | ability::NoSlide | ability::SwimExpert;
+        stage("Snowbound Springs", extraFlags);
+        v.levelData()["MVRSnow"] = true;
+        v.levelData()["MapObject"].push_back({{"Type",1001},{"X",14},{"Y",11},{"Length",2},{"Direction",1},{"MVRBubbleJet",5}});
+        v.levelData()["EventObject"].push_back({{"Type",6991},{"X",240},{"Y",208},{"Width",12},{"Height",14},{"Zoom",140}});
+        v.addObject("Enemy", 3991, 24*16, 207);
+        v.addObject("EventObject", 6001, 46*16, 207);
+        v.addObject("EventObject", 6002, 52*16, 207);
+        v.setItemAt(6,12,2991);
+        v.setItemAt(30,12,2005);
+        for (int x = 9; x <= 20; ++x) v.setItemAt(x, 6 + std::abs(x-14)/2, 2001);
+        for (int x = 32; x <= 39; ++x) v.setItemAt(x, 10, 2001);
+        const auto demo = fs::temp_directory_path() / "mvr_ability_springs.mmr";
+        v.saveLevelAs(demo.string(), false);
+        const auto saved = loadLevel(demo.string());
+        CHECK(saved.raw.at("AbilityFlag") == extraFlags && saved.raw.at("MVRSnow") &&
+              saved.raw.at("EventObject").at(0).at("Zoom") == 140 && saved.raw.at("MapObject").at(1).at("MVRBubbleJet") == 5 &&
+              saved.raw.at("Enemy").at(0).at("Type") == 3991 && saved.raw.at("Item").at(0).at("Type") == 2991,
+              "A new stage reloads with its ability flags, snow, camera, pipe, enemy and power-up intact");
+
         stage("ab_default", -1);
         CHECK(v.abilityFlags() == ability::defaultFlags(false), "SMB stage without the key: default flags, no wall jump bit");
 
@@ -224,6 +303,7 @@ static void inGame(const std::vector<std::string>& dirs) {
             return slid;
         };
         CHECK(wallTest(ability::WallJump), "WallJump bit on: Mario wall-slides on the wall");
+        CHECK(!wallTest(ability::WallJump | ability::NoSlide), "No Slide prevents a wall slide");
         CHECK(!wallTest(0x6d3 & ~ability::WallJump), "WallJump bit off: no wall slide (and so no wall jump)");
 
         // NoJump: the jump button does nothing.
@@ -341,7 +421,8 @@ static void inGame(const std::vector<std::string>& dirs) {
             press(SDLK_ESCAPE);                              // editor menu
             for (int i = 0; i < 2; ++i) press(SDLK_DOWN);
             press(SDLK_RETURN);                              // Stage settings
-            for (int i = 0; i < 13 + static_cast<int>(std::size(leveltags::kPickable)); ++i) press(SDLK_UP);  // wraps to the last row, up past the tags, a clear-condition row and 11 cards to "Card: Wall jump & slide"
+            // From the bottom, cross the tags, clear condition and all cards down to WallJump (bit 6).
+            for (int i = 0; i < ability::kCount - 6 + 1 + static_cast<int>(std::size(leveltags::kPickable)); ++i) press(SDLK_UP);
             press(SDLK_RIGHT);
             CHECK(v.levelData().value("AbilityFlag", -1) == (ability::legacyDefaultFlags(false) | ability::WallJump),
                   "editor: the wall jump checkbox sets bit 0x40 on top of the shown default");

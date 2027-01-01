@@ -143,7 +143,8 @@ void LevelViewer::spawnBatch2() {
                 case 6040:
                     // IsFront defaults to off: the PixelArt ctor (Mario78 PixelArt.c, 0x1798) sets it to 0 [C]; we had it on.
                     // A comma list shows its first picture (PixelArt.h): the whole text matched no picture and drew nothing.
-                    b.arts.emplace_back(x, y, PixelArt::firstId(str(o, "PixelArtID")), flag(o, "IsFront", false), static_cast<int>(num(o, "Opacity", 100)),
+                    b.arts.emplace_back(x + float(num(o, "MVROffsetX", 0)), y + float(num(o, "MVROffsetY", 0)),
+                                        PixelArt::firstId(str(o, "PixelArtID")), flag(o, "IsFront", false), static_cast<int>(num(o, "Opacity", 100)),
                                         static_cast<int>(num(o, "Scale", 2)), flag(o, "FlipH", false), flag(o, "FlipV", false),
                                         static_cast<float>(num(o, "Angle", 0)), static_cast<int>(num(o, "Behavior", 0)),
                                         static_cast<int>(num(o, "Brightness", 0)));

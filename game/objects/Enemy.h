@@ -365,10 +365,14 @@ public:
     // The placed type id (3001 Goomba, 3043 Galoomba, 3020 Muncher, 3026 Fire Piranha, ...): picks frames within a Kind.
     void setType(int type) {
         type_ = type;
-        if (ownSheetOnly(type) && state_ == State::Walk && vx_ != 0) vx_ = vx_ < 0 ? -walkSpeed() : walkSpeed();
+        if ((ownSheetOnly(type) || type == 3991) && state_ == State::Walk && vx_ != 0) vx_ = vx_ < 0 ? -walkSpeed() : walkSpeed();
     }
     // Super Mario World's blue (3062) and yellow (3063) Koopas walk half as fast again: its table says 12 against 8 sixteenths [C ROM].
-    float walkSpeed() const { return ownSheetOnly(type_) ? 0.75f : 0.5f; }
+    bool angryCrab() const { return type_ == 3991 && angryCrab_; }
+    float walkSpeed() const {
+        if (type_ == 3991) return angryCrab_ ? 1.65f : 0.85f;
+        return ownSheetOnly(type_) ? 0.75f : 0.5f;
+    }
     int type() const { return type_; }
     // Frame index in Enemy.sprite. Same numbers for EnemySpriteVersion 1 and 2 (the version doesn't remap them).
     int frame(uint64_t tick) const;
@@ -503,6 +507,7 @@ private:
     int shellAge_ = 0;  // ticks resting as a shell (carriable() gate)
     bool spikeDiagonal_ = false;
     int piranhaDir_ = 0;  // 0 up, 1 right, 2 down, 3 left (setPiranhaDirection)
+    bool angryCrab_ = false;
     int type_ = 0;
     float walkH_ = 0;
     bool faceLeft_ = true;  // the original's facing flag (GameObjectBase +0xc0; enemies start facing left)

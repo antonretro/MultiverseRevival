@@ -149,6 +149,8 @@ void UiSkin::scrollbar(SDL_Renderer* r, UiRect area, int first, int visible, int
 // --- UiMenu ---
 
 void UiMenu::add(std::string label, int icon, bool enabled) {
+    // Rebuilding a menu after items.clear() may leave focus on a removed row.
+    if (items.empty()) focus_ = 0;
     items.push_back(UiButton{std::move(label), {}, icon, enabled});
     if (!items[focus_].enabled) setFocus(focus_);
 }

@@ -29,6 +29,12 @@ public:
     }
     bool carShot() const { return car_; }
 
+    static Fireball superBall(float x, float y, int dir) {
+        Fireball ball(x, y, dir);
+        ball.bounces_ = 180;
+        return ball;
+    }
+    bool ricochets() const { return bounces_ > 0; }
     void tick(const CollisionFn& c, float stageGravity);
     void pop() { alive_ = false; }
 
@@ -41,6 +47,7 @@ public:
 private:
     float x_, y_, vx_, vy_;
     bool alive_ = true;
+    int bounces_ = 0;
     bool straight_ = false, car_ = false;
 };
 

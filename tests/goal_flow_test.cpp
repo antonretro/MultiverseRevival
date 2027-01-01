@@ -172,6 +172,49 @@ static void poleWallTest(LevelViewer& v) {
         }
 }
 
+// Goal movement and the tally freeze ordinary item timers. Sample every blink phase
+// so the result cannot depend on the exact frame the player reaches the pole.
+static void starGoalTest(LevelViewer& v) {
+    const int ground = (Level::kPageTiles - 3) * 16;
+    constexpr int doorTile = 20;
+    const int doorX = doorTile * 16;
+    for (bool blocked : {false, true}) {
+        Level lv = makeGoalLevel("star finish", nlohmann::json::array({ev(6001, 15, ground), ev(6002, doorTile, ground)}));
+        if (blocked) lv.raw["MVRClearCondition"] = nlohmann::json::array({{{"Type", "Coins"}, {"Target", 1}}});
+        const std::string file = blocked ? "temp/goal_star_blocked.mmr" : "temp/goal_star.mmr";
+        saveLevel(lv, file);
+        const size_t idx = v.addLevelFile(file);
+        for (int delay = 0; delay < (blocked ? 1 : 4); ++delay) {
+            start(v, idx, true);
+            v.addPreviewItem(Item::Kind::Star, static_cast<int>(v.playerX()) / 16, ground / 16, 0);
+            for (int t = 0; t < 120 && !v.starTicks(); ++t) v.tick();
+            check(v.starTicks() > 0, "star finish: collected the star");
+            for (int t = 0; t < delay; ++t) v.tick();
+            PlayerInput in;
+            in.right = in.run = true;
+            for (int t = 0; t < 180 && !v.goalSequenceRunning() && !v.clearNotMetTicks(); ++t) {
+                v.setTestInput(in);
+                v.tick();
+            }
+            if (blocked) {
+                check(v.clearNotMetTicks() && !v.goalSequenceRunning() && v.starTicks() > 0,
+                      "star finish: an unmet condition leaves the star running");
+                continue;
+            }
+            check(v.goalSequenceRunning() && !v.starTicks(), "star finish: accepted flag ends star power immediately");
+            bool visible = true;
+            for (int t = 0; t < 240 && v.playerX() < doorX - 2; ++t) {
+                v.render(1.0);
+                visible &= v.lastPlayerPicture().valid;
+                v.tick();
+            }
+            check(visible, "star finish: visible on pole and walk, phase " + std::to_string(delay));
+            v.render(1.0);
+            check(v.playerX() >= doorX - 2 && !v.lastPlayerPicture().valid, "star finish: hidden at the castle door");
+        }
+    }
+}
+
 // SMB3 Goal Box ending (Mario 7.8): the card flies, Mario runs off, the time counts down from tick 220, with the "COURSE CLEAR!" banner kept.
 // MVR_SHOT_DIR=<dir> saves frames of it for a visual check.
 static void goalBoxEndingTest(SDL_Renderer* r, LevelViewer& v) {
@@ -243,6 +286,7 @@ int main(int argc, char** argv) {
 
     syntheticGoalTests(v);
     poleWallTest(v);
+    starGoalTest(v);
     goalBoxEndingTest(r, v);
     deathTest(v);
 

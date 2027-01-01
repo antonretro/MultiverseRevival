@@ -1700,6 +1700,17 @@ private:
     std::vector<RotoDisc> rotoDiscs_;
     std::vector<Grinder> grinders_;
     std::vector<Bumper> bumpers_;
+    struct ZoomArea {
+        float x, y, halfWidth, height, scale;
+        bool contains(float px, float py) const {
+            return px >= x-halfWidth && px <= x+halfWidth && py >= y-height && py <= y;
+        }
+    };
+    struct BubbleJet { float x, y, dx, dy, length; };
+    std::vector<ZoomArea> zoomAreas_;
+    std::vector<BubbleJet> jets_;
+    float areaZoom_ = 1;
+    bool snowy_ = false;
     std::vector<Snow> snows_;
     std::vector<BgmArea> bgmAreas_;
     std::vector<SpeechPoint> speechPoints_;

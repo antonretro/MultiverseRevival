@@ -20,11 +20,13 @@ namespace mvr {
 
 namespace pixelart {
 
-const Colour kPalette[16] = {
+const Colour kPalette[kPaletteSize] = {
     rgba(0x1f, 0x1f, 0x1f), rgba(0xff, 0xff, 0xff), rgba(0x80, 0x80, 0x80), rgba(0xc0, 0xc0, 0xc0),
     rgba(0x80, 0x00, 0x00), rgba(0xe0, 0x20, 0x20), rgba(0xff, 0x80, 0x00), rgba(0xff, 0xd8, 0x00),
     rgba(0x00, 0x60, 0x00), rgba(0x20, 0xc0, 0x20), rgba(0x20, 0xe0, 0xe0), rgba(0x00, 0x00, 0x80),
     rgba(0x20, 0x60, 0xff), rgba(0x80, 0x20, 0xc0), rgba(0xff, 0x80, 0xc0), rgba(0x8b, 0x5a, 0x2b),
+    0x10142bff, 0x323959ff, 0x666e91ff, 0xa8b5d6ff, 0x551f42ff, 0xc94467ff, 0xf98064ff, 0xffdaacff,
+    0x143f44ff, 0x158567ff, 0x85e68bff, 0xe6fa99ff, 0x2355a1ff, 0x41bcedff, 0xb3efffff, 0xc392ffff,
 };
 
 int channel(Colour c, int i) { return static_cast<int>((c >> (24 - 8 * i)) & 255u); }
@@ -191,7 +193,8 @@ void drawCell(SDL_Renderer* r, UiRect cell, pixelart::Colour c, int x, int y) {
     }
 }
 
-constexpr const char* kToolNames[4] = {"Pen", "Erase", "Fill", "Pick"};
+constexpr int kToolCount = static_cast<int>(PixelArtEditor::Tool::Count);
+constexpr const char* kToolNames[kToolCount] = {"Pen", "Erase", "Fill", "Pick", "Line", "Box"};
 constexpr const char* kBarNames = "RGBA";
 
 }  // namespace
@@ -201,8 +204,9 @@ UiRect PixelArtEditor::buttonRect(Btn b) {
         // Under the R G B A sliders (which end at y 144): they used to share y 121-157 with these (design pass polish).
         case Btn::Undo: return {colX(), 150, 64, 12};
         case Btn::Redo: return {colX() + 68, 150, 64, 12};
-        case Btn::FlipH: return {colX(), 165, 64, 12};
-        case Btn::FlipV: return {colX() + 68, 165, 64, 12};
+        case Btn::FlipH: return {colX(), 165, 42, 12};
+        case Btn::FlipV: return {colX() + 45, 165, 42, 12};
+        case Btn::Rotate: return {colX() + 90, 165, 42, 12};
         case Btn::Clear: return {colX(), 180, 42, 12};
         case Btn::Save: return {colX(), 200, 64, 12};
         case Btn::Cancel: return {colX() + 68, 200, 64, 12};
@@ -210,8 +214,8 @@ UiRect PixelArtEditor::buttonRect(Btn b) {
     return {};
 }
 
-UiRect PixelArtEditor::toolRect(int i) { return {colX() + i * 34, 24, 32, 12}; }
-UiRect PixelArtEditor::swatchRect(int i) { return {colX() + (i % 8) * 16, 42 + (i / 8) * 16, 14, 14}; }
+UiRect PixelArtEditor::toolRect(int i) { return {colX() + i * 22, 24, 21, 12}; }
+UiRect PixelArtEditor::swatchRect(int i) { return {colX() + (i % 8) * 16, 40 + (i / 8) * 9, 15, 8}; }
 UiRect PixelArtEditor::barRect(int ch) { return {colX() + 12, 104 + ch * 11, 96, 7}; }
 void PixelArtEditor::setLayoutWidth(int w) { g_layoutW = std::clamp(w, 300, 416); }
 int PixelArtEditor::layoutWidth() { return g_layoutW; }
@@ -219,8 +223,8 @@ int PixelArtEditor::layoutWidth() { return g_layoutW; }
 bool PixelArtEditor::layoutClean() {
     auto hit = [](const UiRect& a, const UiRect& b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; };
     std::vector<UiRect> parts;
-    for (int i = 0; i < 4; ++i) parts.push_back(toolRect(i));
-    for (int i = 0; i < 16; ++i) parts.push_back(swatchRect(i));
+    for (int i = 0; i < kToolCount; ++i) parts.push_back(toolRect(i));
+    for (int i = 0; i < pixelart::kPaletteSize; ++i) parts.push_back(swatchRect(i));
     parts.push_back({colX(), 78, 40, 20});  // the current colour (draw())
     for (int ch = 0; ch < 4; ++ch) parts.push_back({colX(), barRect(ch).y - 2, 130, barRect(ch).h + 4});  // label, track, value
     parts.push_back(canvasBox());
@@ -314,6 +318,21 @@ void PixelArtEditor::paintAt(int x, int y) {
             lastY_ = y;
             break;
         }
+        case Tool::Line:
+        case Tool::Box:
+            // Keep the anchor fixed and discard only the previous drag preview.
+            if (lastX_ < 0) { lastX_ = x; lastY_ = y; }
+            bmp_ = before_;
+            if (strokeTool_ == Tool::Line) {
+                pixelart::stroke(bmp_, lastX_, lastY_, x, y, colour_);
+            } else {
+                pixelart::stroke(bmp_, lastX_, lastY_, x, lastY_, colour_);
+                pixelart::stroke(bmp_, lastX_, y, x, y, colour_);
+                pixelart::stroke(bmp_, lastX_, lastY_, lastX_, y, colour_);
+                pixelart::stroke(bmp_, x, lastY_, x, y, colour_);
+            }
+            break;
+        case Tool::Count: break;
         case Tool::Fill: pixelart::fill(bmp_, x, y, colour_); break;
         case Tool::Pick:
             if (bmp_.inside(x, y)) colour_ = bmp_.get(x, y);
@@ -343,6 +362,19 @@ void PixelArtEditor::flipV() {
     record(before);
 }
 
+void PixelArtEditor::rotateClockwise() {
+    endStroke();
+    pixelart::Bitmap before = std::move(bmp_);
+    bmp_ = pixelart::Bitmap(before.h, before.w);
+    for (int y=0; y<before.h; ++y)
+        for (int x=0; x<before.w; ++x)
+            bmp_.set(before.h-1-y, x, before.get(x,y));
+    const int x = cursorX_;
+    cursorX_ = before.h-1-cursorY_;
+    cursorY_ = x;
+    record(before);
+}
+
 void PixelArtEditor::clearAll() {
     endStroke();
     const pixelart::Bitmap before = bmp_;
@@ -355,6 +387,8 @@ void PixelArtEditor::undo() {
     if (undo_.empty()) return;
     redo_.push_back(bmp_);
     bmp_ = undo_.back();
+    cursorX_ = std::min(cursorX_, bmp_.w-1);
+    cursorY_ = std::min(cursorY_, bmp_.h-1);
     undo_.pop_back();
 }
 
@@ -363,6 +397,8 @@ void PixelArtEditor::redo() {
     if (redo_.empty()) return;
     undo_.push_back(bmp_);
     bmp_ = redo_.back();
+    cursorX_ = std::min(cursorX_, bmp_.w-1);
+    cursorY_ = std::min(cursorY_, bmp_.h-1);
     redo_.pop_back();
 }
 
@@ -392,6 +428,7 @@ PixelArtEditor::Result PixelArtEditor::doButton(Btn b) {
         case Btn::Redo: redo(); break;
         case Btn::FlipH: flipH(); break;
         case Btn::FlipV: flipV(); break;
+        case Btn::Rotate: rotateClockwise(); break;
         case Btn::Clear: clearAll(); break;
         case Btn::Save: return Result::Save;
         case Btn::Cancel: return Result::Cancel;
@@ -462,9 +499,9 @@ PixelArtEditor::Result PixelArtEditor::handleEvent(const SDL_Event& e) {
 
     if (e.type == SDL_MOUSEBUTTONDOWN) {
         const int mx = e.button.x, my = e.button.y;
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < kToolCount; ++i)
             if (toolRect(i).contains(mx, my)) { tool_ = static_cast<Tool>(i); return Result::None; }
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < pixelart::kPaletteSize; ++i)
             if (swatchRect(i).contains(mx, my)) { colour_ = pixelart::kPalette[i]; return Result::None; }
         for (int ch = 0; ch < 4; ++ch) {
             const UiRect b = barRect(ch);
@@ -516,7 +553,7 @@ PixelArtEditor::Result PixelArtEditor::handleEvent(const SDL_Event& e) {
             else barDrag_ = -1;
             return Result::None;
         }
-        if (stroking_ && (strokeTool_ == Tool::Pencil || strokeTool_ == Tool::Eraser)) {
+        if (stroking_ && strokeTool_ != Tool::Fill && strokeTool_ != Tool::Pick) {
             if (!(e.motion.state & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK))) { endStroke(); return Result::None; }
             int x = 0, y = 0;
             if (pixelAt(e.motion.x, e.motion.y, x, y)) {
@@ -548,13 +585,13 @@ PixelArtEditor::Result PixelArtEditor::handleEvent(const SDL_Event& e) {
             if (ctrl) { endStroke(); return Result::Save; }
             return Result::None;
         case SDLK_TAB: endStroke(); focusRgba_ = !focusRgba_; return Result::None;
-        case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: tool_ = static_cast<Tool>(key - SDLK_1); return Result::None;
+        case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5: case SDLK_6: tool_ = static_cast<Tool>(key - SDLK_1); return Result::None;
         case SDLK_LEFTBRACKET: case SDLK_RIGHTBRACKET: {
             int idx = -1;
-            for (int i = 0; i < 16; ++i)
+            for (int i = 0; i < pixelart::kPaletteSize; ++i)
                 if (pixelart::kPalette[i] == colour_) idx = i;
             const int step = key == SDLK_RIGHTBRACKET ? 1 : -1;
-            colour_ = pixelart::kPalette[idx < 0 ? (step > 0 ? 0 : 15) : (idx + step + 16) % 16];
+            colour_ = pixelart::kPalette[idx < 0 ? (step > 0 ? 0 : pixelart::kPaletteSize-1) : (idx + step + pixelart::kPaletteSize) % pixelart::kPaletteSize];
             return Result::None;
         }
         case SDLK_z:
@@ -563,6 +600,7 @@ PixelArtEditor::Result PixelArtEditor::handleEvent(const SDL_Event& e) {
         case SDLK_y:
             if (ctrl) redo();
             return Result::None;
+        case SDLK_r: if (!ctrl) rotateClockwise(); return Result::None;
         case SDLK_h: if (!ctrl) flipH(); return Result::None;
         case SDLK_v: if (!ctrl) flipV(); return Result::None;
         case SDLK_BACKSPACE: case SDLK_DELETE: clearAll(); return Result::None;
@@ -575,7 +613,7 @@ PixelArtEditor::Result PixelArtEditor::handleEvent(const SDL_Event& e) {
                 return Result::None;
             }
             if (shift && !stroking_) {
-                beginStroke(tool_ == Tool::Eraser ? Tool::Eraser : Tool::Pencil);
+                beginStroke(tool_ == Tool::Pick || tool_ == Tool::Fill ? Tool::Pencil : tool_);
                 paintAt(cursorX_, cursorY_);
             } else if (!shift) {
                 endStroke();
@@ -626,7 +664,7 @@ PixelArtEditor::Result PixelArtEditor::pad(int b, bool down) {
     if (!down) return Result::None;
     if (SDL_Keycode k = arrow(b); k != SDLK_UNKNOWN) return key(k, true, padPaint_ && !focusRgba_ ? KMOD_SHIFT : 0);
     switch (b) {
-        case X: endStroke(); tool_ = static_cast<Tool>((static_cast<int>(tool_) + 1) % 4); return Result::None;
+        case X: endStroke(); tool_ = static_cast<Tool>((static_cast<int>(tool_) + 1) % kToolCount); return Result::None;
         case Y: return key(SDLK_TAB, true, 0);
         case LeftShoulder: return key(SDLK_LEFTBRACKET, true, 0);
         case RightShoulder: return key(SDLK_RIGHTBRACKET, true, 0);
@@ -718,7 +756,7 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
     std::snprintf(size, sizeof size, "%d x %d px", bmp_.w, bmp_.h);
     // Pixel mode (3DS): the tools are icons only, so the header names the current tool.
     const bool pixelUi = kit::canvas().pixel;
-    kit::textMid(r, pixelUi ? std::string(kToolNames[static_cast<int>(tool_)]) + "   " + size : std::string(size), win.r() - 6, win.y, 16, kTiny,
+    kit::textMid(r, std::string(kToolNames[static_cast<int>(tool_)]) + "   " + size, win.r() - 6, win.y, 16, kTiny,
                  pixelUi ? K.text : K.textDim, kit::Align::Right);
 
     // Canvas: a dark well, the picture (a check shows through transparent pixels only), the cursor in the accent.
@@ -737,14 +775,14 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
     (void)cr;
 
     // Tools: icon buttons with their names; the active tool is accent-filled.
-    static constexpr kit::Icon kToolIcons[4] = {kit::Icon::Pencil, kit::Icon::Eraser, kit::Icon::Bucket, kit::Icon::Eyedropper};
-    for (int i = 0; i < 4; ++i) {
+    static constexpr kit::Icon kToolIcons[kToolCount] = {kit::Icon::Pencil, kit::Icon::Eraser, kit::Icon::Bucket, kit::Icon::Eyedropper, kit::Icon::PathLine, kit::Icon::Bounds};
+    for (int i = 0; i < kToolCount; ++i) {
         const UiRect t = toolRect(i);
-        kit::button(r, anim::id("px.tool", static_cast<uint32_t>(i) + 1), F(t), pixelUi ? "" : kToolNames[i], tool_ == static_cast<Tool>(i),
+        kit::button(r, anim::id("px.tool", static_cast<uint32_t>(i) + 1), F(t), "", tool_ == static_cast<Tool>(i),
                     {hot(t), hot(t) && held, false, false}, kToolIcons[i], kTiny);
     }
     // Palette: rounded swatches; the current colour gets the focus ring.
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < pixelart::kPaletteSize; ++i) {
         const UiRect s = swatchRect(i);
         const kit::FRect fs = F(s);
         kit::roundFill(r, fs, kit::rSmall, argbOf(pixelart::kPalette[i]));
@@ -786,6 +824,7 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
     struct Cmd { Btn b; const char* label; kit::Icon icon; bool primary; bool on; };
     const Cmd cmds[] = {{Btn::Undo, "Undo", kit::Icon::Undo, false, canUndo()},     {Btn::Redo, "Redo", kit::Icon::Redo, false, canRedo()},
                         {Btn::FlipH, "Flip H", kit::Icon::ArrowsH, false, true},     {Btn::FlipV, "Flip V", kit::Icon::ArrowsV, false, true},
+                        {Btn::Rotate, "Rotate", kit::Icon::None, false, true},
                         {Btn::Clear, "Clear", kit::Icon::Trash, false, true},        {Btn::Save, "Save", kit::Icon::Check, true, true},
                         {Btn::Cancel, "Cancel", kit::Icon::Close, false, true}};
     for (const Cmd& c : cmds) {
@@ -798,7 +837,7 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
                                         : PadPrompts::active ? Prompt::move() + " + " + Prompt::label(Prompt::Confirm) + " paint   " + Prompt::label(Prompt::Alt) + " tool   " +
                                               Prompt::label(Prompt::Alt2) + " colour   " + Prompt::tabs() + " palette   " + Prompt::label(Prompt::Back) +
                                               " undo   " + Prompt::label(Prompt::Menu) + " save"
-                                        : std::string("Arrows + Space paint   Tab colour   Enter save"), kTiny, win.w - 16),
+                                        : std::string("Space paint   R rotate   Tab colour   Enter save"), kTiny, win.w - 16),
                  win.cx(), win.b() - 14, 12, kTiny, K.textDim, kit::Align::Center);
     kit::end(r);
 }

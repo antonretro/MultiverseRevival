@@ -133,6 +133,7 @@ void lineColor(SDL_Renderer* r, uint32_t rgb, uint8_t a = 255) { SDL_SetRenderDr
 void defaultsFor(int type, json& o) {
     if (type == 6012) o["EnemyType"] = 1;  // Goomba
     if (type == 6035) o["GenerateType"] = 9;  // coin
+    if (type == 6991) { o["Width"] = 10; o["Height"] = 16; o["Zoom"] = 150; }
     if (type == 6055) { o["Environment"] = 1; o["Width"] = 10; o["Height"] = 15; }
     if (type == 6058) { o["Index"] = 0; o["TargetIndex"] = 1; o["Width"] = 2; o["Height"] = 2; }
     if (type == 1001) { o["Length"] = 2; o["Direction"] = 1; o["Color"] = 0; o["PipeType"] = 0; }
@@ -155,6 +156,8 @@ json fieldDefault(const std::string& key, int type = 0) {
     if ((type == 6046 || type == 6050) && key == "Width") return 10;
     if ((type == 6046 || type == 6050) && key == "Height") return 16;
     if ((type == 6044 || type == 6063) && key == "Delay") return 16;  // LevelViewerBatch3 (Demo 2.1's 0x10)
+    if (type == 6040 && key == "Scale") return 2;
+    if (type == 6040 && key == "Opacity") return 100;
     if (key == "PixelArtDelay") return NonPlayerCharacter::kDefaultPixelArtDelay;
     if (key == "MVRThemeDecorations") return true;  // the theme's decorations show unless a level turns them off (ours)
     if (key == "MaxPage") return 16;
@@ -1429,6 +1432,7 @@ bool Editor::onTestFlag(int wx, int wy) const {
 // draw from the level's own tile sheet and always count as having art.
 bool Editor::iconMissing(const PaletteEntry& e) const {
     if (e.type == 6055 || e.type == 6058) return false;  // our own marks
+    if (e.type == 6991 || e.type == 3991 || e.type == 2991) return false;
     if (e.type == 6046) return false;  // the editor draws the flake itself
     if (rail::isTrackTile(e.type)) return false;  // and the tracks
     if (groupOfType(e.type) == ObjectGroup::Tile)  // a tile the style's sheet leaves blank (e.g. NSMBU's P Block); ground
@@ -1937,6 +1941,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         // writes (0 green, 1 orange, 2 blue, 3 red: Demo 2.1's Pipe.png order [C]), so old levels and the original game are untouched.
         add({"Color", "", Field::Enum, {pipeart::kColours[0].name, pipeart::kColours[1].name, pipeart::kColours[2].name, pipeart::kColours[3].name}, {0, 1, 2, 3}});
         add({"PipeType", "", Field::Enum, kPipeTypes});
+        if (type == 1001 || type == 1009) add({"MVRBubbleJet", "Bubble jet (tiles)", Field::Int, {}, {}, 1, 0, 32});
         add({"StageName", "", Field::Text, stageNameChoices()});  // left/right: Main, Sub1..4; click: type a level name
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});
         add({"UseAsExitIndex", "", Field::Int, {}, {}, 1, -1, 99});
@@ -2070,10 +2075,19 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"Delay", "Frame time (ticks)", Field::Int, {}, {}, 1, 1, 600});
     } else if (type == 6040) {
         add({"PixelArtID", "Picture", Field::Text});
+        add({"MVROffsetX", "Offset X (px)", Field::Int, {}, {}, 1, -15, 15});
+        add({"MVROffsetY", "Offset Y (px)", Field::Int, {}, {}, 1, -15, 15});
+        add({"Scale", "Scale", Field::Int, {}, {}, 1, 1, 16});
+        add({"Angle", "Rotation", Field::Int, {}, {}, 1, -360, 360});
+        add({"Opacity", "Opacity (%)", Field::Int, {}, {}, 5, 0, 100});
         add({"Brightness", "Glow radius (dark)", Field::Int, {}, {}, 8, 0, 255});
     } else if (type == 6009) {
         add({"Text", "", Field::Text});
         add({"Scale", "", Field::Float, {}, {}, 0.1, 0.1, 10});
+    } else if (type == 6991) {
+        add({"Width", "Width (tiles)", Field::Int, {}, {}, 1, 1, 256});
+        add({"Height", "Height (tiles)", Field::Int, {}, {}, 1, 1, 256});
+        add({"Zoom", "Camera zoom (%)", Field::Int, {}, {}, 5, 100, 200});
     } else if (type == 6046) {
         add({"Width", "Snow width (tiles)", Field::Int, {}, {}, 1, 1, 256});
         add({"Height", "Snow height (tiles)", Field::Int, {}, {}, 1, 1, 256});
@@ -2223,6 +2237,7 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"PlayableCharacters", "Playable characters", Field::Text});
     f.push_back({"MVRMusic", "Music", Field::Music});  // music library song (ours); empty = the style's BGM
     // The theme's ground decorations (bushes, fences ...): on as in the original; off = none on this stage (ours, ship 62).
+    f.push_back({"MVRSnow", "Snowfall everywhere", Field::Bool});
     f.push_back({"MVRThemeDecorations", "Theme decorations", Field::Bool});
     f.push_back({"MVRAirSpins", "Air spins per jump", Field::Enum, {"1", "2", "3"}, {1, 2, 3}});
     // Ability cards: the original editor's "Select ability flags" dialog as rows. Its Presets list first (values from
@@ -3353,6 +3368,7 @@ void Editor::handleEvent(const SDL_Event& event) {
                 case SDLK_o: command("open"); return;
                 case SDLK_s: save(shift); return;
                 case SDLK_F5: togglePlaytest(true); return;
+                case SDLK_h: stageTool("tool:replace"); return;
                 case SDLK_f: openObjectList(); return;
                 case SDLK_t: openThemeMenu(); return;
                 case SDLK_0: case SDLK_KP_0: setZoom(100); return;

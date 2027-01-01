@@ -581,6 +581,8 @@ bool CustomEnemy::conditionMet(float mx, float my, int mFacing) const {
         case TransformCondition::Nearer: return marioKnown && static_cast<double>(gapTo(mx, my)) < v;
         case TransformCondition::Farther: return marioKnown && static_cast<double>(gapTo(mx, my)) > v;
         case TransformCondition::FaceEachOther: return marioKnown && mFacing != 0 && marioFacesEnemy && enemyFacesMario;
+        case TransformCondition::PlayerAbove: return marioKnown && my < y_ - std::max(0.0, v);
+        case TransformCondition::PlayerBelow: return marioKnown && my > y_ + std::max(0.0, v);
         case TransformCondition::LookAway: return marioKnown && mFacing != 0 && !marioFacesEnemy;  // Mario looks away from it [guess]
     }
     return false;

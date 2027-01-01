@@ -62,6 +62,18 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    {
+        PixelArtEditor ed;
+        pa::Bitmap src(3, 2);
+        src.set(0, 1, pa::kPalette[31]);
+        ed.open(nlohmann::json::array({pa::makeEntry("spin", src)}), 0);
+        ed.handleEvent(key(SDLK_r));
+        CHECK(ed.bitmap().w == 2 && ed.bitmap().h == 3 && ed.bitmap().get(0,0) == pa::kPalette[31], "Rotate a rectangular canvas clockwise");
+        ed.undo();
+        CHECK(ed.bitmap().px == src.px && ed.bitmap().w == 3, "Undo restores pixels and dimensions");
+        ed.redo();
+        CHECK(ed.bitmap().w == 2 && ed.id() == "spin", "Redo keeps picture ID");
+    }
     // --- colour helpers ---
     {
         const auto path = fs::temp_directory_path() / ("paint-" + std::to_string(SDL_GetPerformanceCounter()) + ".png");
@@ -176,6 +188,23 @@ int main(int argc, char** argv) {
         CHECK(ed.bitmap().get(7, 3) == pa::rgba(255, 0, 0), "fill tool fills the clear area");
         ed.undo();
         CHECK(ed.bitmap().get(7, 3) == pa::kClear && ed.bitmap().get(2, 0) == pa::rgba(255, 0, 0), "undo takes back only the fill");
+
+        ed.handleEvent(key(SDLK_5));
+        ed.beginStroke(ed.tool());
+        ed.paintAt(0, 1);
+        ed.paintAt(0, 3);
+        ed.paintAt(6, 1);
+        ed.endStroke();
+        CHECK(ed.bitmap().get(4, 1) != pa::kClear && ed.bitmap().get(0, 3) == pa::kClear, "line preview leaves only the last line");
+        ed.undo();
+        ed.handleEvent(key(SDLK_6));
+        ed.beginStroke(ed.tool());
+        ed.paintAt(7, 3);
+        ed.paintAt(2, 1);
+        ed.endStroke();
+        CHECK(ed.bitmap().get(2, 3) != pa::kClear && ed.bitmap().get(4, 2) == pa::kClear, "reverse box drag keeps the interior clear");
+        ed.undo();
+        CHECK(ed.bitmap().get(2, 3) == pa::kClear && ed.bitmap().get(2, 0) != pa::kClear, "one undo restores the previous artwork");
 
         // Keys: the cursor starts at (0, 0); Right, Right puts it on (2, 0).
         ed.setColour(pa::rgba(0x10, 0x00, 0x00));

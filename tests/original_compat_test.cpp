@@ -280,10 +280,12 @@ int main(int argc, char** argv) {
                                         f->dump().substr(0, 60).c_str(), b.contains(k) ? b.at(k).dump().substr(0, 60).c_str() : "missing");
                         }
                     };
-                    same(lv.raw, e.document, "");
+                    // Compare loaded fields on both sides. Loop Handler's old wire name
+                    // ImmunityFlagCount becomes RequiredCorrectWayCount during load.
+                    same(lv.raw, back.raw, "");
                     const json none = json::array();
                     const json& s0 = lv.raw.contains("SubStage") && lv.raw.at("SubStage").is_array() ? lv.raw.at("SubStage") : none;
-                    const json& s1 = e.document.at("SubStage").is_array() ? e.document.at("SubStage") : none;
+                    const json& s1 = back.raw.contains("SubStage") && back.raw.at("SubStage").is_array() ? back.raw.at("SubStage") : none;
                     if (s0.size() != s1.size()) { ++oldBad; std::printf("  .map export: %zu sub-stages became %zu\n", s0.size(), s1.size()); }
                     else for (size_t i = 0; i < s0.size(); ++i) {
                         same(s0[i], s1[i], "sub-stage ");

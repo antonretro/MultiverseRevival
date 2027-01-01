@@ -100,6 +100,7 @@ std::vector<PaletteTab>& paletteTabsMutable() {
                 {{{2034, "Cloud Flower", 62}, {2110, "Cloud Flower or Mushroom", 63}}},
                 {{{2042, "Boomerang Flower", 154}, {2111, "Boomerang Flower or Mushroom", 155}}},
                 {{{2026, "Weird shroom", 42}, {2103, "Weird shroom or Mushroom", 43}}},
+                {{{2991, "Super Ball", -1}}},
                 {{{2052, "Bubble Flower", 204}, {2112, "Bubble Flower or Mushroom", 205}}},
                 {{{2018, "Mega shroom", 46}}},
                 {{{2800, "Mystery shroom", 47}}},
@@ -139,6 +140,7 @@ std::vector<PaletteTab>& paletteTabsMutable() {
                 {{{3054, "Ice Bro", 151}, {3079, "Heavy Ice Bro", 186}}},
                 {{{3023, "Sledge Bro", 129}}},
                 {{{3016, "Lakitu", 118}}},
+                {{{3991, "Sidestepper", -1}}},
                 {{{3061, "Angry Sun (ours)", -1}}},
                 {{{3007, "Podoboo", 133}}},
                 {{{3024, "Thwomp", 132}}},
@@ -214,7 +216,7 @@ std::vector<PaletteTab>& paletteTabsMutable() {
                 {{{6022, "Sign", 75}}},
                 {{{6021, "Start Point Sign", 74}}},
                 {{{6009, "Text", 105}}},
-                {{{6040, "Pixel Art", 104}}},
+                {{{6040, "Pixel Art / Background", 104}}},
                 {{{6044, "Animated Pixel Art", 104}}},
                 {{{6063, "Pixel Art Wall", 200}}},
                 {{{6059, "Magnet", 194}}},
@@ -246,6 +248,7 @@ std::vector<PaletteTab>& paletteTabsMutable() {
             {"Camera / Stop points", {
                 {{{1011, "Camera Stop", 20}}},
                 {{{1017, "Enemy Stop", 23}}},
+                {{{6991, "ZoomArea", -1}}},
                 {{{6053, "Camera Boundary", 162}}},
             }},
             {"Etc", {

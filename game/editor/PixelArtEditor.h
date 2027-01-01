@@ -6,7 +6,7 @@
 //
 // Status of the numbers: the encoding and the RGBA order are confirmed from the files; the 64 px side limit is the
 // largest picture in the shipped levels (not a limit found in the original editor, which the decomp does not show).
-// The 16-colour palette is ours. Keys: see draw() and handleEvent(). Mouse works everywhere the keys do.
+// The 32-colour palette is ours. Keys: see draw() and handleEvent(). Mouse works everywhere the keys do.
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -57,14 +57,15 @@ void flipH(Bitmap& b);
 void flipV(Bitmap& b);
 void clear(Bitmap& b);
 
-extern const Colour kPalette[16];
+inline constexpr int kPaletteSize = 32;
+extern const Colour kPalette[kPaletteSize];
 
 }  // namespace pixelart
 
 class PixelArtEditor {
 public:
     enum class Result { None, Save, Cancel };
-    enum class Tool { Pencil, Eraser, Fill, Pick };
+    enum class Tool { Pencil, Eraser, Fill, Pick, Line, Box, Count };
 
     // Opens picture `index` of the Texture list. index -1 starts a new picture: the size chooser comes first.
     // False when the picture at `index` cannot be decoded.
@@ -95,6 +96,7 @@ public:
     void endStroke();
     void flipH();
     void flipV();
+    void rotateClockwise();
     void clearAll();
     void undo();
     void redo();
@@ -119,7 +121,7 @@ public:
     int sizeH() const { return sizeH_; }
 
 private:
-    enum class Btn { Undo, Redo, FlipH, FlipV, Clear, Save, Cancel };
+    enum class Btn { Undo, Redo, FlipH, FlipV, Rotate, Clear, Save, Cancel };
     static UiRect buttonRect(Btn b);
     static UiRect toolRect(int i);
     static UiRect swatchRect(int i);

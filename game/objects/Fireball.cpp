@@ -9,6 +9,20 @@ static constexpr float kRadius = 4.0f;
 
 void Fireball::tick(const CollisionFn& c, float stageGravity) {
     if (!alive_) return;
+    if (ricochets()) {
+        // Axis-separated contact avoids sticking to corners. Bounded even in a closed shaft.
+        if (--bounces_ == 0) { alive_ = false; return; }
+        const auto tile = [](float p) { return int(std::floor(p / T)); };
+        const int side = tile(x_ + vx_ + std::copysign(kRadius, vx_));
+        if (c(side, tile(y_)) == TileCollision::Solid) vx_ = -vx_;
+        else x_ += vx_;
+        const int row = tile(y_ + vy_ + std::copysign(kRadius, vy_));
+        const auto hit = c(tile(x_), row);
+        if (hit == TileCollision::Solid || (hit == TileCollision::SemiSolid && vy_ > 0 && y_ + kRadius <= row * T))
+            vy_ = -vy_;
+        else y_ += vy_;
+        return;
+    }
     if (straight_) {
         const auto at = [&](float x, float y) { return c(static_cast<int>(std::floor(x / T)), static_cast<int>(std::floor(y / T))); };
         // y_ is the ball's bottom edge here, as in the original (FireBall state 0x53 puts it on the floor's height [C]): shot 12 px over

@@ -916,15 +916,58 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
                 enemyAnim(3016, "Cloud", c.x(), c.y(), false);
         }
     }
+    // Small original stand-ins for styles with no shared enemy or projectile art.
+    auto hazardRect = [&](const WorldDst& pos, int x, int y, int w, int h, unsigned rgb) {
+        SDL_Rect rect{pos.ix + x, pos.iy + y, w, h};
+        SDL_SetRenderDrawColor(renderer_, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
+        SDL_RenderFillRect(renderer_, &rect);
+    };
     for (const AngrySun& sun : band(b.suns, ObjBand::Enemy)) {  // Enemy.sprite 196 / 197 [doc]; upside down while knocked out
-        if (!playing_) sprite("Enemy", 196, sun.placedX(), sun.placedY(), false, false);
-        else if (sun.awake()) sprite("Enemy", sun.frame(), sun.x(), sun.y(), false, sun.knockedAway());
+        if (playing_ && !sun.awake()) continue;
+        const float x = playing_ ? sun.x() : sun.placedX(), y = playing_ ? sun.y() : sun.placedY();
+        const int frame = playing_ ? sun.frame() : 196;
+        const SpriteSheet* sh = nullptr;
+        SDL_Texture* tex = nullptr;
+        if (sheetWithFrame("Enemy", frame, sh, tex)) {
+            blit(sh, tex, frame, x, y, false, playing_ && sun.knockedAway());
+        } else {
+            // A standalone style can lack the shared sun frames. Keep its 20x22 hazard visible.
+            const auto pos = worldDst(x - 10, y - 22, 20, 22, cx, cy);
+            for (int i = 0; i < 8; ++i) {
+                const double a = i * 0.785398 + (tick_ % 120) * 0.05236;
+                hazardRect(pos, 8 + int(9 * std::cos(a)), 9 + int(9 * std::sin(a)), 4, 4, 0xef552b);
+            }
+            hazardRect(pos, 2, 3, 16, 16, 0x321837);
+            hazardRect(pos, 3, 4, 14, 14, 0xffad24);
+            hazardRect(pos, 5, 6, 10, 10, 0xffe26a);
+            for (int dx : {6, 12}) hazardRect(pos, dx, 8, 2, 5, 0x321837);
+        }
     }
 
     // Bullet.sprite things: Fire Bar balls, hammers, fireballs, boomerangs.
     // Fire Bar balls 75 (Demo 2.1 arm pieces, docs/layer_order.md); everything else here is a projectile, 70.
-    if (const SpriteSheet* bullets = (inBand(ObjBand::High) || inBand(ObjBand::Top)) ? objectSheet("Bullet") : nullptr) {
-        SDL_Texture* btex = textures_->get(bullets->image);
+    const SpriteSheet* bullets = (inBand(ObjBand::High) || inBand(ObjBand::Top)) ? objectSheet("Bullet") : nullptr;
+    SDL_Texture* btex = bullets ? textures_->get(bullets->image) : nullptr;
+    if (inBand(ObjBand::High) && (!btex || bullets->frames.size() < 16)) {
+        for (const ThrownHammer& h : b.hammers) {
+            if (btex && size_t(h.frame()) < bullets->frames.size()) continue;
+            const auto pos = worldDst(h.x() - 6, h.y() - 6, 12, 12, cx, cy);
+            hazardRect(pos, 4, 4, 4, 8, 0x291738);
+            hazardRect(pos, 5, 4, 2, 7, 0xf59c36);
+            hazardRect(pos, 0, 0, 12, 6, 0x291738);
+            hazardRect(pos, 1, 1, 10, 4, 0x9976b2);
+            hazardRect(pos, 1, 1, 10, 1, 0xffffde);
+        }
+        for (const Fireball& f : b.fireBalls) {
+            if (btex && size_t(f.frame(tick_)) < bullets->frames.size()) continue;
+            const auto pos = worldDst(f.x() - 4, f.y() - 4, 8, 8, cx, cy);
+            hazardRect(pos, 0, 1, 8, 6, 0x291738);
+            hazardRect(pos, 1, 0, 6, 8, 0x291738);
+            hazardRect(pos, 1, 1, 6, 6, f.ricochets() ? 0xf23583 : 0xff6727);
+            hazardRect(pos, 2, 2, 3, 3, 0xfff69a);
+        }
+    }
+    if (btex) {
         // Continuous bars rotate frame zero by 30 degrees per tick. Cycling
         // through the other frames belongs to stepped mode (Demo FUN_0044fe40).
         const double spin = static_cast<double>(tick_ % 12) * 30.0;

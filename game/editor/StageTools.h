@@ -19,6 +19,9 @@ int plantsOnPipes(LevelViewer::Snapshot& s);
 // Every Mushroom (free or in a block) becomes "Fire Flower or Mushroom" (2100). Returns how many.
 int mushroomsToFlowers(nlohmann::json& stage);
 
+// Same palette group, current area only. A negative result means the pair is incompatible.
+int replaceType(LevelViewer::Snapshot& s, int from, int to);
+
 // Every ground tile goes. Returns how many.
 int clearGround(LevelViewer::Snapshot& s);
 

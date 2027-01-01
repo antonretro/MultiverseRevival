@@ -8,6 +8,10 @@ build contains, and assemble an "ultimate" version with improvements, custom cha
 
 Original game © neoarc; Mario and related characters © Nintendo. This project is not affiliated with either.
 
+## 2.0 stage tools demo
+
+[Play Frostcoil Foundry and review the stage tools](docs/Stage-tools.md). The guide includes an editable course, a boss-practice start, gameplay and editor screenshots, and regression checks for the new abilities, weapons and transformations.
+
 ## What's new in Beta 6
 
 - **No more frozen loading screen.** The level-load freeze is fixed: the loading card keeps moving while a level loads, set-up errors show as a message, and a crash leaves a log file.
